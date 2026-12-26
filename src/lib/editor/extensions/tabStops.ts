@@ -298,6 +298,41 @@ function gridShift(el: HTMLElement, origin: Origin, scale: number): number {
   return origin.rtl || Math.abs(from - Math.round(from / interval) * interval) > 0.02 ? interval : 0;
 }
 
+// What justifying the tab's line adds to the spaces before it (cm): the pen without it is
+// where the tab starts once the line no longer wraps, so a pass does not undo the last.
+function stretchBeforeCm(blockEl: HTMLElement, tab: Text, offset: number, scale: number): number {
+  if (getComputedStyle(blockEl).textAlign !== 'justify') return 0;
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    texts.push(n as Text);
+    if (n === tab) break;
+  }
+  const range = document.createRange();
+  let left = Infinity, extra = 0;
+  for (const text of texts.reverse()) {
+    const cs = text.parentElement ? getComputedStyle(text.parentElement) : null;
+    const natural = cs ? spacePx(cs) + (parseFloat(cs.letterSpacing) || 0) + (parseFloat(cs.wordSpacing) || 0) : 0;
+    for (let i = (text === tab ? offset : text.length) - 1; i >= 0; i--) {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const rect = range.getBoundingClientRect();
+      if (!rect.width) continue;
+      if (rect.left > left + 0.5) return extra / PX_PER_CM; // the line above
+      left = rect.left;
+      if (text.data[i] === ' ') extra += Math.max(0, rect.width / scale - natural);
+    }
+  }
+  return extra / PX_PER_CM;
+}
+
+// The default stop right of the pen where CSS passes over it: one nearer than 0.5ch. Half
+// the font size covers that. Behind another tab the pen stands on a stop, read with a slack.
+export function passedStopCm(pen: number, interval: number, fontCm: number, behindTab: boolean): number {
+  const next = interval > 0 ? nextStopCm(pen + (behindTab ? 0.01 : 0.001), [], interval) : NaN;
+  return next - pen < fontCm / 2 ? next : NaN;
+}
+
 // In a cell or a text box the stops count from where its text begins.
 function holderOrigin(el: HTMLElement, rtl: boolean, scale: number): Origin {
   const cs = getComputedStyle(el), rect = el.getBoundingClientRect(), side = rtl ? 'Right' : 'Left';
@@ -519,7 +554,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
     const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
     const grid = overMargin && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
-    if (!stops.length && !grid) return true;
+    const near = overMargin && !grid && !origin.rtl && blockEl instanceof HTMLElement ? (parseFloat(getComputedStyle(blockEl).tabSize) || 0) / PX_PER_CM : 0;
+    if (!stops.length && !grid && !near) return true;
     const blockEnd = pos + node.nodeSize - 1;
 
     // Where the pen stands (cm from the text margin) after the tab before this one.
@@ -532,17 +568,25 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       // Side -1 measures at the end of the content BEFORE the tab. A new line — a hard
       // break, or a wrap — starts the pen over at what the DOM shows there.
       const start = coordsAt(view, tabPos, -1);
-      if (pen == null || Math.abs(start.top - lineTop) > 1) pen = tabPenCm(view, tabPos, origin, scale);
+      const read = pen == null || Math.abs(start.top - lineTop) > 1;
+      if (read) pen = tabPenCm(view, tabPos, origin, scale);
+      let from: number = pen as number;
       lineTop = start.top;
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
       // has to be read off the DOM again at the next one.
-      const own = stops.find((s) => s.pos > (pen as number) + 0.01);
-      const next: number = own || !grid ? NaN : nextStopCm(pen, [], grid);
+      const own = stops.find((s) => s.pos > from + 0.01);
+      const tabDom = view.nodeDOM(tabPos);
+      let next: number = own || !grid ? NaN : nextStopCm(from, [], grid);
+      const { node: text, offset } = view.domAtPos(tabPos, 1);
+      if (!own && near && text instanceof Text && text.parentElement) {
+        const natural = read ? from - stretchBeforeCm(blockEl as HTMLElement, text, offset, scale) : from;
+        next = passedStopCm(natural, near, parseFloat(getComputedStyle(text.parentElement).fontSize) / PX_PER_CM, tabs[t - 1] === tabPos - 1);
+        if (next < lineEnd) from = natural;
+      }
       const stop: TabStop | null = own ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
       if (!stop) { pen = null; continue; }
-      const tabDom = view.nodeDOM(tabPos);
-      let width = (stop.pos - pen) * PX_PER_CM
+      let width = (stop.pos - from) * PX_PER_CM
         - tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
 
       const segEnd = t + 1 < tabs.length ? tabs[t + 1] : blockEnd;

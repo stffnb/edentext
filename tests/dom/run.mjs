@@ -3457,6 +3457,22 @@ try {
     check(lines.length === 6 && lines.slice(0, 3).join() === lines.slice(3).join() && lines[2] > 0, `a recorded paragraph mark takes no line behind spaces or a picture filling one, and holds an empty paragraph's (${lines})`);
     await page.evaluate(() => { const p = document.querySelector('.paper'); p.removeAttribute('data-hide-deletions'); document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>aa</p><p>bbbb</p><p>cc</p>'); });
 
+    const near = await page.evaluate(async () => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      const paper = document.querySelector('.paper'), model = paper.closest('[data-spacing-model]') ?? paper, had = model.getAttribute('data-spacing-model');
+      model.setAttribute('data-spacing-model', 'max');
+      const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+      const pic = (width) => ({ type: 'image', attrs: { src, width, height: 10, wrap: 'inline' } }), t = (text) => ({ type: 'text', text });
+      const show = async (...content) => { editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'justify' }, content }] }); await new Promise((r) => setTimeout(r, 1500)); return document.querySelector('.tiptap-host .tiptap p'); };
+      const first = await show(t('a b '), pic(20)), left = first.getBoundingClientRect().left, room = first.getBoundingClientRect().width;
+      const text = first.querySelector('img').getBoundingClientRect().left - left, step = parseFloat(getComputedStyle(first).tabSize);
+      const p = await show(t('a b '), pic(4 * step - 1 - text), t('\t'), pic(room - 4 * step - 20));
+      const [one, two] = [...p.querySelectorAll('img:not(.ProseMirror-separator)')].map((i) => i.getBoundingClientRect());
+      if (had == null) model.removeAttribute('data-spacing-model'); else model.setAttribute('data-spacing-model', had);
+      return { at: Math.round(two.left - left), want: Math.round(4 * step), sameLine: Math.abs(one.top - two.top) < 2 };
+    });
+    check(near.sameLine && Math.abs(near.at - near.want) <= 1, `a tab right before a default stop goes to that stop (${JSON.stringify(near)})`);
+
     // A header's and a footer's changes are the document's: listed, jumped to, settled at once.
     const rev = (id, author) => ({ id, author, date: '2026-01-01T00:00:00Z' });
     const zoneDoc = (text, type, attrs) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'keep ' }, { type: 'text', text, marks: [{ type, attrs }] }] }] });

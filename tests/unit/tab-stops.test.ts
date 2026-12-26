@@ -9,7 +9,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import {
-  activeTabStops, parseTabStops, formatTabStops, nextStopCm, sameLayout,
+  activeTabStops, parseTabStops, formatTabStops, nextStopCm, passedStopCm, sameLayout,
 } from '../../src/lib/editor/extensions/tabStops';
 import { Decoration } from '@tiptap/pm/view';
 import { Editor } from '@tiptap/core';
@@ -45,6 +45,12 @@ describe('tab stops', () => {
     expect(formatTabStops([{ pos: 12, align: 'right' }, { pos: 1.004, align: 'left' }])).toBe('1l;12r');
     expect(formatTabStops([])).toBe(null);
     expect(parseTabStops(null)).toEqual([]);
+  });
+
+  it('takes the default stop CSS passes over, none it reaches itself', () => {
+    expect(passedStopCm(5.073, 1.27, 0.494, false)).toBeCloseTo(5.08, 3);
+    expect(passedStopCm(4.5, 1.27, 0.494, false)).toBeNaN();
+    expect(passedStopCm(5.073, 1.27, 0.494, true)).toBeNaN();
   });
 
   it('advances to the next stop, else the next grid multiple', () => {
