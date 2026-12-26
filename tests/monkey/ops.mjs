@@ -516,6 +516,10 @@ export function monkeyOn(page) {
       if (n.type === 'table' && n.content?.[0]?.content?.[0]?.type === 'tableHeader') n.attrs = { ...n.attrs, repeatHeader: n.attrs?.repeatHeader ?? true };
       const headerCell = n.type === 'tableHeader';
       if (headerCell) n.type = 'tableCell';
+      // A mark at its style's own size says so only beside a block size of another (ownMarkRun).
+      if (n.attrs?.markRun && n.attrs.fontSize) n.attrs.markRun = n.attrs.markRun.map((m) =>
+        (m.type === 'textStyle' && parseFloat(m.attrs?.fontSize) === (text.fontSizePt ?? 12) ? { ...m, attrs: { ...m.attrs, fontSize: null } } : m))
+        .filter((m) => m.type !== 'textStyle' || Object.values(m.attrs ?? {}).some((v) => v != null));
       if (n.attrs?.styleName === style || n.attrs?.styleName === 'Standard') delete n.attrs.styleName;
       // Same for bold and italic: a heading is already both where its style says so, and
       // a mark repeating that is what the importers drop.
