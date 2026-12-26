@@ -2,9 +2,10 @@
 
 import type { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
-import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, cellAround, handlePaste, isInTable, selectionCell } from '@tiptap/pm/tables';
 import { selectedRect, selectedTableNode } from './tableSelection';
 import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
@@ -86,11 +87,29 @@ function paste(view: EditorView, slice: Slice): boolean {
   return true;
 }
 
+// prosemirror-tables puts the cells it splits off a row-spanning one at a place counted from
+// the table, not the document (isolateHorizontal): such a paste runs on the table alone.
+function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
+  const { state } = view, sel = state.selection;
+  if (!isInTable(state) || sel instanceof NodeSelection) return false;
+  const $cell = selectionCell(state), start = $cell.start(-1), doc = $cell.node(-1);
+  if (!TableMap.get(doc).map.some((pos) => doc.nodeAt(pos)!.attrs.rowspan > 1)) return false;
+  const own = (pos: number) => pos - start;
+  const selection = sel instanceof CellSelection ? CellSelection.create(doc, own(sel.$anchorCell.pos), own(sel.$headCell.pos)) : TextSelection.create(doc, own(sel.from), own(sel.to));
+  let edit: Transaction | undefined;
+  handlePaste({ state: EditorState.create({ doc, selection }), dispatch: (tr: Transaction) => { edit = tr; } } as EditorView, event, slice);
+  if (!edit) return false;
+  const tr = state.tr, shift = new Mapping([StepMap.offset(start)]), cells = edit.selection as CellSelection;
+  for (const step of edit.steps) tr.step(step.map(shift)!);
+  view.dispatch(tr.setSelection(CellSelection.create(tr.doc, start + cells.$anchorCell.pos, start + cells.$headCell.pos)));
+  return true;
+}
+
 export function tableClipboardPlugin(editor: Editor): Plugin {
   return new Plugin({
     key: tableClipboardKey,
     props: {
-      handlePaste: (view, _event, slice) => paste(view, slice),
+      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverSpans(view, event, slice),
       transformCopied: (slice, view) => {
         if (wholeColumns(view.state)) return wholeState(view.state).selection.content();
         const node = selectedTableNode(view.state.selection);

@@ -29,7 +29,7 @@ import { markupView } from '../../storage/markup.svelte';
 // a recorded column carry theirs the same way.
 //
 // A format change is the `formatChange` mark, which holds the marks its text had before;
-// a block's own format change is its `revFormat` attr.
+// a block's own format change is its `revFormat` attr, and so is a table's, row's or cell's.
 
 export type RevisionKind = 'insertion' | 'deletion' | 'formatChange';
 type MarkedKind = 'insertion' | 'deletion';
@@ -51,6 +51,8 @@ export type Revision = {
   marks: number[];
   /** Set when the change is a table's: its rows, or a column of cells. */
   table?: 'row' | 'column';
+  /** A format change of a table's own: what it stands on, the outermost where it covers several. */
+  part?: 'table' | 'row' | 'cell';
   /** A format change: the names of the marks that differ from what the text had. */
   changed?: string[];
   /** The header or footer it is in (`zoneRevisions`); its positions are that zone's. */
@@ -71,7 +73,9 @@ export type ListLevel = { type: string; attrs: Record<string, unknown> };
  *  is absent where a file does not say. */
 // `edge` says what the first block of a list records for the whole of it: that an edit joined
 // the list to the one before it, or cut it off that one. `below` is a block new ones came above.
-export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[]; edge?: 'joined' | 'cut' | 'below' };
+// A table's, row's or cell's holds only the attrs that differ, null for the default; `span` is
+// the columns and rows of a merged cell a paste split.
+export type BlockFormat = { type: string; attrs: Record<string, unknown>; list?: ListLevel[]; edge?: 'joined' | 'cut' | 'below'; span?: [number, number] };
 export type RevFormat = RevisionAttrs & { old: BlockFormat | null };
 
 // One compare records hundreds within a millisecond, so the count keeps them apart.
@@ -186,6 +190,21 @@ export const UNFORMATTED_ATTRS = new Set(['revMark', 'revFormat', 'joinPrev', 's
 export function blockFormat(type: string, attrs: Record<string, unknown>): BlockFormat {
   return { type, attrs: Object.fromEntries(Object.entries(attrs).filter(([k, v]) => !UNFORMATTED_ATTRS.has(k) && v != null)) };
 }
+/** Attrs of a table, row or cell that are no format: structure, content, the widths the
+ *  layout measures and what only its file reads. */
+const UNFORMATTED_TABLE = new Set([...UNFORMATTED_ATTRS, 'breakBefore', 'colspan', 'rowspan', 'colwidth', 'formula', 'cellFormat', 'linkSource', 'docxRaw', 'docxSdt']);
+const partOf = (node: PMNode): 'table' | 'row' | 'cell' | null => {
+  const role = node.type.spec.tableRole as string | undefined;
+  return role === 'table' || role === 'row' ? role : role ? 'cell' : null;
+};
+/** What a table, row or cell had where it differs from what it has, or null. */
+export function tableDifference(before: { type: string; attrs?: Record<string, unknown> }, now: { type: string; attrs?: Record<string, unknown> }, defaults: Record<string, unknown> = {}): BlockFormat | null {
+  const value = (attrs: Record<string, unknown> | undefined, k: string) => (set(attrs?.[k] ?? defaults[k]) === set(defaults[k]) ? null : attrs![k]);
+  const attrs = Object.fromEntries(Object.keys({ ...before.attrs, ...now.attrs })
+    .filter((k) => !UNFORMATTED_TABLE.has(k) && set(value(before.attrs, k)) !== set(value(now.attrs, k))).map((k) => [k, value(before.attrs, k)]));
+  return before.type !== now.type || Object.keys(attrs).length ? { type: before.type, attrs } : null;
+}
+const defaultsOf = (node: PMNode) => Object.fromEntries(Object.entries(node.type.spec.attrs ?? {}).map(([k, a]) => [k, a.default]));
 const LISTS = new Set(['bulletList', 'orderedList']);
 function listChain(doc: PMNode, pos: number): ListLevel[] {
   const $pos = doc.resolve(pos), out: ListLevel[] = [];
@@ -311,6 +330,11 @@ function collectRevisions(doc: PMNode): Revision[] {
         const attrs = rev[kind];
         if (attrs) out.push({ kind, ...attrs, from: pos, to: pos + node.nodeSize, text: '', spans: [], marks: [pos], table });
       }
+      const part = partOf(node), format = node.attrs.revFormat as RevFormat | null | undefined;
+      if (part && format) {
+        const { id, author, date, comment } = format;
+        out.push({ kind: 'formatChange', id, author, date, ...(comment ? { comment } : {}), from: pos, to: pos + node.nodeSize, text: '', spans: [], marks: [pos], changed: [], part });
+      }
       return true;
     }
     for (const r of bridging) r.to = pos + 1;
@@ -378,7 +402,7 @@ function gatherChanges(list: Revision[], doc: PMNode): Revision[] {
   };
   const hostOf = (r: Revision) => hosts.find((h) => {
     if (h.kind !== r.kind) return false;
-    if (r.kind === 'formatChange') return h.id === r.id;
+    if (r.kind === 'formatChange') return h.id === r.id || (!!h.part && !!r.part && sameChange(h, r) && lines.get(h)![0].table === tableOf(r.from + 1));
     return sameChange(h, r) && (h.id === r.id || lines.get(h)!.some((l) => (r.from >= l.from && r.to <= l.to) || (!!r.table && l.table === tableOf(r.from))));
   });
   for (const r of list) {
@@ -386,6 +410,7 @@ function gatherChanges(list: Revision[], doc: PMNode): Revision[] {
     const host = hostOf(r) ?? r;
     if (host === r) { hosts.push(r); lines.set(r, []); }
     if (r.table) lines.get(host)!.push({ table: tableOf(r.from), from: r.from, to: r.to });
+    else if (r.part && host === r) lines.get(r)!.push({ table: tableOf(r.from + 1), from: r.from, to: r.to });
   }
   return list.filter((r) => {
     const host = hostOf(r);
@@ -405,7 +430,9 @@ export function revisionIdAt(state: EditorState, list?: Revision[]): string | nu
   const { from, to } = state.selection;
   // By range, not by the marks at the caret: both marks are non-inclusive, so a selection
   // over the whole change — what a click on the pane's card makes — carries none.
-  return (list ?? revisions(state.doc)).find((r) => r.from <= from && to <= r.to)?.id ?? null;
+  const around = (list ?? revisions(state.doc)).filter((r) => r.from <= from && to <= r.to);
+  // What a table's own format change lies around comes first.
+  return (around.find((r) => !r.part) ?? around[around.length - 1])?.id ?? null;
 }
 
 /** Whether accepting or rejecting has something under the caret or selection. */
@@ -440,8 +467,11 @@ function withIds(all: Revision[], id: string | string[]): Revision[] {
 function targets(state: EditorState, all: boolean): Revision[] {
   const list = revisions(state.doc);
   if (all) return list;
-  const { from, to } = state.selection;
-  return wholeChanges(list, list.filter((r) => (from === to ? r.from <= from && from <= r.to : r.from < to && from < r.to)));
+  // Cells are a range each.
+  const touched = list.filter((r) => state.selection.ranges.some(({ $from: { pos: from }, $to: { pos: to } }) => (from === to ? r.from <= from && from <= r.to : r.from < to && from < r.to)));
+  // A table's own format change around another change is not the one meant.
+  const { from, to } = state.selection, inner = touched.filter((r) => !r.part || (from <= r.from && r.to <= to));
+  return wholeChanges(list, inner.length ? inner : touched);
 }
 
 // Applying changes runs from the end, mapped. The RECORDING meta keeps the plugin's hands
@@ -558,6 +588,7 @@ function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, acc
   const node = tr.doc.nodeAt(at);
   const rev = node?.attrs.revFormat as RevFormat | null | undefined, old = rev?.old;
   if (deleted || !node || !rev) return;
+  if (partOf(node)) { settleTableFormat(tr, at, accept ? null : old); return; }
   // New blocks still above it go on needing the format it has now.
   const guard = () => {
     const now = tr.doc.nodeAt(at)!;
@@ -575,6 +606,51 @@ function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, acc
   }
   if (!sameLists(old.list, listChain(tr.doc, at)) || (old.list?.length && inBareItem(tr.doc, at))) restoreLists(tr, at, old.list!);
   else guard();
+}
+
+// Takes the record off a table, row or cell, and with `old` what it says back on.
+function settleTableFormat(tr: Transaction, at: number, old: BlockFormat | null | undefined): void {
+  if (!old) { tr.setNodeAttribute(at, 'revFormat', null); return; }
+  const node = tr.doc.nodeAt(at)!, type = tr.doc.type.schema.nodes[old.type], defaults = defaultsOf(node);
+  const back = Object.fromEntries(Object.entries(old.attrs).filter(([k]) => k in defaults && !UNFORMATTED_TABLE.has(k)).map(([k, v]) => [k, v ?? defaults[k]]));
+  tr.setNodeMarkup(at, type && partOf(type.create()) === partOf(node) ? type : null, { ...node.attrs, ...back, revFormat: null });
+  if (old.span) mergeBack(tr, at, old.span);
+}
+
+// Whether row or column `i` of a table is still a pending insertion, which a record's span leaves out.
+function pendingLine(table: PMNode, map: TableMap, line: 'row' | 'column', i: number): boolean {
+  const inserted = (node: PMNode) => !!(node.attrs.revMark as RevMark | null)?.insertion;
+  if (line === 'row') return inserted(table.child(i));
+  return Array.from({ length: map.height }, (_, row) => table.nodeAt(map.map[row * map.width + i])!).some((cell) => cell.attrs.colspan === 1 && inserted(cell));
+}
+
+// Merges the cell at `at` with those a paste split off it, with what is still in them.
+function mergeBack(tr: Transaction, at: number, [cols, rows]: [number, number]): void {
+  const $at = tr.doc.resolve(at), table = $at.node(-1), start = $at.start(-1), map = TableMap.get(table);
+  const { left, top } = map.findCell(at - start);
+  const reach = (line: 'row' | 'column', from: number, count: number, size: number) => {
+    let end = from;
+    for (let left = count; left > 0 && end < size; end++) if (!pendingLine(table, map, line, end)) left--;
+    return end;
+  };
+  const right = reach('column', left, cols, map.width), bottom = reach('row', top, rows, map.height);
+  const others = map.cellsInRect({ left, top, right, bottom }).filter((pos) => pos !== at - start);
+  if (others.some((pos) => { const r = map.findCell(pos); return r.left < left || r.top < top || r.right > right || r.bottom > bottom; })) return;
+  const widths = Array.from({ length: right - left }, (_, i) => {
+    const pos = map.map[top * map.width + left + i];
+    return (table.nodeAt(pos)!.attrs.colwidth as number[] | null)?.[left + i - map.findCell(pos).left];
+  });
+  const cells = others.map((pos) => table.nodeAt(pos)!), first = tr.steps.length;
+  for (const pos of [...others].reverse()) tr.delete(start + pos, start + pos + table.nodeAt(pos)!.nodeSize);
+  const here = tr.mapping.slice(first).map(at, 1);
+  tr.setNodeMarkup(here, null, { ...tr.doc.nodeAt(here)!.attrs, colspan: right - left, rowspan: bottom - top, colwidth: widths.every((w) => w) ? widths : null });
+  for (const cell of cells) {
+    if (cell.childCount === 1 && !cell.firstChild!.content.size) continue;
+    // An inserted text's paragraph goes with it: the mark before it does.
+    const now = tr.doc.nodeAt(here)!, end = here + now.nodeSize - 1, insertion = wholly(cell, 'insertion');
+    if (insertion && now.lastChild!.isTextblock) tr.setNodeAttribute(end - now.lastChild!.nodeSize, 'revMark', { ...now.lastChild!.attrs.revMark, insertion });
+    tr.insert(end, cell.content);
+  }
 }
 
 // Takes the block at `pos` out of its lists and back into `levels`, inside the lists beside it.
@@ -804,7 +880,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
         },
       },
     }, {
-      types: ['paragraph', 'heading'],
+      types: ['paragraph', 'heading', 'table', 'tableRow', 'tableCell', 'tableHeader'],
       attributes: {
         // Both halves of a split block were the block that changed.
         revFormat: {
@@ -949,8 +1025,13 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           if (!transactions.some((t) => t.docChanged)) return null;
           // Our own accept/reject and the mark pass below must not recurse, and undo/redo
           // restore a recorded state: the history carries the marks along.
-          if (transactions.some((t) => t.getMeta(RECORDING) || t.getMeta(UNRECORDED) || fromHistory(t))) return null;
+          if (transactions.some((t) => t.getMeta(UNRECORDED) || fromHistory(t))) return null;
           const tr = newState.tr;
+          if (transactions.some((t) => t.getMeta(RECORDING))) {
+            // A table style paints the cells again after a recorded paste.
+            if (options.recording()) recordTableFormats(tr, transactions, revisionAttrs(options.author()));
+            return tr.steps.length ? tr.setMeta(RECORDING, true) : null;
+          }
           keepRecords(tr, transactions);
           recordMerged(tr, oldState.selection);
           if (!options.recording()) return tr.steps.length ? tr.setMeta(RECORDING, true) : null;
@@ -1078,6 +1159,7 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
   const { formatChange } = tr.doc.type.schema.marks;
   const changeOf = (node: PMNode) => node.marks.find((m) => m.type === formatChange);
   const touched: [number, number][] = [], settled = new Set<number>(), blocks = new Map<number, BlockFormat>();
+  recordTableFormats(tr, transactions, attrs);
   const record = (at: number, doc: PMNode, pos: number) => {
     const now = tr.doc.nodeAt(at), before = doc.nodeAt(pos)!;
     if (now && hasParagraphMark(now) && !blocks.has(at) && now.content.eq(before.content)) blocks.set(at, { ...blockFormat(before.type.name, before.attrs), list: listChain(doc, pos) });
@@ -1090,6 +1172,8 @@ function recordFormats(tr: Transaction, transactions: readonly Transaction[], at
       for (const [old, now] of movedBlocks(t.before, t.doc)) recordBlockFormat(tr, onward.reduce((at, m) => m.map(at, 1), now), t.before, old, attrs, settled);
     }
     t.steps.forEach((step, i) => {
+      const on = retagged(step) ? t.docs[i].nodeAt((step as ReplaceAroundStep).from) : null;
+      if (on && partOf(on)) return;
       const onward = [t.mapping.slice(i), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping];
       const final = (pos: number, assoc: number) => onward.reduce((at, m) => m.map(at, assoc), pos);
       const doc = t.docs[i];
@@ -1240,11 +1324,15 @@ function joinedList(step: Step, doc: PMNode): number | null {
   return a && b && a.type === b.type && LISTS.has(a.type.name) ? step.from + 1 : null;
 }
 
+// A position back through some maps of `mapping`; `slice(…).invert()` inverts all of them.
+const mapBack = (mapping: Mapping, from: number, to: number, pos: number) =>
+  mapping.maps.slice(from, to).reduceRight((p, map) => map.invert().map(p, 1), pos);
+
 // Whether an earlier step of `t` opened the block at `pos`, as a split does its second half:
 // what the same edit then sets on it is no change of a format it had.
 function bornIn(t: Transaction, step: number, pos: number): boolean {
   return t.steps.slice(0, step).some((s, j) => {
-    const at = t.mapping.slice(j + 1, step).invert().map(pos, 1);
+    const at = mapBack(t.mapping, j + 1, step, pos);
     let born = false;
     s.getMap().forEach((_os, _oe, ns, ne) => { born ||= at >= ns && at < ne; });
     return born;
@@ -1267,6 +1355,45 @@ function recordBlockFormat(tr: Transaction, at: number, doc: PMNode, pos: number
   if (held && same) tr.setNodeAttribute(at, 'revFormat', null);
   if (same) settled?.add(at);
   else if (!held) tr.setNodeAttribute(at, 'revFormat', rec ?? { ...attrs, old });
+}
+
+// The records of the tables, rows and cells an edit formats.
+function recordTableFormats(tr: Transaction, transactions: readonly Transaction[], attrs: RevisionAttrs): void {
+  const seen = new Set<number>();
+  transactions.forEach((t, ti) => {
+    // Lines that come or go give the cells beside them other attrs, as a table style does after
+    // them: no format of the user's, but a cell already recorded, or in a table whose style is, keeps what it had.
+    if (t.getMeta(RECORDING)) return;
+    const formats = !rebuilds(t) && !t.getMeta('appendedTransaction') && t.steps.every((s) => s instanceof AttrStep || s instanceof AddMarkStep || s instanceof RemoveMarkStep || retagged(s));
+    t.steps.forEach((step, i) => {
+      const on = step instanceof AttrStep ? step.pos : retagged(step) ? (step as ReplaceAroundStep).from : -1, holder = on < 0 ? null : t.docs[i].nodeAt(on);
+      if (!holder || !partOf(holder)) return;
+      const $on = t.docs[i].resolve(on), table = (partOf(holder) === 'cell' ? $on.node(-1).attrs.revFormat : null) as RevFormat | null;
+      const styled = !formats && !!table?.old && ('tableStyle' in table.old.attrs || 'tableLook' in table.old.attrs);
+      if (!formats && !styled && !holder.attrs.revFormat) return;
+      const at = [...(formats ? [] : [t.mapping.slice(i)]), ...transactions.slice(ti + 1).map((u) => u.mapping), tr.mapping].reduce((p, m) => m.map(p, 1), on);
+      if (seen.has(at)) return;
+      seen.add(at);
+      recordTableFormat(tr, at, holder, styled ? { id: table.id, author: table.author, date: table.date } : attrs);
+    });
+  });
+}
+
+// A table's, row's or cell's record: only what differs, so what an edit beside it changes on it
+// since stays when it is rejected.
+function recordTableFormat(tr: Transaction, at: number, before: PMNode, attrs: RevisionAttrs, span?: [number, number]): void {
+  const now = tr.doc.nodeAt(at), $at = tr.doc.resolve(at);
+  if (!now || partOf(now) !== partOf(before)) return;
+  // In a table, row or column the author put in it goes when that is rejected.
+  const own = (node: PMNode) => (node.attrs.revMark as RevMark | null | undefined)?.insertion?.author === attrs.author;
+  if (partOf(now) === 'table' && now.children.every(own)) return;
+  for (let d = $at.depth + 1; d > 0; d--) if (own(d > $at.depth ? now : $at.node(d)) && partOf(d > $at.depth ? now : $at.node(d))) return;
+  const held = now.attrs.revFormat as RevFormat | null, rec = held ?? (before.attrs.revFormat as RevFormat | null);
+  if (rec && !rec.old) return;
+  const was = rec?.old ? { type: rec.old.type, attrs: { ...before.attrs, ...rec.old.attrs } } : { type: before.type.name, attrs: before.attrs };
+  const merged = rec?.old?.span ?? span, diff = tableDifference(was, { type: now.type.name, attrs: now.attrs }, defaultsOf(now));
+  const old = diff || merged ? { type: was.type, attrs: diff?.attrs ?? {}, ...(merged ? { span: merged } : {}) } : null;
+  if (old || held) tr.setNodeAttribute(at, 'revFormat', old && { ...(rec ?? attrs), old });
 }
 
 // No edit of the user's: a command regrouping what is there, or a repair outside the history.
@@ -1601,12 +1728,17 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
     return all;
   };
   const isRow = (step: Step, doc: PMNode): step is ReplaceStep => {
-    if (!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd || step.to <= step.from) return false;
+    if (!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return false;
     const $from = doc.resolve(step.from);
     return $from.parent.type.spec.tableRole === 'row' && $from.sameParent(doc.resolve(step.to))
-      && cellsOnly(step.slice.content) && cellsOnly(doc.slice(step.from, step.to).content);
+      && cellsOnly(step.slice.content) && (step.to === step.from || cellsOnly(doc.slice(step.from, step.to).content));
   };
-  if (!tr.steps.some((s, i) => isRow(s, tr.docs[i]))) return null;
+  // Where a cell spans down from above, a row's pasted cells replace none.
+  const first = tr.steps.findIndex((s, i) => isRow(s, tr.docs[i]) && (s as ReplaceStep).to > (s as ReplaceStep).from);
+  if (first < 0) return null;
+  // Columns as they stand when the cells go in: a row's own cells may start behind a spanning one.
+  const $table = tr.docs[first].resolve((tr.steps[first] as ReplaceStep).from), grid = TableMap.get($table.node(-1));
+  const column = (pos: number) => grid.findCell(pos - $table.start(-1)).left, left = column($table.pos);
   const marked = state.tr, attrs = revisionAttrs(author), { insertion, deletion } = state.schema.marks;
   const span = (n: PMNode) => Number(n.attrs.colspan ?? 1) || 1;
   // From the document before tr's next step to the marked one as it stands.
@@ -1616,11 +1748,10 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
     if (!mapped || marked.maybeStep(mapped).failed) return null;
     if (isRow(step, tr.docs[i])) {
       const old = new Map<number, PMNode>();
-      let col = 0;
-      tr.docs[i].slice(step.from, step.to).content.forEach((n) => { old.set(col, n); col += span(n); });
+      if (i >= first) tr.docs[i].slice(step.from, step.to).content.forEach((n, off) => old.set(column(mapBack(tr.mapping, first, i, step.from + off)), n));
       const cells: [number, PMNode | undefined][] = [];
       let pos = (mapped as ReplaceStep).from;
-      col = 0;
+      let col = left;
       step.slice.content.forEach((n) => { cells.push([pos, old.get(col)]); pos += n.nodeSize; col += span(n); });
       // Back to front, so each cell's position holds while the ones after it change.
       for (const [at, gone] of cells.reverse()) {
@@ -1646,6 +1777,7 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
     toMarked = next;
   }
   markGrownLines(marked, state.doc, tr.docs, tr.steps, attrs);
+  recordPastedCells(marked, state, attrs);
   marked.setSelection(TextSelection.near(marked.doc.resolve(toMarked.map(tr.selection.to, -1)), -1));
   return marked;
 }
@@ -1666,6 +1798,23 @@ function markGrownLines(marked: Transaction, before: PMNode, docs: PMNode[], ste
     if (left >= old.width && top < old.height) marked.setNodeAttribute(at + 1 + cell, 'revMark', insertion);
   }
   table.forEach((_row, offset, i) => { if (i >= old.height) marked.setNodeAttribute(at + 1 + offset, 'revMark', insertion); });
+}
+
+// A pasted cell brings its own format and splits a merged one: the cell keeps what it had.
+function recordPastedCells(marked: Transaction, state: EditorState, attrs: RevisionAttrs): void {
+  const $cell = state.selection instanceof CellSelection ? state.selection.$anchorCell : state.selection.$head;
+  let depth = $cell.depth;
+  while (depth > 0 && $cell.node(depth).type.spec.tableRole !== 'table') depth--;
+  const at = depth ? $cell.before(depth) : -1, before = $cell.node(depth), table = depth ? marked.doc.nodeAt(at) : null;
+  if (table?.type !== before.type) return;
+  const old = TableMap.get(before), map = TableMap.get(table);
+  for (const pos of new Set(old.map)) {
+    const { left, top, right, bottom } = old.findCell(pos), cell = map.map[top * map.width + left], now = map.findCell(cell);
+    if (now.left !== left || now.top !== top) continue;
+    const split = right - left > now.right - left || bottom - top > now.bottom - top;
+    const count = (line: 'row' | 'column', from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i).filter((i) => !pendingLine(before, old, line, i)).length;
+    recordTableFormat(marked, at + 1 + cell, before.nodeAt(pos)!, attrs, split ? [count('column', left, right), count('row', top, bottom)] : undefined);
+  }
 }
 
 // Delete over a cell selection empties each cell: its text and objects are struck through

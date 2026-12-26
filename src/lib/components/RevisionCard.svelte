@@ -26,6 +26,10 @@
     return [t().revisions.formatted, names.join(', ')].filter(Boolean).join(': ');
   });
 
+  // What a change without text of its own is on.
+  const standIn = $derived(r.table === 'column' ? t().revisions.tableColumn : r.table || r.part === 'row' ? t().revisions.tableRow
+    : r.part === 'cell' ? t().tableProps.cellTab : r.part ? t().ribbon.table : '¶');
+
   const ZONE_NAMES = { header: 'headerLabel', footer: 'footerLabel', headerFirst: 'firstPageHeader', footerFirst: 'firstPageFooter', headerEven: 'evenPageHeader', footerEven: 'evenPageFooter' } as const;
   const place = $derived(r.zone ? t().hf[ZONE_NAMES[r.zone.split(':')[2] as keyof typeof ZONE_NAMES]] : '');
 
@@ -52,7 +56,7 @@
     <span>{formatMoment(r.date)}</span>
   </div>
   <div class="kind">{[place, kind].filter(Boolean).join(' · ')}</div>
-  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={authorInk(color)}>{r.text.replace(/\n/g, '¶') || (r.table ? t().revisions[r.table === 'row' ? 'tableRow' : 'tableColumn'] : '¶')}</div>
+  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={authorInk(color)}>{r.text.replace(/\n/g, '¶') || standIn}</div>
 </button>
 {#if editing}
   <!-- svelte-ignore a11y_autofocus -->

@@ -5,7 +5,7 @@
 // record count as well.
 import { it, expect, afterEach } from 'vitest';
 import { edit, open } from '../trackChangesCases';
-import { check, checkFile, checkSaved, js, oneByOne, randomEdits, run, STARTS, type Op } from '../trackChangesRandom';
+import { check, checkFile, checkSaved, js, oneByOne, randomEdits, run, STARTS, tableEdits, type Op } from '../trackChangesRandom';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -36,6 +36,10 @@ const KEPT: [string, string, ...Op[]][] = [
   ['centring blocks from one behind a struck mark', 'blanks', ['selPaste', 0.1, 0.88], ['center', 0.33, 0.58]],
 ];
 it.each(KEPT)('%s', async (_name, start, ...ops) => expect(await check(start, ops)).toBeNull());
+
+it('random formats of tables, rows and cells', async () => {
+  for (const [start, ops] of tableEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
+});
 
 it('one change after the other rejects as all at once, in any order', async () => {
   const e = open(STARTS.blanks);
