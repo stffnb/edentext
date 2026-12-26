@@ -287,6 +287,7 @@ export const CASES: [string, string, Act[]][] = [
   ['typing over two paragraphs', THREE, [(e) => select(e, 3, 9), (e) => e.commands.insertContent('z')]],
   ['Enter in a list item', LIST, enter(5)],
   ['a selection across list items', LIST, del(5, 11)],
+  ['Enter over a selection across list items', LIST, [(e) => select(e, 5, 11), (e) => e.commands.keyboardShortcut('Enter')]],
   ['a new paragraph in a cell made a list', TABLE, [inCell(6), (e) => e.commands.keyboardShortcut('Enter'), (e) => e.commands.insertContent('b'), (e) => e.commands.toggleBulletList()]],
   ['Delete at the end of an item before its own sub-list', JOINED, [(e) => select(e, 6), (e) => joinNextItem(e.state, e.view.dispatch)]],
   ['Delete at the end of a sub-item before an item with a sub-list', JOINED, [(e) => select(e, 13), (e) => joinNextItem(e.state, e.view.dispatch)]],
