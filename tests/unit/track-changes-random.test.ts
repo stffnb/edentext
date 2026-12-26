@@ -63,6 +63,8 @@ const IN_FILES: [string, string, ...Op[]][] = [
   ['two lists joined by a change of type', 'num', ['ol', 0.54, 0.88]],
   ['a heading pasted above a paragraph now in a list', 'paras', ['ul', 0.43, 0.99], ['pasteC', 0.49, 0.14]],
   ['a page break of a struck paragraph', 'breaks', ['selDel', 0.97, 0.61]],
+  ['a page break typed above a paragraph', 'pics', ['pb', 0.71, 0.52]],
+  ['a page break behind text dropped above a paragraph', 'pics', ['move', 0.04, 0.82], ['pb', 0.71, 0.52]],
   ['a list with a number of its own below a struck mark', 'num', ['delEnd', 0.58, 0.35]],
   ['bold text in a paragraph now a heading', 'runs', ['h1', 0.8, 0.79]],
   ['bold text struck in a paragraph now a heading', 'runs', ['h1', 0.49, 0.45], ['selDel', 0.83, 0.11]],
