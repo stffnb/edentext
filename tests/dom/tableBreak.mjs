@@ -84,7 +84,7 @@ export async function tableBreak(browser, port, check, pageErrors) {
       await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
       await page.evaluate((z) => localStorage.setItem('edentext-zoom', String(z)), zoom);
       await page.reload({ waitUntil: 'load' });
-      await page.waitForFunction(`!!${ed}`, null, { timeout: 60_000 });
+      await page.waitForFunction(() => !!document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
       for (const variant of [{}, { header: true }, { span: true }]) {
         const name = `${variant.header ? 'with a repeated header' : variant.span ? 'with a cell spanning rows' : 'plain'} at ${zoom}%${dpr > 1 ? ` (DPR ${dpr})` : ''}`;
         await page.evaluate((doc) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(doc), tableDoc(variant));
@@ -209,7 +209,7 @@ export async function cutTable(browser, port, check, pageErrors) {
   };
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-    await page.waitForFunction(`!!${ed}`, null, { timeout: 60_000 });
+    await page.waitForFunction(() => !!document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
     await page.evaluate((doc) => document.querySelector('.tiptap-host .tiptap').editor.chain().setMeta('addToHistory', false).setContent(doc).run(), cutDoc());
     await calm();
     const start = await read();
