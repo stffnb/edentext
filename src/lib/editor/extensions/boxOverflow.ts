@@ -42,6 +42,17 @@ function cutZoneBoxes(boxes: readonly HTMLElement[]): void {
   });
 }
 
+// Cuts the paragraph frames of a page's copy of a zone at the end of its sheet.
+export function cutZoneFrames(zone: HTMLElement): void {
+  const els = Array.from(zone.querySelectorAll<HTMLElement>('[data-frame-place]'));
+  if (!els.length) return;
+  const { top, width } = zone.getBoundingClientRect(), scale = width / (zone.offsetWidth || 1) || 1;
+  const sheet = Array.from(zone.closest('.paper')?.querySelectorAll('.page-sheet') ?? [], (s) => s.getBoundingClientRect()).filter((s) => s.top <= top + 1).at(-1);
+  if (!sheet) return;
+  const past = els.map((el) => (el.getBoundingClientRect().bottom - sheet.bottom) / scale);
+  els.forEach((el, i) => { if (past[i] > 0.5) el.style.clipPath = `inset(0 0 ${Math.ceil(past[i])}px 0)`; });
+}
+
 // Marks the text boxes that clip their text, and clears the mark on the others.
 export function markHiddenText(boxes: readonly HTMLElement[]): void {
   cutZoneBoxes(boxes.filter((box) => box.closest('.hf-zone')));

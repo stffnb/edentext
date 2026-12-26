@@ -24,8 +24,8 @@ const run = (t) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
 
 // Margins 1417 twips all round, the header 708 from the top; the footer holds a frame of
 // 3000 twips aligned to the column's right, the footer's text beside it.
-export const frameDocx = () => {
-  const header = para(picture, '<w:framePr w:hSpace="141" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="7000" w:y="1"/>')
+export const frameDocx = (own = null) => {
+  const header = own ?? para(picture, '<w:framePr w:hSpace="141" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="7000" w:y="1"/>')
     + para(run('Address line one')) + para(run('Address line two')) + para(run('Address line three'));
   const footer = para(run('Framed note'), '<w:framePr w:w="3000" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:xAlign="right"/>')
     + para(run('Footer text'));
@@ -97,6 +97,57 @@ export async function paragraphFrames(browser, port, check, pageErrors) {
   }
 }
 
+// Frames that follow each other in a header: `lines` paragraphs of 14pt each, side by side,
+// the second with a height (twips) all its paragraphs share, the header's text after them and
+// a frame placed from the page.
+const twoFrames = (lines, h) => ['a', 'b'].flatMap((name, i) => Array.from({ length: lines }, (_, n) =>
+  para(run(`${name}${n + 1}`), `<w:framePr w:w="2400" ${i ? `w:h="${h}" w:hRule="exact" ` : ''}w:hSpace="113" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:x="${1 + i * 2835}" w:y="1"/><w:spacing w:line="280" w:lineRule="exact"/>`))).join('')
+  + para(run('Head text'))
+  + ['c1', 'c2', 'c3'].map((t) => para(run(t), '<w:framePr w:w="1400" w:wrap="around" w:vAnchor="page" w:hAnchor="margin" w:x="7500" w:y="3000"/><w:spacing w:line="280" w:lineRule="exact"/>')).join('');
+
+export async function framesInARow(browser, port, check, pageErrors) {
+  for (const [lines, h, what] of [[10, 1400, 'short'], [70, 17000, 'taller than the page']]) {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    collectErrors(page, pageErrors, 'frames in a row: ');
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+      await page.setInputFiles('input.file-input[accept*=".odt"]',
+        { name: 'row.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: frameDocx(twoFrames(lines, h)) });
+      await page.waitForFunction((n) => document.querySelector('.hf-layer .hf-header')?.querySelectorAll('p').length === n, 2 * lines + 4, { timeout: 30_000 });
+      await settle(page, true);
+      const at = await page.evaluate(async () => {
+        const zone = document.querySelector('.hf-layer .hf-header'), z = zone.getBoundingClientRect(), s = z.width / zone.offsetWidth;
+        const sheet = document.querySelector('.page-sheet').getBoundingClientRect();
+        const of = (name) => [...zone.querySelectorAll('p')].filter((p) => new RegExp(`^${name}\\d+$`).test(p.textContent)).map((p) => {
+          const r = p.getBoundingClientRect(), cut = parseFloat(/inset\(0(?:px)? 0(?:px)? ([\d.]+)/.exec(getComputedStyle(p).clipPath)?.[1] ?? 0);
+          return { x: (r.left - z.left) / s, top: (r.top - z.top) / s, bottom: (r.bottom - z.top) / s, past: r.height > 1 && r.bottom - cut * s > sheet.bottom + 1 };
+        });
+        const text = [...zone.querySelectorAll('p')].find((p) => p.textContent === 'Head text'), range = document.createRange();
+        range.selectNodeContents(text);
+        const r = range.getBoundingClientRect();
+        // An idle zone is left alone: no copy of it is made anew.
+        let made = 0;
+        const seen = new MutationObserver((l) => { made += l.length; });
+        seen.observe(document.querySelector('.hf-layer'), { subtree: true, childList: true });
+        await new Promise((done) => { setTimeout(done, 400); });
+        seen.disconnect();
+        return { a: of('a'), b: of('b'), c: of('c'), text: { x: (r.left - z.left) / s, top: (r.top - z.top) / s }, made, pages: document.querySelectorAll('.page-sheet').length };
+      });
+      const line = 280 / 15, even = (list) => list.every((p, i) => Math.abs(p.top - Math.min(i * line, list === at.b ? h / 15 : Infinity)) < 4);
+      check(even(at.a) && at.a.every((p) => Math.abs(p.x) < 2), `${what}: the first frame's lines stand one below the other (${at.a.at(-1).top.toFixed(1)}, want ${((lines - 1) * line).toFixed(1)})`);
+      check(even(at.b) && at.b.every((p) => Math.abs(p.x - 2836 / 15) < 2), `${what}: the second frame's lines stand beside them from the same top (${at.b.slice(0, 3).map((p) => p.top.toFixed(1))})`);
+      check(Math.abs(at.b.at(-1).bottom - h / 15) < 2, `${what}: the second frame is as tall as its height once (${at.b.at(-1).bottom.toFixed(1)}, want ${(h / 15).toFixed(1)})`);
+      check(at.c.every((p, i) => Math.abs(p.top - (3000 - 708) / 15 - i * line) < 3), `${what}: a frame placed from the page after text stacks its lines there (${at.c.map((p) => p.top.toFixed(1))})`);
+      check(at.text.top < 5 && at.text.x > 2836 / 15 + 160 - 2, `${what}: the header's text runs beside both frames (${at.text.x.toFixed(1)}, ${at.text.top.toFixed(1)})`);
+      check(![...at.a, ...at.b].some((p) => p.past), `${what}: no frame goes on over the next sheet (${JSON.stringify([...at.a, ...at.b].filter((p) => p.past).slice(0, 2))})`);
+      check(at.pages === 1 && at.made === 0, `${what}: one page, and the zone comes to rest (${at.pages} pages, ${at.made} changes)`);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185) + 3;
@@ -104,6 +155,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { browser, pageErrors } = await openApp(port);
   try {
     await paragraphFrames(browser, port, check, pageErrors);
+    await framesInARow(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();

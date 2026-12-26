@@ -46,8 +46,9 @@ const px = (n: number) => `${Math.round(n * 100) / 100}px`;
 
 // Where a framed paragraph is drawn in a header or footer: `cont` when it continues the
 // frame of the paragraph before (the same attributes), `lead` when no text precedes it
-// in the zone, so a frame placed from the page or margin can still float from there.
-export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; geo: FrameGeometry }): FramePlacement | null {
+// in the zone, so a frame placed from the page or margin can still float from there. `over`
+// lays a frame that would float over the text instead, at the same place (frameDecorations).
+export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; geo: FrameGeometry; over?: boolean }): FramePlacement | null {
   if (f.dropCap && f.dropCap !== 'none') return null;
   const { geo } = at;
   const colW = Math.max(0, geo.pageW - geo.left - geo.right);
@@ -79,6 +80,9 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   else if (R != null) mode = 'right';
   else mode = L! > colW / 2 ? 'span' : 'left';
 
+  const span = mode === 'span';
+  if (at.over && mode !== 'line') mode = 'over';
+
   // Vertically from the paragraph's own place ('text'), or from the page or its top margin;
   // a frame naming no anchor from the margin, as LibreOffice reads it (probed; the spec says page).
   const y = twips(f.y) ?? 0;
@@ -105,13 +109,14 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   if (hv && hRule === 'exact') { style.height = px(hv); style.overflow = 'clip'; }
   else if (hv && hRule === 'atLeast') style['min-height'] = px(hv);
   if (mode === 'over') {
-    Object.assign(style, { position: 'absolute', 'z-index': '1', width, margin: '0' });
+    Object.assign(style, { position: 'absolute', 'z-index': '1', width: span ? `calc(100% - (${Lc}))` : width, margin: '0' });
     if (L != null) style.left = `calc(${Lc})`;
     else if (R != null) style.right = `calc(100% - (${Rc}))`;
     else { style.left = `calc(${a0c} + ${awc} / 2)`; style.translate = `-50% ${shift ?? '0'}`; }
     if (shift && style.translate == null) style.translate = `0 ${shift}`;
     if (!fromText) style.top = yAt;
-    else if (!at.cont) style['margin-top'] = top;
+    // At its own place in the flow, a line's lift (its `top` in the flow) counted in.
+    else Object.assign(style, { top: 'auto', 'margin-top': at.cont ? 'var(--line-shift, 0px)' : `calc(${top} + var(--line-shift, 0px))` });
     return { mode, style, room };
   }
   style['margin-top'] = top;
@@ -133,21 +138,139 @@ export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; g
   return { mode, style, room };
 }
 
-// The zone's top-level framed paragraphs, each decorated with where it stands.
+// What fitFrames reads of a paragraph: its frame's number; the run of frames whose text
+// room two spacers keep, with the frame's side and distances; its height rule; its pull up.
+type FramePart = { g: number; run?: number; side?: 'left' | 'right'; hs?: number; vs?: number; h?: number; exact?: boolean; shift?: number };
+type FramedBlock = { pos: number; size: number };
+type FrameGroup = { frame: FramePr; lead: boolean; run: number; blocks: FramedBlock[]; place: FramePlacement };
+
+// The zone's top-level framed paragraphs, each decorated with where it stands. Paragraphs of
+// one frame are blocks of their own, so what they share (its height, where each begins) comes
+// from fitFrames in variables. A float never stands above one before it: frames following
+// each other lie over the text at their places, and a spacer each side keeps the text clear.
 function frameDecorations(doc: PMNode, geo: FrameGeometry): DecorationSet {
-  const decos: Decoration[] = [];
-  let lead = true, prev = '';
+  const groups: FrameGroup[] = [];
+  let lead = true, prev = '', run = 0;
   doc.forEach((node, pos) => {
     const frame = 'framePr' in node.attrs ? normalizeFramePr(node.attrs.framePr) : null;
     const key = frame ? JSON.stringify(frame) : '';
-    const place = frame && !node.attrs.dropCap ? framePlacement(frame, { cont: key === prev, lead, geo }) : null;
-    prev = place ? key : '';
-    if (!place) { lead = false; return; }
-    if (place.mode === 'line') lead = false;
-    const style = Object.entries(place.style).map(([k, v]) => `${k}: ${v}`).join('; ');
-    decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-frame-place': place.mode, ...(place.room ? { 'data-frame-room': '' } : {}), style }));
+    const place = frame && !node.attrs.dropCap ? framePlacement(frame, { cont: false, lead, geo }) : null;
+    if (!place) { lead = false; prev = ''; run++; return; }
+    const block = { pos, size: node.nodeSize };
+    if (key === prev) groups.at(-1)!.blocks.push(block);
+    else {
+      if (place.mode === 'line') { lead = false; run++; }
+      groups.push({ frame: frame!, lead, run, blocks: [block], place });
+    }
+    prev = key;
+  });
+  const floats = (g: FrameGroup) => g.place.mode === 'left' || g.place.mode === 'right' || g.place.mode === 'span';
+  const crowded = new Set(groups.filter((g, i) => floats(g) && groups.some((o, j) => j !== i && o.run === g.run && floats(o))).map((g) => g.run));
+  const decos: Decoration[] = [];
+  const spaced = new Set<number>();
+  let at = 0;
+  groups.forEach((group, g) => {
+    const { frame, lead, run, blocks } = group, over = crowded.has(run) && floats(group), n = blocks.length;
+    if (over && !spaced.has(run)) {
+      spaced.add(run);
+      decos.push(Decoration.widget(blocks[0].pos, () => frameSpacers(run), { side: -1, key: `frame-spacers-${run}`, ignoreSelection: true }));
+    }
+    const h = twips(frame.h), exact = frame.hRule === 'exact', ruled = n > 1 && !!h && (exact || frame.hRule === 'atLeast');
+    blocks.forEach(({ pos, size }, i) => {
+      const { mode, style, room } = framePlacement(frame, { cont: i > 0, lead, geo, over })!;
+      const id = at++, part: FramePart = { g };
+      if (over) Object.assign(part, { run, side: group.place.mode === 'left' ? 'left' : 'right', hs: twips(frame.hSpace) ?? 0, vs: twips(frame.vSpace) ?? 0 });
+      if (n > 1 && mode === 'over') {
+        const down = `var(--frame-at-${id}, 0px)`;
+        if (frame.vAnchor === 'text') style['margin-top'] = `calc(${px(twips(frame.y) ?? 0)} + ${down} + var(--line-shift, 0px))`;
+        else style.top = `calc(${style.top} + ${down})`;
+        const pull = / (-50%|-100%)$/.exec(style.translate ?? '')?.[1];
+        if (pull) part.shift = pull === '-50%' ? 0.5 : 1;
+      }
+      if (ruled) {
+        for (const k of ['height', 'min-height', 'overflow']) delete style[k];
+        Object.assign(part, { h, exact });
+        if (exact) Object.assign(style, { [i < n - 1 ? 'max-height' : 'height']: `var(--frame-h-${id}, none)`, overflow: 'clip' });
+        else if (i === n - 1) style['min-height'] = `var(--frame-h-${id}, 0px)`;
+      }
+      decos.push(Decoration.node(pos, pos + size, {
+        'data-frame-place': mode, ...(room ? { 'data-frame-room': '' } : {}),
+        ...(over || n > 1 && (ruled || mode === 'over') ? { 'data-frame-part': JSON.stringify(part) } : {}),
+        style: Object.entries(style).map(([k, v]) => `${k}: ${v}`).join('; '),
+      }));
+    });
   });
   return DecorationSet.create(doc, decos);
+}
+
+// The room a run of frames keeps from the text on either side, sized by fitFrames.
+function frameSpacers(run: number): HTMLElement {
+  const box = document.createElement('div');
+  box.contentEditable = 'false';
+  box.style.display = 'contents';
+  for (const side of ['left', 'right']) {
+    const el = box.appendChild(document.createElement('div')), v = (what: string) => `var(--frame-${side}-${what}-${run}, 0px)`;
+    el.dataset.frameSpacer = side;
+    el.style.cssText = `float: ${side}; width: ${v('w')}; height: ${v('h')}; shape-outside: inset(${v('t')} 0 0 0); pointer-events: none`;
+  }
+  return box;
+}
+
+// Sets the variables of the zone's frames of several paragraphs, and of those that follow
+// each other: how far down its frame each paragraph begins, what is left of the frame's
+// height for it, and the spacers' sizes.
+function fitFrames(root: HTMLElement): void {
+  const els = Array.from(root.querySelectorAll<HTMLElement>(':scope > [data-frame-part]'));
+  if (!els.length) return;
+  const set = (name: string, v: number) => {
+    const value = px(v);
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+  };
+  const vars: [string, number][] = [];
+  const scale = root.getBoundingClientRect().width / (root.offsetWidth || 1) || 1;
+  const parts = els.map((el) => JSON.parse(el.dataset.framePart!) as FramePart);
+  const idOf = (el: HTMLElement) => /--frame-(?:at|h)-(\d+)/.exec(el.getAttribute('style') ?? '')?.[1];
+  for (let i = 0; i < els.length;) {
+    const { g, h, exact, shift = 0 } = parts[i], tops: number[] = [], heights: number[] = [];
+    let j = i, y = 0;
+    for (; j < els.length && parts[j].g === g; j++) {
+      const el = els[j], cs = getComputedStyle(el), id = idOf(el), last = parts[j + 1]?.g !== g;
+      const edges = el.offsetHeight - el.clientHeight + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const left = h ? Math.max(0, h - y) : 0;
+      if (h && id) vars.push([`--frame-h-${id}`, Math.max(0, left - edges)]);
+      // Where the height left clips a paragraph, its text's own height counts.
+      const drawn = el.getBoundingClientRect().height / scale;
+      const own = drawn - edges >= parseFloat(cs.maxHeight) - 0.5 ? Math.max(drawn, el.scrollHeight) : drawn;
+      const tall = !exact ? own : last ? left : Math.min(left, own);
+      tops.push(y);
+      heights.push(tall);
+      y += tall;
+    }
+    for (let k = i; k < j; k++) {
+      const id = idOf(els[k]);
+      if (id && els[k].dataset.framePlace === 'over') vars.push([`--frame-at-${id}`, tops[k - i] - shift * (y - heights[k - i])]);
+    }
+    i = j;
+  }
+  for (const [name, v] of vars) set(name, v);
+  const box = root.getBoundingClientRect();
+  for (const spacer of root.querySelectorAll<HTMLElement>('[data-frame-spacer="left"]')) {
+    const run = /-(\d+), 0px/.exec(spacer.getAttribute('style') ?? '')?.[1], from = spacer.getBoundingClientRect().top;
+    const size = { left: { w: 0, h: 0, t: Infinity }, right: { w: 0, h: 0, t: Infinity } };
+    els.forEach((el, i) => {
+      const { run: own, side, hs = 0, vs = 0 } = parts[i];
+      if (String(own) !== run || !side) return;
+      const r = el.getBoundingClientRect(), s = size[side];
+      s.w = Math.max(s.w, (side === 'left' ? r.right - box.left : box.right - r.left) / scale + hs);
+      s.h = Math.max(s.h, (r.bottom - from) / scale + vs);
+      s.t = Math.min(s.t, (r.top - from) / scale - vs);
+    });
+    size.right.w = Math.min(size.right.w, Math.max(0, root.clientWidth - size.left.w));
+    for (const side of ['left', 'right'] as const) {
+      const { w, h, t } = size[side];
+      for (const [what, v] of [['w', w], ['h', h], ['t', h ? Math.max(0, t) : 0]] as const) set(`--frame-${side}-${what}-${run}`, v);
+    }
+  }
 }
 
 // The height the zone's frames placed from the margin keep in its flow (`room`).
@@ -163,14 +286,17 @@ export function frameRoom(root: HTMLElement): number {
 // the text makes a header no taller, but grows by each frame keeping its room. Set on the
 // zone's root as --frame-overhang, which its bottom margin takes back (HeaderFooterLayer.svelte).
 export function fitFrameOverhang(root: HTMLElement): number {
-  const floats = root.querySelector(':scope > :is([data-frame-place="left"], [data-frame-place="right"], [data-frame-place="span"])');
+  fitFrames(root);
+  const floats = root.querySelector(':scope > :is([data-frame-place="left"], [data-frame-place="right"], [data-frame-place="span"]), [data-frame-spacer]');
   let over = 0;
   if (floats) {
     const box = root.getBoundingClientRect();
     const scale = box.width / (root.offsetWidth || 1) || 1;
     const cs = getComputedStyle(root);
     let flow = box.top + (parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth)) * scale, foot = flow;
-    for (const el of Array.from(root.children) as HTMLElement[]) {
+    const spacers = Array.from(root.querySelectorAll<HTMLElement>('[data-frame-spacer]'));
+    for (const el of [...Array.from(root.children) as HTMLElement[], ...spacers]) {
+      if (el.style.display === 'contents') continue;
       const s = getComputedStyle(el);
       if (s.position === 'absolute' || s.display === 'none') continue;
       const bottom = el.getBoundingClientRect().bottom + (parseFloat(s.marginBottom) || 0) * scale;
