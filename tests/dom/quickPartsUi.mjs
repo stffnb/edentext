@@ -150,7 +150,8 @@ async function inTabs(context, url, check, MOD, shot) {
   await dialog.locator('.row').first().waitFor(); // the entries are read from the database
   await dialog.locator('.search').fill('REGARDS closing');
   await dialog.locator('.row').nth(1).waitFor({ state: 'detached' });
-  eq(await dialog.locator('.row .row-text').allInnerTexts(), ['Closing'], 'autotext: the search takes every word, in name or text');
+  // A row is skipped (content-visibility) until its first frame, and innerText reads '' then.
+  eq((await dialog.locator('.row .row-text').allTextContents()).map((t) => t.trim()), ['Closing'], 'autotext: the search takes every word, in name or text');
   await field('name').fill('Regards');
   check(await act('save').isDisabled() && await dialog.locator('[role="alert"]').count() === 1, 'autotext: renaming to a used name is refused');
   await field('name').fill('Ending');
