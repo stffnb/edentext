@@ -76,6 +76,10 @@ export const CASES = {
     at: { STYLE: [1, 32.4, null], OWN: [1, 42.4, null] },
     lines: { STYLE: 35, OWN: 45 },
   },
+  'a line with a boxed run takes the rule and its gap above and below': {
+    docx: { body: p(run('ONE')) + p(run('BOXED', '<w:bdr w:val="single" w:sz="12" w:space="2" w:color="C55A11"/>') + run(' text')) + p(run('NEXT')) },
+    at: { ONE: [1, 25, 24.7], BOXED: [1, 26.2, 30.5], NEXT: [1, 25, 36.1] },
+  },
 };
 
 // Each word asked for: its page from 1 and its corner in mm; and where a block's second line begins.

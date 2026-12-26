@@ -6,7 +6,7 @@ import Strike from '@tiptap/extension-strike';
 import { Extension, type ChainedCommands, type Command } from '@tiptap/core';
 import '@tiptap/extension-text-style';
 import { normalizeColor } from '../../utils/color';
-import { cssBorder } from './tableCellBorders';
+import { cssBorder, parseBorderAttr } from './tableCellBorders';
 import { featuresCss, featuresFromCss } from '../../utils/fontFeatures';
 import { bidiEmbedCss, bidiEmbedFromCss, isBidiEmbed } from '../../utils/bidiEmbed';
 import { normalizeRunRaw } from '../../utils/docxRunRaw';
@@ -528,10 +528,10 @@ export const TextEffects = Extension.create({
             default: null,
             parseHTML: element => element.getAttribute('data-text-border'),
             renderHTML: attributes => {
-              const css = typeof attributes.textBorder === 'string' ? cssBorder(attributes.textBorder) : null;
-              if (!css || css === 'none') return {};
+              const b = parseBorderAttr(attributes.textBorder);
+              if (!b || b === 'none') return {};
               const pad = typeof attributes.textBorderPadding === 'number' ? attributes.textBorderPadding : 0;
-              return { 'data-text-border': attributes.textBorder, style: `border: ${css}; padding: ${pad}pt` };
+              return { 'data-text-border': attributes.textBorder, style: `border: ${cssBorder(attributes.textBorder)}; padding: ${pad}pt; --run-edge: ${b.widthPt + pad}pt` };
             },
           },
           textBorderPadding: {

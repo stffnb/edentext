@@ -1505,20 +1505,22 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
    factor adds or takes truncated towards zero (probed: 0.85 × 276tw sets 235tw, 1.15 × 250tw 287tw).
    As a length it inherits as one, so a run in a size of its own and the list label recompute it, as a
    unitless factor would; a raised run keeps its 0. A fixed spacing is the line's height whatever its
-   runs (probed): a run there takes none of its own (--line-run), which a larger one would grow it by. */
+   runs (probed): a run there takes none of its own (--line-run), which a larger one would grow it by.
+   A box round a run takes its rule and gap (--run-edge) above and below the line in both. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note),
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style]),
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style], [data-text-border], .rb-border:not(.rb-sup, .rb-sub)),
 :where(.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) [style*='font-size']:not(:is(sup, sub, .note-ref) *)),
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before,
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) :is([data-text-scale], .rb-scale)::before {
   line-height: var(--line-run, var(--line-fixed, max(var(--line-min, 0pt), calc(var(--natural-lh)
     + round(down, max(0pt, (var(--line-factor) - 1) * var(--natural-lh)) + 0.001pt, 0.05pt)
-    + round(up, min(0pt, (var(--line-factor) - 1) * var(--natural-lh)) - 0.001pt, 0.05pt)))));
+    + round(up, min(0pt, (var(--line-factor) - 1) * var(--natural-lh)) - 0.001pt, 0.05pt)
+    + 2 * var(--run-edge, 0pt)))));
 }
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) {
   --line-run: initial;
 }
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry) {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry, .note) :is([style*='--natural-line'], [data-char-style], [style*='font-size'], [data-text-border], .rb-border:not(.rb-sup, .rb-sub), [data-text-scale], .rb-scale):not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li, .toc-title, .toc-entry) {
   --line-run: var(--run-fixed);
 }
 /* A line holding only a mark of its own size, past a closing line break: both word processors

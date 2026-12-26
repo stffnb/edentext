@@ -90,7 +90,8 @@ function attrsOf(b: Box, open: boolean, close: boolean): Record<string, string> 
     if (b.pos) style.push(`vertical-align:${Math.round((b.pos / b.scale) * 1000) / 1000}pt`);
   }
   if (b.border) {
-    style.push(`border:${b.border}`, `padding:${b.pad}pt`);
+    cls.push('rb-border');
+    style.push(`border:${b.border}`, `padding:${b.pad}pt`, `--run-edge:${parseFloat(b.border) + b.pad}pt`);
     // Plain black is an automatic line, which the allBlack theme draws light (editor.css).
     if (b.border.endsWith(' #000000')) cls.push('rb-auto-border');
     // Adjacent pieces in one box draw it as one, as LibreOffice merges a run's borders.
