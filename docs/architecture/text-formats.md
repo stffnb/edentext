@@ -61,11 +61,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   becomes that heading, a name the sheet has (Title, Quotations, …)
   its `styleName`, any other style only its formatting. `Normal`'s (or `\deff`'s) font and
   size become Standard's, so its text carries no marks.
-- **Beside these**: languages (`\lang`, `\langfe`, `utils/lcid.ts`; the document's own is `Normal`'s, else `\deflang`), the East Asian font
-  (`\dbch\af`), kerning, emphasis marks, two lines in one, rotated and animated text, a run's box and fitted width; contextual spacing, a
-  paragraph frame (`\posx`…), a drop cap (`\dropcapli`: its letters' paragraph joined to the next); a table's direction, side and padding, a
-  cell's own padding, diagonals and wrap; line numbers, hyphenation, the tab interval, `\rtldoc`; ruby (the `EQ \o\ad(\s\up…)` field).
-  Sides are absolute: right to left, `\qr` is no formatting and `\ql` is.
+- **Beside these**: languages (`\lang`, `\langfe`, `utils/lcid.ts`; the document's own is `Normal`'s, else `\deflang`), the East Asian font (`\dbch\af`), kerning, emphasis marks, two lines in one, rotated and animated text, a run's box and fitted width; contextual spacing, a paragraph frame (`\posx`…), a drop cap (`\dropcapli`: its letters' paragraph joined to the next); a table's direction, side and padding, a cell's own padding, diagonals and wrap; line numbers, hyphenation, the tab interval, `\rtldoc`; ruby (the `EQ \o\ad(\s\up…)` field). Sides are absolute: right to left, `\qr` is no formatting and `\ql` is.
 - **Lists**: `\ls`/`\ilvl` through `\listoverridetable` to `\listtable` (format, start,
   prefix and suffix from `\leveltext`, the bullet), and Word 6's `\pn`; `\listtext` and
   `\pntext` are skipped. A list met again after other blocks counts on (`start`); items
@@ -95,7 +91,8 @@ holds LibreOffice's RTF of the fuzz documents against them, block by block (text
 struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
-Limits: text boxes, frames (`\pos…`), comments, a later section's Limits: text boxes, comments. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
+Limits: text boxes, comments, a later section's page setup and zones,
+character styles by name are not read. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
 
 ## Exporting (`export/textExport.ts`)
 
@@ -130,8 +127,7 @@ which a paste or insertion into a document numbering that level drops), an index
   bookmark is an `id`, so a link within the document lands, in its own window; a space in a
   bookmark's name is `_` in the id. A text box leaves its paragraph for a block beside it
   (`hoistBoxes`), as no paragraph holds blocks. A formula is its MathML, the LaTeX in its annotation and `alttext` (the HTML reader takes any `<math>` as a formula, a web page's too). Headers, footers and comments are left out.
-  A drop cap's letters float over its lines (`dropCaps`; `data-drop-cap` and `data-drop-letters` let the reader take it back). HTML has no tab stops: a block with tabs keeps
-  them (`white-space: pre-wrap`) at one step, its first stop or the page's interval, so right, centre and decimal stops and leaders are lost. Line numbers have no form, as a page breaks its lines anew at every width.
+  A drop cap's letters float over its lines (`dropCaps`; `data-drop-cap` and `data-drop-letters` let the reader take it back). HTML has no tab stops: a block with tabs keeps them (`white-space: pre-wrap`) at one step, its first stop or the page's interval, so right, centre and decimal stops and leaders are lost. Line numbers have no form, as a page breaks its lines anew at every width.
 - **RTF** (`export/rtf.ts`, `rtfDocument`, DOM-free): the page's paper and margins, a
   stylesheet with `Normal` (the default style), `heading 1`–`9` (outline levels; the document's
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
@@ -153,10 +149,7 @@ which a paste or insertion into a document numbering that level drops), an index
   fontwork), so a drawn shape's text is a borderless text box of its own over its text area, wrapping nothing. A shape in line with the text has no RTF form
   LibreOffice reads (`fPseudoInline` ignored, probed): it stands in a band above its paragraph's text, side by side, the paragraph's space before grown by the band.
   LibreOffice reads no arrow heads, dashes or `anchorText`, and turns no text frame.
-  A note in a shape stands beside it, the shape showing its number: LibreOffice drops the document from a `\footnote` in `\shptxt` on (probed), and Word allows
-  none there. A comment stands in one text, the body if any of its range does, and beside a shape without `\shptxt`. `\clpadl` holds the top and `\clpadt` the left, as word processors
-  write and read them (probed). A diagonal goes ahead of the cell's sides: LibreOffice knows neither and gives its line to the side before it. Ruby has an empty result, as LibreOffice shows both.
-  RTF has no word for font features, coloured text outline, shadow and glow, or a language without a number.
+  A note in a shape stands beside it, the shape showing its number: LibreOffice drops the document from a `\footnote` in `\shptxt` on (probed), and Word allows none there. A comment stands in one text, the body if any of its range does, and beside a shape without `\shptxt`. `\clpadl` holds the top and `\clpadt` the left, as word processors write and read them (probed). A diagonal goes ahead of the cell's sides: LibreOffice knows neither and gives its line to the side before it. Ruby has an empty result, as LibreOffice shows both. RTF has no word for font features, coloured text outline, shadow and glow, or a language without a number.
   Limits: without a canvas (tests) an SVG leaves its alt text; a table inside a cell is a nested
   table (`\itap`, `\nestcell`, `\nesttableprops`) at the cell's width, which LibreOffice keeps; a script's own numbering counts in digits. A formula is an `\mmath` group, OMML in control words (`rtfMath`), which LibreOffice opens as a formula (probed), with an `\mmathPict` picture inside it for a reader without RTF math: the browser's own typesetting at the formula's size (`mathPictures`, `formulaPicture.ts`), which LibreOffice and this reader skip (probed).
 - **EPUB 3** (`export/epub.ts`, `epubPackage`): `htmlBody` (the HTML export's blocks) split
