@@ -228,6 +228,8 @@ export type Pop = {
   split: Map<Y.Item, Y.Item>;
   /** Blocks the step moved that another has since turned into one of another kind, by the original. */
   turned: Map<Y.Item, Y.Item>;
+  /** Originals in those, which stay out, with the copies that stand for them. */
+  stood: Copy[];
 };
 
 // `from`: the first element another client put into the block; it and all behind it go back as
@@ -298,7 +300,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
   // Cuts the items where what waits begins and ends.
   for (const { back } of waiting) Y.iterateDeletedStructs(tr, back, () => {});
   const again = copies.restored.get(step);
-  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map() };
+  const pop: Pop = { back: new Spans(), stay: new Spans(), going: Y.createDeleteSet(), again: null, along: [], cut: new Spans(), whole: [], parted: new Map(), split: new Map(), turned: new Map(), stood: [] };
   // An element the pop restores takes its text back from where its first letter stands now; what
   // another client has split off behind it stays split off.
   const firstBox = new Map<Y.Item, Y.Item | null>();
@@ -394,6 +396,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
     else {
       drop(step, src);
       pop.stay.add(end, true);
+      if (now) pop.stood.push({ from: src.id, to: end.id, len: end.length });
       // Right behind the copy or another part of it: one dragged off stays there.
       let l = whole ? here!.left : null;
       while (l?.deleted) l = l.left;
@@ -660,8 +663,17 @@ export function moveFilled(tr: Y.Transaction, pop: Pop, copied: Copied): void {
 export function moveTurned(tr: Y.Transaction, pop: Pop, copied: Copied): void {
   for (const [src, now] of pop.turned) {
     if (now.deleted || adjacent(src, now)) continue;
-    transplant(tr, pop, now, src.parent as Y.AbstractType<any>, src, copied);
+    const to = transplant(tr, pop, now, src.parent as Y.AbstractType<any>, src, copied);
+    src.redone ??= to.id;
     now.delete(tr);
+  }
+  // An earlier step finds the text it wrote by these links.
+  for (const { from, to } of pop.stood) {
+    const src = itemAt(tr, from), at = itemAt(tr, to), end = at && follow(tr, at);
+    if (!src?.deleted || src.redone || !end || end.deleted || end.length !== src.length) continue;
+    src.redone = end.id;
+    const text = boxOf(src), into = boxOf(end);
+    if (text?.deleted && into && src.parent instanceof Y.XmlText && end.parent instanceof Y.XmlText) text.redone ??= into.id;
   }
 }
 
@@ -849,7 +861,10 @@ function revive(tr: Y.Transaction, text: Y.Item): void {
     to = insert(tr, old, parent, old.parent === parent ? old : lastOf(parent));
     giveAttributes(old, to);
   }
-  insert(tr, text, (to.content as Y.ContentType).type, null);
+  const parent = (to.content as Y.ContentType).type;
+  let left = text.left;
+  while (left && follow(tr, left).parent !== parent) left = left.left;
+  insert(tr, text, parent, left && follow(tr, left));
 }
 const lastOf = (type: Y.AbstractType<any>) => { let l = type._start; while (l?.right) l = l.right; return l; };
 

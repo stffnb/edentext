@@ -582,6 +582,7 @@ describe('several changes, all undone by one and then by the other, end at the s
     [0, 'heading0:bravo note0:charlie image1:charlie cut1:charlie'],
     [0, 'list1:lima rows0:lima join1:lima cut1:lima'],
     [0, 'rows0:lima list1:lima cut1:lima'],
+    [1, 'down0:delta-juliet up0:delta-juliet heading1:bravo formula0:charlie'],
   ])('%i first: %s', async (first, script) => {
     open([], START);
     await relay();
