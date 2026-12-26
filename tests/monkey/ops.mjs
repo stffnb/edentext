@@ -534,6 +534,8 @@ export function monkeyOn(page) {
       }
       // The importers keep a frame's distance to a tenth of a millimetre.
       if ((n.type === 'image' || n.type === 'textBox') && typeof n.attrs?.wrapOffsetY === 'number') n.attrs.wrapOffsetY = Math.round(n.attrs.wrapOffsetY * 100) / 100;
+      // Read back, a side float leads its paragraph, where an offset of 0 and none are one place.
+      if ((n.type === 'image' || n.type === 'textBox') && /^(left|right)$/.test(n.attrs?.wrap ?? '') && n.attrs.wrapOffsetY === 0 && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody) delete n.attrs.wrapOffsetY;
       // Word has no anchored drawing inside a text box, so a frame in one goes out inline.
       if (boxed && ext === 'docx' && (n.type === 'image' || n.type === 'textBox') && n.attrs) n.attrs = { ...n.attrs, wrap: null, inFront: null };
       // A block in a box or a cell carries no style name (import/CLAUDE.md), so its chain
