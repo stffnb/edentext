@@ -596,6 +596,8 @@ describe('paragraph frames', () => {
       for (const [k, v] of Object.entries(style)) expect(got.style[k], `${JSON.stringify(f)} ${k}`).toMatch(typeof v === 'string' ? new RegExp(`^${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : v);
     }
     expect(at({ dropCap: 'drop', lines: '3' })).toBeNull();
+    // In line with the text it is a paragraph as wide as the zone's column.
+    expect(at({ wrap: 'auto', vAnchor: 'margin', yAlign: 'inline' })).toBeNull();
     // Placed from the margin (or naming no anchor), a frame keeps its room in the zone's flow.
     expect([undefined, 'margin', 'text', 'page'].map((vAnchor) => at({ wrap: 'auto', y: '1', ...(vAnchor ? { vAnchor } : {}) })!.room))
       .toEqual([true, true, false, false]);

@@ -54,7 +54,7 @@ export function holesOf(view: EditorView, box: HTMLElement, zoneTop: number, pag
       return false;
     }
     const f = node.attrs.framePr as Record<string, string> | null | undefined;
-    if (node.isTextblock && f && !f.dropCap) {
+    if (node.isTextblock && f && !f.dropCap && f.yAlign !== 'inline') {
       const dom = el(), wrap = f.wrap ?? 'auto';
       const tw = (v: string | undefined) => (Number(v) || 0) / 15;
       if (dom instanceof HTMLElement) {
