@@ -2,6 +2,119 @@
 
 <!-- Newest release first. New entries go here: ## [x.y.z] — YYYY-MM-DD -->
 
+## [0.19.0] — 2026-12-27
+
+EdenText 0.19.0 adds more ways to adapt the editor to your work. AutoText entries now have
+categories, a search and files to share them with, frequently used commands can be placed on a
+quick access toolbar or a Favorites tab, and documents can be saved as your own templates.
+Paragraphs and lists can be sorted. The main formatting dialogs apply their changes with OK or
+Apply and discard them with Cancel. DOCX files keep much more when they are opened and saved,
+including theme colours and fonts, table styles, content controls and embedded objects. The
+vector PDF matches the page much more closely, and undo in shared sessions is more reliable.
+
+Thanks to @rkeemink for reporting #83, to @aparnakiranadvocates-ui for #85, and to @arthrod for
+benchmarking EdenText's PDF export against Microsoft Word (#64).
+
+### Added
+- **AutoText**: up to 5,000 entries with categories, search, renaming and replacing. Entries can
+  contain pictures, tables and notes, can be created from the clipboard pane or a form control,
+  and can be exported to a file and imported in another browser (#85)
+- **Quick access toolbar and Favorites tab**: your own selection of commands above the tabs or
+  below the ribbon, and a ribbon tab with groups you name yourself. Both start out empty:
+  right-click a command to add it, or choose and arrange commands in a dialog (#84, #85)
+- **My templates**: File ▸ Save as my template stores a document as a template in the browser.
+  New from template lists your own templates first, with a preview, and lets you rename,
+  download, delete and import them (#85)
+- **Sort**: paragraphs and list items can be sorted from the Home tab, ascending, descending or
+  with further options; in a table, the same button sorts the rows (#85)
+- **Clipboard pane**: a search field, and an option to keep the history after closing, off by
+  default (#85)
+- **Page borders**: distance measured from the text or from the edge of the page; shown on all
+  pages, on the first page only or on all except the first
+- **Sections**: page borders, line numbers and text direction can differ between the sections of
+  DOCX and ODT files, on the page and in the PDF
+- **Frames**: text wraps on both sides of a frame or floating table where the file specifies it
+- **Columns**: page breaks inside a columns section are supported, and long lists continue in the
+  columns of the next page
+- **Lists**: levels without a number, labels that skip a level or use other separators, and legal
+  numbering are displayed and preserved
+- **Track changes**: changes to the formatting of tables, rows and cells and to links are recorded
+  and can be accepted or rejected, also after a DOCX or ODT file is saved and reopened. Compare
+  and Merge report tables that differ only in formatting
+- **Pictures** from DOCX files are displayed with their outline shape, soft edges, glow and
+  duotone effects, and shapes with their picture fills
+- **Tables**: a title and description for screen readers
+- **Notes**: each paragraph of a footnote or endnote keeps its own alignment, spacing, indents,
+  tab stops, shading and borders
+- **Text boxes** that are too small for their text show a mark at the lower edge
+- **Paragraphs**: keeping lines together and widow control can be switched off where the style
+  switches them on
+
+### Changed
+- The Paragraph, Character, Table Properties and Page decoration dialogs apply all changes
+  together with OK or Apply, as a single undo step. Values that differ within the selection are
+  shown blank and stay unchanged unless you edit them
+- Choosing a language in the spell check menu or as the document language in the settings applies
+  it to the whole document, including headers and footers; a submenu applies it to the paragraph
+  or the selection
+- Text in the automatic colour switches between black and white for contrast with a highlight,
+  shading, table cell, text box or page colour, on screen, in print and in the PDF
+- The spelling and grammar settings have moved to Review
+- The Text Direction button appears only with right-to-left text or a right-to-left interface, and
+  Quick Parts no longer repeats the fields, which have their own button next to it
+- Pages have a soft shadow, and the context menu matches the design of the File menu
+- Adding or deleting footnotes in shared documents with many notes is faster, as is opening long
+  columns sections with many pictures
+
+### Fixed
+- DOCX: symbols from Wingdings, Webdings and Symbol (`w:sym`) are displayed and preserved (#83)
+- DOCX: saving preserves theme colours and fonts, table styles, content controls and their data,
+  embedded spreadsheets and equations, unused styles, column widths, and many paragraph, table,
+  section and numbering properties that the editor does not display. Known limits: columns of
+  unequal width are displayed at equal width, and content embedded as HTML, RTF or another
+  document is not imported; a warning now says so
+- DOCX: page breaks before tables, empty paragraphs at the end of notes, and fields without a value
+  are preserved
+- ODT: picture bullets, shape effects, hyphenation settings, the order of comments and the
+  formatting of list labels are preserved
+- DOCX and ODT: floating tables, aligned frames, watermarks, page borders and numbered lists keep
+  their position and appearance; tables of contents and lists of figures keep their formatting,
+  links and options; sections that start in the middle of a page stay there
+- PDF: the vector PDF follows the page breaks, hyphenation and page numbers of the editor much more
+  closely and reproduces headers, footers, footnotes, page borders, line numbers, watermarks, tab
+  stops, text boxes and page colours; long tables repeat their header rows, and no empty pages
+  appear after short documents or within long tables
+- Collaboration: undo preserves much more of what others typed, commented or inserted in the same
+  place, including after sorting, moving and formatting; simultaneous typing in one paragraph no
+  longer splits words or displaces cursors;
+  pictures in headers and footers reach all participants
+- Track changes: rejecting changes restores deleted rows, lists, cleared cells and formatting
+  after pasting, and more list edits are recorded. Pending changes to paragraph, list and style
+  formatting can still be rejected after a DOCX or ODT file is saved and reopened
+- Tables: a table split across pages inside columns is edited, formatted, resized and deleted as
+  a whole; dates are sorted chronologically; clicking a table line places the cursor in the cell;
+  the outer border stays complete when rows and columns are added or deleted
+- Page layout: lines and repeated header rows taller than the page no longer block the layout,
+  long paragraphs break at the correct page end of their section, and text in columns no longer
+  runs into the footnotes. Editing and copying work across page ends in columns, and headings stay
+  with the paragraph that follows them
+- Lists, footnotes and contents: the position of labels, note numbers, shading and leaders is closer
+  to Word and LibreOffice, also in an index set in columns
+- Storage: the editor starts and remains usable when browser storage is full or blocked, and
+  warns that the document is not saved automatically; text the storage refused is offered for
+  recovery at the next start
+- Embedding: fonts that do not finish loading in Firefox no longer delay the host's document, and
+  the start screen can be dismissed with a click when the host page clips the frame
+- RTF: a footnote in a text box or shape no longer cuts off the rest of the document in LibreOffice,
+  and comments and notes in WordArt are preserved. Drop caps, line numbers, text language, table
+  direction and many text effects are written and read
+- Ruby text is no longer missing from RTF, Markdown and plain text files; HTML keeps drop caps and
+  the width of tabs
+- RTF, HTML, Markdown and EPUB: list labels, chapter numbers and index entries match the page;
+  tables in RTF keep their position and borders, and contents entries in HTML and Markdown link to
+  their headings
+- Many smaller fixes to lists, tab stops, frames, fields, columns, the ribbon and dialogs
+
 ## [0.18.0] — 2026-12-21
 
 EdenText 0.18.0 adds Dutch and Persian as interface and document languages. New tools include
