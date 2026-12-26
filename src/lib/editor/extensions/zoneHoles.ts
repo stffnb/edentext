@@ -68,11 +68,11 @@ export function holesOf(view: EditorView, box: HTMLElement, zoneTop: number, pag
   return found.map(({ side, at, top, bottom, sheet }) => ({ side, at: r2(at), top: r2(top), bottom: r2(bottom), sheet }));
 }
 
-/** As the custom property the pass reads: '' where no zone has any. No `;`, which would end its value. */
+/** As the custom property the pass reads: '' where no zone has any. No `;`, which ends its value, nor `+`, which WebKit sets apart. */
 export function writeZoneHoles(sections: SectionHoles[]): string {
   if (!sections.some((s) => s.zones.some((z) => z.length))) return '';
   return sections.map((s) => [`${s.first ? 'f' : ''}${s.even ? 'e' : ''}`, ...s.zones.map((z) => z
-    .map((h) => [SIDES.indexOf(h.side), h.at, h.top, h.bottom, h.sheet ? 1 : 0].join(':')).join('+'))].join('/')).join(',');
+    .map((h) => [SIDES.indexOf(h.side), h.at, h.top, h.bottom, h.sheet ? 1 : 0].join(':')).join('|'))].join('/')).join(',');
 }
 
 export function readZoneHoles(raw: string): SectionHoles[] | null {
@@ -81,7 +81,7 @@ export function readZoneHoles(raw: string): SectionHoles[] | null {
     const [flags, ...zones] = s.split('/');
     return {
       first: flags.includes('f'), even: flags.includes('e'),
-      zones: zones.map((z) => (z ? z.split('+').map((h) => {
+      zones: zones.map((z) => (z ? z.split('|').map((h) => {
         const [side, at, top, bottom, sheet] = h.split(':').map(Number);
         return { side: SIDES[side], at, top, bottom, sheet: sheet === 1 };
       }) : [])),
