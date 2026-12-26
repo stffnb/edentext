@@ -1672,10 +1672,10 @@ function markGrownLines(marked: Transaction, before: PMNode, docs: PMNode[], ste
 function clearCells(tr: Transaction, state: EditorState, author: string): Transaction | null {
   const sel = state.selection;
   if (!(sel instanceof CellSelection)) return null;
-  // Deleting rows, columns or the table takes the cells themselves away: another change.
-  if (tr.steps.some((s, i) => tr.docs[i].resolve((s as ReplaceStep).from ?? 0).depth <= sel.$anchorCell.depth)) return null;
   // At most an empty paragraph goes in: a picture or a table put over the cells is no clearing.
   if (!tr.steps.every((s) => s instanceof ReplaceStep && s.to > s.from && s.slice.content.content.every((n) => n.isTextblock && !n.content.size))) return null;
+  // Deleting rows, columns or the table takes the cells themselves away: another change.
+  if (tr.steps.some((s, i) => tr.docs[i].resolve((s as ReplaceStep).from).depth <= sel.$anchorCell.depth)) return null;
   const marked = state.tr, attrs = revisionAttrs(author);
   sel.forEachCell((cell, pos) => {
     const from = marked.mapping.map(pos + 1), to = marked.mapping.map(pos + cell.nodeSize - 1);
