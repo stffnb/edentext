@@ -345,7 +345,12 @@ class RtfWriter {
           const size = points(a.fontSize);
           if (size) out += `${fs(size)}`;
           if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\rtlch\\ab\\ltrch\\b';
+          else if (a.fontWeight) out += '\\rtlch\\ab0\\ltrch\\b0';
           if (a.fontStyle === 'italic' || a.fontStyle === 'oblique') out += '\\rtlch\\ai\\ltrch\\i';
+          else if (a.fontStyle) out += '\\rtlch\\ai0\\ltrch\\i0';
+          if (a.noUnderline) out += '\\ulnone';
+          if (a.noStrike) out += '\\strike0';
+          if (Number(a.textScale) > 0) out += `\\charscalex${Math.round(Number(a.textScale))}`;
           if (hexColor(a.color)) out += `\\cf${this.color(hexColor(a.color)!)}`;
           if (a.caps === 'uppercase') out += '\\caps';
           else if (a.caps === 'smallCaps') out += '\\scaps';
@@ -721,6 +726,8 @@ class RtfWriter {
     if (a.breakBefore === 'page') out += '\\pagebb';
     if (a.keepNext) out += '\\keepn';
     if (a.keepLines) out += '\\keep';
+    if (typeof a.widowControl === 'boolean') out += a.widowControl ? '\\widctlpar' : '\\nowidctlpar';
+    if (typeof a.noHyphenation === 'boolean') out += a.noHyphenation ? '\\hyphpar0' : '\\hyphpar';
     if (a.dir === 'rtl') out += '\\rtlpar';
     if (hexColor(a.backgroundColor)) out += `\\cbpat${this.color(hexColor(a.backgroundColor)!)}`;
     else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
@@ -781,6 +788,9 @@ class RtfWriter {
     }
     // LibreOffice takes a fill away only where the style's own is not repeated before it.
     if (n.attrs.backgroundColor === 'transparent') style = style.replace(/\\cbpat\d+/g, '');
+    // These two words know no "off": a paragraph without them is not kept.
+    if (n.attrs.keepNext === false) style = style.replace(/\\keepn(?![a-z])/g, '');
+    if (n.attrs.keepLines === false) style = style.replace(/\\keep(?![a-z])/g, '');
     const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}`;
     const text = this.inline(n);
     const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';
@@ -968,8 +978,10 @@ class RtfWriter {
     const filled = weights.map((w) => w || avg);
     const total = filled.reduce((s, w) => s + w, 0) || 1;
     const edges: number[] = [];
+    // As far in from the text's edges as the table's margins put it.
+    const left = twips(Number(table.attrs.marginLeft) || 0), width = textWidth - left - twips(Number(table.attrs.marginRight) || 0);
     let x = 0;
-    for (const w of filled) edges.push(Math.round((x += w) / total * textWidth));
+    for (const w of filled) edges.push(left + Math.round((x += w) / total * width));
     const [pt, pr, pb, pl] = (parseCellPadding(table.attrs.cellPadding) ?? DEFAULT_CELL_PADDING).map(twips);
     const pad = `\\trgaph${pl}\\trpaddl${pl}\\trpaddr${pr}\\trpaddt${pt}\\trpaddb${pb}\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3`;
     const border = '\\brdrs\\brdrw10';
@@ -980,7 +992,8 @@ class RtfWriter {
     const inCell = depth > 1 ? `\\intbl\\itap${depth}` : '\\intbl';
     const cellEnd = depth > 1 ? '\\nestcell' : '\\cell';
     table.forEach((row, _o, r) => {
-      let defs = `\\trowd${pad}\\trleft0${r < header ? "\\trhdr" : ""}`;
+      const high = Math.round((Number(row.attrs.rowHeight) || 0) * 15);
+      let defs = `\\trowd${pad}\\trleft${left}${high ? `\\trrh${row.attrs.fixedHeight ? -high : high}` : ''}${row.attrs.cantSplit ? '\\trkeep' : ''}${r < header ? "\\trhdr" : ""}`;
       let cells = '';
       const cellsIn: PMNode[] = [];
       row.forEach((c) => cellsIn.push(c));
@@ -1012,7 +1025,7 @@ class RtfWriter {
         const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
         if (va) own += va;
         defs += `${own}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
-        const from = col ? edges[col - 1] : 0;
+        const from = col ? edges[col - 1] : left;
         const outer = this.cellWidth;
         this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - pl - pr);
         const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? `${inCell}\\b` : inCell);
@@ -1184,7 +1197,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   });
   const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
   const m = page.margins;
-  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang1024
+  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang1024\\widowctrl
 ${w.fontTable()}
 ${w.colorTable()}
 ${w.stylesheet()}

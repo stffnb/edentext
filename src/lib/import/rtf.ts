@@ -74,7 +74,7 @@ const sameFont = (a?: string, b?: string) => {
 type Underline = StyleLine;
 interface Chars {
   b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
-  f: number; fs: number; cf: number; hl: number; ulc: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number;
+  f: number; fs: number; cf: number; hl: number; ulc: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number; scale: number;
   outl: boolean; shad: boolean; relief: 'embossed' | 'engraved' | null;
   // Text a recorded change deleted: left out, as accepting the changes would.
   del: boolean;
@@ -101,7 +101,7 @@ function shapeWrap(inst: string): Record<string, unknown> {
 interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
-  pagebb: boolean; keepn: boolean; keep: boolean; rtl: boolean; cbpat: number; intbl: boolean;
+  pagebb: boolean; keepn: boolean; keep: boolean; widow: boolean | null; hyph: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   bd: Partial<Record<BorderSide, Border>>;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
 }
@@ -111,9 +111,9 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
   ulldash: { style: 'dashed' }, ulthdash: { style: 'dashed', bold: true }, ulthldash: { style: 'dashed', bold: true },
   ulwave: { style: 'wavy' }, ulhwave: { style: 'wavy', bold: true }, ululdbwave: { style: 'double' },
 };
-const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, outl: false, shad: false, relief: null, del: false });
+const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, scale: 100, outl: false, shad: false, relief: null, del: false });
 const plainPara = (): Para => ({
-  align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, rtl: false,
+  align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
   cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null,
 });
 
@@ -137,7 +137,11 @@ interface ListRef {
   fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
 type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
-interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null }
+interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; bd: Partial<Record<BorderSide, Border>> }
+/** What `\\trowd` opens: the row's own words beside its cells'. */
+interface RowProps { header: boolean; left: number; height: number; keep: boolean; bd: Record<string, Border> }
+const plainCell = (): Omit<CellDef, 'right'> => ({ vmerge: null, hmerge: null, bg: 0, valign: null, bd: {} });
+const plainRow = (): RowProps => ({ header: false, left: 0, height: 0, keep: false, bd: {} });
 
 const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '1' };
 
@@ -145,7 +149,7 @@ const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 
 class Sink {
   entries: Entry[] = [];
   inline: Json[] = [];
-  rows: { cells: Entry[][]; defs: CellDef[]; header: boolean }[] = [];
+  rows: { cells: Entry[][]; defs: CellDef[]; row: RowProps }[] = [];
   cells: Entry[][] = [];
   cell: Entry[] = [];
   breakNext = false;
@@ -172,8 +176,8 @@ class Reader {
   private overrides = new Map<number, { list: number; levels: (Partial<ListLevel> | undefined)[] }>();
   private overrideLevels: (Partial<ListLevel> | undefined)[] = [];
   private rowDefs: CellDef[] = [];
-  private rowHeader = false;
-  private cellDef: Omit<CellDef, 'right'> = { vmerge: null, hmerge: null, bg: 0, valign: null };
+  private row = plainRow();
+  private cellDef = plainCell();
   private openBookmarks: string[] = [];
   private listEnds = new Map<string, number>();
   body = new Sink();
@@ -413,18 +417,19 @@ class Reader {
       case 'pagebb': p.pagebb = on; return;
       case 'keepn': p.keepn = on; return;
       case 'keep': p.keep = on; return;
+      case 'widctlpar': p.widow = true; return;
+      case 'nowidctlpar': p.widow = false; return;
+      case 'hyphpar': p.hyph = on; return;
       case 'rtlpar': p.rtl = true; return;
       case 'ltrpar': p.rtl = false; return;
       case 'cbpat': p.cbpat = n; return;
-      // A paragraph's rules: a side opens a border the words after it describe; a cell's are not read.
+      // A paragraph's rules: a side opens a border the words after it describe, a cell's and a row's too.
       case 'brdrt': case 'brdrl': case 'brdrb': case 'brdrr':
         this.border = p.bd[RTF_SIDE[name]] = { line: null, w: 0, cf: 0 }; return;
       case 'box':
         this.border = { line: null, w: 0, cf: 0 };
         for (const side of Object.values(RTF_SIDE)) p.bd[side] = this.border;
         return;
-      case 'clbrdrt': case 'clbrdrl': case 'clbrdrb': case 'clbrdrr': case 'trbrdrt': case 'trbrdrl': case 'trbrdrb':
-      case 'trbrdrr': case 'trbrdrh': case 'trbrdrv': this.border = null; return;
       case 'brdrs': case 'brdrth': case 'brdrsh': case 'brdrhair': case 'brdrdb': case 'brdrdot': case 'brdrdash':
       case 'brdrdashsm': case 'brdrdashd': case 'brdrdashdd': case 'brdrnone': case 'brdrnil':
         if (this.border) this.border.line = RTF_LINE[name]; return;
@@ -480,6 +485,7 @@ class Reader {
       case 'revised': this.warnings.add(en.importWarn.changesAccepted); return;
       case 'expndtw': c.expnd = n / 20; return;
       case 'expnd': c.expnd = n / 4; return;
+      case 'charscalex': c.scale = n || 100; return;
       // special characters
       case 'emdash': this.text('\u2014'); return;
       case 'endash': this.text('\u2013'); return;
@@ -495,8 +501,15 @@ class Reader {
       case 'zwnj': this.text('\u200c'); return;
       case 'chpgn': this.inline({ type: 'pageNumber' }); return;
       // tables
-      case 'trhdr': this.rowHeader = true; return;
-      case 'trowd': this.rowDefs = []; this.rowHeader = false; this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
+      case 'trhdr': this.row.header = true; return;
+      case 'trleft': this.row.left = n; return;
+      case 'trrh': this.row.height = n; return;
+      case 'trkeep': this.row.keep = true; return;
+      case 'trbrdrt': case 'trbrdrl': case 'trbrdrb': case 'trbrdrr': case 'trbrdrh': case 'trbrdrv':
+        this.border = this.row.bd[name.slice(-1)] = { line: null, w: 0, cf: 0 }; return;
+      case 'clbrdrt': case 'clbrdrl': case 'clbrdrb': case 'clbrdrr':
+        this.border = this.cellDef.bd[RTF_SIDE[name.slice(2)]] = { line: null, w: 0, cf: 0 }; return;
+      case 'trowd': this.rowDefs = []; this.row = plainRow(); this.cellDef = plainCell(); this.border = null; return;
       case 'clvmgf': this.cellDef.vmerge = 'first'; return;
       case 'clvmrg': this.cellDef.vmerge = 'cont'; return;
       case 'clmgf': this.cellDef.hmerge = 'first'; return;
@@ -504,7 +517,7 @@ class Reader {
       case 'clcbpat': this.cellDef.bg = n; return;
       case 'clvertalc': this.cellDef.valign = 'middle'; return;
       case 'clvertalb': this.cellDef.valign = 'bottom'; return;
-      case 'cellx': this.rowDefs.push({ right: n, ...this.cellDef }); this.cellDef = { vmerge: null, hmerge: null, bg: 0, valign: null }; return;
+      case 'cellx': this.rowDefs.push({ right: n, ...this.cellDef }); this.cellDef = plainCell(); this.border = null; return;
       case 'cell': case 'nestcell': this.endCell(name === 'nestcell'); return;
       case 'row': this.endRow(); return;
       // old-style numbering (Word 6/95), in a paragraph's \pn group
@@ -955,6 +968,7 @@ class Reader {
       if (c.shad) ts.shadow = true;
       if (c.relief) ts.relief = c.relief;
       if (c.up) ts.textPosition = c.up;
+      if (c.scale !== 100) ts.textScale = c.scale;
       if (c.expnd) ts.letterSpacing = Math.round(c.expnd * 100) / 100;
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
     }
@@ -1049,6 +1063,8 @@ class Reader {
     sink.breakNext = false;
     if (p.keepn && !heading) attrs.keepNext = true;
     if (p.keep) attrs.keepLines = true;
+    if (p.widow === false) attrs.widowControl = false;
+    if (!p.hyph) attrs.noHyphenation = true;
     if (p.rtl) attrs.dir = 'rtl';
     const bg = p.cbpat ? this.colors[p.cbpat] : null;
     if (bg) attrs.backgroundColor = bg;
@@ -1141,13 +1157,20 @@ class Reader {
   private endRow(): void {
     const sink = this.g.sink;
     if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
-    sink.rows.push({ cells: sink.cells, defs: this.rowDefs, header: this.rowHeader });
+    sink.rows.push({ cells: sink.cells, defs: this.rowDefs, row: this.row });
     sink.cells = [];
+  }
+
+  // How far a body table stands in from the text's edges; a cell's padding beyond them is no indent.
+  private tableMargins(left: number, right: number): Record<string, number> {
+    const { paperw = 12240, margl = 1800, margr = 1800 } = this.page, slack = 150;
+    const free = paperw - margl - margr - right;
+    return { ...(left > slack ? { marginLeft: cm(left) } : {}), ...(free > slack ? { marginRight: cm(free) } : {}) };
   }
 
   closeTable(sink: Sink): void {
     if (sink.cell.length) { sink.cells.push(sink.cell); sink.cell = []; }
-    if (sink.cells.length) { sink.rows.push({ cells: sink.cells, defs: this.rowDefs, header: false }); sink.cells = []; }
+    if (sink.cells.length) { sink.rows.push({ cells: sink.cells, defs: this.rowDefs, row: { ...this.row, header: false } }); sink.cells = []; }
     if (!sink.rows.length) return;
     const rows = sink.rows;
     sink.rows = [];
@@ -1158,11 +1181,21 @@ class Reader {
       r.cells.forEach((_, k) => { x = r.defs[k]?.right ?? x + 1440; edges.add(x); });
     }
     const grid = [...edges].sort((a, b) => a - b);
-    const colWidths = grid.map((e, k) => px(e - (k ? grid[k - 1] : 0)));
+    const left = rows[0].row.left;
+    const colWidths = grid.map((e, k) => px(e - (k ? grid[k - 1] : left)));
+    // A side as the cell or its row states it: none where neither does, nothing for the editor's own grid line.
+    const line = (b: Border | undefined): string | undefined => {
+      const v = b?.line ? borderValue(((b.w || 10) / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : 'none';
+      return v === borderValue(0.5, '#000000') ? undefined : v;
+    };
+    const setLine = (attrs: Record<string, unknown>, side: BorderSide, b: Border | undefined) => {
+      const v = line(b);
+      if (v) attrs[side] = v; else delete attrs[side];
+    };
     const below = new Map<number, Json>();
     const out: Json[] = [];
     // Leading rows marked \trhdr repeat on every page, their cells header cells.
-    const header = rows.findIndex((r) => !r.header);
+    const header = rows.findIndex((r) => !r.row.header);
     const headerRows = header < 0 ? rows.length : header;
     for (const [ri, r] of rows.entries()) {
       const cells: Json[] = [];
@@ -1186,22 +1219,30 @@ class Reader {
         if (def?.vmerge === 'cont' && below.has(startCol)) {
           const origin = below.get(startCol)!;
           origin.attrs!.rowspan = (origin.attrs!.rowspan as number) + 1;
+          setLine(origin.attrs!, 'borderBottom', def.bd.borderBottom ?? r.row.bd[ri === rows.length - 1 ? 'b' : 'h']);
           return;
         }
         const attrs: Record<string, unknown> = { colspan: span, rowspan: 1, colwidth: colWidths.slice(startCol, end + 1) };
         const bg = def?.bg ? this.colors[def.bg] : null;
         if (bg) attrs.backgroundColor = bg;
         if (def?.valign) attrs.verticalAlign = def.valign;
+        const { bd } = r.row, own = def?.bd ?? {};
+        setLine(attrs, 'borderTop', own.borderTop ?? bd[ri ? 'h' : 't']);
+        setLine(attrs, 'borderBottom', own.borderBottom ?? bd[ri === rows.length - 1 ? 'b' : 'h']);
+        setLine(attrs, 'borderLeft', own.borderLeft ?? bd[startCol ? 'v' : 'l']);
+        setLine(attrs, 'borderRight', own.borderRight ?? bd[end === grid.length - 1 ? 'r' : 'v']);
         const content = groupLists(entries, this.listEnds);
         const cell: Json = { type: ri < headerRows ? 'tableHeader' : 'tableCell', attrs, content: content.length ? content : [{ type: 'paragraph' }] };
         if (def?.vmerge === 'first') below.set(startCol, cell);
         else below.delete(startCol);
         cells.push(cell);
       });
-      if (cells.length) out.push({ type: 'tableRow', content: cells });
+      const attrs = { ...(r.row.height ? { rowHeight: px(Math.abs(r.row.height)) } : {}), ...(r.row.height < 0 ? { fixedHeight: true } : {}), ...(r.row.keep ? { cantSplit: true } : {}) };
+      if (cells.length) out.push({ type: 'tableRow', ...(Object.keys(attrs).length ? { attrs } : {}), content: cells });
     }
     const repeat = headerRowAttr(headerRows);
-    if (out.length) sink.entries.push({ table: { type: 'table', ...(repeat ? { attrs: { repeatHeader: repeat } } : {}), content: out } });
+    const attrs = { ...(repeat ? { repeatHeader: repeat } : {}), ...(sink === this.body ? this.tableMargins(left, grid[grid.length - 1]) : {}) };
+    if (out.length) sink.entries.push({ table: { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: out } });
   }
 }
 

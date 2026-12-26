@@ -255,6 +255,31 @@ describe('what a document holds at the formats\' edges', () => {
     expect(back.textContent).toContain('1. no list');
   });
 
+  it('RTF keeps what a style is switched off for, text width, and a table\'s place, lines and row heights', () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph.Loud = { name: 'Loud', parent: null, next: null, para: { keepLines: true, keepNext: true }, text: { bold: true, italic: true, underline: true, strike: true } };
+    const off = { fontWeight: 'normal', fontStyle: 'normal', noUnderline: true, noStrike: true, textScale: 80 };
+    const cell = (attrs: N) => ({ type: 'tableCell', attrs: { colwidth: [150], ...attrs }, content: [{ type: 'paragraph', content: [t('c')] }] });
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', attrs: { styleName: 'Loud', keepLines: false, keepNext: false, widowControl: false, noHyphenation: true }, content: [{ type: 'text', text: 'quiet', marks: [{ type: 'textStyle', attrs: off }] }] },
+      { type: 'table', attrs: { marginLeft: 3, marginRight: 4 }, content: [
+        { type: 'tableRow', attrs: { rowHeight: 80, fixedHeight: true, cantSplit: true }, content: [cell({ borderTop: 'none', borderLeft: '2pt solid #FF0000' }), cell({})] }] },
+      { type: 'paragraph' },
+    ] });
+    const out = rtfDocument(doc, page, { title: 'T' }, sheet);
+    expect(out).not.toMatch(/\\keepn?(?![a-z])[^\n]*quiet/);
+    expect(out).toMatch(/\\ulnone\\strike0[^\n]*quiet/);
+    const [p, table] = importRtf(utf8(out)).content.content as N[];
+    expect(p.attrs).toMatchObject({ widowControl: false, noHyphenation: true });
+    expect(p.content[0].marks.filter((m: N) => m.type !== 'textStyle')).toEqual([]);
+    expect(p.content[0].marks.find((m: N) => m.type === 'textStyle').attrs.textScale).toBe(80);
+    expect(table.attrs).toEqual({ marginLeft: 3, marginRight: 4 });
+    expect(table.content[0].attrs).toEqual({ rowHeight: 80, fixedHeight: true, cantSplit: true });
+    const [first, second] = table.content[0].content.map((c: N) => c.attrs);
+    expect([first.borderTop, first.borderLeft, first.borderRight, second.borderTop]).toEqual(['none', '2pt solid #FF0000', undefined, undefined]);
+    expect(first.colwidth).toEqual(second.colwidth);
+  });
+
   it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
     const rtf = (body: string) => importRtf(utf8(`{\\rtf1\\ansi{\\fonttbl{\\f0 Times;}}${body}}`)).content.content.map((b: N) => b.attrs);
     // The last paragraph has no \\par: Word writes none, nor does the export.

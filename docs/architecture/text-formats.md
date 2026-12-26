@@ -91,7 +91,7 @@ struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
 Limits: text boxes, frames (`\pos…`), comments, a later section's page setup and zones,
-character styles by name, table borders and row heights are not read.
+character styles by name are not read. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
 
 ## Exporting (`export/textExport.ts`)
 
@@ -131,11 +131,11 @@ which a paste or insertion into a document numbering that level drops), an index
   heading styles, else the editor's heading font and sizes) and every other named paragraph style
   in use (`\s10` on), each paragraph repeating its style's formatting as RTF readers expect,
   a character style's on its runs,
-  paragraph alignment, indents, spacing, line spacing, tab stops, rules and their padding, page breaks, a block's font and size;
+  paragraph alignment, indents, spacing, line spacing, tab stops, rules and their padding, page breaks, widow control and hyphenation switched off (`\widowctrl` stands for the file), a block's font and size;
   runs with bold, italic (with `\ab`/`\ai` under `\rtlch`, which right-to-left text reads), underline kinds, strike, sub/superscript, highlight (`\chcbpat`),
   font, size (`\afs` under `\rtlch` too), colour, caps, spacing, hidden, raised, outline, shadow, relief; links (`HYPERLINK`, `\l` to a bookmark),
   bookmarks; lists in `\listtable` (a definition per top-level list in its named list style, each level’s label, start and margin as the editor draws it (`effectiveListLevel`), its levels from the
-  nested lists, `\listtext` as fallback); tables with column widths, the cell padding (`\trpadd*`), merged cells both ways,
+  nested lists, `\listtext` as fallback); what a run switches off over its style, text width; tables at their margins with column widths, row heights, rows kept whole, the cell padding (`\trpadd*`), merged cells both ways,
   shading, a cell's own rules, its unstyled paragraphs without the default style's spacing (as the ODT and DOCX exports), header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
   wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it), a page-anchored one from its page's corner in front of or behind the text, as DOCX has it; footnotes and endnotes
   (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it, the note settings' format, start, restart and footnote place (`\ftnn…`, `\aftnn…`, `\enddoc`; read back too) and the text round the number in the note. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). `tests/lo-roundtrip.test.ts` has LibreOffice
