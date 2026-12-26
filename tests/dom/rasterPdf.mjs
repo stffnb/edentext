@@ -609,7 +609,9 @@ export async function checkVectorNotes({ page: tab, check }) {
     doc.open(); doc.write(html); doc.close();
     await doc.fonts.ready;
     const paper = doc.querySelector('.paper'), sheet = 29.7 / 2.54 * 96 - 4 / 2.54 * 96;
-    paper.style.setProperty('width', `${width}px`, 'important');
+    // The print page is a fraction of a px wider than its text, whose own margin takes that back.
+    const spare = parseFloat(frame.contentWindow.getComputedStyle(doc.querySelector('.tiptap > p')).getPropertyValue('--sec-inset-right')) || 0;
+    paper.style.setProperty('width', `${width + spare}px`, 'important');
     // How many words a line's end parts.
     const parted = (root) => {
       const range = root.ownerDocument.createRange();
@@ -696,7 +698,9 @@ export async function checkVectorFill({ page: tab, check }) {
       doc.open(); doc.write(html); doc.close();
       await doc.fonts.ready;
       const paper = doc.querySelector('.paper');
-      paper.style.setProperty('width', `${document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().width}px`, 'important');
+      // The print page is a fraction of a px wider than its text, whose own margin takes that back.
+      const spare = parseFloat(frame.contentWindow.getComputedStyle(doc.querySelector('.tiptap > p')).getPropertyValue('--sec-inset-right')) || 0;
+      paper.style.setProperty('width', `${document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().width + spare}px`, 'important');
       const [, top, , bottom] = html.match(/@page [^{]*\{ margin: ([\d.]+)cm ([\d.]+)cm ([\d.]+)cm/).map(Number);
       const area = (29.7 - top - bottom) / 2.54 * 96, starts = [], out = [];
       let from = paper.getBoundingClientRect().top;
