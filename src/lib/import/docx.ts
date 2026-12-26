@@ -1783,8 +1783,9 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const t = l === ilvl ? ownLeft : aboveTwip ?? ctx.styles.level(numId, l).leftTwip;
       return t != null ? twipToCm(t) : (l + 1) * LIST_LEFT_STEP_CM;
     };
-    const above = ilvl === 0 ? 0 : leftCm(ilvl - 1);
-    const extra = round2(Math.max(-LIST_LEFT_STEP_CM - above, leftCm(ilvl) - above - LIST_LEFT_STEP_CM));
+    const above = ilvl === 0 ? 0 : round2(leftCm(ilvl - 1));
+    // Each indent is rounded whole, so the steps' roundings do not add up over the levels.
+    const extra = round2(Math.max(-LIST_LEFT_STEP_CM - above, round2(leftCm(ilvl)) - above - LIST_LEFT_STEP_CM));
     if (extra !== 0) attrs.indent = extra;
   }
   if (def.rightAligned) attrs.markerAlign = 'right';
@@ -2427,7 +2428,7 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     const fixed = fixedLabel(def);
     const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
     const level: ListLevelStyle = { kind: bullet ? 'bullet' : 'number' };
-    const leftCm = def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM;
+    const leftCm = round2(def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM);
     const extra = round2(leftCm - prevLeftCm - LIST_LEFT_STEP_CM);
     if (extra) level.indentCm = extra;
     prevLeftCm = leftCm;

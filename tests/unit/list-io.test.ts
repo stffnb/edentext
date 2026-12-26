@@ -266,6 +266,15 @@ describe('list level indents', () => {
     const top = listOf(d);
     return [top, top.content[0].content[1]].map((l) => l.attrs?.indent ?? null);
   };
+  // 570 and 1526 twips: 1.0054 and 2.6917 cm, whose steps rounded one by one end at 2.70.
+  it('stand within a rounding of the file on every level', () => {
+    const lvl = (l: number, left: number) => `<w:lvl w:ilvl="${l}"><w:numFmt w:val="bullet"/><w:lvlText w:val="*"/><w:pPr><w:ind w:left="${left}" w:hanging="360"/></w:pPr></w:lvl>`;
+    const doc = imported(numItem('one', NUM()) + numItem('two', NUM().replace('w:ilvl w:val="0"', 'w:ilvl w:val="1"')),
+      { numbering: `<w:abstractNum w:abstractNumId="0">${lvl(0, 570)}${lvl(1, 1526)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>` }).content as N;
+    const [one, two] = levels(doc);
+    expect(one).toBeCloseTo(-0.26, 5);
+    expect(two).toBeCloseTo(0.41, 5);
+  });
   // Level 1 off the base, level 2 off its own base: left of it, or left of level 1 itself.
   it.each([[0.5, -0.6], [0.5, -1.9]])('round-trip per level through both formats (%s, %s)', async (one, two) => {
     const doc = { type: 'doc', content: [{ type: 'bulletList', attrs: { indent: one }, content: [
