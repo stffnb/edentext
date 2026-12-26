@@ -104,12 +104,11 @@ notes added at once make two sections Yjs can hold and the projection keeps.
 them (`fillOf`); the repair plugin, ordered first, appends the fill (`fillShort`): never a deletion,
 so a third client's item stays, unless all entries were selected and the container went whole. A note section whose last note goes, by whomever, stays in the shared document, undrawn (`shared` in `yjsRepair.ts`): another's new or restored note goes into it.
 
-`collab-repair.test.ts` relays three clients' conflicting edits (a column and a row, two
-first footnotes, typing) in random orders: one doc everywhere, the repairs in it once, and
-nothing written by any client but the repairer after its own edits; emptied lists and tables
-(also with a third client adding) end unpaused, equal and complete. Typing into a cell
-only the overlay pads shows at once and arrives once, whether the repairer writes or B
-takes over from one that is gone; B's undo takes back the text and keeps the cell.
+`collab-repair.test.ts` relays three clients' conflicting edits (a column and a row, two first footnotes, typing) in
+random orders: one doc everywhere, the repairs in it once, and nothing written by any client but the repairer after
+its own edits; emptied lists and tables (also with a third client adding) end unpaused, equal and complete. Typing
+into a cell only the overlay pads shows at once and arrives once, whether the repairer writes or B takes over from one
+that is gone; B's undo takes back the text and keeps the cell.
 
 ### Binding guard
 
@@ -125,14 +124,12 @@ fails on a pause; `session.mjs` puts an unknown element into the body and sees b
 
 ### Restored items (`editor/yjsRedo.ts`)
 
-Yjs 13.6.33's undo traces a restored item's left and right neighbours separately through
-the copies earlier undos made (yjs#823, open). After a copy was split, both can reach one
-item, so the restored item gets an origin right of its right origin: the undoing client
-placed it after `left`, every peer and a reload of its own state elsewhere. A's undo of a
-join after a split's undo gave `…lazy dog.` on A and `…lazy og.d` on B, the same state
-vectors and delete sets, with `gc` off too. `yjsRedo.ts` wraps `Item.integrate` in undo
-transactions: if `right` is not reachable from `left`, the item goes directly after `left`
-(the fallback proposed upstream, PR #795), which every replica decodes alike.
+Yjs 13.6.33's undo traces a restored item's left and right neighbours separately through the copies earlier undos made
+(yjs#823, open). After a copy was split, both can reach one item, so the restored item gets an origin right of its
+right origin: the undoing client placed it after `left`, every peer and a reload of its own state elsewhere. A's undo
+of a join after a split's undo gave `…lazy dog.` on A and `…lazy og.d` on B, the same state vectors and delete sets,
+with `gc` off too. `yjsRedo.ts` wraps `Item.integrate` in undo transactions: if `right` is not reachable from `left`,
+the item goes directly after `left` (the fallback proposed upstream, PR #795), which every replica decodes alike.
 **Copies cut up or collected.** Yjs goes on behind the item a neighbour's copy starts with, so once an edit had cut that copy up, a restored letter came back in the middle of it: `alignBeside` (`yjsMoves.ts`) first cuts the texts a step restores in, and their copies, to equal parts. The trail of copies can also end at a `GC` struct, where Yjs threw in the middle of the undo and the step was lost: nothing keeps a copy of text no step holds, and clearing the redo stack lets go of all a cleared step's items stood in. `keepSteps` keeps what the steps left still need; `yjsRedo.ts` gives `GC` the fields the neighbour traces read, so they pass on; `dropLost` (`yjsRestore.ts`) takes out of a popped step what stood in a collected paragraph, and the rest goes back.
 **Undoing a move (`editor/yjsRestore.ts`).** An Enter, a join or a heading deletes text and writes it again, so its undo restored the originals even where the other client had since undone, redone or deleted the copy: that text came back, doubled or at the paragraph's end. Each step on the stacks knows its copies (`Copies`). Only a step another's change reached is repaired so (`reached`, `yjsTouched.ts`): it wrote or deleted another's text, or a remote change, or a repair after one, has since touched a block it worked in, or an element it deleted text from is gone for good; every other step goes back by Yjs alone. A pop (`planPop`, inside its own transaction) moves back what still stands in them, whoever's text; does not restore what others took out; leaves what they moved on (their own Enter inside it); takes along what came to stand among the copies (`carryAlong`); moves an element the other put among them, with all behind it, to the same place in the block that comes back (`moveParted`), as well as the bounds of the other's marks (a comment, a bookmark, a recorded change) and what the other set on the block (`keepAttributes`); and restores text and paragraphs beside where their neighbours stand now (`placeRestored`, `placeElements`). `linkRestored` recognises another's restored text by the deleted original it is written before, two letters or more. Typing goes directly behind the live letter before the caret, not past deleted text there (`yjsRedo.ts`); a rescue's or repair's write keeps Yjs's place, so what an undo restores there stays before it. Text split by the columns flow alone still goes back, and a part the flow split off goes once empty, also one an undo had brought back (`Moves.restored`); a block another removed once this client had emptied it is made anew for its text (`revive`). What the rescue writes again stays with its step, and it also moves text this client's own undo put back. Known loss: B undoes the Enter that made a paragraph while A, at the same moment, redoes typing in it; the redone text can go with the paragraph. `collab-undo-moves.test.ts` holds the sequences. A copy goes only once its original stands again (`isBack`): Yjs also restores into a deleted block, so a paragraph whose list or cell is gone comes back beside its text. **What has no place yet.** What a client deleted from an element another then took out cannot go back, and Yjs spent the undo on nothing. It waits (`homeless`) and goes in once that element is back (`bringHome`, in a transaction of its own; the step takes it along). What the step had typed or rewritten beside it leaves then, text it moved there from elsewhere stays, and a note waits for its anchor. **What another's undo put back** is a new block to everyone else: undoing one's own list around it wrote the text a second time. `linkRestored` (`yjsMoves.ts`) links a block that came back whole, with its text, marks and attributes, to the deleted one it stands before; `keepOwn` keeps a deleted block holding this client's text from being collected until then. Its rescue stays with the client that undid. Two clients rebuilding one paragraph at the same moment still leave it twice. Where an earlier step of the same client then restores the original of a waiting copy, that one goes back with what held it and the copy waits no more (`planPop`, `release`). A block this client moved after the other's sort stays where the other's undo of that sort put it back (`putBack`): it already stands where it stood before both. A block the other wrote again (a heading, set or undone) counts as the one it was when a sort or move beside it goes back (`standIn`). One the other only parted with an Enter goes back to its place all the same, and undoing that Enter follows it there (`revive`).
 
