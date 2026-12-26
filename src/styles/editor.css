@@ -1114,6 +1114,19 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-outlined .textbox-content {
   pointer-events: none;
 }
+/* A frame taller than its page is cut off at the page's text area (cutTallFrames). A picture
+   shows whole while selected, to be resized; a box's text scrolls to the caret. */
+.paper .tiptap .image-node[data-frame-cut] { max-height: var(--frame-cap); }
+.paper .tiptap .image-node[data-frame-cut]:not(.image-selected) { overflow: clip; }
+.paper .tiptap .image-node[data-frame-cut] > .image-rotor { top: var(--frame-mid); }
+.paper .tiptap .textbox-node[data-frame-cut] > .textbox-rotor {
+  height: var(--frame-cap) !important;
+  min-height: 0 !important;
+}
+.paper .tiptap .textbox-node[data-frame-cut] > .textbox-rotor > .textbox-content {
+  max-height: 100%;
+  overflow: hidden !important;
+}
 /* A line is hit along its stroke, widened by a transparent path of its own. */
 .paper .tiptap .textbox-is-line .textbox-line path {
   pointer-events: stroke;

@@ -6,8 +6,8 @@
 // until a second page and Backspace takes it away again. A line taller than a page, or a
 // reference wrapping over more than one, stays on the page it opens; the text goes on below it.
 // Blocks longer than a page fill their own section's text area on every page, also below a
-// break of their own or with text beside a frame, and leave the notes their room. What follows a
-// frame longer than a page stands right below it; a word broken over a page end keeps its hyphen.
+// break of their own or with text beside a frame, and leave the notes their room. A frame
+// longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
 // A tall picture goes in at a size that fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
@@ -200,18 +200,25 @@ async function opened(browser, port, pageErrors, name, content, keys = {}) {
   return { page, close: () => context.close() };
 }
 
-// What follows a frame taller than a page stands right below it, or opens the next page where
-// the frame ends too far down for it.
+// A frame taller than a page is cut at the end of its text area and what follows opens the next
+// page; a box over the text that would run off its sheet moves up.
 export async function belowFrames(browser, port, check, pageErrors) {
   const box = (height) => ({ type: 'textBox', attrs: { width: 640, height, wrap: 'topBottom', align: 'left' }, content: plain(20) });
   const frame = (height) => p([box(height)]);
   const heading = { type: 'heading', attrs: { level: 2 }, content: [t('after')] };
-  for (const [name, content, below = 2] of [
-    ['a heading', [...plain(4), frame(1500), heading, ...plain(3)]],
-    ['a paragraph', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)]],
-    ['an empty paragraph and a heading', [...plain(4), frame(1500), p([]), heading, ...plain(3)]],
-    ["the text of the frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
-    ['a heading with no room left', [...plain(4), frame(2030), heading, ...plain(3)], 0],
+  const diamond = { type: 'textBox', attrs: { width: 144, height: 96, wrap: 'inline', shapeKind: 'diamond', paddingCm: 0.15 }, content: plain(26) };
+  const over = { type: 'textBox', attrs: { width: 300, height: 60, wrap: 'through' }, content: plain(30) };
+  const tall = { type: 'textBox', attrs: { width: 400, height: 60, wrap: 'inline' }, content: plain(80) };
+  // `page`: the sheet what follows the frame stands on, at its top where `top`.
+  for (const [name, content, page_, top = true] of [
+    ['a heading below a frame longer than a page', [...plain(4), frame(1500), heading, ...plain(3)], 3],
+    ['a paragraph below a frame longer than a page', [...plain(4), frame(1500), p(`after ${words(60)}`), ...plain(3)], 3],
+    ["the text of the long frame's own paragraph", [...plain(4), p([box(1500), t(`after ${words(500)}`)]), p('end')], 3],
+    ['a paragraph below a box whose text is longer than a page', [...plain(4), p([tall]), p('after')], 3],
+    ['a paragraph below a picture longer than a page', [...plain(4), p([{ type: 'image', attrs: { src: PNG, width: 300, height: 1500 } }]), p('after')], 3],
+    // It grows in steps, each as its text area shrinks: the last one counts.
+    ['a paragraph below a shape grown by its text', [...plain(4), p([diamond]), p('after')], 3],
+    ['the anchor of a box over the text that would run off the sheet', [...plain(40), p([over, t('after')])], 1, false],
   ]) {
     const { page, close } = await opened(browser, port, pageErrors, name, content);
     try {
@@ -220,20 +227,21 @@ export async function belowFrames(browser, port, check, pageErrors) {
         const root = document.querySelector('.tiptap-host .tiptap');
         const range = document.createRange();
         range.selectNodeContents([...root.querySelectorAll('p, h2')].filter((b) => !b.closest('.textbox-node') && b.textContent.includes('after')).at(-1));
-        const end = root.querySelector('.textbox-node').getBoundingClientRect().bottom, line = [...range.getClientRects()].find((r) => r.width > 1 && r.bottom > end);
-        const sheet = sheets.findIndex((s) => line.top >= s.top && line.bottom <= s.bottom);
-        return { pages: sheets.length, sheet: sheet + 1, gap: Math.round(line.top - end), top: Math.round(line.top - sheets[sheet]?.top) };
+        const f = root.querySelector('.textbox-node, .image-node'), box = f.getBoundingClientRect();
+        const line = [...range.getClientRects()].find((r) => r.width > 1 && r.height < 60 && !(r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && f.dataset.wrap !== 'through'));
+        const on = (r) => sheets.findIndex((s) => r.top >= s.top - 1 && r.bottom <= s.bottom + 1) + 1;
+        const cut = f.matches('.image-node') || getComputedStyle(f.querySelector('.textbox-content')).overflowY !== 'visible'
+          || f.querySelector('.textbox-content').scrollHeight <= box.height + 1;
+        return { pages: sheets.length, sheet: on(line), top: Math.round(line.top - sheets[on(line) - 1]?.top), frame: on(box), cut };
       });
-      check(below ? got.pages === below && got.sheet === 2 && got.gap > -4 && got.gap < 50 : got.pages === 3 && got.sheet === 3 && Math.abs(got.top - 78) < 12,
-        `${name} below a frame longer than a page ${below ? 'follows it directly' : 'opens the next page'} (${JSON.stringify(got)})`);
+      check(got.pages === page_ && got.sheet === page_ && got.frame > 0 && got.cut && (!top || Math.abs(got.top - 78) < 12),
+        `${name} ${top ? 'opens the next page' : 'keeps it on the page'}, no frame past its sheet (${JSON.stringify(got)})`);
     } finally {
       await close();
     }
   }
 }
 
-// A word hyphenated over a page end keeps its hyphen, right behind its first letters: on the
-// page and in the vector PDF. Beside pictures the layout settles there at once.
 export async function hyphenAtPageEnd(browser, port, check, pageErrors) {
   const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities '.repeat(150);
   const keys = { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-US' };
