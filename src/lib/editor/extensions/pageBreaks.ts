@@ -1423,6 +1423,8 @@ type Leaf = {
   // first leaf, rowStart = the row's first cell, rowEnd = last leaf of the last cell.
   cellStart?: boolean;
   rowStart?: boolean;
+  // On the first leaf of a row taller than a page: the break before the whole row.
+  tallRow?: Leaf;
   rowEnd?: boolean;
   // A row that may break across pages: its cells' leaves, each cell flowing from the row
   // top. Read only when the whole row does not fit the rest of its page.
@@ -2013,7 +2015,10 @@ export const PageBreaks = Extension.create({
             // spacer before the wrapper (otherwise the table's top would be
             // orphaned above an in-table gap).
             if (leaf.tableRow.isFirstRow) {
-              return { docPos: preLeafDocPos(leaf.tableRow.wrapperEl), row: null };
+              // A fragment that opens with the table goes along: the columns flow cuts it anew,
+              // and a spacer inside it would end up in the fragment before.
+              const { wrapperEl } = leaf.tableRow, lone = wrapperEl.closest<HTMLElement>('[data-col-lone]');
+              return { docPos: preLeafDocPos(lone && !previousNonSpacerSibling(wrapperEl) ? lone : wrapperEl), row: null };
             }
             // Later rows → a spacer <tr> before the row pushes it (and the rows
             // after it) to the next page while the table stays one element.
@@ -2658,6 +2663,8 @@ export const PageBreaks = Extension.create({
                   tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows },
                   forceBreakBefore: tr.dataset.cantSplit === 'true' || freshPage || broken,
                 });
+              } else if (leaves[start]) {
+                leaves[start].tallRow = { el: tr, kind: 'atomic', naturalTop: rowTop, naturalHeight: 0, tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows }, forceBreakBefore: true };
               }
               seenRealRow = true;
               realRow++;
@@ -3414,6 +3421,18 @@ export const PageBreaks = Extension.create({
                     i--;
                     continue;
                   }
+                }
+              }
+
+              // A row taller than a page opens the next one where a cell's first line has no room here.
+              if (leaf.tallRow && !leaf.sectionStart && !leaf.forceBreakBefore && effectiveTop > contentStart + 0.5) {
+                const lead = leaf.tallRow, end = leaves.findIndex((l, k) => k >= i && l.rowEnd);
+                const least = Math.max(...leaves.slice(i, end + 1).map((c) => (c.cellStart ? c.naturalTop - lead.naturalTop + leastOf(c) : 0)));
+                leaf.tallRow = undefined;
+                if (least > contentEnd - lead.naturalTop - cumulativeShift) {
+                  leaves.splice(i, 0, lead);
+                  i--;
+                  continue;
                 }
               }
 

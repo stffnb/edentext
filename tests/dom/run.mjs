@@ -34,7 +34,7 @@ import { bandScroll } from './bandScroll.mjs';
 import { classicScrollbar } from './classicScrollbar.mjs';
 import { readGate } from './readGate.mjs';
 import { docxPlaces } from './docxPlaces.mjs';
-import { paragraphFrames } from './paragraphFrames.mjs';
+import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
@@ -42,7 +42,7 @@ import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4589,6 +4589,8 @@ try {
     await docxPlaces(browser, PORT, check, pageErrors).catch((err) => check(false, `DOCX places threw: ${err.message ?? err}`));
     // A header's paragraph frame stands where the file places it, the address beside it and the body under the address (paragraphFrames.mjs).
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
+    // Frames that follow each other in a header stand side by side, one height each, and end with the sheet.
+    await framesInARow(browser, PORT, check, pageErrors).catch((err) => check(false, `frames in a row threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
@@ -4614,6 +4616,8 @@ try {
     await hiddenBoxText(browser, PORT, check, pageErrors).catch((err) => check(false, `hidden box text threw: ${err.message ?? err}`));
     await emptyPaper(browser, PORT, check, pageErrors).catch((err) => check(false, `empty paper threw: ${err.message ?? err}`));
     await tallRowInColumns(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row in columns threw: ${err.message ?? err}`));
+    // One that starts where no line of it fits leaves no edge on the page it moves from.
+    await tallRowAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row at a page's end threw: ${err.message ?? err}`));
     await tallRows(browser, PORT, check, pageErrors).catch((err) => check(false, `tall rows threw: ${err.message ?? err}`));
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));
     await insertedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `inserted pictures threw: ${err.message ?? err}`));

@@ -6132,8 +6132,17 @@ export function docxStyleId(name: string, sheet: StyleSheet = exportSheet): stri
   return idsOf(sheet, 'paragraph').get(name) ?? baseStyleId(name, 'paragraph');
 }
 
+// The ids of Word's own note styles: a note and its anchor name them, whoever defines them.
+const NOTE_STYLE_IDS: Partial<Record<IdFamily, Record<string, string>>> = {
+  paragraph: { 'footnote text': 'FootnoteText', 'endnote text': 'EndnoteText' },
+  character: { 'footnote reference': 'FootnoteReference', 'endnote reference': 'EndnoteReference' },
+};
+const noteStyleId = (name: string, family: IdFamily): string | undefined => NOTE_STYLE_IDS[family]?.[name.toLowerCase()];
+
 // Word's id for the styles of its indexes: a style's update goes by it as by the name.
 const baseStyleId = (name: string, family: IdFamily): string => {
+  const note = noteStyleId(name, family);
+  if (note) return note;
   const toc = family === 'paragraph' ? /^toc ([1-9])$/.exec(wordIndexName(name)) : null;
   return toc ? `TOC${toc[1]}` : family === 'paragraph' && name === 'table of figures' ? 'TableofFigures' : plainStyleId(name);
 };
@@ -6155,7 +6164,9 @@ function idsOf(sheet: StyleSheet, family: IdFamily): Map<string, string> {
   let ids = cache[family];
   if (ids) return ids;
   ids = new Map();
-  const taken = new Set(['Normal', 'TableNormal']);
+  // The note styles' ids are theirs alone, held by the document or not.
+  const taken = new Set(['Normal', 'TableNormal', ...Object.values(NOTE_STYLE_IDS).flatMap((of) => Object.values(of))]);
+  const notes = new Set<string>();
   if (family === 'table' || family === 'list') {
     for (const id of idsOf(sheet, 'paragraph').values()) taken.add(id);
     for (const name of Object.keys(sheet.character ?? {})) taken.add(docxCharStyleId(name, sheet));
@@ -6166,7 +6177,8 @@ function idsOf(sheet: StyleSheet, family: IdFamily): Map<string, string> {
   for (const name of [...names.filter(own), ...names.filter((n) => !own(n))]) {
     const base = baseStyleId(name, family);
     let id = base;
-    for (let i = 1; taken.has(id); i++) id = `${base}${i}`;
+    if (noteStyleId(name, family) === base && !notes.has(base)) notes.add(base);
+    else for (let i = 1; taken.has(id); i++) id = `${base}${i}`;
     taken.add(id);
     ids.set(name, id);
   }
@@ -6452,11 +6464,30 @@ function withStyleRaw(stylesXml: string, id: string, raw: string): string {
   return stylesXml.slice(0, at) + next + stylesXml.slice(end);
 }
 
+// The library defines these whether or not the document does: the document's own definition
+// stands alone, by id and by name, as a reader takes either of two styles of one name.
+// `own` holds the document's ids; the library's styles come first.
+function dropDoubledStyles(stylesXml: string, own: Set<string>): string {
+  const all = stylesXml.match(/<w:style [\s\S]*?<\/w:style>/g) ?? [];
+  const idOf = (style: string) => /w:styleId="([^"]*)"/.exec(style)?.[1] ?? '';
+  const nameOf = (style: string) => (/<w:name w:val="([^"]*)"/.exec(style)?.[1] ?? '').toLowerCase();
+  const last = new Map(all.map((style, i) => [idOf(style), i]));
+  const names = new Set(all.filter((style) => own.has(idOf(style))).map(nameOf));
+  const doubled = all.filter((style, i) => {
+    const id = idOf(style);
+    if (own.has(id)) return last.get(id) !== i;
+    // A note text's character half goes with the style it is linked to.
+    return !FACTORY_SLOTS[id] && (names.has(nameOf(style)) || (/^(Foot|End)noteTextChar$/.test(id) && own.has(id.slice(0, -4))));
+  });
+  for (const style of doubled) stylesXml = stylesXml.replace(style, '');
+  return stylesXml;
+}
+
 // Table and numbering styles are spliced post-pack: handing them to the library as
 // importedStyles makes its Styles merge drop the factory set — w:docDefaults included.
 function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<string>, flow: Map<string, string> = new Map()): Uint8Array {
   const files = unzipSync(bytes);
-  let stylesXml = strFromU8(files['word/styles.xml']);
+  let stylesXml = dropDoubledStyles(strFromU8(files['word/styles.xml']), own);
   for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
   for (const st of Object.values(exportSheet.paragraph)) {
     const raw = paraRawPayload(st.para.docxParaRaw, st.para, resolveStyle(exportSheet, st.name).para);

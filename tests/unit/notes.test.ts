@@ -18,6 +18,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { insertableBlocks } from '../../src/lib/utils/insertDocument';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { setStyleSheet } from '../../src/lib/styles/sheet.svelte';
 
 const REF = (id: string, kind: 'footnote' | 'endnote', chapter = 0, section = 0, custom: string | null = null): NoteRefInfo =>
   ({ id, kind, pos: 0, chapter, section, custom });
@@ -673,4 +674,41 @@ it('a note in a style without an indent keeps the hang it is drawn with, in eith
   // Quotations names an indent of its own, which stands.
   for (const back of [importOdt(await buildOdt(doc, ...args)), importDocx(await buildDocx(doc, ...args))])
     expect(own(back.content)).toEqual([{ indent: 0.6, indentFirst: -0.6 }, {}]);
+});
+
+it("a file's own note styles are the only ones of their name, for its notes and new ones", async () => {
+  const st = (type: string, id: string, name: string, props: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${props}</w:style>`;
+  const styles = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+    + ['Footnote', 'Endnote'].map((n) => st('paragraph', `${n}Text`, `${n.toLowerCase()} text`, '<w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="18"/></w:rPr>')
+      + st('character', `${n}Reference`, `${n.toLowerCase()} reference`, '<w:rPr><w:b/><w:vertAlign w:val="superscript"/></w:rPr>')).join('')
+    + st('paragraph', 'ListParagraph', 'List Paragraph', '<w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr>')
+    + st('character', 'Hyperlink', 'Hyperlink', '<w:rPr><w:i/></w:rPr>');
+  const kinds = ['footnote', 'endnote'] as const;
+  const body = `<w:p><w:pPr><w:pStyle w:val="ListParagraph"/></w:pPr><w:r><w:t>x</w:t></w:r>${kinds.map((k) => `<w:r><w:rPr><w:rStyle w:val="${k === 'footnote' ? 'Foot' : 'End'}noteReference"/></w:rPr><w:${k}Reference w:id="2"/></w:r>`).join('')}<w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>y</w:t></w:r></w:p>`;
+  const part = (k: string) => `<w:${k}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${k} w:id="2"><w:p><w:pPr><w:pStyle w:val="${k === 'footnote' ? 'Foot' : 'End'}noteText"/></w:pPr><w:r><w:t>Old</w:t></w:r></w:p></w:${k}></w:${k}s>`;
+  const read = importDocx(docxOf(body, { styles, files: Object.fromEntries(kinds.map((k) => [`word/${k}s.xml`, part(k)])) }));
+  setStyleSheet(read.styles);
+  const editor = new Editor({ element: document.createElement('div'), extensions, content: read.content as never });
+  for (const kind of kinds) { editor.commands.setTextSelection(1); editor.commands.insertNote(kind); }
+  // On the page, too, a new note looks as the file's do.
+  expect((editor.getJSON() as any).content.at(-1).content.map((n: any) => n.attrs.styleName).sort()).toEqual(['endnote text', 'endnote text', 'footnote text', 'footnote text']);
+  const saved = unzipSync(await buildDocx(editor.getJSON() as never, undefined, 'portrait', undefined, null, 'A4', read.styles));
+  editor.destroy();
+  setStyleSheet(builtinStyleSheet());
+  const all = strFromU8(saved['word/styles.xml']).match(/<w:style [\s\S]*?<\/w:style>/g)!;
+  const of = (re: RegExp) => all.map((s) => re.exec(s)?.[1] ?? '');
+  const ids = of(/w:styleId="([^"]*)"/), names = of(/<w:name w:val="([^"]*)"/).map((n) => n.toLowerCase());
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(new Set(names).size).toBe(names.length);
+  for (const kind of kinds) {
+    const xml = strFromU8(saved[`word/${kind}s.xml`]);
+    const used = [...xml.matchAll(/<w:pStyle w:val="([^"]*)"/g)].map((m) => m[1]).slice(-2);
+    expect(used[0]).toBe(used[1]);
+    expect(all[ids.indexOf(used[0])]).toMatch(/<w:sz w:val="18"\/>/);
+  }
+  const text = Object.entries(saved).filter(([p]) => /^word\/[^/]+\.xml$/.test(p)).map(([, d]) => strFromU8(d)).join('');
+  // Every style named by a paragraph, a run or another style is there.
+  for (const m of text.matchAll(/<w:(?:pStyle|rStyle|link|next) w:val="([^"]*)"/g)) expect(ids).toContain(m[1]);
+  expect(all[ids.indexOf('ListParagraph')]).toContain('="720"');
+  expect(all[ids.indexOf('Hyperlink')]).toContain('<w:i/>');
 });

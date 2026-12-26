@@ -8,7 +8,7 @@
 // Blocks longer than a page fill their own section's text area on every page, also below a
 // break of their own or with text beside a frame, and leave the notes their room. A frame
 // longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
-// A tall picture goes in at a size that fits.
+// A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -355,6 +355,35 @@ export async function tallRowInColumns(browser, port, check, pageErrors) {
   }
 }
 
+// A row taller than a page that finds no room for a line where it would start: it opens the next
+// page whole, no edge of it left behind, below body text and after a row that filled its columns.
+export async function tallRowAtPageEnd(browser, port, check, pageErrors) {
+  const row = (n, k) => ({ type: 'tableRow', content: [{ type: 'tableCell', content: Array.from({ length: n }, (_, i) => p(`${k}${i}`)) }] });
+  const at = (page) => page.evaluate(() => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    const tall = [...document.querySelectorAll('.tiptap-host .tiptap p')].find((e) => e.textContent === 'tall0'), row = tall.closest('tr').getBoundingClientRect();
+    const on = (y) => sheets.findIndex((s) => y < s.bottom) + 1;
+    return { row: on(row.top), line: on(tall.getBoundingClientRect().top), left: sheets[on(row.top) - 1].bottom - 75.6 - row.top };
+  });
+  let probe = await opened(browser, port, pageErrors, 'tall row at page end, probe', [...plain(5), { type: 'table', content: [row(120, 'tall')] }]);
+  const [first, second] = await probe.page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > p')].slice(0, 2).map((e) => e.getBoundingClientRect().top));
+  const left = (await at(probe.page)).left;
+  await probe.close();
+  const fill = 5 + Math.floor((left - 2) / (second - first));
+  for (const [what, content] of [
+    ['below body text', [...plain(fill), { type: 'table', content: [row(120, 'tall')] }]],
+    ['in columns', [{ type: 'columns', attrs: { count: 2 }, content: [{ type: 'table', content: [row(20, 'first'), row(200, 'tall')] }] }, p('after')]],
+  ]) {
+    probe = await opened(browser, port, pageErrors, `tall row at page end, ${what}`, content);
+    try {
+      const got = await at(probe.page);
+      check(got.row === 2 && got.line === 2, `a row taller than a page starts whole on the next one, ${what} (${JSON.stringify(got)})`);
+    } finally {
+      await probe.close();
+    }
+  }
+}
+
 // Rows taller than a page whose cells break at different heights: every line on a sheet, in its
 // text area and above the page's notes, also those anchored in a later cell; edited, the same.
 export async function tallRows(browser, port, check, pageErrors) {
@@ -537,6 +566,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await belowFrames(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
+    await tallRowAtPageEnd(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
