@@ -488,6 +488,8 @@ describe('undoing block changes of both to the start', () => {
     else if (what === 'heading') ed.commands.setHeading({ level: 1 });
     else if (what === 'list') ed.commands.toggleBulletList();
     else if (what === 'delrow') ed.commands.deleteRow();
+    else if (what === 'del') { const $p = ed.state.doc.resolve(at); ed.view.dispatch(ed.state.tr.delete($p.before(1), $p.after(1))); }
+    else if (what === 'join') ed.view.dispatch(ed.state.tr.join(ed.state.doc.resolve(at).before(1)));
     else if (what === 'up') { const $p = ed.state.doc.resolve(at), up = $p.before(1), n = $p.parent; ed.view.dispatch(ed.state.tr.delete(up, up + n.nodeSize).insert(up - ed.state.doc.resolve(up).nodeBefore!.nodeSize, n)); }
     else if (what[0] === 'r') ed.commands.sortTable({ keys: [{ column: 0, descending: what === 'r-', type: 'auto' }], headerRow: false });
     else { ed.commands.setTextSelection({ from: 1, to: ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize + ed.state.doc.child(2).nodeSize + ed.state.doc.child(3).nodeSize + 2 }); ed.commands.sortParagraphs({ descending: what === 's-', type: 'auto' }); }
@@ -503,6 +505,8 @@ describe('undoing block changes of both to the start', () => {
     ['10', '1s>delta 0up>bravo'], ['10', '1s>delta 0up>delta'], ['10', '1s>delta 0up>echo'], ['10', '1s->delta 0up>cargo'],
     ['01', '1s->delta 0heading>echo'], ['01', '1up>cargo 0heading>cargo'], ['01', '1up>echo 0heading>echo'],
     ['01', '0heading>alpha 1list>echo'], ['01', '0heading>delta 1list>echo'], ['01', '0heading>alpha 1heading>echo'],
+    ['01', '0del>delta 1heading>echo'], ['01', '0del>delta 1list>echo'], ['01', '0del>alpha 1heading>echo'], ['01', '0del>alpha 1list>echo'], ['10', '1s->delta 0list>echo'],
+    ['01', '0join>apple 1list>hotel'], ['01', '0join>echo 1list>apple'], ['01', '0join>apple 1heading>hotel'],
   ])('%s after %s', async (who, steps) => {
     open(TEXT, START);
     await relay();

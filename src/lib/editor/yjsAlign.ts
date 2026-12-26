@@ -151,6 +151,17 @@ export function alignChildren(ydoc: Y.Doc, el: Y.XmlFragment, node: PMNode, meta
   if (old === now) {
     for (let i = left; i < left + old; i++) {
       const y = ys[i], p = ps[i];
+      // One of another kind (a heading, a list around it) goes right behind the old one: y-tiptap puts
+      // it before what was deleted there, which would come back on the wrong side of it.
+      if (y instanceof Y.XmlElement && !node.inlineContent && !Array.isArray(p) && y.nodeName !== p.type.name) {
+        const shell = shellOf(p) as Y.XmlElement;
+        forget(mapping, y);
+        el.insertAfter(y, [shell]);
+        el.delete(i, 1);
+        updateYFragment(ydoc, shell, p, meta as never);
+        any = true;
+        continue;
+      }
       if (!(y instanceof Y.XmlElement) || Array.isArray(p) || y.nodeName !== p.type.name || same(y, p) || !alignChildren(ydoc, y, p, meta)) continue;
       // y-tiptap maps an element equal by now without mapping what it holds.
       updateYFragment(ydoc, y, p, meta as never);

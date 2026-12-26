@@ -485,14 +485,17 @@ const inPlace = (tr: Y.Transaction, step: Step, p: Y.Item, wrote: Y.Item): boole
     || (it.deleted && !it.redone && !Y.isDeleted(step.insertions, it.id) && !standIn(tr, it)));
 };
 
-// The block that holds what a deleted one's first letters came back as, where it has no copy itself.
+// What stands beside a deleted block's place for it now: its copy or the list around that, or
+// what holds its first letters, where another wrote it as a block of another kind.
 function standIn(tr: Y.Transaction, p: Y.Item): Y.Item | null {
-  if (!p.deleted || !isBlock(p)) return null;
-  for (let t = (p.content as Y.ContentType).type._start; t; t = t.right) {
+  let at: Y.Item | null = p.redone ? follow(tr, p) : null;
+  if (!at && p.deleted && isBlock(p)) for (let t = (p.content as Y.ContentType).type._start; t && !at; t = t.right) {
     if (!(t.content instanceof Y.ContentType) || !(t.content.type instanceof Y.XmlText)) continue;
-    for (let l = t.content.type._start; l; l = l.right) if (l.redone) { const at = follow(tr, l); return at.deleted ? null : blockOf(at); }
+    for (let l = t.content.type._start; l && !at; l = l.right) if (l.redone) at = follow(tr, l);
   }
-  return null;
+  if (at?.deleted) return null;
+  while (at && at.parent !== p.parent) at = boxOf(at);
+  return at;
 }
 
 // Whether a block written since the step still counts as one from before it: put back by a later
@@ -505,7 +508,7 @@ const olderBlocks = (tr: Y.Transaction, step: Step) => {
     if (!now) {
       again.set(parent, now = new Set());
       for (let x = parent._start; x; x = x.right) if (!cameAfter(step, x)) {
-        const stand = x.redone ? follow(tr, x) : standIn(tr, x);
+        const stand = standIn(tr, x);
         if (stand) now.add(stand);
       }
     }
