@@ -27,6 +27,7 @@ const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0) => 
     + `<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cm(w)}" cy="${cm(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>`
     + `<wps:txbx><w:txbxContent>${para('BOX')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
 };
+const noted = (i) => body(1).replace('</w:p>', `<w:r><w:footnoteReference w:id="${i}"/></w:r></w:p>`);
 const frame = '<w:framePr w:w="3402" w:h="1701" w:hRule="exact" w:hSpace="142" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1134" w:y="1134"/>';
 
 // A4, 3 cm above and below the text, 2 cm beside it; `zones` as [kind, type, xml].
@@ -46,6 +47,12 @@ function docx(content, zones, mirror = false) {
     files['[Content_Types].xml'] = files['[Content_Types].xml'].replace('</Types>', '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
     files['word/_rels/document.xml.rels'] = files['word/_rels/document.xml.rels'].replace('</Relationships>', `<Relationship Id="s" Type="${REL}/settings" Target="settings.xml"/></Relationships>`);
     files['word/settings.xml'] = `${XML}<w:settings ${NS}><w:mirrorMargins/></w:settings>`;
+  }
+  const notes = [...content.matchAll(/footnoteReference w:id="(\d+)"/g)].map((m) => `<w:footnote w:id="${m[1]}">${para(`Note ${m[1]} text`)}</w:footnote>`).join('');
+  if (notes) {
+    files['[Content_Types].xml'] = files['[Content_Types].xml'].replace('</Types>', '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>');
+    files['word/_rels/document.xml.rels'] = files['word/_rels/document.xml.rels'].replace('</Relationships>', `<Relationship Id="n" Type="${REL}/footnotes" Target="footnotes.xml"/></Relationships>`);
+    files['word/footnotes.xml'] = `${XML}<w:footnotes ${NS}>${notes}</w:footnotes>`;
   }
   zones.forEach(([kind, , xml], i) => { files[`word/${part(i)}`] = `${XML}<w:${kind === 'header' ? 'hdr' : 'ftr'} ${NS}>${xml}</w:${kind === 'header' ? 'hdr' : 'ftr'}>`; });
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
@@ -102,6 +109,8 @@ const PRINTED = [
   ['a box over the text, on each page', body(60), [['header', 'default', box([2, 2, 6, 3], 'TopAndBottom')]]],
   ['a table over three pages', body(3) + table(100), [left, ['footer', 'default', box([2, 24, 6, 3])]]],
   ['a footer box over the text', body(60), [left, ['footer', 'default', box([4, 24, 12, 3], 'TopAndBottom')]]],
+  // The page has room left below its text: the next page's float must not stand there.
+  ['notes above a footer box', [1, 2, 3, 4, 5, 6].map((i) => body(8) + noted(i)).join(''), [left, ['footer', 'default', box([4, 24, 12, 3], 'TopAndBottom')]]],
   ['page breaks before paragraphs', body(2) + para('Q1 alpha beta', '<w:pageBreakBefore/>') + body(2) + para('Q2 alpha beta', '<w:pageBreakBefore/>'), [left]],
   ['two boxes', body(40), [['header', 'default', box([2, 2, 5, 3]) + box([14, 2, 5, 6])]]],
   ['mirrored margins', body(75), [left], true],

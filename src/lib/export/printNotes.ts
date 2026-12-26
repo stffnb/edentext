@@ -398,6 +398,8 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
   if (text) {
     const range = document.createRange();
     range.setStart(text.node, text.at);
+    // The floats of the next page's header stand before its text: left here, they would take a place on this page.
+    for (let el = text.at ? null : text.node.previousSibling; el instanceof Element && el.matches('[data-page-hole]'); el = el.previousSibling) range.setStartBefore(el);
     range.setEnd(whole, whole.childNodes.length);
     rest.append(range.extractContents());
   } else {
