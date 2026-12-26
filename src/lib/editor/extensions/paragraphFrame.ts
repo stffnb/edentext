@@ -159,8 +159,10 @@ function frameDecorations(doc: PMNode, geo: FrameGeometry): DecorationSet {
     const block = { pos, size: node.nodeSize };
     if (key === prev) groups.at(-1)!.blocks.push(block);
     else {
-      if (place.mode === 'line') { lead = false; run++; }
+      const line = place.mode === 'line';
+      if (line) run++;
       groups.push({ frame: frame!, lead, run, blocks: [block], place });
+      if (line) lead = false;
     }
     prev = key;
   });
