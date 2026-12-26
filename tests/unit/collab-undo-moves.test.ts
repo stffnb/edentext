@@ -487,7 +487,9 @@ describe('undoing block changes of both to the start', () => {
     else if (what === 'formula') ed.commands.insertContent({ type: 'formula', attrs: { latex: 'y' } });
     else if (what === 'heading') ed.commands.setHeading({ level: 1 });
     else if (what === 'list') ed.commands.toggleBulletList();
+    else if (what === 'type') ed.view.dispatch(ed.state.tr.insertText('typed ', at));
     else if (what === 'delrow') ed.commands.deleteRow();
+    else if (what === 'deltable') ed.commands.deleteTable();
     else if (what === 'del') { const $p = ed.state.doc.resolve(at); ed.view.dispatch(ed.state.tr.delete($p.before(1), $p.after(1))); }
     else if (what === 'join') ed.view.dispatch(ed.state.tr.join(ed.state.doc.resolve(at).before(1)));
     else if (what === 'up') { const $p = ed.state.doc.resolve(at), up = $p.before(1), n = $p.parent; ed.view.dispatch(ed.state.tr.delete(up, up + n.nodeSize).insert(up - ed.state.doc.resolve(up).nodeBefore!.nodeSize, n)); }
@@ -507,7 +509,7 @@ describe('undoing block changes of both to the start', () => {
     ['01', '0heading>alpha 1list>echo'], ['01', '0heading>delta 1list>echo'], ['01', '0heading>alpha 1heading>echo'],
     ['01', '0del>delta 1heading>echo'], ['01', '0del>delta 1list>echo'], ['01', '0del>alpha 1heading>echo'], ['01', '0del>alpha 1list>echo'], ['10', '1s->delta 0list>echo'],
     ['01', '0join>apple 1list>hotel'], ['01', '0join>echo 1list>apple'], ['01', '0join>apple 1heading>hotel'],
-    ['10', '1s->delta 0enter>apple'], ['10', '1up>bingo 0enter>cargo'], ['01', '1s->delta 0enter>apple'], ['01', '1up>bingo 0enter>cargo'],
+    ['01', '0delrow>papa 1cut>mango 1deltable>nova'], ['10', '1s->delta 0enter>apple'], ['10', '1up>bingo 0enter>cargo'], ['01', '1s->delta 0enter>apple'], ['01', '1up>bingo 0enter>cargo'],
   ])('%s after %s', async (who, steps) => {
     open(TEXT, START);
     await relay();
@@ -515,6 +517,20 @@ describe('undoing block changes of both to the start', () => {
     for (const s of steps.split(' ')) await run(s);
     for (const i of who) for (let n = 0; cs[+i].undo.undoManager.undoStack.length && n < 20; n++) { cs[+i].undo.undoManager.undo(); await relay(); }
     expect(cs.map((c) => lines(c.ed))).toEqual([was, was]);
+  });
+  it.each(['echo', 'lima', 'delta'])('typing the other deleted and brought back goes with its author\'s undo: before %s', async (word) => {
+    open(TEXT, START);
+    await relay();
+    const was = lines(cs[0].ed);
+    await run(`1type>${word}`);
+    const typed = lines(cs[0].ed);
+    await run('0cut>typed ');
+    cs[0].undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([typed, typed]);
+    cs[1].undo.undoManager.undo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([was, was]);
+    cs[1].undo.undoManager.redo(); await relay();
+    expect(cs.map((c) => lines(c.ed))).toEqual([typed, typed]);
   });
   it('a word whose paragraph both have written again stays', async () => {
     open(TEXT, START);

@@ -367,12 +367,17 @@ function restoredAs(tr: Y.Transaction, el: Y.Item, to: Y.Item, before: Deletes):
   return ids.map(({ a, b, len }) => [cut(Y.getItem(tr.doc.store, a) as Y.Item, 0, len), cut(Y.getItemCleanStart(tr, b), 0, len)]);
 }
 
-/** Keeps a block another client deleted with text of this client's in it, or a copy of it
- *  (`linkRestored`): once collected, nothing tells what that client's undo puts back. */
-export function keepOwn(tr: Y.Transaction): void {
-  const me = tr.doc.clientID, blocks = new Set<Y.Item>();
+/** Keeps text of this client's another client deleted, and a block with it in it, or a copy of it
+ *  (`linkRestored`): once collected, nothing tells what that client's undo puts back. Returns the
+ *  text that went without its block and moved nowhere. */
+export function keepOwn(tr: Y.Transaction): Deletes {
+  const me = tr.doc.clientID, blocks = new Set<Y.Item>(), alone = Y.createDeleteSet();
   Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => {
     if (!(s instanceof Y.Item) || (s.id.client !== me && !s.keep)) return;
+    if (s.content instanceof Y.ContentString) {
+      markKept(s);
+      if (!s.redone && !(s.parent as Y.AbstractType<any>)._item?.deleted) alone.clients.set(s.id.client, [...(alone.clients.get(s.id.client) ?? []), { clock: s.id.clock, len: s.length } as never]);
+    }
     for (let x: Y.Item | null = s; x?.deleted; x = (x.parent as Y.AbstractType<any>)._item) if (x.content instanceof Y.ContentType) blocks.add(x);
   });
   const keep = (it: Y.Item) => {
@@ -382,6 +387,7 @@ export function keepOwn(tr: Y.Transaction): void {
     it.content.type._map.forEach(keep);
   };
   for (const b of blocks) { markKept(b); keep(b); }
+  return alone;
 }
 
 const markKept = (it: Y.Item) => { for (let x: Y.Item | null = it; x && !x.keep; x = (x.parent as Y.AbstractType<any>)._item) x.keep = true; };

@@ -485,16 +485,19 @@ export function attachYjsUndo(
     } else if (!own) linkMoves(t, frag, leaf, moves, authors.copied);
   };
   // Before the redraw, so the caret and the last range follow text moved by an Enter or a join.
+  // Letters others deleted from a block that stayed.
+  let theyTook = Y.createDeleteSet();
   const linkRemote = (t: Y.Transaction) => {
     if (t.local || editor.isDestroyed) return;
     const back = Y.createDeleteSet();
     linkRestored(t, takenBack, (it, to, len) => {
       back.clients.set(to.client, [...(back.clients.get(to.client) ?? []), { clock: to.clock, len } as never]);
       authors.copied(it, to, len);
-    }, (el) => Y.mergeDeleteSets([...waiting.map((w) => w.items.back), ...[...um.undoStack, ...um.redoStack].map((s) => s.deletions)].filter((ds) => !Y.isDeleted(ds, el.id))));
+    }, (el) => Y.mergeDeleteSets([theyTook, ...waiting.map((w) => w.items.back), ...[...um.undoStack, ...um.redoStack].map((s) => s.deletions)].filter((ds) => !Y.isDeleted(ds, el.id))));
     if (back.clients.size) theyPutBack = Y.mergeDeleteSets([theyPutBack, back]);
-    keepOwn(t);
     linkMoves(t, frag, leaf, moves, authors.copied);
+    const alone = keepOwn(t);
+    if (alone.clients.size) theyTook = Y.mergeDeleteSets([theyTook, alone]);
   };
   ydoc.on('beforeObserverCalls', linkRemote);
   ydoc.on('afterTransaction', linkLayout);
