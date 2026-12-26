@@ -319,9 +319,10 @@ function effectHTML(a: Record<string, unknown>, name: Drawn): Record<string, str
 export function effectsToOdf(a: TextEffectAttrs): Record<string, string> {
   const out: Record<string, string> = {};
   if (a.outline != null) out['style:text-outline'] = String(a.outline);
-  if (normalizeTextShadow(a.textShadow)) out['fo:text-shadow'] = '1pt 1pt';
+  // One seen through entirely is none.
+  if (normalizeTextShadow(a.textShadow)?.alpha) out['fo:text-shadow'] = '1pt 1pt';
   else if (a.shadow != null) out['fo:text-shadow'] = a.shadow ? '1pt 1pt' : 'none';
-  else if (a.textShadow === false) out['fo:text-shadow'] = 'none';
+  else if (a.textShadow != null) out['fo:text-shadow'] = 'none';
   if (isRelief(a.relief)) out['style:font-relief'] = a.relief;
   // Hidden text rides along: ODF's text:display ('true' shows a run its style hides).
   if (a.hidden != null) out['text:display'] = a.hidden ? 'none' : 'true';

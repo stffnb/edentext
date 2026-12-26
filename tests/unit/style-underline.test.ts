@@ -357,3 +357,10 @@ describe('a line set back to its style\'s', () => {
     } finally { setStyleSheet(was); }
   });
 });
+
+it.each([[0, null], [0.5, true]])('writes a shadow of opacity %s to ODT as %s', async (alpha, shadow) => {
+  const textShadow = { color: '#000000', alpha, dxPt: 2, dyPt: 2, blurPt: 4 };
+  const own: any = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'textStyle', attrs: { textShadow } }] }] }] };
+  const back = importOdt(await buildOdt(own)).content as any;
+  expect(back.content[0].content[0].marks?.[0].attrs.shadow || null).toBe(shadow);
+});
