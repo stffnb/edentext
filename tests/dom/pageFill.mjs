@@ -8,7 +8,7 @@
 // Blocks longer than a page fill their own section's text area on every page, also below a
 // break of their own or with text beside a frame, and leave the notes their room. A frame
 // longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
-// A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
+// A block opening with a frame shows every line. A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -207,6 +207,46 @@ async function opened(browser, port, pageErrors, name, content, keys = {}) {
   await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
   await settle(page, true, 60_000, 1000);
   return { page, close: () => context.close() };
+}
+
+// A paragraph or list item opening with a frame: no line of it runs under the frame or past its
+// page's text area, wherever on the page it stands, and the label stands with the first line.
+export async function leadingFrames(browser, port, check, pageErrors) {
+  const frame = (attrs, type = 'textBox') => ({ type, attrs: { width: 226.77, height: 56.69, wrap: 'topBottom', wrapDist: { top: 0, right: 0, bottom: 0.2, left: 0 }, wrapOffset: 0, paddingCm: 0, fixedHeight: true, ...attrs, ...(type === 'image' ? { src: PNG } : {}) }, ...(type === 'image' ? {} : { content: plain(2) }) });
+  const block = (f, n = 40) => p([f, t(`after ${words(n)}`)], { widowControl: false });
+  const list = (markerFormat, content, type = 'bulletList') => ({ type, attrs: { markerFormat }, content: [p([t('item')]), content].map((c) => ({ type: 'listItem', content: [c] })) });
+  const kinds = [[null], [{ fontFamily: 'OpenSymbol' }], [{ fontSize: '20pt' }], [null, 'orderedList']];
+  const lead = (n) => ({ type: 'paragraph', attrs: { breakBefore: 'page' }, content: Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? { type: 'hardBreak' } : t('lead'))) });
+  const each = (fn) => kinds.flatMap(([format, type]) => ['textBox', 'image'].map((f) => list(format, fn(f), type)));
+  const high = { height: 300, wrapOffsetY: 0.6 };
+  for (const [name, content] of [
+    ['a band', each((f) => block(frame({}, f)))],
+    ['a band one line down', each((f) => block(frame({ wrapOffsetY: 0.6 }, f)))],
+    ...['left', 'right'].map((wrap) => [`a frame beside its text (${wrap})`,
+      kinds.flatMap(([format, type]) => [0, 0.9].map((wrapOffsetY) => list(format, block(frame({ wrap, wrapOffsetY }, format ? 'textBox' : 'image'), 60), type)))]),
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    try {
+      const got = await page.evaluate(() => {
+        const edge = 2 * 96 / 2.54, out = { blocks: 0, hidden: 0, outside: 0, label: 0 }, range = document.createRange();
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        for (const f of document.querySelectorAll('.tiptap-host .tiptap :is(.textbox-node, .image-node)[data-wrap]')) {
+          const el = f.parentElement, box = f.getBoundingClientRect(), after = [...el.childNodes].filter((n) => n.nodeType === 3);
+          const rects = after.flatMap((n) => { range.selectNodeContents(n); return [...range.getClientRects()].filter((r) => r.width > 1); });
+          out.blocks++;
+          if (rects.some((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 3 && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 3)) out.hidden++;
+          if (rects.some((r) => !sheets.some((s) => r.top >= s.top + edge - 3 && r.bottom <= s.bottom - edge + 3))) out.outside++;
+          const label = getComputedStyle(el, '::before');
+          if (label.position === 'absolute' && Math.abs(el.getBoundingClientRect().top + parseFloat(label.top) - rects[0].top) > 14) out.label++;
+          if (label.position !== 'absolute' && el.closest('li') && f.dataset.wrap === 'topBottom') out.label++;
+        }
+        return out;
+      });
+      check(got.blocks >= 8 && !got.hidden && !got.outside && !got.label, `${name} opening a block hides no line, keeps all on the page and its label with the text (${JSON.stringify(got)})`);
+    } finally {
+      await close();
+    }
+  }
 }
 
 // A frame taller than a page is cut at the end of its text area and what follows opens the next
@@ -573,6 +613,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallLines(browser, port, check, pageErrors);
     await longBlocks(browser, port, check, pageErrors);
     await belowFrames(browser, port, check, pageErrors);
+    await leadingFrames(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);

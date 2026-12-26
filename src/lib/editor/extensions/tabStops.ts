@@ -144,7 +144,8 @@ type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boole
 // The way (px) from the label of the block at `pos` to its text, where that is not the
 // room its indent leaves it (labelGap).
 // `inLine`: the text stands left of its indent, where no float can put it.
-type LabelGap = { pos: number; end: number; gap: number; inLine: boolean };
+// `drop`: how far below its block's top the label of a leading band's text stands.
+type LabelGap = { pos: number; end: number; gap: number; inLine: boolean; drop?: number };
 // `breaks`: doc positions where a run of tabs has to start a new line.
 export type TabLayout = { widths: TabWidth[]; breaks: number[]; labels: LabelGap[] };
 
@@ -159,7 +160,8 @@ export function sameLayout({ widths, breaks, labels }: TabLayout, live: Decorati
   const at = [...breaks].sort((a, b) => a - b);
   const gaps = live.filter((d) => d.spec.gap !== undefined).sort((a, b) => a.from - b.from);
   return gaps.length === labels.length
-    && labels.every((l, i) => gaps[i].from === l.pos && gaps[i].spec.inLine === l.inLine && Math.abs(gaps[i].spec.gap - l.gap) < SAME_WIDTH_PX)
+    && labels.every((l, i) => gaps[i].from === l.pos && gaps[i].spec.inLine === l.inLine
+      && (gaps[i].spec.drop == null) === (l.drop == null) && Math.abs((gaps[i].spec.drop ?? 0) - (l.drop ?? 0)) < SAME_WIDTH_PX && Math.abs(gaps[i].spec.gap - l.gap) < SAME_WIDTH_PX)
     && tabs.length === sorted.length && wraps.length === at.length
     && sorted.every((w, i) => tabs[i].from === w.pos && (tabs[i].spec.leader ?? null) === (w.leader ?? null)
       && !tabs[i].spec.rtl === !w.rtl
@@ -356,6 +358,29 @@ function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: 
   return { level: own.tabCm === (own.indentCm ?? 0) ? [] : [own.tabCm], heading: true, space: /^$|\s$/.test(own.suffix) };
 }
 
+// A glyph's baseline below the middle of its line, in em: what every text font comes to.
+const BASELINE_EM = 0.34;
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+
+// Where the label of an item opening with a frame stands (editor.css, [data-band-led]): on
+// the baseline of the first line, which runs above the band or below it, or on the next page.
+function labelDrop(el: HTMLElement, scale: number): number {
+  const top = el.getBoundingClientRect().top, em = (e: Element, pseudo?: string) => parseFloat(getComputedStyle(e, pseudo).fontSize) || 0;
+  let base: number | null = null;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n = walker.nextNode(); n && base == null; n = walker.nextNode()) {
+    const on = n.parentElement!;
+    if (!n.nodeValue?.trim() || on.closest(BLOCKS) !== el || on.closest('[data-page-break-spacer]')) continue;
+    range.selectNodeContents(n);
+    const r = Array.from(range.getClientRects()).find((b) => b.width > 0);
+    if (r) base = ((r.top + r.bottom) / 2 - top) / scale + BASELINE_EM * em(on);
+  }
+  const cs = getComputedStyle(el), own = em(el);
+  // Nothing but the band: the one line is the block's last.
+  base ??= el.offsetHeight - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.lineHeight) || own * 1.15) / 2 + BASELINE_EM * own;
+  return Math.round((base - (0.5 + BASELINE_EM) * em(el, '::before')) * 100) / 100;
+}
+
 // A label is followed by a tab: to the next of the block's own stops, its level's, its
 // indent where the label hangs out of it, else the default grid. The label's box is as wide
 // as its indent leaves room (editor.css), so only a label outgrowing that, or a stop on
@@ -472,7 +497,10 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     if (parent?.type.name === 'listItem' ? parent.firstChild === node : labelled && node.type.name === 'heading') {
       const old = known?.[pass.read.length];
       let gap: LabelGap | null = null;
-      if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
+      const led = parent?.type.name === 'listItem' && node.firstChild?.attrs.wrap && view.nodeDOM(pos);
+      if (led instanceof HTMLElement && led.hasAttribute('data-band-led') && getComputedStyle(led, '::before').position === 'absolute') {
+        gap = { pos, end: pos + node.nodeSize, gap: 0, inLine: false, drop: labelDrop(led, scale) };
+      } else if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
       else {
         const el = view.nodeDOM(pos);
         if (el instanceof HTMLElement) gap = labelGap(view, node, pos, el, sectionOrigin(dom, el, mixed && isRtl(el) ? rtl : ltr, scale), scale, overMargin);
@@ -863,6 +891,10 @@ export const TabStops = Extension.create({
               decos.push(Decoration.widget(at, () => document.createElement('br'), { side: -1, key: 'tab-wrap' }));
             }
             for (const l of labels) {
+              if (l.drop != null) {
+                decos.push(Decoration.node(l.pos, l.end, { style: `--label-drop:${l.drop}px` }, { gap: 0, inLine: false, drop: l.drop }));
+                continue;
+              }
               decos.push(Decoration.node(l.pos, l.end, { 'data-label-gap': l.inLine ? 'in-line' : '', style: `--label-gap:${l.gap}px` }, { gap: l.gap, inLine: l.inLine }));
             }
             // The advances change line breaking, so pagination has to re-measure.

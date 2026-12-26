@@ -1718,6 +1718,21 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   vertical-align: top;
   text-indent: 0;
 }
+/* Ahead of a leading band the label would take a line of its own, or hold the band below it.
+   Out of the flow it stands beside the first line (tabStops.ts measures where), its end at
+   the text: one wider than its hang grows into the margin. A label in the line does so beside
+   a side-wrapped frame too: Chromium starts the text behind it under the frame. */
+.paper .tiptap li > :is([data-band-led=""][data-band-led], :is(.marker-sized, .marker-font, .marker-inline) > [data-band-led])[data-band-led]::before {
+  position: absolute;
+  top: var(--label-drop, auto);
+  float: none;
+  line-height: 1;
+}
+.paper .tiptap :is(ol, ul):not([data-marker-align="right"], [data-marker-align="center"]) > li > :is([data-band-led=""], :is(.marker-sized, .marker-font, .marker-inline) > *)[data-band-led]::before {
+  margin-inline: 0;
+  text-indent: 0;
+  inset-inline-end: calc(100% - (var(--pad-start) - var(--box-hang) - var(--box-out, 0px)));
+}
 /* A label in its own font adds that font's ascent and descent to the line (a Symbol bullet
    under Arial: +0.23mm in LibreOffice), which its normal line height gives; a fixed line
    spacing (--marker-line: 0) does not grow. */

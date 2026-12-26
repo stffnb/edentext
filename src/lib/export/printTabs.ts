@@ -27,7 +27,7 @@ export function placeTabs(host: El): void {
   const rows = (root: El | null) => Array.from(root?.querySelectorAll<El>('.toc-tab') ?? []);
   const drawn = rows(live), copies = rows(host);
   if (drawn.length === copies.length) copies.forEach((tab, i) => { tab.style.width = drawn[i].style.width; });
-  if (!live?.querySelector('.tab-set, br.ProseMirror-widget, [data-label-gap]')) return;
+  if (!live?.querySelector('.tab-set, br.ProseMirror-widget, [data-label-gap], [data-band-led]')) return;
   for (const boxed of [false, true]) {
     const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !!b.closest('.textbox-node, [data-textbox]') === boxed);
     for (const [block, copy] of pairTexts(of(live), of(host))) {
@@ -40,6 +40,10 @@ function placeIn(block: El, copy: El): void {
   if (block.hasAttribute('data-label-gap')) {
     copy.setAttribute('data-label-gap', block.getAttribute('data-label-gap')!);
     copy.style.setProperty('--label-gap', block.style.getPropertyValue('--label-gap'));
+  }
+  if (block.hasAttribute('data-band-led')) {
+    copy.setAttribute('data-band-led', block.getAttribute('data-band-led')!);
+    copy.style.setProperty('--label-drop', block.style.getPropertyValue('--label-drop'));
   }
   const nodes = textNodes(block), text = textOf(nodes);
   const before = (el: Node) => {

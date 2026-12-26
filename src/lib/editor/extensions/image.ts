@@ -1388,6 +1388,8 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   let band: 'true' | 'anchored' | 'open' | null = null;
   let sideOrPair = false;
   let lineless = true, banded = false;
+  // What the block opens with ahead of its text: a band, or frames with text beside them.
+  let leading = true, led: '' | 'side' | null = null;
   const flush = () => {
     if (!text) for (const [at, size] of images) decos.push(Decoration.node(at, at + size, { class: 'image-line' }));
     images = [];
@@ -1402,15 +1404,20 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
       // A box in the line is a frame like a picture: alone there it hangs no descent (probed).
       if (wrap === 'inline') images.push([pos + 1 + offset, child.nodeSize]);
       if (wrap === 'topBottom' && !a.anchorPage) banded = true;
+      if (wrap === 'inline') leading = false;
+      else if (leading && wrap !== 'through' && !a.anchorPage) led = wrap === 'topBottom' ? '' : led ?? 'side';
       if (child.type.name === 'textBox') return;
       if (wrap === 'topBottom' && band !== 'true') band = a.anchorPage ? 'anchored' : 'true';
     } else if (child.isText ? child.text?.trim() : true) text = true;
+    if (!isFrame(child.type.name)) leading = false;
   });
   flush();
   if (band === 'true' && !sideOrPair) band = 'open';
   // The attribute editor.css keys the clearing on — an attribute, since a `:has()`
   // there makes Chromium restyle the whole document on every insertion.
   if (band) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-wrap-band': band }));
+  // A list item's label stands with its text, not at the band (editor.css, tabStops.ts).
+  if (led != null) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-led': led }));
   // A block holding nothing but floats still has its one line, set below a band, a box's too (probed).
   if (lineless && (band || banded)) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-lineless': '' }));
 }
