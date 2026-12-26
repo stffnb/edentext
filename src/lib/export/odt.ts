@@ -58,7 +58,7 @@ import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../edi
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
-import { contourOf, drawnLook, type DrawnLook } from '../utils/docxDrawing';
+import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
@@ -1618,6 +1618,8 @@ type TextBoxExport = {
   strokeDash: StrokeDash | null;
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
+  /** A picture for a fill, instead of the colour. */
+  picture: PictureFill | null;
   glow: DrawnLook['glow'];
   soft: DrawnLook['soft'];
   fillOpacity: number | null;
@@ -1695,6 +1697,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
+    picture: look.fill && odfFillImage(look.fill) ? look.fill : null,
     glow: look.glow,
     soft: look.soft,
     fillOpacity: asOpacity(a.fillOpacity),
@@ -7034,14 +7037,17 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   const warp = box.warpLook;
   const fill = (warp
     ? `draw:fill="solid" draw:fill-color="${warp.color}"`
+    : box.picture
+    ? `draw:fill="bitmap" draw:fill-image-name="${odfFillImage(box.picture)!.name}" ${box.picture.tile
+      ? `style:repeat="repeat" draw:fill-image-width="${r3((box.picture.tile[0] * 2.54) / 96)}cm" draw:fill-image-height="${r3((box.picture.tile[1] * 2.54) / 96)}cm"` : 'style:repeat="stretch"'}`
     : gradient
     ? `draw:fill="gradient" draw:fill-gradient-name="${gradient.name}"`
     : box.fill
     ? `draw:fill="solid" draw:fill-color="${normalizeColor(box.fill) ?? '#FFFFFF'}"`
     : 'draw:fill="none"')
-    + (isFrame && !gradient ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
+    + (isFrame && !gradient && !box.picture ? ` fo:background-color="${box.fill ? normalizeColor(box.fill) ?? '#FFFFFF' : 'transparent'}"` : '')
     // Without it LibreOffice paints the frame's surroundings into a frame without a fill.
-    + (isFrame && !box.fill ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
+    + (isFrame && !box.fill && !box.picture ? ' draw:opacity="0%"' : box.fill && box.fillOpacity != null ? ` draw:opacity="${Math.round(box.fillOpacity * 100)}%"` : '');
   const stroke = warp
     ? (warp.outline ? `draw:stroke="solid" svg:stroke-color="${warp.outline.color}" svg:stroke-width="${r3(warp.outline.widthPt)}pt"` : 'draw:stroke="none"')
     : isFrame
@@ -7241,7 +7247,14 @@ function applyTextBoxes(odtBytes: Uint8Array, boxes: TextBoxExport[]): Uint8Arra
     ...[...new Set(boxes.filter((b) => !b.isFrame && b.stroke && b.strokeDash).map((b) => b.strokeDash!))]
       .map((d) => [ODF_DASH[d].name, `<draw:stroke-dash draw:name="${ODF_DASH[d].name}" draw:style="rect" ${ODF_DASH[d].def}/>`]),
     ...boxes.filter((b) => b.fill && b.gradient).map((b) => { const g = odfGradientDef(b.gradient!); return [g.name, g.def]; }),
+    ...boxes.filter((b) => b.picture).map((b) => { const f = odfFillImage(b.picture!)!; return [f.name, f.def]; }),
   ];
+  const pictures = new Map(boxes.filter((b) => b.picture).map((b) => { const f = odfFillImage(b.picture!)!; return [f.path, f]; }));
+  for (const f of pictures.values()) files[f.path] = f.bytes;
+  if (pictures.size) {
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(files['META-INF/manifest.xml']).replace('</manifest:manifest>',
+      `${[...pictures.values()].map((f) => `<manifest:file-entry manifest:full-path="${f.path}" manifest:media-type="${f.type}"/>`).join('')}</manifest:manifest>`));
+  }
   const stylesBytes = files['styles.xml'];
   if (stylesBytes && defs.length) {
     let styles = ensureDrawNamespaces(strFromU8(stylesBytes));
@@ -8471,6 +8484,17 @@ function splitFirstPageMaster(styles: string, framesFirst: HfFrames | null, gap 
       return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, framesFirst[kind] ?? null, gap)}</style:${kind}-style>` : m;
     });
   return styles.replace(layoutXml, () => layoutXml + firstLayout).replace(master, () => first + rest);
+}
+
+// A picture fill as ODF's named <draw:fill-image>, its file named by its content.
+function odfFillImage(f: PictureFill): { name: string; path: string; type: string; bytes: Uint8Array; def: string } | null {
+  const m = /^data:(image\/([a-z]+)(?:\+xml)?)(;base64)?,(.*)$/s.exec(f.url);
+  if (!m) return null;
+  const bytes = m[3] ? base64ToBytes(m[4]) : strToU8(decodeURIComponent(m[4]));
+  let h = 5381;
+  for (const b of bytes) h = ((h * 33) ^ b) >>> 0;
+  const name = `Bitmap_${h.toString(36)}`, path = `Pictures/${name}.${m[2]}`;
+  return { name, path, type: m[1], bytes, def: `<draw:fill-image draw:name="${name}" xlink:href="${path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` };
 }
 
 // A linear fill as ODF's two-colour <draw:gradient>, named by its content: first and last

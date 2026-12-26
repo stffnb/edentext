@@ -408,10 +408,21 @@ export function drawingOfEffects(glow: Glow | null, soft: number, shadow: ShapeS
   return asDocxDrawing({ s: { effect: { x: [{ n: 'a:effectLst', c }] } }, d: { ...(glow ? { glow } : {}), ...(soft ? { soft } : {}) } });
 }
 
-/** The slots of both. */
+/** A shape's picture fill as DOCX has it: the whole picture stretched over it, or tiles of it. */
+export function drawingOfPicture(url: string, tile: { px: [number, number]; scale: [number, number] } | null): DocxDrawing | null {
+  const m = /^data:(image\/([a-z]+)(?:\+xml)?);base64,(.+)$/s.exec(url);
+  if (!m) return null;
+  const how: DrawingEl = tile ? { n: 'a:tile', a: { tx: '0', ty: '0', sx: String(Math.round(tile.scale[0] * 100000)), sy: String(Math.round(tile.scale[1] * 100000)), flip: 'none', algn: 'tl' } }
+    : { n: 'a:stretch', c: [{ n: 'a:fillRect' }] };
+  return asDocxDrawing({ s: { fill: { x: [{ n: 'a:blipFill', c: [{ n: 'a:blip', a: { 'r:embed': '0' } }, how] }] } },
+    parts: [{ path: `word/media/fill.${m[2]}`, type: m[1], data: m[3], rel: `${REL}/image` }],
+    ...(tile ? { d: { tile: tile.px.map((v) => Math.round(v * 100) / 100) } } : {}) });
+}
+
+/** The slots of both; only one may bring media. */
 export function mergeDrawings(a: unknown, b: DocxDrawing): DocxDrawing | null {
   const raw = asDocxDrawing(a);
-  return asDocxDrawing({ ...raw, s: { ...raw?.s, ...b.s }, d: { ...raw?.d, ...b.d } });
+  return asDocxDrawing({ ...raw, ...b, s: { ...raw?.s, ...b.s }, d: { ...raw?.d, ...b.d } });
 }
 
 /** The outline text follows round a frame, for ODF: `points` in a box of 21600 each way. */

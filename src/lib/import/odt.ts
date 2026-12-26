@@ -93,7 +93,7 @@ import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
-import { drawingOfContour, drawingOfEffects, keyDrawings, mergeDrawings, withGrowingBody } from '../utils/docxDrawing';
+import { drawingOfContour, drawingOfEffects, drawingOfPicture, keyDrawings, mergeDrawings, withGrowingBody, type DocxDrawing } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
@@ -923,15 +923,28 @@ function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null
   return { color, widthPt: color ? lengthToPt(gp['svg:stroke-width']) : null, dash: color && stroke === 'dash' ? dashFromName(gp['draw:stroke-dash'] ?? 'dash') : null };
 }
 
+// A shape's picture fill, over the whole of it or tiled at the size the style gives.
+function shapePicture(gp: PropMap, ctx: Ctx): DocxDrawing | null {
+  const def = gp['draw:fill'] === 'bitmap' ? ctx.resolver.fillImage(gp['draw:fill-image-name'] ?? '') : null;
+  const href = def?.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, ''), url = href ? loadImageDataUrl(href, ctx) : null;
+  if (!href || !url) return null;
+  const own = imageSizeCm(ctx.files[href]), size = (k: 'width' | 'height') => lengthToCm(gp[`draw:fill-image-${k}`]) || own?.[k === 'width' ? 'w' : 'h'];
+  const w = size('width'), h = size('height');
+  const tiled = (gp['style:repeat'] ?? 'repeat') === 'repeat' && own && w && h;
+  return drawingOfPicture(url, tiled ? { px: [cmToPx(w), cmToPx(h)], scale: [w / own.w, h / own.h] } : null);
+}
+
 // Fill/stroke attrs from a shape's graphic style, suppressing the editor defaults (white
 // fill, 1pt black stroke). Absent/none → explicit null, since omitting the attr would
 // re-apply the default. defaultSolid marks drawn shapes, whose fill/stroke default solid.
-function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSolid: boolean, resolver: StyleResolver): void {
-  const named = gp['draw:fill'] === 'gradient' ? resolver.gradient(gp['draw:fill-gradient-name'] ?? '') : null;
+function shapeStyleAttrs(gp: PropMap, attrs: Record<string, unknown>, defaultSolid: boolean, ctx: Ctx): void {
+  const named = gp['draw:fill'] === 'gradient' ? ctx.resolver.gradient(gp['draw:fill-gradient-name'] ?? '') : null;
   const grad = named ? odfGradient(named) : null;
   if (grad?.gradient) attrs.fillGradient = grad.gradient;
   const fillColor = grad?.first ?? shapeFill(gp, defaultSolid);
   if (fillColor !== '#FFFFFF') attrs.fillColor = fillColor;
+  const picture = shapePicture(gp, ctx);
+  if (picture) attrs.docxDrawing = mergeDrawings(attrs.docxDrawing, picture);
   const { color: strokeColor, widthPt, dash } = shapeStroke(gp, defaultSolid);
   if (strokeColor !== '#000000') attrs.strokeColor = strokeColor;
   if (dash) attrs.strokeDash = dash;
@@ -1077,7 +1090,7 @@ function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   boxWrapAlign(gp, attrs, ctx);
   if (attrs.height == null) dropHeight(attrs, framePx(cmToPx(frameHeightCm(frame) ?? 0)));
   boxPadding(gp, attrs);
-  shapeStyleAttrs(gp, attrs, false, ctx.resolver);
+  shapeStyleAttrs(gp, attrs, false, ctx);
   // A text frame without a fill under a common style still covers what lies behind it —
   // LibreOffice paints its surroundings' background there — unless draw:opacity lets it show.
   if (attrs.fillColor === null && !(parseFloat(gp['draw:opacity'] ?? '100') < 100)
@@ -1301,7 +1314,7 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
   boxPadding(gp, attrs);
-  if (!fontwork) shapeStyleAttrs(gp, attrs, true, ctx.resolver);
+  if (!fontwork) shapeStyleAttrs(gp, attrs, true, ctx);
   if (path) outlineHeads(gp, attrs);
   boxTextFlow(el, ctx, attrs);
   frameAlt(el, attrs);
@@ -1401,7 +1414,7 @@ function convertFreeform(el: Element, ctx: Ctx): Node | null {
   const gp = ctx.resolver.graphicProps(el.getAttributeNS(NS.draw, 'style-name'));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
-  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
+  shapeStyleAttrs(gp, attrs, true, ctx);
   outlineHeads(gp, attrs);
   frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
@@ -1434,7 +1447,7 @@ function convertLine(el: Element, ctx: Ctx): Node | null {
   if ((x2 < x1) !== back) attrs.flipH = true;
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
-  shapeStyleAttrs(gp, attrs, true, ctx.resolver);
+  shapeStyleAttrs(gp, attrs, true, ctx);
   frameAlt(el, attrs);
   return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
 }
