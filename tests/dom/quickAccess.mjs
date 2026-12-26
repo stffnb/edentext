@@ -40,6 +40,23 @@ export async function quickAccess(page, check) {
   const pin = (id) => page.locator(`[data-pin="${id}"]`);
   const pins = () => page.evaluate(() => [...document.querySelectorAll('[data-pin]')].map((b) => b.dataset.pin));
   const attr = (id, name) => pin(id).getAttribute(name);
+  // Whether anything is to be seen on each button: its picture has a second colour.
+  const faces = async () => {
+    const out = [];
+    for (const b of await page.locator('[data-pin]').all()) {
+      const png = (await b.screenshot()).toString('base64');
+      out.push(await b.evaluate(async (el, data) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(4, 4, img.width - 8, img.height - 8).data;
+        let ink = 0;
+        for (let i = 4; i < px.length; i += 4) if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) > 40) ink++;
+        return { id: el.dataset.pin, ink: ink > 5, name: !!el.querySelector('.name') };
+      }, png));
+    }
+    return out;
+  };
   const inText = () => page.evaluate(() => !!document.activeElement?.closest('.tiptap'));
   const openTab = () => page.locator('.ribbon-tab.active').getAttribute('data-tab');
   const customise = () => page.locator('dialog[open]:has([data-list="chosen"])');
@@ -61,10 +78,16 @@ export async function quickAccess(page, check) {
   await page.keyboard.press('Escape');
   await select('one');
   const lost = [];
+  const blank = [];
+  const names = [];
   for (let i = 0; i < offered.length; i += 60) {
     await put('above', offered.slice(i, i + 60));
     lost.push(...await page.evaluate(() => [...document.querySelectorAll('[data-pin]')].filter((b) => b.title.endsWith('Not available at the cursor position')).map((b) => b.dataset.pin)));
+    const drawn = await faces();
+    blank.push(...drawn.filter((f) => !f.ink).map((f) => f.id));
+    names.push(...drawn.filter((f) => f.name).map((f) => f.id));
   }
+  check(!blank.length, `quick access: every button shows something (blank: ${blank.join(' ') || 'none'}; ${names.length} show their name: ${names.join(' ')})`);
   // Only the tabs of an object that is not selected may be missing.
   const there = await page.locator('.ribbon-tab-file, .ribbon-tab').evaluateAll((els) => els.map((e) => e.textContent.trim()));
   const stray = lost.filter((id) => there.includes(groupOf[id]));

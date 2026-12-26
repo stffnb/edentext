@@ -134,7 +134,6 @@ const LETTERS: Record<string, { text: string; style?: string; sup?: string; sub?
   growFont: { text: 'A', sup: '▲' },
   shrinkFont: { text: 'A', sup: '▼' },
   fontColor: { text: 'A', style: 'text-decoration: underline; text-decoration-thickness: 2px' },
-  textEffects: { text: 'A', style: 'font-weight: 700; color: transparent; -webkit-text-stroke: 1px currentColor; -webkit-text-fill-color: transparent' },
   wordArt: { text: 'A', style: 'font-family: serif; font-style: italic; font-weight: 700' },
   symbol: { text: 'Ω' },
   equation: { text: 'π' },
@@ -144,7 +143,7 @@ const LOCAL: Record<string, string> = { bold: 'font-weight: 800', italic: 'font-
 
 export type CommandFace = { icon: IconName } | { text: string; style?: string; sup?: string; sub?: string };
 
-/** What stands for a command, or null: then its name does. */
+/** What stands for a command, or null: then its name does (`CommandFace` draws `textEffects`). */
 export function commandFace(id: string, glyphs: Record<string, string>): CommandFace | null {
   const icon = ICON_OF.get(id) ?? (id in STROKED || id in FILLED ? (id as IconName) : null);
   if (icon) return { icon };

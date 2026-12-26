@@ -3,6 +3,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { commandFace } from './commandIcons';
+  import TextEffectsIcon from '../toolbar/TextEffectsIcon.svelte';
   import { t } from '../../i18n/i18n.svelte';
 
   // A command's icon or letter away from its own control; `fallback` where it has neither.
@@ -10,7 +11,8 @@
   const face = $derived(commandFace(id, t().toolbar.glyphs));
 </script>
 
-{#if !face}{#if fallback}<span class="name">{fallback}</span>{/if}
+{#if id === 'textEffects'}<TextEffectsIcon {size} />
+{:else if !face}{#if fallback}<span class="name">{fallback}</span>{/if}
 {:else if 'icon' in face}<Icon name={face.icon} {size} />
 {:else}<span class="letter" dir="ltr" aria-hidden="true"><span style={face.style}>{face.text}</span>{#if face.sup}<small class="sup">{face.sup}</small>{/if}{#if face.sub}<small class="sub">{face.sub}</small>{/if}</span>
 {/if}
