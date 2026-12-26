@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { levelTabsCm, readFormat, restartLevel, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
-import { UNFORMATTED_MARKS, blockFormat, type ListLevel, type RevMark } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, blockFormat, tableDifference, type ListLevel, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
@@ -6104,9 +6104,52 @@ function convertTable(tbl: Element, ctx: Ctx): Node | null {
   const outer = ctx.cellLists;
   ctx.cellLists = new Map();
   let table: Node | null;
-  try { table = inTableStyle(ctx, ctx.styles.base, () => buildTable(tbl, ctx)); } finally { ctx.cellLists = outer; }
+  try { table = inTableStyle(ctx, ctx.styles.base, () => { const now = buildTable(tbl, ctx); return now && withFormerFormats(now, tbl, ctx); }); } finally { ctx.cellLists = outer; }
   if (table && sdtRef(tbl)) table.attrs = { ...table.attrs, docxSdt: sdtRef(tbl) };
   return table;
+}
+
+// What w:tblPrChange, w:trPrChange and w:tcPrChange say a table was, read by the table's own
+// reader from the former properties over the cells it has now.
+function withFormerFormats(now: Node, tbl: Element, ctx: Ctx): Node {
+  const lines = fcAll(tbl, 'tr'), changeOf = (el: Element, name: string) => fc(fc(el, name), `${name}Change`);
+  const rowChange = (tr: Element) => changeOf(tr, 'trPr') ?? fcAll(tr, 'tc').map((tc) => changeOf(tc, 'tcPr')).find(Boolean);
+  const any = changeOf(tbl, 'tblPr') ?? lines.map(rowChange).find(Boolean);
+  if (!any) return now;
+  // The grid is the present one: no record of a change says which cells it split or merged.
+  const GRID = ['gridBefore', 'gridAfter', 'gridSpan', 'vMerge'];
+  const copy = (el: Element, name: string, parts: (Element | null)[]): Element => {
+    const out = el.cloneNode(false) as Element, pr = fc(el, name), change = changeOf(el, name);
+    const old = (change ? fc(change, name) : pr)?.cloneNode(true) as Element | undefined ?? (pr && pr.cloneNode(false) as Element);
+    if (old && change) for (const n of GRID) { fc(old, n)?.remove(); const kept = fc(pr, n); if (kept) old.appendChild(kept.cloneNode(true)); }
+    for (const part of [old, ...parts]) if (part) out.appendChild(part);
+    return out;
+  };
+  const was = copy(tbl, 'tblPr', [fc(tbl, 'tblGrid')?.cloneNode(true) as Element, ...lines.map((tr) => copy(tr, 'trPr', [fc(tr, 'tblPrEx')?.cloneNode(true) as Element,
+    ...fcAll(tr, 'tc').map((tc) => copy(tc, 'tcPr', [tbl.ownerDocument.createElementNS(W, 'p')]))]))]);
+  const framed = ctx.framedTable;
+  if (framed === tbl) ctx.framedTable = was;
+  // Beside the table for as long as it is read, whose place says what widths go by.
+  tbl.after(was);
+  let before: Node | null;
+  try { before = buildTable(was, { ...ctx, cellLists: new Map() }); } finally { was.remove(); ctx.framedTable = framed; }
+  const record = (node: Node, old: Node | undefined, change: Element) => {
+    // Kept with the next block is read from the text, which the copy has none of.
+    const format = old && tableDifference({ ...old, attrs: { ...old.attrs, keepNext: node.attrs?.keepNext } }, node);
+    if (format) node.attrs = { ...node.attrs, revFormat: { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '', old: format } };
+  };
+  record(now, before ?? undefined, any);
+  // Rows and cells without a change of their own follow the table's.
+  const drawn = lines.filter((tr) => fc(tr, 'tc'));
+  now.content?.forEach((row, r) => {
+    const old = before?.content?.[r], tr = now.content!.length === drawn.length ? drawn[r] : undefined;
+    record(row, old, (tr && rowChange(tr)) ?? any);
+    // A cell merged into the one above is none of ours; one standing for a grid gap has no w:tc.
+    const own = tr ? fcAll(tr, 'tc').filter((tc) => { const v = fc(fc(tc, 'tcPr'), 'vMerge'); return !v || wVal(v) === 'restart'; }) : [];
+    const lead = (row.content?.[0].attrs?.docxRaw as TableRawEl[] | undefined)?.[0]?.n === 'gridGap' ? 1 : 0;
+    row.content?.forEach((cell, c) => { const tc = own[c - lead]; record(cell, old?.content?.[c], (tc && changeOf(tc, 'tcPr')) ?? (tr && rowChange(tr)) ?? any); });
+  });
+  return now;
 }
 
 // Reads with a table's view of the styles, its style under every paragraph style's chain.

@@ -41,6 +41,13 @@ it('random formats of tables, rows and cells', async () => {
   for (const [start, ops] of tableEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
 });
 
+// A file keeps no record of the cells a paste split off.
+it('random formats of tables, rows and cells through a DOCX', async () => {
+  for (const [start, ops] of tableEdits(2)) if (!ops.some(([op]) => op === 'delRow' || (start === 'merged' && /^(?:pasteCells|insCol)$/.test(op)))) {
+    expect(await checkFile(start, ops, docx), JSON.stringify([start, ...ops])).toEqual({ reject: null, accept: null });
+  }
+}, 30000);
+
 it('one change after the other rejects as all at once, in any order', async () => {
   const e = open(STARTS.blanks);
   setRecordChanges(true);

@@ -5421,7 +5421,7 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
-function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false): Table {
+function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false, former = false): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
   cellListsBefore(node, num.cellBefore);
@@ -5494,6 +5494,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
           (widthTwip ? widthTwip * 2.54 / 1440 : (contentWidthCm - ml - mr) * colspan / gridCols)
             - (ownPad ?? pad)[1] - (ownPad ?? pad)[3]), node.attrs?.keepNext === true)),
       });
+      if (cell.attrs?.revFormat) cellRecords.set(out, cell.attrs.revFormat as RevFormat);
       if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
       if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
       for (const e of currentTableRaw('cell', cell.attrs?.docxRaw, cellRawKeys(cell.attrs))) {
@@ -5569,15 +5570,57 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     const props = rootOf(rootOf(table)[0]);
     // One narrower than the text stands where it does here; the last step drops what the style gives.
     if (!placed && !float && (ml || mr) && !(props as any[]).some((p) => p?.rootKey === 'w:jc')) placeProperty(props, { n: 'jc', a: { val: 'left' } }, TBLPR_ORDER);
-    placeProperty(props, { n: 'tblStyle', a: { val: escapeXml(TABLE_STYLE_LINK + carriedId) } }, TBLPR_ORDER);
+    placeProperty(props, { n: 'tblStyle', a: { val: escapeXml((former ? '' : TABLE_STYLE_LINK) + carriedId) } }, TBLPR_ORDER);
     if (typeof node.attrs?.tableLook === 'string') placeProperty(props, { n: 'tblLook', a: lookAttrs(look) }, TBLPR_ORDER);
   }
   for (const [name, attr] of [['tblCaption', 'altTitle'], ['tblDescription', 'altText']]) {
     const v = node.attrs?.[attr];
     if (typeof v === 'string' && v) addProperty(table, `<w:${name} w:val="${escapeXml(v)}"/>`);
   }
+  if (!former) writeTableChanges(table, node, () => tableToDocx(formerTable(node), contentWidthCm, num, frame, nested, true));
   if (node.attrs?.docxSdt) addProperty(table, heldMarker(node.attrs.docxSdt));
   return table;
+}
+
+// The table with the attrs its records say it had, over the cells it has now and without their text.
+function formerTable(node: TiptapNode): TiptapNode {
+  const was = (n: TiptapNode): TiptapNode => {
+    const old = (n.attrs?.revFormat as RevFormat | null)?.old;
+    return { type: old?.type ?? n.type, attrs: { ...n.attrs, ...old?.attrs, revFormat: null, revMark: null, docxSdt: null } };
+  };
+  return { ...was(node), content: node.content?.map((row) => ({ ...was(row), content: row.content?.map((cell) => {
+    const before: TiptapNode = { ...was(cell), content: [{ type: 'paragraph' }] };
+    // A grid column left out stays so, or the cells of the two would not pair.
+    return isGridGap(cell) === isGridGap({ ...before, content: cell.content }) ? before : { ...cell, content: before.content };
+  }) })) };
+}
+
+const cellRecords = new WeakMap<TableCell, RevFormat>();
+// w:tblPrChange, w:trPrChange and w:tcPrChange where the former table writes other properties,
+// which holds what a change of the table alone gives its rows and cells.
+function writeTableChanges(table: Table, node: TiptapNode, former: () => Table): void {
+  const rows = (node.content ?? []).filter((r) => r.type === 'tableRow'), of = (n?: TiptapNode) => n?.attrs?.revFormat as RevFormat | null | undefined;
+  const inRow = rows.map((row) => of(row) ?? row.content?.map(of).find(Boolean));
+  const any = of(node) ?? inRow.find(Boolean);
+  if (!any) return;
+  const before = former();
+  const props = (el: unknown, name: string) => rootOf(el).find((p) => p?.rootKey === `w:${name}`);
+  const change = (now: unknown, was: unknown, name: string, order: string[], rev: RevFormat) => {
+    const own = props(now, name), known = (el: any) => (el ? rootOf(el) : []).filter((p) => order.includes(String(p?.rootKey).slice(2)) && !/^w:(?:ins|del|cellIns|cellDel)$/.test(p.rootKey));
+    const old = known(props(was, name));
+    if (!own || JSON.stringify(old) === JSON.stringify(known(own))) return;
+    const record = (ImportedXmlComponent.fromXmlString(`<w:${name}Change ${txbxRevAttrs(rev)}><w:${name}/></w:${name}Change>`) as any).root[0];
+    rootOf(record).find((c) => c?.rootKey === `w:${name}`).root.push(...old);
+    rootOf(own).push(record);
+  };
+  change(table, before, 'tblPr', TBLPR_ORDER, any);
+  const lines = (t: Table) => rootOf(t).filter((r) => r instanceof TableRow), cells = (r: TableRow) => rootOf(r).filter((c) => c instanceof TableCell);
+  const was = lines(before);
+  lines(table).forEach((row, r) => {
+    change(row, was[r], 'trPr', TRPR_ORDER, inRow[r] ?? any);
+    const old = cells(was[r]);
+    cells(row).forEach((cell, c) => change(cell, old[c], 'tcPr', TCPR_ORDER, cellRecords.get(cell) ?? inRow[r] ?? any));
+  });
 }
 
 // Word's Table Style Options as w:tblLook, its bit mask beside the flags older readers lack.

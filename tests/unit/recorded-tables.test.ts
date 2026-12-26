@@ -9,6 +9,14 @@ import { TextSelection } from '@tiptap/pm/state';
 import { cells, edit, open } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { mulberry32 } from '../fuzzDoc';
+import { openAndSave } from '../docxAudit';
+import { docxOf } from '../docxFixture';
+import { hasXmllint, validateDocx } from '../schemaValidate';
+import { checkSaved } from '../trackChangesRandom';
+import { strFromU8, unzipSync, zipSync } from 'fflate';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importDocx } from '../../src/lib/import/docx';
+import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 
@@ -143,5 +151,57 @@ describe('recorded edits of a table', () => {
       expect(rejected, `run ${run}: ${names}`).toEqual(before);
       closeEditors();
     }
+  });
+});
+
+// w:tblPrChange, w:trPrChange and w:tcPrChange as Word writes them.
+describe('the former format of a table in a DOCX', () => {
+  const by = 'w:id="7" w:author="Ann" w:date="2025-01-02T03:04:05Z"', shd = (fill: string) => `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
+  const tc = (text: string, tcPr = '') => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${tcPr}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const file = (tblPr: string, trPr: string, tcPr: string, tail = '') => docxOf(`<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/>${tblPr}</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>`
+    + `<w:tr>${trPr}${tc('a', `<w:vMerge w:val="restart"/>${tcPr}`)}${tc('b')}</w:tr><w:tr>${tc('', '<w:vMerge/>')}${tc('c')}</w:tr></w:tbl><w:p/>${tail}`);
+  const parts = (e: Editor) => { const out: [string, unknown][] = []; e.state.doc.descendants((n) => { if (n.attrs.revFormat && !n.isTextblock) out.push([n.type.name, n.attrs.revFormat]); }); return out; };
+
+  it.each<[string, Uint8Array, [string, object][]]>([
+    ['a cell', file('', '', `${shd('FF0000')}<w:tcPrChange ${by}><w:tcPr><w:tcW w:w="1500" w:type="dxa"/>${shd('00FF00')}</w:tcPr></w:tcPrChange>`), [['tableCell', { backgroundColor: '#00FF00' }]]],
+    ['a row', file('', `<w:trPr><w:cantSplit/><w:trPrChange ${by}><w:trPr/></w:trPrChange></w:trPr>`, ''), [['tableRow', { cantSplit: null }]]],
+    ['a table', file(`<w:jc w:val="center"/><w:tblPrChange ${by}><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr></w:tblPrChange>`, '', ''), [['table', { align: null, marginLeft: null, marginRight: 8.87 }]]],
+    ['a cell whose width alone changed', file('', '', `<w:tcPrChange ${by}><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr></w:tcPrChange>`), []],
+  ])('is read: %s', (_name, bytes, want) => {
+    const e = open(importDocx(bytes).content as never);
+    expect(parts(e).map(([type, rev]) => [type, (rev as { old: { attrs: object } }).old.attrs])).toEqual(want);
+    for (const [, rev] of parts(e)) expect(rev).toMatchObject({ author: 'Ann', date: '2025-01-02T03:04:05Z' });
+  });
+
+  it('is written schema-valid and rejects to the same table after reopening', async () => {
+    const act = (attrs: object, type: string): Act => (e) => e.commands.updateAttributes(type, attrs);
+    const e = open(PLAIN);
+    setRecordChanges(true);
+    await edit(e, [over(0, 1, (x) => x.commands.setCellAttribute('backgroundColor', '#ff0000')), at('d', act({ rowHeight: 80 }, 'tableRow')), at('d', act({ align: 'center', altTitle: 'T' }, 'table')), at('i', (x) => x.commands.setCellAttribute('verticalAlign', 'middle'))]);
+    setRecordChanges(false);
+    const files = unzipSync(await buildDocx(e.getJSON() as never, DEFAULT_MARGINS));
+    if (hasXmllint) expect(validateDocx(files)).toEqual([]);
+    const xml = strFromU8(files['word/document.xml']);
+    expect(['tblPrChange', 'trPrChange', 'tcPrChange'].map((tag) => xml.split(`<w:${tag} `).length - 1)).toEqual([1, 1, 3]);
+    expect(await checkSaved(e, async (doc) => importDocx(await buildDocx(doc as never, DEFAULT_MARGINS)).content)).toEqual({ reject: null, accept: null });
+  });
+
+  it('is what rows and cells had under a style of the file', async () => {
+    const styles = `<w:style w:type="table" w:customStyle="1" w:styleId="House"><w:name w:val="House Look"/><w:tcPr>${shd('00FF00')}</w:tcPr></w:style>`;
+    const bytes = docxOf(`<w:tbl><w:tblPr><w:tblStyle w:val="House"/><w:tblW w:w="2000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr>${tc('a')}</w:tr></w:tbl><w:p/>`, { styles });
+    const { files } = await openAndSave(bytes, 'docx', (e) => {
+      setRecordChanges(true);
+      at('a', (x) => x.commands.updateAttributes('table', { align: 'center' }))(e);
+      at('a', (x) => x.commands.setCellAttribute('backgroundColor', '#ff0000'))(e);
+      setRecordChanges(false);
+    });
+    if (hasXmllint) expect(validateDocx(files)).toEqual([]);
+    const xml = strFromU8(files['word/document.xml']);
+    expect(xml).not.toContain('carried-table-style');
+    expect(xml).toMatch(/<w:tblPrChange .*<w:tcPrChange /);
+    const e = open(importDocx(zipSync(files)).content as never);
+    e.commands.rejectRevisions(true);
+    const table = e.state.doc.firstChild!;
+    expect([table.attrs.tableStyle, table.attrs.align, table.firstChild!.firstChild!.attrs.backgroundColor]).toEqual(['House Look', null, '#00FF00']);
   });
 });
