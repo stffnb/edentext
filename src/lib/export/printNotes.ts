@@ -309,11 +309,11 @@ function rowAbove(root: El, limit: number): RowSpot | null {
   return stays && cells.size ? { row, cells } : null;
 }
 
+// A later page's end is cut first, so the second part, cloned, keeps the mark of one.
 function partBox(whole: El, rest: El): void {
   rest.removeAttribute('id');
   for (const key of ['sectionBreak', 'pageBreakBefore', 'dropCap']) delete rest.dataset[key];
   whole.classList.add('print-cut');
-  rest.classList.remove('print-cut');
   rest.classList.add('print-rest');
 }
 

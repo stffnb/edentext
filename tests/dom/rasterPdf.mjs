@@ -707,6 +707,8 @@ export async function checkVectorRows({ page: tab, check }) {
     'beside a cell spanning rows': () => [para(30), { type: 'table', content: spanning() }],
     'with lists and footnotes': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...listed(5)] },
       { type: 'noteSection', content: Array.from({ length: 5 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(25)] })) }],
+    'with a space below the table, over many pages of notes': () => [para(30), { type: 'table', attrs: { marginBottom: 1.5 }, content: Array.from({ length: 30 }, (_, i) => row([[para(90 + ((i * 11) % 50), {}, `r${i}`), para(60)], [para(50)]])) },
+      { type: 'noteSection', content: Array.from({ length: 30 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(9)] })) }],
     'none, on one page opening with a space above': { 'edentext-spacing-model': 'max', make: () => [{ type: 'heading', attrs: { level: 1 }, content: [text(3)] }, para(30)] },
     'none, lines kept together and with the next block': () => Array.from({ length: 9 }, () => [...Array.from({ length: 6 }, () => para(40)), para(3, kept), para(75, kept), para(4, kept),
       { type: 'bulletList', content: Array.from({ length: 4 }, () => ({ type: 'listItem', content: [para(32, kept)] })) }, para(6)]).flat(),
