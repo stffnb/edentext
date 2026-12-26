@@ -3448,7 +3448,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     openSection(el, master!, Number.isFinite(restart) ? clampPageStart(restart) : null, ctx);
   }
   paraProps = resolver.blockParaProps(styleName);
-  const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver);
+  const styledLine = lineSpacingOf(resolver.paraProps(resolver.namedAncestor(styleName)));
+  const attrs = blockAttrs(paraProps, baseTextProps, defaults, kind, resolver, styledLine);
   // A body block keeps the flag where it differs from its style's, drawn by paragraphStyle.ts
   // between body siblings; beside a list item, and anywhere else, where the block carries no
   // style name, the rule resolves into its spacing.
@@ -3696,7 +3697,7 @@ function withParagraphMarks(node: Node, ctx: Ctx, kind: BlockKind): Node {
 
 // textAlign / lineHeight / spaceBefore / spaceAfter from resolved paragraph
 // props, suppressing values that match the editor's defaults for this context.
-function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefaults, kind: BlockKind, resolver: StyleResolver): Record<string, unknown> {
+function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefaults, kind: BlockKind, resolver: StyleResolver, styledLine: string | null): Record<string, unknown> {
   const attrs: Record<string, unknown> = {};
 
   // Measured against the named style's own alignment: what the style supplies is not
@@ -3706,10 +3707,10 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   const base = defaults.textAlign ?? startEdge(resolver, paraProps);
   if (ta !== null && ta !== base) attrs.textAlign = ta;
 
-  // A header/footer's proportional spacing is left out: LibreOffice lays the band out at
-  // single height (measured: a 10pt header in a 115% style reserves one plain line).
+  // The proportional spacing a header/footer takes from its style is left out: LibreOffice lays the
+  // band out at single height (measured: 10pt in a 115% style reserves one plain line).
   const lh = lineSpacingOf(paraProps);
-  const widened = kind === 'zone' && lh != null && !lh.endsWith('pt') && Number(lh) > 1;
+  const widened = kind === 'zone' && lh != null && lh === styledLine && !lh.endsWith('pt') && Number(lh) > 1;
   if (lh != null && lh !== defaults.lineHeight && !widened) attrs.lineHeight = lh;
   if (paraProps['style:snap-to-layout-grid'] === 'false') attrs.snapToGrid = false;
 

@@ -222,3 +222,35 @@ describe('the space above a shaded or ruled block', () => {
     expect(above).toEqual([null, '4pt', '0pt', null, null]);
   });
 });
+
+describe('a paragraph keeps its own formatting wherever it stands', () => {
+  const VALUES: Record<string, unknown> = {
+    textAlign: 'center', lineHeight: '1.5', spaceBefore: 7, spaceAfter: 9, indentRight: 1.5, keepLines: true, widowControl: false,
+    backgroundColor: '#FFFF00', borderTop: '1pt solid #FF0000', tabStops: '3l;6r.', dir: 'rtl', lang: 'de-DE', langAsian: 'ja-JP',
+    noHyphenation: true, snapToGrid: false, fontSize: '15pt', fontFamily: 'Arial',
+  };
+  const text = (t: string, attrs?: any): N => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: [{ type: 'text', text: t } as N] });
+  const cell = (...content: N[]): N => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] });
+  const item = (...content: N[]): N => ({ type: 'bulletList', content: [{ type: 'listItem', content }] });
+  const box = (...content: N[]): N => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, wrap: 'left' }, content }] });
+  const PLACES: Record<string, (p: N) => N> = {
+    body: (p) => p, list: (p) => item(p), 'later in an item': (p) => item(text('x'), p), cell: (p) => cell(p, text('x')), 'list in a cell': (p) => cell(item(p)),
+    'text box': (p) => box(p, text('x')), 'list in a box': (p) => box(item(p)), header: (p) => p, 'cell in a header': (p) => cell(p, text('x')),
+  };
+  const find = (n: N | null | undefined): N | null => (n?.type === 'paragraph' && (n.content?.[0] as any)?.text === 'probe' ? n
+    : n?.content?.map(find).find(Boolean) ?? null);
+
+  for (const [format, build, read] of [['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as const) {
+    it(`in ${format}`, async () => {
+      const lost: string[] = [];
+      for (const [place, put] of Object.entries(PLACES)) for (const [key, value] of Object.entries(VALUES)) {
+        const blocks = [text('x'), put(text('probe', { [key]: value })), text('x')], zone = place.includes('header');
+        const res: any = read(await build({ type: 'doc', content: zone ? [text('x')] : blocks } as any, DEFAULT_MARGINS, 'portrait',
+          { header: zone ? { type: 'doc', content: blocks } : null, footer: null, pageCount: 1 } as any, null, 'A4', undefined, undefined, undefined, false, undefined, undefined, true));
+        const got = find(zone ? res.header : res.content)?.attrs?.[key];
+        if (got !== value && !(typeof value === 'number' && Math.abs(got - value) < 0.03)) lost.push(`${place}: ${key} ${value} -> ${got}`);
+      }
+      expect(lost).toEqual([]);
+    });
+  }
+});

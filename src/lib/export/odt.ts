@@ -2343,6 +2343,7 @@ type ParaStyle = {
   noSnap: boolean;
   // No space between paragraphs of its style; a cell's own paragraph states none.
   contextual: boolean | null;
+  noHyphen: boolean;
   widow: boolean | null;
   keepLines: boolean | null;
   // The block's tab stops, in the attr's form; they are a child of the paragraph properties.
@@ -2366,12 +2367,12 @@ function noParaProps(s: ParaStyle): boolean {
     && s.background === null && s.borderTop === null && s.borderRight === null
     && s.borderBottom === null && s.borderLeft === null && s.dir === null
     && s.indent === null && s.indentFirst === null && s.indentFirstChars === null && s.indentChars === null && s.indentRightChars === null && s.indentRight === null && !s.breakBefore && s.keepNext === null && s.font === null
-    && s.lang === null && s.langAsian === null && !s.noSnap && s.contextual === null && s.widow === null && s.keepLines === null && s.tabStops === null && s.dropCap === null;
+    && s.lang === null && s.langAsian === null && !s.noSnap && !s.noHyphen && s.contextual === null && s.widow === null && s.keepLines === null && s.tabStops === null && s.dropCap === null;
 }
 
 // What a minted style is deduped on — every emitted property, the language included.
 function paraStyleKey(style: ParaStyle): string {
-  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}|${style.dropCap ?? ''}`;
+  return `${paraStyleProps(style).join('|')}|${style.lang ?? ''}|${style.langAsian ?? ''}|${style.tabStops ?? ''}|${style.font ?? ''}|${style.dropCap ?? ''}|${style.noHyphen}`;
 }
 
 // A minted paragraph override as one style element.
@@ -2401,7 +2402,9 @@ function paraStyleDef(name: string, parent: string, style: ParaStyle): string {
   const para = paraStyleProps(style).join(' ');
   const langs = Object.entries(langPairAttrs(style)).map(([k, v]) => `${k}="${v}"`).join(' ');
   const font = style.font ? fontSizeProps(escapeXml(style.font)) : '';
-  const text = langs || font ? `<style:text-properties ${[langs, font].filter(Boolean).join(' ')}/>` : '';
+  // LibreOffice reads fo:hyphenate among the text properties alone.
+  const own = [langs, font, style.noHyphen ? 'fo:hyphenate="false"' : ''].filter(Boolean).join(' ');
+  const text = own ? `<style:text-properties ${own}/>` : '';
   const stops = tabStopsXml(style.tabStops);
   const props = stops ? `<style:paragraph-properties ${para}>${stops}</style:paragraph-properties>`
     : para ? `<style:paragraph-properties ${para}/>` : '';
@@ -2470,7 +2473,8 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     lang: typeof attrs?.lang === 'string' && attrs.lang ? attrs.lang : null,
     langAsian: typeof attrs?.langAsian === 'string' && attrs.langAsian ? attrs.langAsian : null,
     noSnap: attrs?.snapToGrid === false,
-    contextual: !withIndents && typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
+    contextual: typeof attrs?.contextualSpacing === 'boolean' ? attrs.contextualSpacing : null,
+    noHyphen: attrs?.noHyphenation === true,
     widow: typeof attrs?.widowControl === 'boolean' ? attrs.widowControl : null,
     keepLines: typeof attrs?.keepLines === 'boolean' ? attrs.keepLines : null,
     tabStops: typeof attrs?.tabStops === 'string' && attrs.tabStops ? attrs.tabStops : null,
