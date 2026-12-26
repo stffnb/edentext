@@ -224,6 +224,7 @@ export async function leadingFrames(browser, port, check, pageErrors) {
     ['a band one line down', each((f) => block(frame({ wrapOffsetY: 0.6 }, f)))],
     ...['left', 'right'].map((wrap) => [`a frame beside its text (${wrap})`,
       kinds.flatMap(([format, type]) => [0, 0.9].map((wrapOffsetY) => list(format, block(frame({ wrap, wrapOffsetY }, format ? 'textBox' : 'image'), 60), type)))]),
+    ['a band at the page end', Array.from({ length: 10 }, (_, i) => [lead(31 + (i >> 1)), i % 2 ? block(frame(high)) : list(kinds[1][0], block(frame(high)))]).flat()],
   ]) {
     const { page, close } = await opened(browser, port, pageErrors, name, content);
     try {

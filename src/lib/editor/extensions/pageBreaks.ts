@@ -2185,10 +2185,13 @@ export const PageBreaks = Extension.create({
             .filter((f) => f.style.float && f.dataset.pageFloat == null && f.offsetHeight <= room && !insideBox(f, el))
             .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
         }
-        // Whether a frame of the block's own stands whole above its first line: that line can
-        // open the next page, where the frame fills the one it opens.
-        const underFrame = (el: HTMLElement, first: LineRect) => readFloats().some((f) => el.contains(f) && !insideBox(f, el)
-          && f.dataset.pageFloat == null && f.offsetHeight > 0 && f.getBoundingClientRect().bottom <= (first.top + first.bottom) / 2);
+        // Whether a frame of the block's own stands whole above `line`, and below the line
+        // `before` it: the line can open the next page, where the frame fills the one it ends.
+        const underFrame = (el: HTMLElement, line: LineRect, before?: LineRect) => readFloats().some((f) => {
+          if (!el.contains(f) || insideBox(f, el) || f.dataset.pageFloat != null || !f.offsetHeight) return false;
+          const r = f.getBoundingClientRect();
+          return r.bottom <= (line.top + line.bottom) / 2 && (!before || r.top >= (before.top + before.bottom) / 2);
+        });
         const insideBox = (f: HTMLElement, el: HTMLElement) => {
           const box = f.parentElement?.closest('.textbox-node');
           return !!box && el.contains(box);
@@ -2415,7 +2418,7 @@ export const PageBreaks = Extension.create({
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
           const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
-          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 };
+          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 || underFrame(el, lines[k], lines[k - 1]) };
         }
 
         // The larger-of spacing model draws the space above as a margin (editor.css): it lies
