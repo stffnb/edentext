@@ -54,6 +54,7 @@ import { isSymbolFont, symbolMarksToFonts } from '../utils/symbolFonts';
 import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
+import type { RevFormat } from '../editor/extensions/trackChanges';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
@@ -948,6 +949,8 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'block
   shapes?: RevisionShape[];
   /** The former format, which ODF has no place for: EdenText's own attribute. */
   own?: string;
+  /** The element a former format goes on, where it is no paragraph's. */
+  tag?: string;
 };
 /** A block without its content, and the lists it stood in, outermost first. */
 type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[];
@@ -966,7 +969,7 @@ type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNo
 // a block boundary separates goes out as a region of its own.
 function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, part = new Map<string, string>()): TiptapNode {
   if (!root.content?.length) return root.attrs?.revFormat ? { ...root, content: formerFormat(root, out) } : root;
-  const node = root.type === 'doc' ? carryParagraphMarks(root, out) : root;
+  const node = root.type === 'doc' ? carryParagraphMarks(root, out) : root.type === 'table' ? statedMargins(root) : root;
   const content: TiptapNode[] = [];
   let prev: string | null = null;
   for (const child of node.content!) {
@@ -1020,7 +1023,8 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
     content.push(...formatRegion({ ...child, ...(rest?.length ? { marks: rest } : { marks: undefined }) }, out));
     content.push({ type: 'text', text: `${TCI}${id}${TCI}` });
   }
-  content.push(...formerFormat(node, out));
+  if (TABLE_TAGS[node.type]) formerFormat(node, out, TABLE_TAGS[node.type]).forEach((mark) => anchorIn({ ...node, content })?.push(mark));
+  else content.push(...formerFormat(node, out));
   if (node.type === 'doc') {
     for (const entry of [...out.values()]) {
       if (entry.kind !== 'deletion') continue;
@@ -1041,11 +1045,32 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
 
 // A paragraph's recorded format change: a sentinel at its end, which applyRevisions turns
 // into an attribute of ours on its tag.
-function formerFormat(node: Pick<TiptapNode, 'attrs'>, out: Map<string, RevisionExport>): TiptapNode[] {
+function formerFormat(node: Pick<TiptapNode, 'attrs'>, out: Map<string, RevisionExport>, tag?: string): TiptapNode[] {
   if (!node.attrs?.revFormat) return [];
   const id = `¶${out.size}`;
-  out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(node.attrs.revFormat) });
+  out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(node.attrs.revFormat), tag });
   return [{ type: 'text', text: `${TCI}${id}${TCI}` }];
+}
+
+// Cell margins are read back as the table's where the cells agree, so a former cell states its own.
+function statedMargins(table: TiptapNode): TiptapNode {
+  const own = parseCellPadding(table.attrs?.cellPadding) ?? DEFAULT_CELL_PADDING;
+  return { ...table, content: table.content?.map((row) => ({ ...row, content: row.content?.map((cell) => {
+    const rev = cell.attrs?.revFormat as RevFormat | null | undefined;
+    if (!rev?.old || rev.old.attrs.cellPadding !== null) return cell;
+    return { ...cell, attrs: { ...cell.attrs, revFormat: { ...rev, old: { ...rev.old, attrs: { ...rev.old.attrs, cellPadding: [...own] } } } } };
+  }) })) };
+}
+
+// A table's, row's or cell's goes on its own tag, from a paragraph in it no other table holds.
+const TABLE_TAGS: Record<string, string> = { table: 'table:table', tableRow: 'table:table-row', tableCell: 'table:table-cell', tableHeader: 'table:table-cell' };
+function anchorIn(node: TiptapNode): TiptapNode[] | null {
+  for (const child of node.content ?? []) {
+    if (child.type === 'paragraph' || child.type === 'heading') return (child.content ??= []);
+    const at = /^(?:tableRow|tableCell|tableHeader|bulletList|orderedList|listItem)$/.test(child.type) ? anchorIn(child) : null;
+    if (at) return at;
+  }
+  return null;
 }
 
 // A format change is a region of its own around each run, inside an insertion. The old
@@ -1319,18 +1344,21 @@ function struckFormats(xml: string, list: Map<string, RevisionExport>): string {
 }
 
 // The sentinels of formerFormat become an attribute of the paragraph around them (one in a
-// text box stands inside another).
+// text box stands inside another), or of the table, row or cell.
 function ownAttributes(content: string, list: Map<string, RevisionExport>): string {
-  const open: number[] = [], out: string[] = [];
+  const open: { at: number; tag: string }[] = [], out: string[] = [];
   let from = 0;
-  for (const m of content.matchAll(new RegExp(`<text:[ph]\\b[^>]*>|</text:[ph]>|${TCI}([^${TCI}]*)${TCI}`, 'g'))) {
+  for (const m of content.matchAll(new RegExp(`</?(text:[ph]|table:table(?:-row|-cell)?)(?=[\\s/>])[^>]*>|${TCI}([^${TCI}]*)${TCI}`, 'g'))) {
     out.push(content.slice(from, m.index));
     from = m.index + m[0].length;
-    if (m[1] == null) {
+    if (m[1]) {
       if (m[0][1] === '/') open.pop();
-      else if (!m[0].endsWith('/>')) open.push(out.length);
+      else if (!m[0].endsWith('/>')) open.push({ at: out.length, tag: m[1] });
       out.push(m[0]);
-    } else if (open.length) out[open[open.length - 1]] = out[open[open.length - 1]].replace(/>$/, ` edentext:format-change="${escapeXml(list.get(m[1])?.own ?? '')}">`);
+      continue;
+    }
+    const entry = list.get(m[2]), holder = open.findLast(({ tag }) => (entry?.tag ? tag === entry.tag : tag.startsWith('text:')));
+    if (holder) out[holder.at] = out[holder.at].replace(/>$/, ` edentext:format-change="${escapeXml(entry?.own ?? '')}">`);
   }
   return out.join('') + content.slice(from);
 }

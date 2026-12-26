@@ -41,10 +41,13 @@ it('random formats of tables, rows and cells', async () => {
   for (const [start, ops] of tableEdits(1)) expect(await check(start, ops), JSON.stringify([start, ...ops])).toBeNull();
 });
 
-// A file keeps no record of the cells a paste split off.
-it('random formats of tables, rows and cells through a DOCX', async () => {
-  for (const [start, ops] of tableEdits(2)) if (!ops.some(([op]) => op === 'delRow' || (start === 'merged' && /^(?:pasteCells|insCol)$/.test(op)))) {
-    expect(await checkFile(start, ops, docx), JSON.stringify([start, ...ops])).toEqual({ reject: null, accept: null });
+// A DOCX keeps no record of the cells a paste split off, and neither file one of a column through a merged cell.
+it.each<[string, (doc: any) => Promise<any>, RegExp]>([
+  ['a DOCX', (doc) => docx(doc), /^(?:pasteCells|insCol)$/],
+  ['an ODT', (doc) => odt(doc), /^insCol$/],
+])('random formats of tables, rows and cells through %s', async (_name, file, unkept) => {
+  for (const [start, ops] of tableEdits(2)) if (!ops.some(([op]) => op === 'delRow' || (start === 'merged' && unkept.test(op)))) {
+    expect(await checkFile(start, ops, file), JSON.stringify([start, ...ops])).toEqual({ reject: null, accept: null });
   }
 }, 30000);
 
@@ -97,7 +100,7 @@ it.each(IN_FILES)('through files: %s', async (_name, start, ...ops) => {
 
 // The former format in an ODT is JSON of our own: nothing in it reaches a style but a value.
 it.each([
-  ['no such block', { old: { type: 'table', attrs: {} } }],
+  ['no paragraph', { old: { type: 'table', attrs: {} } }],
   ['a fetched picture', { old: { type: 'paragraph', attrs: { backgroundColor: 'url(https://example.org/x)' } } }],
   ['a second declaration', { old: { type: 'paragraph', attrs: { textAlign: 'left; position: fixed' } } }],
   ['no JSON', null],

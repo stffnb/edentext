@@ -3662,9 +3662,9 @@ const typed = (v: unknown, types?: string[]): v is { type: string } => {
   const type = (v as { type?: unknown } | null)?.type;
   return typeof type === 'string' && (!types || types.includes(type));
 };
-function ownFormat(json: string | null): Partial<RevFormat> | null {
+function ownFormat(json: string | null, types = ['paragraph', 'heading']): Partial<RevFormat> | null {
   const v = ownJson(json) as Partial<RevFormat> | null, old = v?.old;
-  if (!v || !typed(old, ['paragraph', 'heading']) || (old.list && !(Array.isArray(old.list) && old.list.every((l) => typed(l, ['bulletList', 'orderedList']))))) return null;
+  if (!v || !typed(old, types) || (old.list && !(Array.isArray(old.list) && old.list.every((l) => typed(l, ['bulletList', 'orderedList']))))) return null;
   return { ...v, id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? '') };
 }
 // The style a block had, as its runs are measured against it.
@@ -5882,6 +5882,8 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
         const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
         if (revMark) attrs.revMark = revMark;
+        const revFormat = ownFormat(cellEl.getAttributeNS(EDENTEXT_NS, 'format-change'), ['tableCell', 'tableHeader']);
+        if (revFormat) attrs.revFormat = revFormat;
         cells.push({ type: 'tableCell', attrs, content });
         colIndex += colspan;
       }
@@ -5909,6 +5911,8 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
     if (ctx.resolver.rowKeepTogether(rowEl.getAttributeNS(NS.table, 'style-name'))) row.attrs = { ...row.attrs, cantSplit: true };
     const revMark = ctx.resolver.recordedLine('table-row', rowEl.getAttributeNS(NS.table, 'style-name')) ? lineChange(cells) : undefined;
     if (revMark) row.attrs = { ...row.attrs, revMark };
+    const revFormat = ownFormat(rowEl.getAttributeNS(EDENTEXT_NS, 'format-change'), ['tableRow']);
+    if (revFormat) row.attrs = { ...row.attrs, revFormat };
     rows.push(row);
   };
 
@@ -5920,6 +5924,8 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
     if (cut) p.attrs.rowspan = p.span - cut;
   }
   const attrs: Record<string, unknown> = { ...(margins ?? {}), ...tableSpacing(el, ctx) };
+  const revFormat = ownFormat(el.getAttributeNS(EDENTEXT_NS, 'format-change'), ['table']);
+  if (revFormat) attrs.revFormat = revFormat;
   if (cellPad) attrs.cellPadding = cellPad;
   if (rtl !== ctx.pageRtl) attrs.dir = rtl ? 'rtl' : 'ltr';
   // The default is to allow a break, so only the explicit "no" is worth an attr.
