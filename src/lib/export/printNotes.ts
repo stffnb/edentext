@@ -9,14 +9,16 @@ import { sectionOpenerEl } from '../utils/sectionOpener';
 import { textLines } from '../utils/textLines';
 import { drawnZoom } from '../utils/zoom';
 import { livePage } from './printPlaces';
-import { characters, pairBlocks, spotIn, textNodes, textOf } from './printNumbers';
+import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './printNumbers';
 
 type El = HTMLElement;
 /** The text area of a section's pages, in px. */
-export type Sheet = { width: number; height: number; first: number };
+export type Sheet = { size: string; width: number; height: number; first: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
-type Item = { copy: El; height: number };
+// A page's end in a row: the place in each of its cells, none in one whose text ends before.
+type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot> };
+type Item = { copy: El; height: number; page: number };
 
 const SPACER = 'data-page-break-spacer';
 // Measured places differ in the last digits from one layout of a page to the next; never above the room.
@@ -45,26 +47,30 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
   if (notes.length !== copies.length) return { items: [], line: 0 };
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live);
   const items: Item[] = [];
-  let line = 0, below: { page: number; top: number } | null = null;
+  const below = new Map<number, number>();
+  let line = 0;
   for (let i = notes.length - 1; i >= 0; i--) {
     if (getComputedStyle(notes[i]).position !== 'absolute') continue;
     const top = (notes[i].getBoundingClientRect().top - base.top) / k, page = grid.pageAt(top);
-    items.unshift({ height: (below?.page === page ? below.top : grid.contentBottomOf(page)) - top, copy: copies[i] });
-    below = { page, top };
+    items.unshift({ height: (below.get(page) ?? grid.contentBottomOf(page)) - top, copy: copies[i], page });
+    below.set(page, top);
     if (notes[i].dataset.notePageFirst) line = -parseFloat(getComputedStyle(notes[i], '::after').top) || 0;
   }
   return { items, line };
 }
 
-// The spacers the editor's pages end at, each with the page it ends.
-function pageSpacers(live: El): { spacer: El; page: number }[] {
-  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: { spacer: El; page: number }[] = [];
+// The spacers the editor's pages end at, each with the page it ends and, in a row, those in its other cells.
+function pageSpacers(live: El): { spacer: El; page: number; beside: El[] }[] {
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: { spacer: El; page: number; beside: El[] }[] = [];
   let page = 1;
   for (const spacer of Array.from(live.querySelectorAll<El>(`[${SPACER}]`))) {
     if (spacer.closest('.note-section, .textbox-node')) continue;
     const next = grid.pageAt((spacer.getBoundingClientRect().bottom - base.top) / k + 1);
-    if (next <= page) continue;
-    out.push({ spacer, page });
+    if (next <= page) {
+      if (spacer.closest('td, th') && !spacer.dataset.cellLead) out.find((o) => o.page === next - 1)?.beside.push(spacer);
+      continue;
+    }
+    out.push({ spacer, page, beside: [] });
     page = next;
   }
   return out;
@@ -85,22 +91,19 @@ export function pageEnds(): { over: number; held: number } {
   if (!live) return { over: slack, held: 0 };
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live);
   // The space left under a page's last line, with what stands next: its gap, its height and how often it repeats
-  // (three lines, as a paragraph of three is not parted).
-  const ends: { room: number; gap: number; next: number; lines: number }[] = [];
+  // (three lines, as a paragraph of three is not parted), in each cell of a row it ends in.
+  type End = { room: number; gap: number; next: number; lines: number };
+  const ends: End[][] = [];
   let over = 0;
   const end = (block: El, bottom: number, page: number): number => {
     const cs = getComputedStyle(block), room = grid.contentBottomOf(page) - ((bottom - base.top) / k - drawnShift(cs));
     if (block.matches(BLOCK) && -room <= leadingBelow(block, cs) + slack) over = Math.max(over, -room);
     return room;
   };
-  for (const { spacer, page } of pageSpacers(live)) {
-    const none = { room: 0, gap: 0, next: 0, lines: 0 }, parent = partedBy(spacer);
-    ends.push(none);
-    if (spacer.closest('td, th, .columns-node')) continue;
-    if (parent.matches(BLOCK)) {
-      ends[ends.length - 1] = { room: end(parent, spacer.getBoundingClientRect().top, page), gap: 0, next: px(getComputedStyle(parent).lineHeight), lines: 3 };
-      continue;
-    }
+  const none: End = { room: 0, gap: 0, next: 0, lines: 0 };
+  const endOf = (spacer: El, page: number): End => {
+    const parent = partedBy(spacer);
+    if (parent.matches(BLOCK)) return { room: end(parent, spacer.getBoundingClientRect().top, page), gap: 0, next: px(getComputedStyle(parent).lineHeight), lines: 3 };
     const beside = (way: 'previousElementSibling' | 'nextElementSibling') => {
       let el = spacer[way] as El | null;
       while (el?.matches('.ProseMirror-widget')) el = el[way] as El | null;
@@ -109,59 +112,146 @@ export function pageEnds(): { over: number; held: number } {
     let above = beside('previousElementSibling');
     while (above?.matches('ul, ol, li') && above.lastElementChild) above = above.lastElementChild as El;
     const below = beside('nextElementSibling');
-    if (!above || !below) continue;
+    if (!above || !below) return none;
     const room = end(above, above.getBoundingClientRect().bottom, page), cs = getComputedStyle(below), text = below.matches(BLOCK);
-    if (below.matches('[data-page-break-before], [data-opens-page]')) continue;
-    ends[ends.length - 1] = {
+    if (below.matches('[data-page-break-before], [data-opens-page]')) return none;
+    return {
       room, gap: Math.max(px(getComputedStyle(above).marginBottom), px(cs.marginTop)),
       next: text ? px(cs.lineHeight) : below.offsetHeight, lines: text ? 3 : 1,
     };
-  }
+  };
+  for (const { spacer, page, beside } of pageSpacers(live)) ends.push(spacer.closest('.columns-node') ? [] : [spacer, ...beside].map((s) => endOf(s, page)));
   let last = live.querySelector<El>(':scope > .note-section')?.previousElementSibling as El | null ?? live.lastElementChild as El | null;
   while (last?.matches('.ProseMirror-widget')) last = last.previousElementSibling as El | null;
   if (last) end(last, last.getBoundingClientRect().bottom, grid.pageAt((last.getBoundingClientRect().bottom - base.top) / k - leadingBelow(last) - 1));
   over += slack;
-  const drawn = ({ room, gap, next, lines }: typeof ends[number]) => Array.from({ length: lines }, (_, i) => gap + (i + 1) * next - room).some((past) => past > slack && past <= over);
-  return { over, held: ends.findLastIndex(drawn) + 1 };
+  const drawn = ({ room, gap, next, lines }: End) => Array.from({ length: lines }, (_, i) => gap + (i + 1) * next - room).some((past) => past > slack && past <= over);
+  return { over, held: ends.findLastIndex((page) => page.some(drawn)) + 1 };
 }
 
-// Where the editor ends its pages, in the print page's own elements; null where a page ends in
-// what cannot be parted here, a row or a column.
-function editorSpots(live: El, host: El): (Spot | null)[] {
-  const pair = pairBlocks(live, host), blocks = Array.from(pair.keys());
+// The print page's copies of the editor's tables, whose rows hold a spacer row where a page ends; none where the numbers differ.
+function pairTables(live: El, host: El): (table: HTMLTableElement) => HTMLTableElement | undefined {
   const tables = Array.from(live.querySelectorAll<HTMLTableElement>('.tableWrapper > table')), copies = Array.from(host.querySelectorAll<HTMLTableElement>('table'));
-  const tableOf = (t: HTMLTableElement) => (tables.length === copies.length ? copies[tables.indexOf(t)] : undefined);
-  const copyOf = (el: El): El | null => {
-    if (el.tagName === 'TR') {
-      const table = el.closest('table')!, rows = Array.from(table.rows).filter((r) => !r.hasAttribute(SPACER));
-      return tableOf(table)?.rows[rows.indexOf(el as HTMLTableRowElement)] ?? null;
+  return (table) => (tables.length === copies.length ? copies[tables.indexOf(table)] : undefined);
+}
+const rowIn = (table: HTMLTableElement | undefined, row: El): HTMLTableRowElement | undefined =>
+  table?.rows[Array.from(row.closest('table')!.rows).filter((r) => !r.hasAttribute(SPACER)).indexOf(row as HTMLTableRowElement)];
+
+/** Lets the engine end a page in the rows the editor's end in, and in a cell spanning rows; every other row
+ *  stays whole. One taller than a page that opens its page there opens one here. */
+export function partRows(host: El): void {
+  const live = livePage();
+  if (!live) return;
+  const copyOf = pairTables(live, host);
+  for (const spacer of Array.from(live.querySelectorAll<El>(`.tableWrapper [${SPACER}]`))) {
+    for (let at = spacer.closest('tr'); at; at = at.parentElement!.closest('tr')) {
+      const whole = at === spacer, next = whole ? at.nextElementSibling as El | null : at, row = next && rowIn(copyOf(at.closest('table')!), next);
+      if (!row) continue;
+      if (!whole) {
+        row.classList.add('print-parts');
+        const above = at.previousElementSibling ?? (at.closest('table')!.tHead ? null : at.closest('.tableWrapper')!.previousElementSibling);
+        if (above?.hasAttribute(SPACER)) row.style.breakBefore = 'page';
+      }
+      const rows = Array.from(row.closest('table')!.rows);
+      rows.slice(0, row.rowIndex).forEach((r, i) => {
+        if (Array.from(r.cells).some((c) => i + c.rowSpan > row.rowIndex)) r.classList.add('print-parts');
+      });
     }
+  }
+}
+
+// The cell of the body's own table a place stands in.
+const outerCell = (el: El): El | null => {
+  let cell: El | null = null;
+  for (let at = el.closest<El>('td, th'); at; at = at.parentElement!.closest('td, th')) cell = at;
+  return cell;
+};
+
+// Whether a row can be parted here: none a page repeats or a cell spans into.
+const parts = (row: HTMLTableRowElement) => !row.closest('thead') && !Array.from(row.closest('table')!.rows).slice(0, row.rowIndex + 1)
+  .some((r) => Array.from(r.cells).some((c) => c.rowSpan > 1 && r.rowIndex + c.rowSpan > row.rowIndex));
+
+// Where the editor ends its pages, in the print page's own elements; null where a page ends in
+// what cannot be parted here, a column or a row a cell spans into.
+function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
+  const pair = pairBlocks(live, host), tableOf = pairTables(live, host);
+  // A cell's paragraphs, which the body's own leave out.
+  const pairCell = (cell: El | null) => {
+    const row = cell?.parentElement, copy = row && rowIn(tableOf(row.closest('table')!), row)?.cells[(cell as HTMLTableCellElement).cellIndex];
+    if (!copy) return;
+    const texts = (root: El) => Array.from(root.querySelectorAll<El>(BLOCK)).filter((b) => !b.closest('.textbox-node, [data-textbox]'));
+    for (const [block, own] of pairTexts(texts(cell!), texts(copy))) pair.set(block, own);
+  };
+  const copyOf = (el: El): El | null => {
+    if (el.tagName === 'TR') return rowIn(tableOf(el.closest('table')!), el) ?? null;
     if (el.matches('.tableWrapper')) return tableOf(el.querySelector('table')!) ?? null;
-    const block = blocks.find((b) => el.contains(b));
+    const block = Array.from(pair.keys()).find((b) => el.contains(b));
     let copy = (block && pair.get(block)) ?? null;
     for (let e: El | null = block ?? null; copy && e && e !== el; e = e.parentElement) copy = copy.parentElement;
     return copy;
   };
-  const spots: (Spot | null)[] = [];
-  for (const { spacer } of pageSpacers(live)) {
-    const parent = partedBy(spacer);
-    let spot: Spot | null = null;
-    if (!spacer.closest('td, th, .columns-node')) {
-      const copy = pair.get(parent);
-      let after = spacer.nextElementSibling as El | null;
-      while (after?.matches('.ProseMirror-widget')) after = after.nextElementSibling as El | null;
-      if (copy) {
-        const nodes = textNodes(parent), above = nodes.filter((n) => spacer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
-        const text = spotIn(copy, textOf(nodes), textOf(above).length);
-        if (text) spot = { before: copy, text, hyphen: !!spacer.previousElementSibling?.matches('.pb-hyphen') };
-      } else if (!pair.has(parent) && after) {
-        const el = copyOf(after);
-        if (el && !el.closest('thead')) spot = { before: el };
-      }
+  const spotOf = (spacer: El): Spot | null => {
+    const parent = partedBy(spacer), copy = pair.get(parent);
+    let after = spacer.nextElementSibling as El | null;
+    while (after?.matches('.ProseMirror-widget')) after = after.nextElementSibling as El | null;
+    if (copy) {
+      const nodes = textNodes(parent).filter((n) => n.parentElement!.checkVisibility()), above = nodes.filter((n) => spacer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
+      const text = spotIn(copy, textOf(nodes), textOf(above).length);
+      return text && { before: copy, text, hyphen: !!spacer.previousElementSibling?.matches('.pb-hyphen') };
     }
-    spots.push(spot);
+    const el = !pair.has(parent) && after ? copyOf(after) : null;
+    return el && !el.closest('thead') ? { before: el } : null;
+  };
+  return pageSpacers(live).map(({ spacer, beside }) => {
+    if (spacer.closest('.columns-node')) return null;
+    const row = outerCell(spacer)?.parentElement;
+    if (!row) return spotOf(spacer);
+    const copy = rowIn(tableOf(row.closest('table')!), row);
+    if (!copy || !parts(copy)) return null;
+    const cells = new Map<El, Spot>();
+    for (const at of [spacer, ...beside]) {
+      const cell = outerCell(at);
+      pairCell(cell);
+      const spot = cell?.parentElement === row ? spotOf(at) : null, into = spot && outerCell(spot.before);
+      if (into && !cells.has(into)) cells.set(into, spot);
+    }
+    return cells.size ? { row: copy, cells } : null;
+  });
+}
+
+// Parts a row where a page of the editor ends in it, its later part becoming a row of its own.
+function partRow({ row, cells }: RowSpot): Spot {
+  const later = row.cloneNode(false) as HTMLTableRowElement;
+  for (const cell of Array.from(row.cells)) {
+    const spot = cells.get(cell), rest = later.appendChild(cell.cloneNode(false) as El);
+    if (spot) {
+      const { before, text, hyphen } = spot, range = document.createRange(), chain: El[] = [];
+      for (let el = text ? before : before.parentElement!; el !== cell; el = el.parentElement!) chain.unshift(el);
+      if (text) range.setStart(text.node, text.at);
+      else {
+        range.setStartBefore(before);
+        if (before.matches(BLOCK)) before.style.marginTop = before.style.paddingTop = '0';
+        for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+      }
+      range.setEnd(cell, cell.childNodes.length);
+      const items = chain.map((el) => (el.matches('ol') ? Array.from(el.children).findIndex((li) => range.comparePoint(li, 0) >= 0 || li.contains(range.startContainer)) : -1));
+      rest.append(range.extractContents());
+      let at: El = rest;
+      chain.forEach((el, i) => {
+        at = at.firstElementChild as El;
+        at.removeAttribute('id');
+        if (items[i] > 0) at.setAttribute('start', String((el as HTMLOListElement).start + items[i]));
+        if (el.matches('li') && el.firstElementChild) at.classList.add('print-goes-on');
+        if (el === before) partText(el, at, hyphen);
+      });
+    }
+    for (const el of [cell, rest]) el.style.height = '';
   }
-  return spots;
+  for (const el of [row, later]) el.style.height = '';
+  later.style.breakBefore = '';
+  partBox(row, later);
+  row.after(later);
+  return { before: later };
 }
 
 // A plain box of blocks, a table of contents for one: neither columns nor a frame.
@@ -185,9 +275,9 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
     const inner = cutAbove(el, from, limit);
     if (inner) return inner;
   } else if (el.matches(BLOCK) && el.dataset.keepLines !== 'true') {
-    // Two lines at least on either page.
-    const lines = textLines(el), at = lines.findIndex((l) => l.bottom > limit), n = Math.min(at, lines.length - 2);
-    if (n >= 2 && lines[n].top > from + 1) {
+    // Two lines at least on either page, in a row any.
+    const least = el.closest('td, th') ? 1 : 2, lines = textLines(el), at = lines.findIndex((l) => l.bottom > limit), n = Math.min(at, lines.length - least);
+    if (n >= least && lines[n].top > from + 1) {
       const nodes = textNodes(el), middle = (lines[n].top + lines[n].bottom) / 2;
       for (const c of characters(nodes)) {
         if (c.rect.bottom <= middle) continue;
@@ -201,11 +291,47 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
   return i > 0 && children[i].getBoundingClientRect().top > from + 1 ? { before: children[i] } : null;
 }
 
+// The row a limit falls in with the places its cells can end at above it; null where nothing would stay.
+function rowAbove(root: El, limit: number): RowSpot | null {
+  const row = Array.from(root.querySelectorAll<HTMLTableRowElement>(':scope > table > tbody > tr')).find((r) => {
+    const { top, bottom } = r.getBoundingClientRect();
+    return top < limit && bottom > limit;
+  });
+  if (!row || row.dataset.cantSplit === 'true' || row.style.height || !parts(row)) return null;
+  const cells = new Map<El, Spot>(), { top } = row.getBoundingClientRect();
+  let stays = false;
+  for (const cell of Array.from(row.cells)) {
+    const first = cell.firstElementChild as El | null, spot = cutAbove(cell, top, limit);
+    if (spot) cells.set(cell, spot);
+    else if (first && (cell.lastElementChild as El).getBoundingClientRect().bottom > limit) cells.set(cell, { before: first });
+    stays ||= !!first && cells.get(cell)?.before !== first || !!cells.get(cell)?.text;
+  }
+  return stays && cells.size ? { row, cells } : null;
+}
+
+// A later page's end is cut first, so the second part, cloned, keeps the mark of one.
+function partBox(whole: El, rest: El): void {
+  rest.removeAttribute('id');
+  for (const key of ['sectionBreak', 'pageBreakBefore', 'dropCap']) delete rest.dataset[key];
+  whole.classList.add('print-cut');
+  rest.classList.add('print-rest');
+}
+
+// The two parts of a paragraph a page ends in: the last line of the first is no last line.
+function partText(whole: El, rest: El, hyphen?: boolean): void {
+  const justified = getComputedStyle(whole).textAlign === 'justify', end = textNodes(whole).pop();
+  if (hyphen) whole.append('-');
+  else if (end && justified) end.data = end.data.trimEnd();
+  if (justified && whole.lastElementChild?.tagName !== 'BR') whole.style.textAlignLast = 'justify';
+  partBox(whole, rest);
+}
+
 // Ends a page: a paragraph or table goes on in a second one, as the page's parser ends a
 // paragraph where a block begins and a table's own borders would frame the notes.
 function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean): void {
   if (!text && before.tagName !== 'TR') {
-    if (before.matches(BLOCK) && !forced) before.style.marginTop = before.style.paddingTop = '0';
+    if (!forced) before.style.marginTop = '0';
+    if (!forced && before.matches(BLOCK)) before.style.paddingTop = '0';
     // No space below the last block, which could push an empty foot over the page's end.
     if (!foot.childElementCount) for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
     before.before(foot);
@@ -213,15 +339,12 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
   }
   const whole = text ? before : before.closest('table')!, rest = whole.cloneNode(false) as El;
   if (text) {
-    const range = document.createRange(), justified = getComputedStyle(whole).textAlign === 'justify';
+    const range = document.createRange();
     range.setStart(text.node, text.at);
     range.setEnd(whole, whole.childNodes.length);
     rest.append(range.extractContents());
-    const end = textNodes(whole).pop();
-    if (hyphen) whole.append('-');
-    else if (end && justified) end.data = end.data.trimEnd();
-    if (justified && whole.lastElementChild?.tagName !== 'BR') whole.style.textAlignLast = 'justify';
   } else {
+    before.style.breakBefore = '';
     const body = before.parentElement!.cloneNode(false);
     for (const part of Array.from(whole.querySelectorAll(repeats ? ':scope > :is(colgroup, thead)' : ':scope > colgroup'))) rest.append(part.cloneNode(true));
     rest.append(body);
@@ -230,10 +353,8 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
       body.appendChild(row);
     }
   }
-  rest.removeAttribute('id');
-  for (const key of ['sectionBreak', 'pageBreakBefore', 'dropCap']) delete rest.dataset[key];
-  whole.classList.add('print-cut');
-  rest.classList.add('print-rest');
+  if (text) partText(whole, rest, hyphen);
+  else partBox(whole, rest);
   whole.after(foot, rest);
 }
 
@@ -262,7 +383,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     if (!section.childElementCount) section.remove();
     return;
   }
-  const spots = editorSpots(live, host);
+  const found = editorSpots(live, host), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
 
@@ -276,10 +397,12 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   const children = Array.from(host.children) as El[], sheetOf = new Map<Element, number>(), forced = new Set<El>();
   let index = 0, area: El | null = null;
   for (const el of children) {
-    const opens = !!sectionOpenerEl(el) && index < sheets.length - 1, last = sheets[index];
+    const head = sectionOpenerEl(el), opens = !!head && index < sheets.length - 1, last = sheets[index];
     if (opens) index++;
     const other = sheets[index].width !== last.width || sheets[index].height !== last.height;
-    if (el !== children[0] && (other || el.matches('[data-page-break-before], [data-opens-page]'))) forced.add(el);
+    // A section of the same sheet goes on with the page it opens on, whatever its margins.
+    const breaks = sheets[index].size !== last.size || (other && !!head?.matches('[data-page-break-before="page"]'));
+    if (el !== children[0] && (breaks || el.matches('[data-page-break-before], [data-opens-page]'))) forced.add(el);
     if (!area || other) {
       area = document.createElement('div');
       area.className = 'tiptap';
@@ -296,6 +419,9 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
     section.style.overflow = 'hidden';
+    // From the end, so the places found in the text still stand; the rows of later pages are the engine's.
+    const spots = found.map((s) => (s && 'row' in s ? null : s));
+    for (let i = Math.min(found.length, needed) - 1; i >= 0; i--) { const s = found[i]; if (s && 'row' in s) spots[i] = partRow(s); }
     const topChild = (el: Element): El => (sheetOf.has(el) ? (el as El) : topChild(el.parentElement!));
     // Where the page before a spot ends, with the space below its last block (`end`) and without, and the one after it begins.
     const at = ({ before, text }: Spot): { end: number; bottom: number; start: number } => {
@@ -333,19 +459,41 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       const range = document.createRange();
       if (text) range.setStart(text.node, text.at);
       else range.setStartBefore(before);
-      const n = left.findIndex(({ copy }) => {
+      // A row's cells run side by side, so a later note may stand above.
+      let above = true;
+      return left.filter(({ copy }) => {
         const a = anchors.get(copy.dataset.noteId);
-        return !!a && range.comparePoint(a, 0) >= 0;
+        if (a) above = range.comparePoint(a, 0) < 0;
+        return above;
       });
-      return n < 0 ? left : left.slice(0, n);
     };
     const roomOf = (notes: Item[]) => (notes.length ? notes.reduce((sum, n) => sum + n.height, line) : 0);
     const end: Spot = { before: section };
     const stops: Spot[] = [...Array.from(forced, (el) => ({ before: el })), end].filter((s, i, all) => all.findIndex((o) => o.before === s.before) === i);
-    const pages = spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
-    const heldTo = Math.max(...pages.slice(0, held).map(({ spot }) => (spot ? at(spot).start : -Infinity)));
+    const layPages = () => spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
+    let pages = layPages();
+    const heldTo = () => Math.max(...spots.slice(0, held).map((spot) => (spot ? at(spot).start : -Infinity)));
+    // Parts the row a page's room ends in, above the notes it then has.
+    const inRow = (limit: number): Spot | null => {
+      for (let to = limit, tries = 0; tries < 12; tries++) {
+        const cut = Array.from(paper.querySelectorAll<El>('.tiptap'), (a) => rowAbove(a, to)).find(Boolean);
+        if (!cut) return null;
+        const above = due({ before: cut.row }), inside = left.filter(({ copy }) => {
+          const a = anchors.get(copy.dataset.noteId);
+          if (!a || !cut.row.contains(a) || above.some((n) => n.copy === copy)) return false;
+          const spot = cut.cells.get(outerCell(a)!);
+          return !spot || due(spot).some((n) => n.copy === copy);
+        });
+        const room = limit - roomOf([...above, ...inside]);
+        if (room < to - 0.5) { to = room; continue; }
+        const spot = partRow(cut);
+        pages = layPages();
+        return spot;
+      }
+      return null;
+    };
     let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0, lead = 0;
-    for (let guard = 0; (left.length || owed.length || begin < heldTo - 1) && guard < 5000; guard++) {
+    for (let guard = 0; (left.length || owed.length || begin < heldTo() - 1) && guard < 5000; guard++) {
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
       const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - repeated - lead, bottom = begin + height - 6;
       // A page that begins where the editor's does may be as full as the editor's, half a px of measuring aside.
@@ -359,6 +507,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       let spot: Spot | null = fits(stop, full) ? stop : null;
       // The editor's own place, unless the page before took part of that page's text already.
       if (!spot) spot = pages.filter((p) => p.from !== null && p.from >= begin - 1 && p.from < begin + height && p.spot && at(p.spot).start < until && fits(p.spot, Math.abs(p.from - begin) <= 1 ? full : bottom)).pop()?.spot ?? null;
+      if (!spot && until > bottom) {
+        const parted = inRow(bottom);
+        if (parted && fits(parted)) spot = parted;
+      }
       for (let limit = left.length ? bottom : begin + height, tries = 0; !spot && tries < 12; tries++) {
         const cut = Array.from(paper.querySelectorAll<El>('.tiptap'), (a) => cutAbove(a, begin, limit)).find(Boolean);
         if (!cut || at(cut).end <= begin + 1) break;
@@ -395,14 +547,14 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
       const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true };
       placed.push(put);
-      left = left.slice(notes.length);
+      left = left.filter((n) => !notes.includes(n));
       if (spot.before === section) break;
       begin = at(spot).start;
       lead = leadOf(spot);
       repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.offsetHeight ?? 0 : 0;
       sheet = sheetOf.get(topChild(spot.before))!;
       // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
-      if (repeated) {
+      if (repeated && !spot.before.matches('.print-rest, .print-parts')) {
         const row = spot.before, own = left.filter(({ copy }) => row.contains(anchors.get(copy.dataset.noteId) ?? null));
         if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height - 6) [repeated, put.repeats] = [0, false];
       }
@@ -423,8 +575,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
 }
 
 export const NOTES_CSS = `
-.paper .tiptap .print-cut:not(table) { border-bottom: 0 !important; }
-.paper .tiptap .print-rest:not(table) { border-top: 0 !important; }
+.paper .tiptap .print-cut:not(table), .paper .tiptap tr.print-cut > :is(td, th) { border-bottom: 0 !important; }
+.paper .tiptap .print-rest:not(table), .paper .tiptap tr.print-rest > :is(td, th) { border-top: 0 !important; }
+.paper .tiptap tr.print-cut > :is(td, th) { padding-bottom: 0 !important; }
+.paper .tiptap tr.print-rest > :is(td, th) { padding-top: 0 !important; }
+.paper .tiptap .print-goes-on > ::before { content: none !important; }
 .paper .tiptap .print-cut { margin-bottom: 0 !important; padding-bottom: 0 !important; }
 .paper .tiptap .print-rest { margin-top: 0 !important; padding-top: 0 !important; text-indent: 0 !important; }
 .paper .tiptap .print-foot { position: relative; margin: 0; padding: 0; text-indent: 0; line-height: normal; break-inside: avoid; }

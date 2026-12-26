@@ -20,7 +20,7 @@ import { ownTemplatesUi } from './ownTemplatesUi.mjs';
 import { fullStorageUi, versionHistoryUi } from './versionHistoryUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
+import { checkLineEnds, checkRasterPdf, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4464,6 +4464,8 @@ try {
     await checkLineEnds({ page, check, browser: process.env.BROWSER });
     await checkVectorNotes({ page, check });
     await checkVectorFill({ page, check });
+    // Rows end pages where the page's do (rasterPdf.mjs).
+    await checkVectorRows({ page, check });
     await checkVectorDecor({ page, check });
     await checkVectorZones({ page, check });
     await checkVectorNumbers({ page, check });

@@ -618,12 +618,16 @@ export async function checkVectorFill({ page: tab, check }) {
   const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
   const paras = (count, attrs, tight) => Array.from({ length: count }, (_, i) => ({ type: 'paragraph', attrs: tight?.(i) ? { ...attrs, lineHeight: 1 } : attrs, content: [{ type: 'text', text: words(20 + (i * 17) % 60) }] }));
   const chapter = (i) => [{ type: 'paragraph', attrs: { spaceBefore: 60 + i * 2.7, sectionBreak: true, breakBefore: 'page', lineHeight: 1.6 }, content: [{ type: 'text', text: words(3) }] }, ...paras(12, { lineHeight: 1.6 })];
+  const asian = (count, marks) => paras(count, {}).map((p) => ({ ...p, content: [{ type: 'text', text: p.content[0].text.replace(/k (?=k)/g, 'k 永和九年 '), ...(marks && { marks }) }] }));
   const docs = {
     'chapters with a first page of their own, spaces overlapping': { 'edentext-spacing-model': 'max', 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
     'chapters, spaces adding up': { 'edentext-hf-sections': Array(7).fill(own), body: [...paras(4, { lineHeight: 1.6 }), ...[0, 1, 2, 3, 4, 5, 6].flatMap(chapter)] },
     'one spacing throughout': { body: paras(70, { lineHeight: 1.9 }) },
     'pages ending in a formatted run or before a space below': { body: paras(80, { lineHeight: 2.5, spaceAfter: 9 }, (i) => i % 5 > 1).map((p, i) => (i % 3 ? { ...p, content: [{ ...p.content[0], marks: [{ type: 'italic' }] }] } : p)) },
     'wide and single lines mixed': { body: paras(90, { lineHeight: 2.5 }, (i) => i % 5 > 1) },
+    'on a line grid': { 'edentext-line-grid': { on: true, pitchPt: 18 }, body: asian(60) },
+    'every space at half its width': { 'edentext-balance-spaces': 'true', body: asian(60) },
+    'in the East Asian font of its language': { 'edentext-doc-language': 'zh-CN', body: asian(60, [{ type: 'bold' }]) },
   };
   for (const [name, { body, ...store }] of Object.entries(docs)) {
     await tab.evaluate((store) => {
@@ -676,6 +680,86 @@ export async function checkVectorFill({ page: tab, check }) {
     const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })).map((p) => +(p.text.match(/k(\d+)k/)?.[1] ?? 0));
     await sheet.close();
     check(pdf.join() === live.join(), `the vector PDF's pages start with the page's: ${name} (${JSON.stringify({ live, pdf })})`);
+  }
+  await tab.evaluate(() => localStorage.clear());
+  await tab.reload({ waitUntil: 'load' });
+  await tab.waitForSelector('.tiptap');
+}
+
+// Every word stands on the page of the vector PDF it has in the editor, with rows that end several pages: at any
+// line, below their repeated header, a forbidding one on a page of its own, and the notes at the foot of their page.
+export async function checkVectorRows({ page: tab, check }) {
+  let n = 0;
+  const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
+  const text = (count) => ({ type: 'text', text: words(count) });
+  const para = (count, attrs = {}, note) => ({ type: 'paragraph', attrs, content: [text(count), ...(note ? [{ type: 'noteRef', attrs: { id: note, kind: 'footnote' } }, { type: 'text', text: ` ${words(3)}` }] : [])] });
+  const row = (cells, attrs = {}, type = 'tableCell') => ({ type: 'tableRow', attrs, content: cells.map((c) => (c.content ? c : { type, content: c })) });
+  const tall = (count, attrs) => Array.from({ length: count }, (_, i) => row([Array.from({ length: 3 + (i % 3) }, (_, j) => para(30 + ((i * 7 + j * 13) % 50), attrs)), Array.from({ length: 2 + (i % 4) }, (_, j) => para(20 + ((i * 11 + j * 17) % 60), attrs))]));
+  const head = () => row([[para(3)], [para(3)]], {}, 'tableHeader');
+  const listed = (count) => Array.from({ length: count }, (_, i) => row([[{ type: 'orderedList', content: Array.from({ length: 6 }, (_, j) => ({ type: 'listItem', content: [para(35, { textAlign: 'justify' }, j === 3 ? `r${i}` : null)] })) }], [para(60)]]));
+  const spanning = () => Array.from({ length: 3 }, () => [row([{ type: 'tableCell', attrs: { rowspan: 2 }, content: [para(150)] }, [para(90), para(50)]]), row([[para(120)]])]).flat();
+  const kept = { keepNext: true, keepLines: true }, paras = (count) => Array.from({ length: count }, (_, i) => para(30 + ((i * 17) % 60)));
+  const dot = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const docs = {
+    'at any line': () => [para(30), { type: 'table', content: tall(10) }],
+    'with wide line spacing': () => [para(30), { type: 'table', content: tall(8, { lineHeight: 1.8 }) }],
+    'below a repeated header, some forbidding it': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...tall(8).map((r, i) => (i % 2 ? { ...r, attrs: { cantSplit: true } } : r))] }],
+    'beside a cell spanning rows': () => [para(30), { type: 'table', content: spanning() }],
+    'with lists and footnotes': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...listed(5)] },
+      { type: 'noteSection', content: Array.from({ length: 5 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(25)] })) }],
+    'with a space below the table, over many pages of notes': () => [para(30), { type: 'table', attrs: { marginBottom: 1.5 }, content: Array.from({ length: 30 }, (_, i) => row([[para(90 + ((i * 11) % 50), {}, `r${i}`), para(60)], [para(50)]])) },
+      { type: 'noteSection', content: Array.from({ length: 30 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(9)] })) }],
+    'none, on one page opening with a space above': { 'edentext-spacing-model': 'max', make: () => [{ type: 'heading', attrs: { level: 1 }, content: [text(3)] }, para(30)] },
+    'none, lines kept together and with the next block': () => Array.from({ length: 9 }, () => [...Array.from({ length: 6 }, () => para(40)), para(3, kept), para(75, kept), para(4, kept),
+      { type: 'bulletList', content: Array.from({ length: 4 }, () => ({ type: 'listItem', content: [para(32, kept)] })) }, para(6)]).flat(),
+    'none, a table with a space above opening a page of footnotes': () => [...Array.from({ length: 24 }, (_, i) => [para(60 + ((i * 7) % 12) * 12, {}, `r${i}`), { type: 'table', attrs: { marginTop: 0.6, keepRows: true }, content: Array.from({ length: 4 }, () => row([[para(20)], [para(20)]])) }]).flat(),
+      { type: 'noteSection', content: Array.from({ length: 24 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(40)] })) }],
+    'none, a section going on the page with side margins of its own': { 'edentext-hf-sections': [2, 0].map((more) => ({ header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, margins: { top: 2, bottom: 2, left: 2 + more, right: 2 + more } })),
+      make: () => [...paras(5), para(60, { sectionBreak: true }), ...paras(20), para(60, { sectionBreak: true, breakBefore: 'page' }), ...paras(12)] },
+    'none, a footer whose line keeps a gap to the text': { 'edentext-footer': { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { src: dot, width: 900, height: 5, wrap: 'left', wrapDist: { top: 1.2, right: 0, bottom: 0, left: 0 } } }, { type: 'text', text: 'Foot' }] }] }, make: () => paras(40) },
+    'none, repeated text beside a hidden deletion': { 'edentext-markup-mode': 'none', make: () => [...Array.from({ length: 40 }, (_, i) => {
+      const [first, ...rest] = para(20 + (i * 5) % 9, {}, `r${i}`).content, gone = { type: 'text', text: 'gone away ', marks: [{ type: 'deletion', attrs: { id: `d${i}`, author: 'A', date: '2026-01-01T00:00:00Z' } }] };
+      return { type: 'paragraph', content: [gone, ...rest, { type: 'text', text: first.text.replaceAll(' ', ' la la la la la la la la la la la la la la la la ') }] };
+    }), { type: 'noteSection', content: Array.from({ length: 40 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(9)] })) }] },
+  };
+  for (const [name, entry] of Object.entries(docs)) {
+    n = 0;
+    const { make, ...store } = typeof entry === 'function' ? { make: entry } : entry;
+    await tab.evaluate((store) => {
+      localStorage.clear();
+      for (const [k, v] of Object.entries(store)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
+    }, { ...store, 'edentext-doc': { type: 'doc', content: make() } });
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+    await settle(tab, true);
+    const live = await tab.evaluate(() => {
+      const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), page = {}, root = document.querySelector('.tiptap-host .tiptap');
+      for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+        if (!t.parentElement.closest('.ProseMirror-widget')) for (const m of t.data.matchAll(/k(\d+)k/g)) {
+          range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+          const { bottom } = range.getBoundingClientRect();
+          page[m[1]] = 1 + sheets.findIndex((s) => bottom < s.bottom);
+        }
+      }
+      const rows = [...new Set([...root.querySelectorAll(':is(td, th) [data-page-break-spacer]')].map((s) => [...s.closest('tr').querySelectorAll('p')].find((p) => !p.closest('.ProseMirror-widget')).textContent.match(/k\d+k/)[0]))];
+      return { page, rows, pages: sheets.length };
+    });
+    const html = await vectorHtml(tab), printed = await tab.evaluate((html) => {
+      const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+      return { parts: [...root.querySelectorAll('tr.print-parts')].map((r) => r.textContent.match(/k\d+k/)?.[0]), feet: [...root.querySelectorAll('.print-foot')].filter((f) => f.querySelector('.note')).length, list: Math.max(0, ...[...root.querySelectorAll('ol')].map((l) => l.start)) };
+    }, html);
+    const whole = live.rows.filter((r) => !printed.parts.includes(r)), noted = name.includes('lists and footnotes');
+    check(!name.startsWith('none') === (live.rows.length > 0) && !whole.length && (!noted || (printed.feet === 5 && printed.list > 1)), `the print page parts the rows the page parts: ${name} (${JSON.stringify({ rows: live.rows, whole, ...printed })})`);
+    if (tab.context().browser().browserType().name() !== 'chromium') continue;
+    const sheet = await tab.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })), at = {};
+    await sheet.close();
+    pdf.forEach((p, i) => { for (const m of p.text.matchAll(/k(\d+)k/g)) (at[m[1]] ??= []).push(i + 1); });
+    const off = Array.from({ length: n }, (_, i) => i + 1).filter((k) => !at[k]?.includes(live.page[k]));
+    check(pdf.length === live.pages && !off.length, `the vector PDF ends its pages where the page does, rows parted: ${name} (${JSON.stringify({ live: live.pages, pdf: pdf.length, off: off.length, first: off.slice(0, 3).map((k) => [k, live.page[k], at[k]]) })})`);
   }
   await tab.evaluate(() => localStorage.clear());
   await tab.reload({ waitUntil: 'load' });
