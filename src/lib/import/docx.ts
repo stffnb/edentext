@@ -2115,15 +2115,14 @@ function stylePara(ctx: Ctx, id: string | null): ParaProps {
   if (shd) out.backgroundColor = shadingFill(shd) ?? 'transparent';
   const pads: Partial<Record<RuleSide, number>> = {};
   for (const [wSide, attr] of PARA_BORDER_SIDES) {
-    for (const pBdr of ctx.styles.paragraphBorders(id)) {
-      const side = fc(pBdr, wSide);
-      if (!side) continue;
+    // The nearest level that declares the side decides it: 'none' where that takes one away.
+    const levels = ctx.styles.paragraphBorders(id).map((pBdr) => fc(pBdr, wSide)).filter((el) => !!el);
+    for (const side of levels.slice(0, 1)) {
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
         pads[attr] = intAttr(side, W, 'space') ?? 0;
-      }
-      break; // the nearest level that declares the side decides it
+      } else if (levels.some(paraBorderAttr)) out[attr] = 'none';
     }
   }
   const pad = packPads(pads);
@@ -2161,6 +2160,7 @@ function styleText(ctx: Ctx, id: string | null, own = false): TextProps {
   const out = Object.assign(runTextProps(themed(run, ctx)), boxTextProps(run));
   // Its languages where they are not the document's (the default style's), which the
   // caller's ownProps narrows to those differing from the parent's.
+  if (run.color === AUTO_COLOR) out.color = AUTO_COLOR;
   const doc = ctx.styles.paragraphRun(null);
   if (run.lang && run.lang !== doc.lang) out.lang = run.lang;
   if (run.langEastAsia && run.langEastAsia !== doc.langEastAsia) out.langAsian = run.langEastAsia;
@@ -2322,6 +2322,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       if (!parentId && style.para[k] === v) delete style.para[k];
       if (k === 'keepNext' && v && resolved === false) style.para.keepNext = false;
     }
+    if (style.text.color === AUTO_COLOR && !above.color) delete style.text.color;
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
     if (style.para.backgroundColor === 'transparent' && !shadingFill(ctx.styles.paragraphShading(parentId))) delete style.para.backgroundColor;
     // One without a parent in the file is not bold for the editor's Heading above it.
@@ -2503,10 +2504,19 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // So does a first line at the margin, whichever of its two attributes says it.
   if (ind && attrs.indentFirst == null && attrs.indentFirstChars == null && ctx.styles.styleFirstLineTwip(styleId)
     && (intAttr(ind, W, 'hanging') ?? intAttr(ind, W, 'firstLine')) != null) attrs.indentFirst = 0;
+  // A side switched off takes away the rule of the style the block renders by.
+  const ownRules = fc(ppr, 'pBdr');
+  if (ownRules && !betweenGroup(ownRules)) {
+    const under = baked || kind === 'list' ? stylePara({ ...ctx, styles: ctx.styles.base }, unnamedStyleOf(ctx, styleId ?? '', level)) : stylePara(ctx, styleId);
+    for (const [wSide, attr] of PARA_BORDER_SIDES) {
+      const side = fc(ownRules, wSide);
+      if (side && !paraBorderAttr(side) && (under[attr] ?? 'none') !== 'none') attrs[attr] = 'none';
+    }
+  }
   // The editor has no rule node, so Word's horizontal line becomes its paragraph's own
   // bottom rule — a real w:pBdr keeps precedence, only one line can be drawn.
   const hr = hrBorderAttr(el);
-  if (hr) attrs.borderBottom ??= hr;
+  if (hr && (attrs.borderBottom ?? 'none') === 'none') attrs.borderBottom = hr;
   // The baked-in chain must not accrete no-op direct formatting: in a cell, unset
   // spacing renders 0/0 (no word processor passes the default style's spacing into a
   // cell), and single line height is only kept over a non-single default.
@@ -2805,8 +2815,8 @@ function unnamedStyleAttrs(ppr: Element | null, ctx: Ctx, styleId: string | null
   take('indent', says('left', 'start', 'leftChars', 'startChars', 'hangingChars'));
   take('indentFirst', says('hanging', 'firstLine', 'hangingChars', 'firstLineChars'));
   take('backgroundColor', !!fc(ppr, 'shd') || style.backgroundColor === 'transparent');
-  for (const [side, attr] of PARA_BORDER_SIDES) take(attr, !!fc(pBdr, side));
-  if (PARA_BORDER_SIDES.some(([, attr]) => out[attr])) for (const key of ['borderPadding', 'borderJoin']) take(key, own[key] != null);
+  for (const [side, attr] of PARA_BORDER_SIDES) take(attr, !!fc(pBdr, side) || (style[attr] === 'none' && (def[attr] ?? 'none') === 'none'));
+  if (PARA_BORDER_SIDES.some(([, attr]) => out[attr] && out[attr] !== 'none')) for (const key of ['borderPadding', 'borderJoin']) take(key, own[key] != null);
   return out;
 }
 

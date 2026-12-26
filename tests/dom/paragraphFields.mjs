@@ -77,7 +77,8 @@ export async function paragraphFields(browser, port, check, pageErrors) {
     await page.addInitScript(() => {
       localStorage.setItem('edentext-user-name', 'Ann');
       const style = (name, para) => ({ name, parent: 'Standard', next: null, para, text: {} });
-      localStorage.setItem('edentext-styles', JSON.stringify({ paragraph: { Kept: style('Kept', { keepLines: true }), Loose: style('Loose', { widowControl: false }) } }));
+      localStorage.setItem('edentext-styles', JSON.stringify({ paragraph: { Kept: style('Kept', { keepLines: true }), Loose: style('Loose', { widowControl: false }),
+        Ruled: style('Ruled', { borderTop: '3pt solid #FF0000', borderBottom: '3pt solid #FF0000', borderLeft: '3pt solid #FF0000', borderPadding: 6, spaceAfter: 0 }) } }));
     });
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
@@ -200,6 +201,14 @@ export async function paragraphFields(browser, port, check, pageErrors) {
         `${key === 'lines'} ${split[0]}, ${key !== 'lines'} ${key !== 'lines'} ${split[1]}, ${key === 'lines'} - ${split[0]}`);
       await close();
     }
+
+    // A block without its style's rules draws none, and its like neighbours close their boxes.
+    const none = { borderTop: 'none', borderBottom: 'none', borderLeft: 'none' };
+    await load([p('a', { styleName: 'Ruled' }), p('b', { styleName: 'Ruled', ...none }), p('c', { styleName: 'Ruled', borderLeft: 'none' }), p('d', { styleName: 'Ruled' }), p('e', { styleName: 'Ruled' })], 'a');
+    same('rules taken off the style\'s', await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap p')].map((el) => {
+      const cs = getComputedStyle(el);
+      return `${el.textContent}${['Top', 'Bottom', 'Left'].map((k) => (parseFloat(cs[`border${k}Width`]) > 0 ? k[0] : '-')).join('')}${parseFloat(cs.paddingBottom) > 0 ? '+' : ''}`;
+    }).join(' ')), 'aTBL+ b--- cTB-+ dT-L e-BL+');
 
     // Every tab at once, with and without change recording: one step, and a second Apply is another.
     // By its button: the preview the suite runs on serves no module of src/.

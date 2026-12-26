@@ -12,7 +12,7 @@ import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // Paragraph/heading background ("colored field") + borders ("rule line"), as in
 // Word/LibreOffice letterheads. Border attrs share table cells' canonical
-// `'<W>pt <line> #RRGGBB'`, but here null/absent = no border (no 'none' sentinel).
+// `'<W>pt <line> #RRGGBB'`; null = the style's own rule, if it draws one, 'none' takes it away.
 
 export type ParaBorderPreset = 'all' | 'top' | 'bottom' | 'left' | 'right';
 export const PARA_BORDER_PRESETS: ParaBorderPreset[] = ['all', 'top', 'bottom', 'left', 'right'];
@@ -43,6 +43,12 @@ export function paraBorderValue(spec: BorderSpec): string | null {
 
 // The fill a block's style gives it: 'transparent' on the block takes it away.
 const styleFill = (node: PMNode): boolean => (normalizeColor(blockStyleOf(node).para.backgroundColor) ?? 'transparent') !== 'transparent';
+
+// The rule a side shows: the block's own or its style's; null where none is drawn.
+function shownRule(node: PMNode, side: Side): Exclude<ReturnType<typeof parseBorderAttr>, 'none'> {
+  const b = parseBorderAttr((node.attrs[side] ?? blockStyleOf(node).para[side]) as string | null);
+  return b === 'none' ? null : b;
+}
 
 const HORIZONTAL_LINE = '0.5pt solid #000000';
 
@@ -108,7 +114,9 @@ export const ParagraphBox = Extension.create({
                   const v = attributes[side] as string | null;
                   if (!v) return {};
                   const css = cssBorder(v);
-                  if (!css || css === 'none') return {};
+                  if (!css) return {};
+                  const name = side.slice(6).toLowerCase();
+                  if (css === 'none') return { [SIDE_META[side].data]: 'none', style: `${SIDE_META[side].css}: none${name === 'bottom' ? '' : `; --pad-${name}: 0px`}${/left|right/.test(name) ? `; --rule-${name}: 0px` : ''}` };
                   const own = side === 'borderLeft' ? `; --rule-left: ${paintedRulePx(v)}px` : side === 'borderRight' ? `; --rule-right: ${paintedRulePx(v)}px` : '';
                   return { [SIDE_META[side].data]: v, style: `${SIDE_META[side].css}: ${css}${own}` };
                 },
@@ -196,11 +204,11 @@ export const ParagraphBox = Extension.create({
           if (!blocks.length) return false;
           const value = paraBorderValue(spec);
           const patch: Partial<Record<Side, string | null>> = {};
-          for (const side of PRESET_SIDES[preset]) patch[side] = value;
           if (dispatch) {
             // A rule drawn here keeps the text a point off it, written to the file as the gap.
             const pad = value ? { borderPadding: 1 } : {};
             for (const { pos, node } of blocks) {
+              for (const side of PRESET_SIDES[preset]) patch[side] = value ?? (parseBorderAttr(blockStyleOf(node).para[side]) ? 'none' : null);
               tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...patch, ...(node.attrs.borderPadding == null ? pad : {}) });
             }
             dispatch(tr);
@@ -255,10 +263,8 @@ export const ParagraphBox = Extension.create({
 });
 
 const JOIN_KEYS = [...BORDER_SIDES, 'borderPadding', 'indent', 'indentRight'] as const;
-const ruledBlock = (node: PMNode) => BORDER_SIDES.some((s) => {
-  const b = parseBorderAttr(node.attrs[s] as string | null);
-  return !!b && b !== 'none';
-});
+// 'none' stands over a style's rule, whose other sides may still draw.
+const ruledBlock = (node: PMNode) => BORDER_SIDES.some((s) => node.attrs[s]) && !BORDER_SIDES.every((s) => node.attrs[s] === 'none');
 
 // The joins among a parent's children, positions counted from `start`.
 function joinsIn(parent: PMNode, start: number, types: Set<string>, out: BlockDeco[], deep: boolean): void {
@@ -300,20 +306,16 @@ export function activeParagraphBorderPresets(
   const blocks = selectedBlocks(state);
   if (!blocks.length) return null;
 
-  const matchesPen = (attrVal: unknown) => {
-    const b = parseBorderAttr(attrVal as string | null);
-    return b !== null && b !== 'none' && Math.abs(b.widthPt - pen.widthPt) < 0.01 && b.color === pen.color.toUpperCase()
+  const matchesPen = (node: PMNode, side: Side) => {
+    const b = shownRule(node, side);
+    return b !== null && Math.abs(b.widthPt - pen.widthPt) < 0.01 && b.color === pen.color.toUpperCase()
       && b.line === (pen.line ?? 'solid');
-  };
-  const sideEmpty = (attrVal: unknown) => {
-    const b = parseBorderAttr(attrVal as string | null);
-    return b === null || b === 'none';
   };
 
   const out = {} as Record<ParaBorderPreset | 'none', boolean>;
   for (const preset of PARA_BORDER_PRESETS) {
-    out[preset] = blocks.every(({ node }) => PRESET_SIDES[preset].every((s) => matchesPen(node.attrs[s])));
+    out[preset] = blocks.every(({ node }) => PRESET_SIDES[preset].every((s) => matchesPen(node, s)));
   }
-  out.none = blocks.every(({ node }) => BORDER_SIDES.every((s) => sideEmpty(node.attrs[s])));
+  out.none = blocks.every(({ node }) => BORDER_SIDES.every((s) => !shownRule(node, s)));
   return out;
 }

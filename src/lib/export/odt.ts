@@ -53,7 +53,7 @@ import { withBidiControls } from '../utils/bidiEmbed';
 import { isSymbolFont, symbolMarksToFonts } from '../utils/symbolFonts';
 import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
-import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
+import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
@@ -398,7 +398,7 @@ function hasCustomAttrs(attrs: TiptapNode['attrs']): boolean {
   if (typeof attrs.lang === 'string' && attrs.lang) return true;
   if (typeof attrs.langAsian === 'string' && attrs.langAsian) return true;
   for (const s of ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'])
-    if (typeof attrs[s] === 'string' && attrs[s] && attrs[s] !== 'none') return true;
+    if (typeof attrs[s] === 'string' && attrs[s]) return true;
   const ta = attrs.textAlign;
   return ta === 'left' || ta === 'center' || ta === 'right' || ta === 'justify';
 }
@@ -2415,6 +2415,13 @@ export function writingModeOf(dir: 'ltr' | 'rtl' | null | undefined): string | n
   return dir === 'rtl' ? 'rl-tb' : dir === 'ltr' ? 'lr-tb' : null;
 }
 
+// The rules as written: LibreOffice drops every rule of the style above where one side is
+// stated (probed), so its others go along with it.
+function rulesOver(own: Record<string, unknown>, above: ParaProps): Pick<ParaProps, RuleSide | 'borderPadding'> {
+  const given = (from: Record<string, unknown>) => Object.fromEntries([...RULE_SIDES, 'borderPadding'].filter((k) => from[k] != null && from[k] !== '').map((k) => [k, from[k]]));
+  return RULE_SIDES.some((s) => own[s]) ? { ...given(above), ...given(own) } : given(own);
+}
+
 // Extract the overridable paragraph properties from a node's attrs. A left alignment the
 // block carries is written too: its style may justify (importers set it only then).
 function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): ParaStyle {
@@ -2430,12 +2437,12 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     const lhNum = Number(lh);
     lineHeight = isNaN(lhNum) ? String(lh) : lhNum;
   }
-  const border = (v: unknown) => (typeof v === 'string' && v && v !== 'none' ? v : null);
   // A block of its own direction whose styles leave it unaligned names its edge: nothing
   // in LibreOffice follows the direction, and it reads start/end by the file's producer.
   const named = typeof attrs?.styleName === 'string' && attrs.styleName ? attrs.styleName
     : typeof attrs?.level === 'number' ? `Heading ${attrs.level}` : DEFAULT_STYLE;
   const ownEdge = attrs?.dir === 'rtl' ? 'right' : attrs?.dir === 'ltr' && exportPageRtl ? 'left' : null;
+  const rules = rulesOver(attrs ?? {}, resolveStyle(exportSheet, named, 'paragraph').para);
   const dirEdge = ownEdge && !resolveStyle(exportSheet, named, 'paragraph').para.textAlign ? ownEdge : null;
   return {
     align: ta === 'left' || ta === 'center' || ta === 'right' || ta === 'justify' ? ta : dirEdge,
@@ -2443,11 +2450,11 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     spaceAfter: typeof sa === 'number' ? sa : null,
     lineHeight,
     background: typeof attrs?.backgroundColor === 'string' && attrs.backgroundColor ? attrs.backgroundColor : null,
-    borderTop: border(attrs?.borderTop),
-    borderRight: border(attrs?.borderRight),
-    borderBottom: border(attrs?.borderBottom),
-    borderLeft: border(attrs?.borderLeft),
-    borderPadding: borderPads(attrs?.borderPadding).some(Boolean) ? (attrs!.borderPadding as number | string) : null,
+    borderTop: rules.borderTop ?? null,
+    borderRight: rules.borderRight ?? null,
+    borderBottom: rules.borderBottom ?? null,
+    borderLeft: rules.borderLeft ?? null,
+    borderPadding: borderPads(rules.borderPadding).some(Boolean) ? rules.borderPadding! : null,
     borderJoin: attrs?.borderJoin === false ? false : null,
     dir: attrs?.dir === 'rtl' || attrs?.dir === 'ltr' ? attrs.dir : null,
     indent: withIndents ? cm(attrs?.indent) : null,
@@ -2504,7 +2511,7 @@ function paraStyleProps(style: ParaStyle): string[] {
   ] as const) {
     const v = style[attr];
     if (v) props.push(`fo:border-${side}="${v}"`);
-    if (v && style.borderPadding != null) props.push(`fo:padding-${side}="${padOn(style.borderPadding, attr)}pt"`);
+    if (v && v !== 'none' && style.borderPadding != null) props.push(`fo:padding-${side}="${padOn(style.borderPadding, attr)}pt"`);
   }
   if (style.borderJoin === false) props.push('style:join-border="false"');
   const wm = writingModeOf(style.dir);
@@ -3284,7 +3291,7 @@ function boxSpecToProps(spec: string): string {
   if (bg) props.push(`fo:background-color="${bg}"`);
   for (const [v, side] of [[bt, 'top'], [br, 'right'], [bb, 'bottom'], [bl, 'left']] as const) {
     if (v) props.push(`fo:border-${side}="${v}"`);
-    if (v && pad) props.push(`fo:padding-${side}="${padOn(pad.slice(0, -2), `border${side[0].toUpperCase()}${side.slice(1)}` as RuleSide)}pt"`);
+    if (v && v !== 'none' && pad) props.push(`fo:padding-${side}="${padOn(pad.slice(0, -2), `border${side[0].toUpperCase()}${side.slice(1)}` as RuleSide)}pt"`);
   }
   if (join === 'j0') props.push('style:join-border="false"');
   // LibreOffice writes 0/0 for "off"; the default style carries the 2 of "on".
@@ -3366,12 +3373,14 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
   if (p.indent != null) para['fo:margin-left'] = `${p.indent}cm`;
   if (p.indentFirst != null) para['fo:text-indent'] = `${p.indentFirst}cm`;
   if (p.backgroundColor) para['fo:background-color'] = String(p.backgroundColor);
+  const rules = rulesOver(p, inherited);
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
-    const v = p[key];
-    if (!v || v === 'none') continue;
+    const v = rules[key];
+    if (!v) continue;
     para[`fo:border-${side}`] = String(v);
+    if (v === 'none') continue;
     // The gap to the rule, on the ruled sides only — fo:padding would ring the block.
-    if (p.borderPadding != null) para[`fo:padding-${side}`] = `${padOn(p.borderPadding, key)}pt`;
+    if (rules.borderPadding != null) para[`fo:padding-${side}`] = `${padOn(rules.borderPadding, key)}pt`;
     if (style.para.borderJoin === false) para['style:join-border'] = 'false';
   }
   const contextual = (style.para as ParaProps).contextualSpacing;
@@ -5885,6 +5894,8 @@ function resolveTextEffects(xml: string, mint: (styleXml: string) => void, prefi
     nameByKey.set(key, name);
     const auto = source ? findAutoStyle(xml, source) : null;
     const names = [...extra.matchAll(/([\w:.-]+)=/g)].map(m => m[1]);
+    // A colour stated beside the automatic one would win.
+    if (names.includes('style:use-window-font-color')) names.push('fo:color');
     mint(auto
       ? auto.replace(/style:name="[^"]*"/, `style:name="${name}"`)
           .replace(/<style:text-properties\b([^>]*?)(\/?)>/, (_m, attrs: string, slash: string) => {

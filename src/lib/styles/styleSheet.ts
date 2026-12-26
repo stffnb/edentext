@@ -792,11 +792,13 @@ export function styleCss(sheet: StyleSheet): string {
       rules.push(`.paper[data-rules-outside] .tiptap .tableWrapper:has(:is(td, th) ${attr}) {\n  overflow: visible;\n}`);
     }
     if (p.borderJoin !== false && [p.borderTop, p.borderRight, p.borderBottom, p.borderLeft].some((b) => b && b !== 'none')) {
-      rules.push(`.paper .tiptap ${attr}:has(+ ${attr}) {\n  border-bottom-style: none;\n  padding-bottom: 0;\n}`,
-        `.paper .tiptap ${attr} + ${attr} {\n  border-top-style: none;\n  padding-top: 0;\n}`,
+      // A block with rules of its own is joined by paragraphBox.ts, or stands alone.
+      const like = `${attr}:not([data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left])`;
+      rules.push(`.paper .tiptap ${like}:has(+ ${like}) {\n  border-bottom-style: none;\n  padding-bottom: 0;\n}`,
+        `.paper .tiptap ${like} + ${like} {\n  border-top-style: none;\n  padding-top: 0;\n}`,
         // The space between stays inside the box where it is padding (editor.css data-pjoin-prev).
-        `.paper:not([data-spacing-model='max']) .tiptap ${attr} + ${attr}:not(.columns-node *) {\n  padding-top: var(--space-before);\n}`,
-        `.paper:not([data-spacing-model='max']) .tiptap ${attr}:has(+ ${attr}):not(.columns-node *) {\n  margin-bottom: 0 !important;\n  padding-bottom: var(--space-after, 0px);\n}`);
+        `.paper:not([data-spacing-model='max']) .tiptap ${like} + ${like}:not(.columns-node *) {\n  padding-top: var(--space-before);\n}`,
+        `.paper:not([data-spacing-model='max']) .tiptap ${like}:has(+ ${like}):not(.columns-node *) {\n  margin-bottom: 0 !important;\n  padding-bottom: var(--space-after, 0px);\n}`);
     }
 
     // An index's rows are no blocks of their own, so what paragraphStyle.ts decorates is a rule here.
@@ -855,7 +857,7 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
   if (typeof a.backgroundColor === 'string' && a.backgroundColor) para.backgroundColor = a.backgroundColor;
   for (const side of ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const) {
     const v = a[side];
-    if (typeof v === 'string' && v && v !== 'none') para[side] = v;
+    if (typeof v === 'string' && v) para[side] = v;
   }
 
   const text: TextProps = {};

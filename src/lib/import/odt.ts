@@ -92,7 +92,7 @@ import { ownLook, type Look } from '../storage/sectionLook';
 import type { LineGrid } from '../storage/lineGrid';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
-import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, type RuleSide } from '../editor/extensions/tableCellBorders';
+import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { drawingOfContour, keyDrawings, withGrowingBody } from '../utils/docxDrawing';
 import { fromWriterFormula } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
@@ -2880,10 +2880,11 @@ function startEdge(resolver: StyleResolver, para: PropMap): 'left' | 'right' {
   return resolver.paraRtl(para) ? 'right' : 'left';
 }
 
-// ownProps, "transparent" kept only over a parent's own fill.
+// ownProps, "transparent" and a rule's 'none' kept only over what the parent draws.
 function ownPara(resolved: ParaProps, parent: ParaProps): ParaProps {
   const out = ownProps(resolved, parent);
   if (out.backgroundColor === 'transparent' && !parent.backgroundColor) delete out.backgroundColor;
+  for (const side of RULE_SIDES) if (out[side] === 'none' && !parent[side]) delete out[side];
   return out;
 }
 
@@ -2908,13 +2909,14 @@ function paraPropsFromOdf(props: PropMap, resolver: StyleResolver): ParaProps {
   const pads: Partial<Record<RuleSide, number>> = {};
   for (const [key, side] of [['borderTop', 'top'], ['borderRight', 'right'], ['borderBottom', 'bottom'], ['borderLeft', 'left']] as const) {
     const v = props[`fo:border-${side}`] ?? props['fo:border'];
-    if (!v || v === 'none') continue;
+    if (!v) continue;
+    if (v === 'none') { out[key] = 'none'; continue; }
     out[key] = borderAttrFromOdf(v) ?? undefined;
     pads[key] = snapPt(lengthToPt(props[`fo:padding-${side}`] ?? props['fo:padding']) ?? 0);
   }
   const pad = packPads(pads);
   if (pad) out.borderPadding = pad;
-  if (props['style:join-border'] === 'false' && (out.borderTop || out.borderRight || out.borderBottom || out.borderLeft)) out.borderJoin = false;
+  if (props['style:join-border'] === 'false' && Object.keys(pads).length) out.borderJoin = false;
   const ctxSp = props['style:contextual-spacing'];
   if (ctxSp === 'true' || ctxSp === 'false') out.contextualSpacing = ctxSp === 'true';
   const mr = lengthToCm(props['fo:margin-right']);
@@ -3004,7 +3006,7 @@ function boxTextProps(props: PropMap, sizePt: number): TextProps {
   const out: TextProps = {}, b = runBoxOf(props);
   if (props['style:text-position'] != null) {
     if (b.va !== 'baseline') out.vertAlign = b.va as 'superscript' | 'subscript';
-    else out.textPosition = Math.round((b.posPct / 100) * sizePt * 10) / 10;
+    else Object.assign(out, { vertAlign: 'baseline', textPosition: Math.round((b.posPct / 100) * sizePt * 10) / 10 });
   }
   if (props['style:text-scale'] != null) out.textScale = b.scalePct;
   if ((props['loext:border'] ?? props['fo:border']) != null) {
@@ -3760,6 +3762,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   const box = paraBoxAttrs(paraProps);
   for (const [k, v] of Object.entries(box)) if (defaults.box[k] !== v) attrs[k] = v;
   if (defaults.box.backgroundColor && !box.backgroundColor) attrs.backgroundColor = 'transparent';
+  for (const side of RULE_SIDES) if (defaults.box[side] && !box[side]) attrs[side] = 'none';
 
   return attrs;
 }

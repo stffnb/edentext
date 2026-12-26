@@ -876,8 +876,8 @@ describe('paragraph rules: w:between groups', () => {
       'word/document.xml': strToU8(`<?xml version="1.0"?><w:document ${W}><w:body>${para('Boxed')}${para('Boxed')}${para('Ruled')}<w:sectPr/></w:body></w:document>`) }));
     const joins = (sheet: ReturnType<typeof builtinStyleSheet>) => [sheet.paragraph.Boxed.para.borderJoin, sheet.paragraph.Ruled.para.borderJoin];
     expect(joins(doc.styles!)).toEqual([false, undefined]);
-    expect(styleCss(doc.styles!)).not.toMatch(/data-style="Boxed"\] \+/);
-    expect(styleCss(doc.styles!)).toMatch(/data-style="Ruled"\] \+/);
+    expect(styleCss(doc.styles!)).not.toMatch(/data-style="Boxed"\](:not\([^)]*\))? \+/);
+    expect(styleCss(doc.styles!)).toMatch(/data-style="Ruled"\](:not\([^)]*\))? \+/);
     for (const back of [importDocx(await buildDocx(doc.content as N, undefined, undefined, undefined, undefined, 'A4', doc.styles)),
       importOdt(await buildOdt(doc.content as N, undefined, undefined, undefined, undefined, 'A4', doc.styles))]) expect(joins(back.styles!)).toEqual([false, undefined]);
   });

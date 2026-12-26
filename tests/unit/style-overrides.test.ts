@@ -2,7 +2,11 @@
 
 // Every property a style can give, switched off or back to its default on a block or a run:
 // the file must say so in both formats, or the style's value is back when it is opened again.
-import { describe, it, expect } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterEach, describe, it, expect } from 'vitest';
+import { open } from '../trackChangesCases';
+import { closeEditors } from '../openEditors';
+import { activeParagraphBorderPresets } from '../../src/lib/editor/extensions/paragraphBox';
 import { styleSheet } from '../../src/lib/styles/sheet.svelte';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -11,6 +15,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import type { ParaProps, TextProps } from '../../src/lib/styles/styleSheet';
 
 type N = any;
+afterEach(closeEditors);
 const LINE = '1pt solid #ff0000';
 
 // [the style's own properties, what a block of it says instead]
@@ -27,6 +32,9 @@ const PARA: [ParaProps, Record<string, unknown>][] = [
   [{ indent: 1, indentFirst: -1 }, { indentFirst: 0 }],
   [{ indent: 2, indentRight: 2, indentFirst: 1 }, { indent: 0, indentRight: 0, indentFirst: 0 }],
   [{ backgroundColor: '#ffff00' }, { backgroundColor: 'transparent' }],
+  [{ borderBottom: LINE }, { borderBottom: 'none' }],
+  [{ borderTop: LINE, borderRight: LINE, borderBottom: LINE, borderLeft: LINE }, { borderTop: 'none', borderRight: 'none', borderBottom: 'none', borderLeft: 'none' }],
+  [{ borderTop: LINE, borderRight: LINE, borderBottom: LINE, borderLeft: LINE }, { borderLeft: 'none' }],
   [{ contextualSpacing: true }, { contextualSpacing: false }],
   [{ keepNext: true }, { keepNext: false }],
   [{ keepLines: true }, { keepLines: false }],
@@ -41,6 +49,7 @@ const TEXT: [TextProps, N][] = [
   [{ italic: true }, ts({ fontStyle: 'normal' })],
   [{ underline: true }, ts({ noUnderline: true })],
   [{ strike: true }, ts({ noStrike: true })],
+  [{ color: '#ff0000' }, ts({ color: 'auto' })],
   [{ caps: 'uppercase' }, ts({ caps: false })],
   [{ caps: 'smallCaps' }, ts({ caps: false })],
   [{ outline: true }, ts({ outline: false })],
@@ -92,6 +101,29 @@ describe.each(FORMATS)('a style’s value switched off, through %s', (_format, t
     expect(got).toEqual(want);
   });
 
+  it('in a style based on it', async () => {
+    const offs: N[] = PARA.map(([, off]) => ('breakBefore' in off ? { pageBreakBefore: false } : off));
+    const sheet = sheetOf(PARA.map(([para]) => ({ para })));
+    offs.forEach((para, i) => { sheet.paragraph[`Child ${i}`].para = para; });
+    const content = offs.map((_, i) => ({ type: 'paragraph', attrs: { styleName: `Child ${i}` }, content: [{ type: 'text', text: 'x' }] }));
+    const { paragraph } = (await trip({ type: 'doc', content }, sheet)).styles;
+    const own = (of: (i: number) => N) => Object.fromEntries(offs.map((off, i) => [`${i} ${label(off)}`, Object.fromEntries(Object.keys(off).map((k) => [k, of(i)[k] ?? null]))]));
+    expect(own((i) => paragraph[`Child ${i}`].para)).toEqual(own((i) => offs[i]));
+  });
+
+  it('in a text property of a style based on it', async () => {
+    const offs: N[] = TEXT.map(([t, off]) => {
+      const a = off.attrs, k = Object.keys(t)[0];
+      return { [k]: k === 'fontSizePt' ? 12 : k === 'letterSpacingPt' ? 0 : k === 'fontFamily' ? 'Georgia' : k === 'vertAlign' ? 'baseline' : k in a ? a[k] : k === 'highlight' ? 'transparent' : false };
+    });
+    const sheet = sheetOf(TEXT.map(([text]) => ({ text })));
+    offs.forEach((text, i) => { sheet.paragraph[`Child ${i}`].text = text; sheet.character[`Sub ${i}`] = { ...sheet.character[`Char ${i}`], name: `Sub ${i}`, parent: `Char ${i}`, text }; });
+    const content = offs.map((_, i) => ({ type: 'paragraph', attrs: { styleName: `Child ${i}` }, content: [{ type: 'text', text: 'x', marks: [{ type: 'charStyle', attrs: { name: `Sub ${i}` } }] }] }));
+    const { paragraph, character } = (await trip({ type: 'doc', content }, sheet)).styles;
+    const own = (of: (i: number) => N) => Object.fromEntries(offs.map((off, i) => [`${i} ${label(off)}`, Object.fromEntries(Object.keys(off).map((k) => [k, of(i)?.[k] ?? null]))]));
+    expect([own((i) => paragraph[`Child ${i}`].text), own((i) => character[`Sub ${i}`]?.text)]).toEqual([own((i) => offs[i]), own((i) => offs[i])]);
+  });
+
   it('on a run', async () => {
     const run = (i: number, off: N, char: boolean) => ({ type: 'paragraph', attrs: char ? {} : { styleName: `Case ${i}` },
       content: [{ type: 'text', text: 'off', marks: [...(char ? [{ type: 'charStyle', attrs: { name: `Char ${i}` } }] : []), off] }, { type: 'text', text: ' on' }] });
@@ -106,4 +138,31 @@ describe.each(FORMATS)('a style’s value switched off, through %s', (_format, t
     }));
     expect(got).toEqual(want);
   });
+});
+
+it('the border picker sees a style’s rules, takes one away and says so on the block', () => {
+  const sheet = styleSheet(), pen = { widthPt: 1, color: '#FF0000' };
+  sheet.paragraph.Boxed = { name: 'Boxed', parent: 'Standard', next: null, para: { borderTop: LINE, borderBottom: LINE }, text: {} };
+  try {
+    const e = open('<p data-style="Boxed">a</p>');
+    e.commands.setTextSelection(1);
+    const on = () => { const a = activeParagraphBorderPresets(e.state, pen)!; return [a.top, a.bottom, a.left, a.none]; };
+    const own = () => { const a = e.state.doc.firstChild!.attrs; return [a.borderTop, a.borderBottom, a.borderLeft]; };
+    expect(on()).toEqual([true, true, false, false]);
+    e.commands.setParagraphBorders('top', null);
+    expect([on(), own()]).toEqual([[false, true, false, false], ['none', null, null]]);
+    const again = open(e.getHTML());
+    expect(again.state.doc.firstChild!.attrs.borderTop).toBe('none');
+    e.commands.setParagraphBorders('all', null);
+    expect([on(), own()]).toEqual([[false, false, false, true], ['none', 'none', null]]);
+  } finally { delete sheet.paragraph.Boxed; }
+});
+
+// LibreOffice drops a style's other rules where a block of it states one alone.
+it('one rule of a style overruled leaves its others in the ODT', async () => {
+  const sheet = sheetOf([{ para: { borderTop: LINE, borderLeft: LINE } }]);
+  const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Case 0', borderLeft: 'none' }, content: [{ type: 'text', text: 'a' }] }] };
+  const xml = strFromU8(unzipSync(new Uint8Array(await buildOdt(doc as N, undefined, 'portrait', undefined, null, 'A4', sheet)))['content.xml']);
+  const props = /<style:paragraph-properties[^>]*fo:border-left="none"[^>]*>/.exec(xml)?.[0];
+  expect(props).toContain(`fo:border-top="${LINE}"`);
 });

@@ -4897,11 +4897,12 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
   for (const [attr, side] of [['borderTop', 'top'], ['borderLeft', 'left'], ['borderBottom', 'bottom'], ['borderRight', 'right']] as const) {
     const b = parseBorderAttr(attrs?.[attr] as string | null);
     // w:space is the gap to the rule in points; the editor draws none unless one is set.
-    if (b && b !== 'none') out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.min(31, Math.round(padOn(attrs?.borderPadding, attr))) };
+    if (b === 'none') out[side] = { style: BorderStyle.NONE, size: 0, color: 'auto', space: 0 };
+    else if (b) out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.min(31, Math.round(padOn(attrs?.borderPadding, attr))) };
   }
   // An unmerged block's top rule is its w:between too: a like neighbour then still draws
   // it between the two instead of merging them into one box.
-  if (attrs?.borderJoin === false && out.top) out.between = out.top;
+  if (attrs?.borderJoin === false && out.top && attrs.borderTop !== 'none') out.between = out.top;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -6180,7 +6181,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   const factor = Number(p.lineHeight);
   const fixedPt = exactPt(p.lineHeight) ?? NaN;
   const leastPt = atLeastPt(p.lineHeight) ?? NaN;
-  if (Number.isFinite(factor) && factor > 0 && factor !== 1) spacing.line = Math.round(factor * 240);
+  const single = !style.parent || (resolveStyle(sheet, style.parent).para.lineHeight ?? '1') === '1';
+  if (Number.isFinite(factor) && factor > 0 && !(factor === 1 && single)) spacing.line = Math.round(factor * 240);
   else if (fixedPt > 0) spacing.line = ptToTwip(fixedPt);
   else if (leastPt > 0) spacing.line = ptToTwip(leastPt);
   const paragraph: Record<string, unknown> = {};

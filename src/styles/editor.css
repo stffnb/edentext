@@ -1447,6 +1447,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   margin-top: calc(var(--space-before) + var(--after-above, 0pt));
 }
 .paper .tiptap [data-page-break-spacer] + .pm-box-space { --after-above: 0pt !important; }
+/* A style's rule the block takes away leaves no gap behind. */
+.paper .tiptap [data-pborder-top][data-pborder-top="none"] { padding-top: var(--space-before); }
+.paper .tiptap [data-pborder-bottom][data-pborder-bottom="none"] { padding-bottom: 0; }
 /* Within one joined box the space between stays inside, so its side rules run through. */
 .paper:not([data-spacing-model='max']) .tiptap [data-pjoin-next]:not(.columns-node *) {
   margin-bottom: 0 !important;
