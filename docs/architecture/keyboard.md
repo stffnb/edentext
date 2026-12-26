@@ -52,6 +52,9 @@ Insert switches overwrite mode (`extensions/overwrite.ts`, one switch for the ap
 caret as it has, within that text node (never a line break, field or the paragraph's end),
 then runs as typing does, AutoCorrect included. The status bar says so while it is on, and
 a click there switches it off. A Mac keyboard has no Insert key, so there it stays off.
+Text without a key press (emoji picker, dictation) over a selection across blocks is replaced
+by `extensions/typeOver.ts`, as ProseMirror does for a key: the browser's own replacement
+would rebuild the joined line from its HTML.
 
 Ctrl+click (Cmd+click on a Mac) selects the sentence, its trailing spaces included
 (`extensions/sentenceSelect.ts`, `Intl.Segmenter` in the block's language), where ProseMirror
