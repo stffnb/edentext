@@ -348,6 +348,7 @@
   --indent-first: 0px;
   --ind-r: 0px;
   --box-hang: 0px;
+  --item-hang: 0px;
   --line-sink: 1;
   --pad-left: 0px;
   --pad-right: 0px;
@@ -378,10 +379,11 @@
   --box-end: calc(-1 * (var(--pad-end) + var(--rule-end)));
 }
 /* LibreOffice draws a paragraph's rule and shading from where a hanging first line
-   starts: the box moves back by the hang and takes it back as padding. The indent
+   starts, or a list item's number (--item-hang; Word too): the box moves back by the
+   hang and takes it back as padding. The indent
    sources set --ind and --indent-first; a style that draws a box does this itself. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note):is([data-bg], [data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left]) {
-  --box-hang: calc(min(0px, var(--indent-first, 0px)) - var(--box-out, 0px));
+  --box-hang: calc(min(0px, var(--indent-first, 0px), var(--item-hang, 0px)) - var(--box-out, 0px));
   --line-sink: 0;
   margin-inline: calc(var(--sec-inset-start, 0px) + var(--ind, 0px) + var(--box-hang)) calc(var(--sec-inset-end, 0px) + var(--ind-r, 0px) + var(--box-end, 0px));
   padding-inline: calc(var(--pad-start) - var(--box-hang) - var(--box-out, 0px)) var(--pad-end);
@@ -1631,6 +1633,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   --label-rtl: initial;
   --label-in-line: var(--label-ltr);
 }
+.paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):first-child {
+  --item-hang: calc(-1 * var(--list-hang));
+}
 :is(.tiptap-host, .hf-zone)[dir='rtl'] .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([dir='ltr']),
 .paper .tiptap li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)[dir='rtl'] {
   --label-in-line: var(--label-rtl);
@@ -1667,9 +1672,7 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   font-weight: var(--marker-weight, inherit);
   font-style: var(--marker-style, inherit);
   font-size: var(--marker-size, inherit);
-  /* It hangs outside its paragraph's own fill, unless it stands in the line. */
-  --in-ink: var(--label-in-line) var(--color-page-text);
-  color: var(--marker-color, var(--font-color, var(--in-ink, var(--label-ink, inherit))));
+  color: var(--marker-color, var(--font-color, var(--color-page-text)));
 }
 
 /* A level sized apart from its text (listMarker.ts) sits in the line, whose first line
@@ -1710,11 +1713,14 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   display: var(--in-box, block);
   justify-content: flex-end;
   width: var(--in-zero, auto);
-  top: 0;
+  top: auto;
   min-width: 0;
   margin-inline: var(--in-start, 0) var(--in-end, 0);
-  inset-inline-end: calc(100% + var(--list-hang));
+  inset-inline-end: calc(100% + var(--list-hang) - (var(--pad-start) - var(--box-hang) - var(--box-out, 0px)));
   white-space: nowrap;
+  /* It hangs outside its paragraph's own fill, unless it stands in the line. */
+  --in-ink: var(--label-in-line) var(--color-page-text);
+  color: var(--marker-color, var(--font-color, var(--in-ink, var(--label-ink))));
 }
 /* One centred on the hang runs out to both sides of a box of no width there. */
 .paper .tiptap :is(ol, ul)[data-marker-align="center"]:not([data-marker-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before {
@@ -1723,10 +1729,10 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   display: flex;
   justify-content: center;
   width: 0;
-  top: 0;
+  top: auto;
   min-width: 0;
   margin-inline: 0;
-  inset-inline-end: calc(100% + var(--list-hang));
+  inset-inline-end: calc(100% + var(--list-hang) - (var(--pad-start) - var(--box-hang) - var(--box-out, 0px)));
   white-space: nowrap;
 }
 /* A label followed by a space or nothing has no tab to run to: it stands in the line

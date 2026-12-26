@@ -88,6 +88,21 @@ export const CASES = {
     docx: { body: p(run('Before')) + headTable('HEAD', '<w:cantSplit/>') + p(run('After')) + p('', '<w:pageBreakBefore/>') + headTable('LOOSE', '') },
     at: { Before: [1, 25, 24.7], HEAD: [2, 27, 24.8], 'HEAD-row': [3, 27, 24.8], LOOSE: [4, 27, 29.3] },
   },
+  'the shading and rule of a list item start at its number': {
+    docx: { numbering: NUMBERS, body: item('FILL', '', '<w:shd w:val="clear" w:color="auto" w:fill="1F3864"/>') + p(run('gap'))
+      + p(run('RULED'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="4" w:color="FF0000"/></w:pBdr>') },
+    at: { FILL: [1, 31.3, 24.7], RULED: [1, 31.3, 33.7] },
+    then: async (page, check) => {
+      // The edge of the box, of the text and the number's ink, the first two in mm from the sheet's side.
+      const got = await page.evaluate(() => ['FILL', 'RULED'].map((t) => {
+        const el = [...document.querySelectorAll('.tiptap li > p')].find((e) => e.textContent === t), range = document.createRange();
+        range.selectNodeContents(el);
+        const sheet = document.querySelector('.page-sheet').getBoundingClientRect(), mm = 210 / sheet.width;
+        return [el, range].map((e) => ((e.getBoundingClientRect().left - sheet.left) * mm).toFixed(1)).concat(getComputedStyle(el, '::before').color).join(' ');
+      }));
+      check(got.join(' | ') === '25.0 31.3 rgb(255, 255, 255) | 23.1 31.3 rgb(0, 0, 0)', `DOCX places: the box starts at the number, which reads on its fill (${got.join(' | ')})`);
+    },
+  },
   'a centred, right or decimal stop after a list number': {
     docx: { numbering: NUMBERS, body: ['center', 'right', 'decimal', 'left'].map((v, i) =>
       item(`T${i + 1}.55 x`, '', `<w:tabs><w:tab w:val="${v}" w:pos="3402"/></w:tabs>`, '<w:ind w:left="0" w:firstLine="0"/>')).join('') },
