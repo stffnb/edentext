@@ -1024,6 +1024,8 @@ class RtfWriter {
         if (bg) own += `\\clcbpat${this.color(bg)}`;
         const va = ({ middle: '\\clvertalc', bottom: '\\clvertalb' } as Record<string, string>)[cell.attrs.verticalAlign as string];
         if (va) own += va;
+        const flow = ({ btLr: '\\cltxbtlr', tbRl: '\\cltxtbrl' } as Record<string, string>)[cell.attrs.textFlow as string];
+        if (flow) own += flow;
         defs += `${own}\\cellx${edges[Math.min(edges.length, col + span) - 1]}`;
         const from = col ? edges[col - 1] : left;
         const outer = this.cellWidth;

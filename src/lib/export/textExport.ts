@@ -8,6 +8,7 @@ import { sameColumnsAttrs } from '../editor/extensions/columns';
 import { mergeJoinedBlocks } from '../editor/joinParts';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { Transform } from '@tiptap/pm/transform';
+import { CELL_PAD_VARS, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { linkIndexRows } from './indexLinks';
 import { headingNumbers } from '../editor/extensions/outline';
 import { levelFormats, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
@@ -759,6 +760,11 @@ export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
   }
   if (look.sheet) namedStyles(host, look.sheet);
   floats(host);
+  // The space round a cell's text: the cell's own, else its table's, else the page's.
+  for (const cell of Array.from(host.querySelectorAll<HTMLElement>('td, th'))) {
+    const table = cell.closest('table');
+    cell.style.padding = CELL_PAD_VARS.map((v, i) => cell.style.getPropertyValue(v) || table?.style.getPropertyValue(v) || `${DEFAULT_CELL_PADDING[i]}cm`).join(' ');
+  }
   selfContained(host, look, false);
   listLooks(host, countedLists(doc.content, look.sheet), look.sheet);
   anchors(host);

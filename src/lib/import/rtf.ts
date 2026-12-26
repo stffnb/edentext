@@ -137,10 +137,10 @@ interface ListRef {
   fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
 type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
-interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; bd: Partial<Record<BorderSide, Border>> }
+interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; flow: string | null; bd: Partial<Record<BorderSide, Border>> }
 /** What `\\trowd` opens: the row's own words beside its cells'. */
 interface RowProps { header: boolean; left: number; height: number; keep: boolean; bd: Record<string, Border> }
-const plainCell = (): Omit<CellDef, 'right'> => ({ vmerge: null, hmerge: null, bg: 0, valign: null, bd: {} });
+const plainCell = (): Omit<CellDef, 'right'> => ({ vmerge: null, hmerge: null, bg: 0, valign: null, flow: null, bd: {} });
 const plainRow = (): RowProps => ({ header: false, left: 0, height: 0, keep: false, bd: {} });
 
 const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '1' };
@@ -517,6 +517,8 @@ class Reader {
       case 'clcbpat': this.cellDef.bg = n; return;
       case 'clvertalc': this.cellDef.valign = 'middle'; return;
       case 'clvertalb': this.cellDef.valign = 'bottom'; return;
+      case 'cltxbtlr': this.cellDef.flow = 'btLr'; return;
+      case 'cltxtbrl': case 'cltxtbrlv': this.cellDef.flow = 'tbRl'; return;
       case 'cellx': this.rowDefs.push({ right: n, ...this.cellDef }); this.cellDef = plainCell(); this.border = null; return;
       case 'cell': case 'nestcell': this.endCell(name === 'nestcell'); return;
       case 'row': this.endRow(); return;
@@ -1226,6 +1228,7 @@ class Reader {
         const bg = def?.bg ? this.colors[def.bg] : null;
         if (bg) attrs.backgroundColor = bg;
         if (def?.valign) attrs.verticalAlign = def.valign;
+        if (def?.flow) attrs.textFlow = def.flow;
         const { bd } = r.row, own = def?.bd ?? {};
         setLine(attrs, 'borderTop', own.borderTop ?? bd[ri ? 'h' : 't']);
         setLine(attrs, 'borderBottom', own.borderBottom ?? bd[ri === rows.length - 1 ? 'b' : 'h']);

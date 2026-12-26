@@ -263,7 +263,7 @@ describe('what a document holds at the formats\' edges', () => {
     const doc = schema.nodeFromJSON({ type: 'doc', content: [
       { type: 'paragraph', attrs: { styleName: 'Loud', keepLines: false, keepNext: false, widowControl: false, noHyphenation: true }, content: [{ type: 'text', text: 'quiet', marks: [{ type: 'textStyle', attrs: off }] }] },
       { type: 'table', attrs: { marginLeft: 3, marginRight: 4 }, content: [
-        { type: 'tableRow', attrs: { rowHeight: 80, fixedHeight: true, cantSplit: true }, content: [cell({ borderTop: 'none', borderLeft: '2pt solid #FF0000' }), cell({})] }] },
+        { type: 'tableRow', attrs: { rowHeight: 80, fixedHeight: true, cantSplit: true }, content: [cell({ borderTop: 'none', borderLeft: '2pt solid #FF0000' }), cell({ textFlow: 'btLr', cellPadding: [0.5, 0.4, 0.3, 0.2] })] }] },
       { type: 'paragraph' },
     ] });
     const out = rtfDocument(doc, page, { title: 'T' }, sheet);
@@ -278,6 +278,10 @@ describe('what a document holds at the formats\' edges', () => {
     const [first, second] = table.content[0].content.map((c: N) => c.attrs);
     expect([first.borderTop, first.borderLeft, first.borderRight, second.borderTop]).toEqual(['none', '2pt solid #FF0000', undefined, undefined]);
     expect(first.colwidth).toEqual(second.colwidth);
+    expect(second.textFlow).toBe('btLr');
+    const web = htmlDocument(doc, { ...look, sheet }, meta).match(/<td[^>]*>/g)!;
+    expect(web[0]).toMatch(/padding: 0(cm|px)? 0\.19\d*cm/);
+    expect(web[1]).toContain('padding: 0.5cm 0.4cm 0.3cm 0.2cm');
   });
 
   it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
