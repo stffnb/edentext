@@ -304,6 +304,13 @@ const unpasted = (c) => c.page.evaluate((pasted) => {
     walk(doc.getXmlFragment('body'));
     return found;
   };
+  // A pasted letter a moved, rebuilt or restored block carries on is linked from the old one (`redone`).
+  for (const p of pasted) for (const it of doc.store.clients.get(p.client) ?? []) {
+    const from = Math.max(p.from, it.id.clock), to = Math.min(p.to, it.id.clock + it.length);
+    if (from >= to || !it.redone) continue;
+    const at = it.redone.clock - it.id.clock, next = { client: it.redone.client, from: from + at, to: to + at };
+    if (!pasted.some((x) => x.client === next.client && x.from <= next.from && x.to >= next.to)) pasted.push(next);
+  }
   const isPasted = (x) => pasted.some((p) => p.client === x.client && x.clock >= p.from && x.clock < p.to);
   for (const step of document.querySelector('.tiptap-host .tiptap').editor.state['y-undo$'].undoManager.undoStack) {
     const went = texts(step.deletions), came = went.some((t) => t.run.some(isPasted)) ? texts(step.insertions) : [];
