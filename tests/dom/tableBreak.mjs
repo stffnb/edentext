@@ -177,7 +177,8 @@ export async function cutTable(browser, port, check, pageErrors) {
   const all = (s) => s.parts > 1 && s.rows === ROWS && s.evenAttrs && s.drawn.length <= 2 && Math.max(...s.drawn) - Math.min(...s.drawn) <= 1;
   const pressed = async (key) => { await page.keyboard.press(`${MOD}+${key}`); await page.waitForTimeout(200); };
   const whole = async () => { await caret(MID); await command('selectTable'); };
-  let dragged = [], columnLit = 0;
+  let undragged = [], dragged = [], columnLit = 0;
+  const firstCells = () => page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .tableWrapper > table')].map((t) => Math.round(t.querySelector('tr > *').getBoundingClientRect().width)));
   const column = async () => { await caret(MID); await command('selectColumn'); };
   const steps = {
     'a column more': [() => command('addColumnAfter'), (s) => all(s) && `${s.cells}` === '4'],
@@ -185,11 +186,12 @@ export async function cutTable(browser, port, check, pageErrors) {
     'a style': [() => command('setTableStyle', 'Simple Grid'), (s) => all(s) && s.attrs.tableStyle === 'Simple Grid'],
     'a dragged column edge': [async () => {
       const box = await cellBox(MID), x = box.x + box.width, y = box.y + box.height / 2;
+      undragged = await firstCells();
       await page.mouse.move(x - 12, y); await page.mouse.move(x - 1, y, { steps: 4 });
       await page.mouse.down(); await page.mouse.move(x + 20, y, { steps: 5 });
-      dragged = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .tableWrapper > table')].map((t) => Math.round(t.querySelector('tr > *').getBoundingClientRect().width)));
+      dragged = await firstCells();
       await page.mouse.up();
-    }, (s, b) => all(s) && dragged.length > 1 && Math.max(...dragged) - Math.min(...dragged) <= 1 && s.widths.length === 1 && s.widths[0] !== b.widths[0]],
+    }, (s, b) => all(s) && dragged.length > 1 && Math.min(...dragged) > undragged[0] + 5 && Math.max(...dragged) - Math.min(...dragged) <= 1 && s.widths.length === 1 && s.widths[0] !== b.widths[0]],
     'autofit to the content': [() => command('autofitContent'), (s, b) => all(s) && s.widths.length === 1 && s.drawn[0] < b.drawn[0]],
     'a table width': [() => command('setTableWidth', 4), (s, b) => all(s) && s.drawn[0] < b.drawn[0]],
     'an indent': [() => command('setTableIndent', 1), (s, b) => all(s) && s.attrs.marginLeft !== b.attrs.marginLeft],
