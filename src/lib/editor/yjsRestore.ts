@@ -734,6 +734,11 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     visit(s);
     return s.redone ? follow(tr, s) : put(s, s.parent as Y.AbstractType<any>, s.left);
   };
+  const besideNext = (s: Y.Item) => {
+    let r = s.right;
+    while (r && (will(r) || !r.countable || follow(tr, r).deleted)) r = r.right;
+    return !!r && adjacent(follow(tr, r), s) === 'right';
+  };
   const visit = (s: Y.Item) => {
     if (done.has(s)) return;
     done.add(s);
@@ -747,6 +752,9 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     }
     if (!spot && box?.deleted) revive(tr, box);
     if (!spot || (!spot.moved && boxOf(spot.it) === box)) return;
+    // Beside a neighbour still, with nothing live between, Yjs puts it back where it stood, in
+    // order with what is deleted there.
+    if (adjacent(spot.it, s) === (spot.after ? 'left' : 'right') || (!pop.cut.has(s) && besideNext(s))) return;
     put(s, spot.it.parent as Y.AbstractType<any>, spot.after ? spot.it : spot.it.left);
   };
   todo.forEach(visit);

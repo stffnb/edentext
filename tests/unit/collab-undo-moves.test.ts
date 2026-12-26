@@ -143,7 +143,6 @@ it('undoing a deletion over two paragraphs gives each its own indent back', asyn
 
 // One client alone, in its own text or the other's; the other types in a paragraph the first
 // never enters and takes that back. Undoing everything gives the start, redoing it the end.
-// About one other seed in five hundred fails, in the order a redo gives letters: these are ones that hold.
 async function alone(seed: number, who: number) {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   open([...TEXT, 'fence.']);
@@ -182,9 +181,9 @@ async function alone(seed: number, who: number) {
 it('one client alone undoes everything to the start and redoes it to the end', async () => {
   const wrong: string[] = [];
   // After the range: the other took the text of a deletion over two paragraphs for its own, left
-  // behind; then letters restored beside each other changed places.
-  for (const seed of [...Array.from({ length: 28 }, (_, i) => i + 23), 5, 75, 78, 133, 220, 64, 65, 408, 752]) for (const who of [0, 1]) {
-    const how = await alone(seed * 7919, who);
+  // behind; then letters restored beside each other changed places, or beside deleted ones.
+  for (const seed of [...Array.from({ length: 28 }, (_, i) => i + 23), 5, 75, 78, 133, 220, 64, 65, 408, 752, 18, 579, 866, 1132, 1499, 1702, 1708].map((n) => n * 7919).concat(169)) for (const who of [0, 1]) {
+    const how = await alone(seed, who);
     if (how) wrong.push(`${seed}/${who} ${how}`);
     for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
   }
