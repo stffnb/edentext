@@ -87,6 +87,16 @@ it.each([
   expect(p.attrs.textAlign).toBe('center');
 });
 
+it('an ODT whose former character format is a link', async () => {
+  const mark = { type: 'formatChange', attrs: { id: 'a', author: 'A', date: '', old: [{ type: 'italic' }] } };
+  const files = unzipSync(await buildOdt({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }, mark] }] }] } as never, DEFAULT_MARGINS));
+  const content = strFromU8(files['content.xml']), link = JSON.stringify([{ type: 'link', attrs: { href: 'javascript:1' } }]).replace(/"/g, '&quot;');
+  const old = (xml: string) => (importOdt(zipSync({ ...files, 'content.xml': strToU8(xml) })).content as any)
+    .content[0].content[0].marks.find((m: any) => m.type === 'formatChange').attrs.old;
+  expect(old(content)).toEqual([{ type: 'italic' }]);
+  expect(old(content.replace(/(edentext:old=")[^"]*/, (_m, a) => a + link))).toBeNull();
+});
+
 const ITEMS = '<ol><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ol>';
 it.each([
   ['a cell', `<table><tbody><tr><td>${ITEMS}</td></tr></tbody></table><p>t</p>`],
