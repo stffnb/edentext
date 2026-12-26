@@ -13,7 +13,9 @@ import { importDocx } from '../../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { hasXmllint, validateDocx } from '../schemaValidate';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
 import { mulberry32 } from '../fuzzDoc';
 
 afterEach(() => { setRecordChanges(false); closeEditors(); });
@@ -48,7 +50,7 @@ it('one change after the other rejects as all at once, in any order', async () =
 
 const docx = async (doc: any) => importDocx(await buildDocx(doc, DEFAULT_MARGINS)).content;
 // Pending changes saved and reopened settle as they would have before.
-const IN_DOCX: [string, string, ...Op[]][] = [
+const IN_FILES: [string, string, ...Op[]][] = [
   ['a centred paragraph above another', 'paras', ['insC', 0.41, 0.64]],
   ['a centred paragraph above an item', 'nested', ['insC', 0.41, 0.64]],
   ['centred paragraphs pasted above another', 'runs', ['pasteC2', 0.8, 0.38], ['del', 0.49, 0.75]],
@@ -60,15 +62,36 @@ const IN_DOCX: [string, string, ...Op[]][] = [
   ['a list of another type', 'nested', ['ol', 0.3, 0.95]],
   ['two lists joined by a change of type', 'num', ['ol', 0.54, 0.88]],
   ['a heading pasted above a paragraph now in a list', 'paras', ['ul', 0.43, 0.99], ['pasteC', 0.49, 0.14]],
-  ['bold text in a paragraph now a heading', 'runs', ['h1', 0.8, 0.79]],
+  ['a page break of a struck paragraph', 'breaks', ['selDel', 0.97, 0.61]],
+  ['a list with a number of its own below a struck mark', 'num', ['delEnd', 0.58, 0.35]],
 ];
-it.each(IN_DOCX)('through DOCX: %s', async (_name, start, ...ops) => expect(await checkFile(start, ops, docx)).toEqual({ reject: null, accept: null }));
+const odt = async (doc: any) => importOdt(await buildOdt(doc, DEFAULT_MARGINS)).content;
+it.each(IN_FILES)('through files: %s', async (_name, start, ...ops) => {
+  for (const file of [docx, odt]) expect(await checkFile(start, ops, file)).toEqual({ reject: null, accept: null });
+});
+it('through DOCX: bold text in a paragraph now a heading', async () => expect(await checkFile('runs', [['h1', 0.8, 0.79]], docx)).toEqual({ reject: null, accept: null }));
+
+// The former format in an ODT is JSON of our own: nothing in it reaches a style but a value.
+it.each([
+  ['no such block', { old: { type: 'table', attrs: {} } }],
+  ['a fetched picture', { old: { type: 'paragraph', attrs: { backgroundColor: 'url(https://example.org/x)' } } }],
+  ['a second declaration', { old: { type: 'paragraph', attrs: { textAlign: 'left; position: fixed' } } }],
+  ['no JSON', null],
+])('an ODT with a former format that is %s', async (_name, record) => {
+  const files = unzipSync(await buildOdt({ type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'center', revFormat: { id: 'a', author: 'A', date: '', old: { type: 'paragraph', attrs: {} } } }, content: [{ type: 'text', text: 'x' }] }] } as never, DEFAULT_MARGINS));
+  const content = strFromU8(files['content.xml']), value = (record ? JSON.stringify(record) : '{').replace(/"/g, '&quot;');
+  const read = (xml: string) => importOdt(zipSync({ ...files, 'content.xml': strToU8(xml) })).content as any;
+  expect(read(content).content[0].attrs.revFormat).toBeTruthy();
+  const p = read(content.replace(/(edentext:format-change=")[^"]*/, (_m, a) => a + value)).content[0];
+  expect(p.attrs.revFormat).toBeUndefined();
+  expect(p.attrs.textAlign).toBe('center');
+});
 
 const ITEMS = '<ol><li><p>one</p></li><li><p>two</p></li><li><p>three</p></li></ol>';
 it.each([
   ['a cell', `<table><tbody><tr><td>${ITEMS}</td></tr></tbody></table><p>t</p>`],
   ['a text box', `<p>a</p><div data-textbox style="width: 200px; min-height: 90px">${ITEMS}</div><p>t</p>`],
-])('through DOCX: an item taken out of its list in %s', async (_name, html) => {
+])('through files: an item taken out of its list in %s', async (_name, html) => {
   const e = open(html);
   let at = 0;
   e.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === 'two') at = pos + 1; });
@@ -82,7 +105,7 @@ it.each([
   const ids = [...strFromU8(files['word/document.xml']).split('<mc:Fallback>')[0].matchAll(/<w:numId w:val="(\d+)"/g)].map((m) => m[1]);
   expect(ids).toHaveLength(3);
   expect(ids[1]).toBe(ids[0]);
-  expect(await checkSaved(e, docx)).toEqual({ reject: null, accept: null });
+  for (const file of [docx, odt]) expect(await checkSaved(e, file)).toEqual({ reject: null, accept: null });
 });
 
 it.each([17, 21])('rejecting gives the document back, accepting the edits, seed %i', async (seed) => {

@@ -187,16 +187,15 @@ describe('recording keeps its promise', () => {
     const rejected = open(recorded);
     rejected.commands.rejectRevisions(true);
     expect(rejected.getJSON()).toEqual(start);
-    const [[, docx], [, odt]] = FORMATS;
-    const reread = open(await docx(recorded));
-    expect(revisions(reread.state.doc).map((r) => r.kind)).toEqual(['formatChange']);
-    reread.commands.rejectRevisions(true);
-    expect(reread.getJSON(), 'DOCX, rejected').toEqual(open(await docx(start)).getJSON());
-    const taken = open(await docx(recorded));
-    taken.commands.acceptRevisions(true);
-    expect(taken.getJSON(), 'DOCX, accepted').toEqual(open(await docx(plain.getJSON())).getJSON());
-    // ODF has no form for it that LibreOffice reads back: the format stays, the record goes.
-    expect(open(await odt(recorded)).getJSON()).toEqual(open(await odt(plain.getJSON())).getJSON());
+    for (const [format, through] of FORMATS) {
+      const reread = open(await through(recorded));
+      expect(revisions(reread.state.doc).map((r) => r.kind)).toEqual(['formatChange']);
+      reread.commands.rejectRevisions(true);
+      expect(reread.getJSON(), `${format}, rejected`).toEqual(open(await through(start)).getJSON());
+      const taken = open(await through(recorded));
+      taken.commands.acceptRevisions(true);
+      expect(taken.getJSON(), `${format}, accepted`).toEqual(open(await through(plain.getJSON())).getJSON());
+    }
     e.commands.acceptRevisions(true);
     expect(e.getJSON()).toEqual(plain.getJSON());
   });
@@ -214,14 +213,17 @@ describe('recording keeps its promise', () => {
     const rejected = open(recorded);
     rejected.commands.rejectRevisions(true);
     expect(rejected.getJSON()).toEqual(open(html).getJSON());
-    const [[, docx]] = FORMATS;
-    const reread = open(await docx(recorded));
-    expect(revisions(reread.state.doc).length).toBeGreaterThan(0);
-    reread.commands.rejectRevisions(true);
-    expect(reread.getJSON(), 'DOCX, rejected').toEqual(open(await docx(open(html).getJSON())).getJSON());
-    const taken = open(await docx(recorded));
-    taken.commands.acceptRevisions(true);
-    expect(taken.getJSON(), 'DOCX, accepted').toEqual(open(await docx(plain.getJSON())).getJSON());
+    for (const [format, through] of FORMATS) {
+      const reread = open(await through(recorded));
+      expect(revisions(reread.state.doc).length).toBeGreaterThan(0);
+      reread.commands.rejectRevisions(true);
+      // A list style the document lacks: ODT drops its name, the record of the old list keeps it.
+      const named = (e: Editor) => JSON.parse(JSON.stringify(e.getJSON()).replaceAll('"Named"', 'null'));
+      expect(named(reread), `${format}, rejected`).toEqual(named(open(await through(open(html).getJSON()))));
+      const taken = open(await through(recorded));
+      taken.commands.acceptRevisions(true);
+      expect(taken.getJSON(), `${format}, accepted`).toEqual(open(await through(plain.getJSON())).getJSON());
+    }
     e.commands.acceptRevisions(true);
     expect(e.getJSON()).toEqual(plain.getJSON());
   });

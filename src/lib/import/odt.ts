@@ -82,6 +82,7 @@ import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
 import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
+import type { RevFormat } from '../editor/extensions/trackChanges';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -3600,6 +3601,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
 
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };
   if (isHeading) attrs.level = level;
+  const former = ownFormat(el.getAttributeNS(EDENTEXT_NS, 'format-change'));
+  if (former) attrs.revFormat = former;
   // Only top-level blocks carry a style: list items and cells reference the producer's
   // own plumbing styles (List_20_Bullet, Table_20_Contents), which are not user styles.
   if (named && kind === 'body') {
@@ -3614,6 +3617,27 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (content.length) node.content = content;
   return withParagraphMarks(node, ctx, kind);
 }
+
+// EdenText's own record of a former format, JSON in an attribute. Its values end up in
+// styles, so anything that could be more than one goes, as does a shape no block has.
+function ownJson(json: string | null): unknown {
+  const plain = (v: unknown): boolean => (typeof v === 'string' ? !/[\\;{}<]|\b(?!rgba?\(|hsla?\()[\w-]+\(/.test(v)
+    : v && typeof v === 'object' ? Object.values(v).every(plain) : true);
+  try { const v = JSON.parse(json || 'null'); return plain(v) ? v : null; } catch { return null; }
+}
+const typed = (v: unknown, types?: string[]): v is { type: string } => {
+  const type = (v as { type?: unknown } | null)?.type;
+  return typeof type === 'string' && (!types || types.includes(type));
+};
+function ownFormat(json: string | null): Partial<RevFormat> | null {
+  const v = ownJson(json) as Partial<RevFormat> | null, old = v?.old;
+  if (!v || !typed(old, ['paragraph', 'heading']) || (old.list && !(Array.isArray(old.list) && old.list.every((l) => typed(l, ['bulletList', 'orderedList']))))) return null;
+  return { ...v, id: String(v.id ?? ''), author: String(v.author ?? ''), date: String(v.date ?? '') };
+}
+const ownMarks = (json: string | null): Record<string, unknown>[] | null => {
+  const v = ownJson(json);
+  return Array.isArray(v) && v.every((m) => typed(m)) ? v : null;
+};
 
 // A paragraph mark struck through: the registry holds a block per side, the body one
 // paragraph with REV_BREAK where the mark was. It parts again, each side in its own
@@ -3647,11 +3671,13 @@ function listsAround(el: Element): Element[] {
   return out;
 }
 
-// Such a list without its items, read by its style; it counts for no list after it.
+// Such a list without its items, read by its style and first number; it counts for no list after it.
 function listShell(list: Element, ctx: Ctx, depth: number): Node {
   const el = list.cloneNode(false) as Element, ends = new Map(ctx.listEnds);
   const style = listsAround(list)[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
-  el.append(list.ownerDocument.createElementNS(NS.text, 'text:list-item'));
+  const item = list.ownerDocument.createElementNS(NS.text, 'text:list-item'), start = list.firstElementChild?.getAttributeNS(NS.text, 'start-value');
+  if (start) item.setAttributeNS(NS.text, 'text:start-value', start);
+  el.append(item);
   const [{ type, attrs }] = convertList(el, ctx, style, depth);
   ctx.listEnds = ends;
   return { type, ...(attrs ? { attrs } : {}) };
@@ -3688,9 +3714,11 @@ function withParagraphMarks(node: Node, ctx: Ctx, kind: BlockKind): Node {
     return node;
   }
   close(last.after, open ? { insertion: open } : undefined);
-  // What opened the section or the page stays on the block that comes first.
+  // What opened the section or the page stays on the block that comes first, unless the
+  // registry has the break on a later one.
   const { breakBefore, sectionBreak } = node.attrs ?? {};
-  if (breakBefore || sectionBreak) parts[0].attrs = { ...parts[0].attrs, ...(breakBefore ? { breakBefore } : {}), ...(sectionBreak ? { sectionBreak } : {}) };
+  const later = parts.slice(1).some((p) => p.attrs?.breakBefore);
+  if (breakBefore || sectionBreak) parts[0].attrs = { ...parts[0].attrs, ...(breakBefore && !later ? { breakBefore } : {}), ...(sectionBreak ? { sectionBreak } : {}) };
   return { ...parts[0], parts };
 }
 
@@ -3953,7 +3981,7 @@ function odfRecordChanges(body: Element): boolean {
   return !!registry && registry.getAttributeNS(NS.text, 'track-changes') !== 'false';
 }
 
-type OdfRevision = { kind: 'insertion' | 'deletion' | 'formatChange'; author: string; date: string; moveId?: string; comment?: string; text: string; paras: Element[]; under?: { author: string; date: string; comment?: string } };
+type OdfRevision = { kind: 'insertion' | 'deletion' | 'formatChange'; author: string; date: string; moveId?: string; comment?: string; text: string; paras: Element[]; old?: Record<string, unknown>[] | null; under?: { author: string; date: string; comment?: string } };
 
 // The attrs of a change's mark; what its paragraphs share goes on the paragraph marks too.
 const revisionAttrs = (id: string, { author, date, moveId, comment }: OdfRevision) =>
@@ -3992,6 +4020,7 @@ function odfRevisions(body: Element): Map<string, OdfRevision> {
       ...(move ? { moveId: move } : {}),
       text: paras.map((n) => n.textContent ?? '').join('\n'),
       paras,
+      ...(kindEl.localName === 'format-change' ? { old: ownMarks(kindEl.getAttributeNS(EDENTEXT_NS, 'old')) } : {}),
       ...(under ? { under: who(under) } : {}),
     });
   }
@@ -4535,7 +4564,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               else ctx.openInsertions.delete(id);
             }
             if (id && rev?.kind === 'formatChange') {
-              if (e.localName === 'change-start') ctx.openFormats.set(id, { ...revisionAttrs(id, rev), old: null });
+              if (e.localName === 'change-start') ctx.openFormats.set(id, { ...revisionAttrs(id, rev), old: rev.old ?? null });
               else ctx.openFormats.delete(id);
             }
             continue;

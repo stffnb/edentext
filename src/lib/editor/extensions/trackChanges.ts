@@ -547,7 +547,7 @@ function restoreFormat(tr: Transaction, from: number, to: number): void {
     const a = Math.max(pos, from), b = Math.min(pos + node.nodeSize, to);
     const change = node.marks.find((m) => m.type.name === 'formatChange');
     for (const mark of formatOf(node.marks)) tr.removeMark(a, b, mark);
-    for (const old of (change?.attrs.old ?? []) as Record<string, unknown>[]) tr.addMark(a, b, schema.markFromJSON(old));
+    for (const old of (change?.attrs.old ?? []) as Record<string, unknown>[]) if (schema.marks[String(old.type)]) tr.addMark(a, b, schema.markFromJSON(old));
     return false;
   });
 }
