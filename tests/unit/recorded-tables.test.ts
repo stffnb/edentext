@@ -11,11 +11,13 @@ import { closeEditors } from '../openEditors';
 import { mulberry32 } from '../fuzzDoc';
 import { openAndSave } from '../docxAudit';
 import { docxOf } from '../docxFixture';
-import { hasXmllint, validateDocx } from '../schemaValidate';
+import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
 import { checkSaved } from '../trackChangesRandom';
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -150,6 +152,44 @@ describe('recorded edits of a table', () => {
       expect(errors, `run ${run}: ${names}`).toEqual([]);
       expect(rejected, `run ${run}: ${names}`).toEqual(before);
       closeEditors();
+    }
+  });
+});
+
+// Settled after a reload as before it: a column no word processor could reject under a merged
+// cell, and a merged cell cells were pasted over.
+describe('lines and spans of merged cells through files', () => {
+  const files: Record<string, (doc: never) => Promise<{ content: unknown }>> = {
+    DOCX: async (doc) => { const bytes = await buildDocx(doc, DEFAULT_MARGINS); if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]); return importDocx(bytes); },
+    ODT: async (doc) => { const bytes = await buildOdt(doc, DEFAULT_MARGINS); if (hasXmllint) expect(validateOdt(unzipSync(bytes))).toEqual([]); return importOdt(bytes); },
+  };
+  const SQUARE = '<p>top</p><table><tbody><tr><td colspan="2" rowspan="2"><p>ab</p></td><td><p>c</p></td></tr><tr><td><p>f</p></td></tr><tr><td><p>g</p></td><td><p>h</p></td><td><p>i</p></td></tr></tbody></table><p>zum</p>';
+  it.each<[string, string, Act[], string]>([
+    ['an empty column inserted', TITLE, [at('d', (e) => e.commands.addColumnAfter())], 'column'],
+    ['a column with new text', TITLE, [at('d', (e) => e.commands.addColumnAfter()), over(2, 2, type)], 'column'],
+    ['a column deleted', TITLE, [at('e', deleteColumn)], 'column'],
+    ['cells pasted over a title', TITLE, [at('abc', paste(CELLS))], 'cell'],
+    ['cells pasted over a square', SQUARE, [at('ab', paste(CELLS))], 'cell'],
+    ['cells pasted over a square with a new column', SQUARE, [at('g', (e) => e.commands.addColumnAfter()), at('ab', paste(CELLS))], 'cell'],
+  ])('%s', async (_name, html, steps, kind) => {
+    const e = open(html), before = shape(e);
+    setRecordChanges(true);
+    await edit(e, steps);
+    setRecordChanges(false);
+    const doc = e.getJSON() as never;
+    e.commands.acceptRevisions(true);
+    const accepted = e.state.doc.textContent;
+    for (const [name, file] of Object.entries(files)) {
+      const { content } = await file(doc);
+      e.commands.setContent(content as never);
+      expect(revisions(e.state.doc).some((r) => (r.table ?? r.part) === kind), name).toBe(true);
+      const read = e.getJSON();
+      e.commands.acceptRevisions(true);
+      expect(e.state.doc.textContent, name).toBe(accepted);
+      e.commands.setContent(read);
+      e.commands.rejectRevisions(true);
+      const grid = (x: Editor | object): string[] => { const out: string[] = []; JSON.stringify('getJSON' in x ? x.getJSON() : x, (_k, v) => { if (v?.type === 'tableCell') out.push(`${v.attrs?.colspan ?? 1}x${v.attrs?.rowspan ?? 1}:${JSON.stringify(v).match(/"text":"[^"]*"/g)}`); return v; }); return out; };
+      expect(grid(e), name).toEqual(grid(before));
     }
   });
 });

@@ -85,7 +85,7 @@ const TABLE: Record<string, Row> = {
     equivalent: 'tcBorders/start@themeColor,themeTint,themeShade tcBorders/end@themeColor,themeTint,themeShade vMerge@val tcBorders/start@val,color,sz,space tcBorders/end@val,color,sz,space tcBorders/top@space tcBorders/tl2br@space tcMar tcMar/start@w,type ' +
       'tcMar/end@w,type',
     visible: 'hMerge@val',
-    silent: 'headers headers/header@,val cellIns@author,date cellDel@author,date tcPrChange@,author,date',
+    silent: 'headers headers/header@,val tcPrChange@,author,date',
     rare: 'tcMar/top@type',
     meaningless: 'cellMerge@author,date,vMerge,vMergeOrig',
     untested: 'tcPrChange/tcPr',

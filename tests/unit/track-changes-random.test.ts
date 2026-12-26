@@ -61,12 +61,20 @@ it.each([
   }
 });
 
-// A DOCX keeps no record of the cells a paste split off, and neither file one of a column through a merged cell.
-it.each<[string, (doc: any) => Promise<any>, RegExp]>([
-  ['a DOCX', (doc) => docx(doc), /^(?:pasteCells|insCol)$/],
-  ['an ODT', (doc) => odt(doc), /^insCol$/],
-])('random formats of tables, rows and cells through %s', async (_name, file, unkept) => {
-  for (const [start, ops] of tableEdits(2)) if (!ops.some(([op]) => op === 'delRow' || (start === 'merged' && unkept.test(op)))) {
+it('keeps a format change through an ODT whatever its author and comment hold', async () => {
+  const e = open('<p>abcd</p><p>end</p>');
+  setRecordChanges(true);
+  await edit(e, [(x) => x.commands.setTextAlign('center')]);
+  setRecordChanges(false);
+  e.commands.commentRevision(revisions(e.state.doc)[0].id, 'why {this}; calc(1) $$');
+  expect(revisions(e.schema.nodeFromJSON(await odt(e.getJSON()))).map((r) => [r.kind, r.comment])).toEqual([['formatChange', 'why {this}; calc(1) $$']]);
+});
+
+it.each<[string, (doc: any) => Promise<any>]>([
+  ['a DOCX', (doc) => docx(doc)],
+  ['an ODT', (doc) => odt(doc)],
+])('random formats of tables, rows and cells through %s', async (_name, file) => {
+  for (const [start, ops] of tableEdits(2)) if (!ops.some(([op]) => op === 'delRow')) {
     expect(await checkFile(start, ops, file), JSON.stringify([start, ...ops])).toEqual({ reject: null, accept: null });
   }
 }, 30000);
@@ -76,15 +84,6 @@ it.each<[string, ...Op[]]>([
   ['a new row then bold', ['insRow', 0.62, 0.99], ['bold', 0.98, 0.58]],
   ['a new row and a new column', ['insRow', 0.08, 0.25], ['insCol', 0.83, 0.77]],
 ])('through an ODT: %s', async (_name, ...ops) => expect(await checkFile('table', ops, odt)).toEqual({ reject: null, accept: null }));
-
-it('keeps a format change through an ODT whatever its author and comment hold', async () => {
-  const e = open('<p>abcd</p><p>end</p>');
-  setRecordChanges(true);
-  await edit(e, [(x) => x.commands.setTextAlign('center')]);
-  setRecordChanges(false);
-  e.commands.commentRevision(revisions(e.state.doc)[0].id, 'why {this}; calc(1) $$');
-  expect(revisions(e.schema.nodeFromJSON(await odt(e.getJSON()))).map((r) => [r.kind, r.comment])).toEqual([['formatChange', 'why {this}; calc(1) $$']]);
-});
 
 it('one change after the other rejects as all at once, in any order', async () => {
   const e = open(STARTS.blanks);

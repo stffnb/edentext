@@ -82,7 +82,7 @@ import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
 import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
-import { UNFORMATTED_MARKS, type BlockFormat, type RevFormat } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, type BlockFormat, type RevFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -3676,6 +3676,20 @@ function ownRecord(json: string | null): RevFormat | null {
   const { id, author, date, comment } = v;
   return { id: String(id ?? ''), author: String(author ?? ''), date: String(date ?? ''), ...(typeof comment === 'string' && comment ? { comment } : {}), old: ownJson(JSON.stringify(v.old ?? null)) as BlockFormat | null };
 }
+// The change of a cell in a recorded column that runs through a merged cell; its text's record
+// where that is the same change, as the file numbers and dates it (and names a nameless author).
+function ownLine(json: string, inText: RevMark | undefined): RevMark | undefined {
+  let v: Record<string, unknown> | null = null;
+  try { v = JSON.parse(json || 'null'); } catch { return undefined; }
+  const out: RevMark = {};
+  for (const kind of ['insertion', 'deletion'] as const) {
+    const rev = v?.[kind] ? ownRecord(JSON.stringify(v[kind])) : null;
+    if (!rev) continue;
+    const { old: _none, ...attrs } = rev, text = inText?.[kind], second = (d: string) => d.slice(0, 19);
+    out[kind] = text && (!attrs.author || text.author === attrs.author) && second(text.date) === second(attrs.date) ? text : attrs;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 // The style a block had, as its runs are measured against it.
 function formerBase(old: { type: string; attrs?: Record<string, unknown> }, ctx: Ctx): NonNullable<Ctx['former']> {
   const level = old.type === 'heading' ? Math.min(MAX_HEADING_LEVEL, Math.max(1, Number(old.attrs?.level) || 1)) : null;
@@ -3702,7 +3716,7 @@ const REV_BREAK = '__revBreak';
 
 // The change of a recorded row or cell, which ODF keeps on the first change in its text;
 // the U+200D that opens such a line (or stands in for an empty one) goes.
-function lineChange(nodes: Node[]): Record<string, unknown> | undefined {
+function lineChange(nodes: Node[]): RevMark | undefined {
   for (const node of nodes) {
     const content = node.content ?? [];
     const at = content.findIndex((n) => n.marks?.some((m) => m.type === 'insertion' || m.type === 'deletion'));
@@ -5888,7 +5902,9 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
         Object.assign(attrs, ctx.resolver.cellOptions(cellStyleName));
         if (weights) attrs.colwidth = weights.slice(colIndex, colIndex + colspan);
         const content = blocks.length ? structuredClone(blocks) : [{ type: 'paragraph' }];
-        const revMark = ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
+        const own = cellEl.getAttributeNS(EDENTEXT_NS, 'line-change');
+        const inText = own || ctx.resolver.recordedLine('table-cell', cellStyleName) ? lineChange(content) : undefined;
+        const revMark = own ? ownLine(own, inText) : inText;
         if (revMark) attrs.revMark = revMark;
         const revFormat = ownFormat(cellEl.getAttributeNS(EDENTEXT_NS, 'format-change'), ['tableCell', 'tableHeader']);
         if (revFormat) attrs.revFormat = revFormat;

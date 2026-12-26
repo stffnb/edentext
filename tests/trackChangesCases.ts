@@ -68,6 +68,7 @@ const table: Act = (e) => e.commands.insertTable({ rows: 2, cols: 2, withHeaderR
 const BLANK = '<p>aaaa</p><p></p><p>cccc</p>';
 
 /** Edits of a table's structure; `at` is inside its second row's first cell. */
+const TITLED = '<p>top</p><table><tbody><tr><td colspan="2"><p>ab</p></td></tr><tr><td><p>c</p></td><td><p>d</p></td></tr></tbody></table><p>end</p>';
 export const TABLE_CASES: [string, string, Act[]][] = [
   ['a row deleted', TABLE, [inCell(14), (e) => e.commands.deleteRow()]],
   ['a column deleted', TABLE, [inCell(14), (e) => e.commands.deleteColumn()]],
@@ -78,6 +79,7 @@ export const TABLE_CASES: [string, string, Act[]][] = [
   ['the table of pictures deleted over its cells', grid([IMG, IMG], ['', '']), [cells(0, 3), (e) => e.commands.deleteRow()]],
   ['a row inserted', TABLE, [inCell(14), (e) => e.commands.addRowAfter()]],
   ['a column inserted', TABLE, [inCell(14), (e) => e.commands.addColumnBefore()]],
+  ['a column deleted under a merged title', TITLED, [inCell(15), (e) => e.commands.deleteColumn()]],
   ['a note inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertNote('footnote')]],
   ['a text box inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertTextBox()]],
   ['a field put over one just inserted', THREE, [(e) => select(e, 3), field, (e) => e.commands.setNodeSelection(3), field]],

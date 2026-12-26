@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { levelTabsCm, readFormat, restartLevel, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
-import { UNFORMATTED_MARKS, blockFormat, tableDifference, type ListLevel, type RevMark } from '../editor/extensions/trackChanges';
+import { UNFORMATTED_MARKS, blockFormat, tableDifference, type ListLevel, type RevFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
@@ -94,7 +94,7 @@ import { foldSeqChapters, seqCategoryFromName, seqOwnName } from '../editor/exte
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { CrossRefFormat } from '../editor/extensions/crossReference';
 import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind, type RowLook, type TocEntry } from '../editor/extensions/tableOfContents';
-import { cleanIndexEntry, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
 import { bibTypeFromDocx, DOCX_BIB_FIELD, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { normalizePageDecor, ownWatermarkSize, pictureMarkScale, readBorder, readMark, type BorderPaddings, type BorderSides, type MarkSet, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { readMarks, withDocumentMarks } from '../storage/pageMarks';
@@ -2965,10 +2965,10 @@ function moveNames(root: Element): Map<Element, string> {
 }
 
 // The revisions a property element holds, as `revMark`: a paragraph mark's, a row's, a cell's.
-function revMarkIn(pr: Element | null, names: string[][], moves?: Map<Element, string>): RevMark | undefined {
+function revMarkIn(pr: Element | null, names: string[][], moves?: Map<Element, string>, ns = W): RevMark | undefined {
   const out: RevMark = {};
   for (const [name, kind] of names) {
-    const el = fc(pr, name), moveId = el && moves?.get(el);
+    const el = pr && fcAll(pr, name, ns)[0], moveId = el && moves?.get(el);
     if (el) out[kind as keyof RevMark] = { id: el.getAttributeNS(W, 'id') ?? '', author: el.getAttributeNS(W, 'author') ?? '', date: el.getAttributeNS(W, 'date') ?? '', ...(moveId ? { moveId } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
@@ -6136,7 +6136,7 @@ function withFormerFormats(now: Node, tbl: Element, ctx: Ctx): Node {
   const record = (node: Node, old: Node | undefined, change: Element) => {
     // Kept with the next block is read from the text, which the copy has none of.
     const format = old && tableDifference({ ...old, attrs: { ...old.attrs, keepNext: node.attrs?.keepNext } }, node);
-    if (format) node.attrs = { ...node.attrs, revFormat: { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '', old: format } };
+    if (format) node.attrs = { ...node.attrs, revFormat: { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '', old: { ...(node.attrs?.revFormat as RevFormat | undefined)?.old, ...format } } };
   };
   record(now, before ?? undefined, any);
   // Rows and cells without a change of their own follow the table's.
@@ -6326,8 +6326,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       if (sdtRef(tc)) attrs.docxSdt = sdtRef(tc);
       if (formula) attrs.formula = formula;
       if (formula && format) attrs.cellFormat = format;
-      const revMark = revMarkIn(tcPr, [['cellIns', 'insertion'], ['cellDel', 'deletion']]);
+      const lineNames = [['cellIns', 'insertion'], ['cellDel', 'deletion']];
+      const revMark = revMarkIn(tcPr, lineNames) ?? revMarkIn(tcPr, lineNames, undefined, EDENTEXT_NS);
       if (revMark) attrs.revMark = revMark;
+      const former = tcPr && fcAll(tcPr, 'formerSpan', EDENTEXT_NS)[0], span = former && ['cols', 'rows'].map((n) => intAttr(former, W, n) ?? 0);
+      if (former && span!.every((n) => n > 0)) attrs.revFormat = { ...revMarkIn(tcPr, [['formerSpan', 'insertion']], undefined, EDENTEXT_NS)!.insertion, old: { type: 'tableCell', attrs: {}, span } };
       // An empty last paragraph after a table renders at zero height in this format; the
       // export's 1pt one after a drawn empty paragraph (`cellBlocksToDocx`) goes too.
       const tail = blocks[blocks.length - 1];

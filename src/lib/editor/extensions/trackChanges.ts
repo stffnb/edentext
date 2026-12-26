@@ -204,6 +204,10 @@ export function tableDifference(before: { type: string; attrs?: Record<string, u
     .filter((k) => !UNFORMATTED_TABLE.has(k) && set(value(before.attrs, k)) !== set(value(now.attrs, k))).map((k) => [k, value(before.attrs, k)]));
   return before.type !== now.type || Object.keys(attrs).length ? { type: before.type, attrs } : null;
 }
+/** Whether a recorded column runs through a merged cell, so that some row has no cell of it:
+ *  LibreOffice's reject takes the whole table for one a file marks as a column (probed). */
+export const columnThroughMerged = (rows: { attrs?: Record<string, unknown>; content?: { attrs?: Record<string, unknown> }[] }[]): boolean =>
+  rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));
 const defaultsOf = (node: PMNode) => Object.fromEntries(Object.entries(node.type.spec.attrs ?? {}).map(([k, a]) => [k, a.default]));
 const LISTS = new Set(['bulletList', 'orderedList']);
 function listChain(doc: PMNode, pos: number): ListLevel[] {

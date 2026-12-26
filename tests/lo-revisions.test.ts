@@ -110,7 +110,10 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
       const [name, cmd, ...rest] = line.split(' ');
       return [`${name} ${cmd}`, rest.join(' ').split('|').slice(1)] as const;
     }));
-    const wrong = [...want].filter(([key, paras]) => JSON.stringify(got.get(key)) !== JSON.stringify(paras))
+    // A column through a merged cell is text to LibreOffice, whose reject would take the whole
+    // table (review.md): it leaves the column, empty.
+    const texts = (key: string, paras?: string[]) => JSON.stringify(/under a merged title/.test(cases[+key.match(/c(\d+)/)![1]][0]) ? paras?.filter(Boolean) : paras);
+    const wrong = [...want].filter(([key, paras]) => texts(key, got.get(key)) !== texts(key, paras))
       .map(([key, paras]) => `${cases[+key.match(/c(\d+)/)![1]][0]} — ${key}: LibreOffice ${JSON.stringify(got.get(key))}, ours ${JSON.stringify(paras)}`);
     // LibreOffice's bug (26.2), not copied: rejecting a chart inserted in a DOCX also takes
     // the character before it, where its own ODT and our reading take the chart alone.

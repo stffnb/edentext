@@ -54,7 +54,7 @@ import { isSymbolFont, symbolMarksToFonts } from '../utils/symbolFonts';
 import { eastAsianToOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { effectsToOdf, isEmphasis, normalizeTextScale, normalizeTextOutline, runKerns } from '../editor/extensions/textEffects';
 import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
-import type { RevFormat } from '../editor/extensions/trackChanges';
+import { columnThroughMerged, type RevFormat } from '../editor/extensions/trackChanges';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
@@ -951,6 +951,8 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'block
   own?: string;
   /** The element a former format goes on, where it is no paragraph's. */
   tag?: string;
+  /** Its attribute there, where it is no former format. */
+  attr?: string;
 };
 /** A block without its content, and the lists it stood in, outermost first. */
 type RevisionShape = Pick<TiptapNode, 'type' | 'attrs'> & { lists: Pick<TiptapNode, 'type' | 'attrs'>[];
@@ -1025,6 +1027,12 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
   }
   if (TABLE_TAGS[node.type]) formerFormat(node, out, TABLE_TAGS[node.type]).forEach((mark) => anchorIn({ ...node, content })?.push(mark));
   else content.push(...formerFormat(node, out));
+  if (node.type === 'table' && columnThroughMerged(content)) for (const cell of content.flatMap((row) => row.content ?? [])) {
+    if (!cell.attrs?.revMark) continue;
+    const id = `¶${out.size}`;
+    out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(cell.attrs.revMark), tag: 'table:table-cell', attr: 'line-change' });
+    anchorIn(cell)?.push({ type: 'text', text: `${TCI}${id}${TCI}` });
+  }
   if (node.type === 'doc') {
     for (const entry of [...out.values()]) {
       if (entry.kind !== 'deletion') continue;
@@ -1358,7 +1366,7 @@ function ownAttributes(content: string, list: Map<string, RevisionExport>): stri
       continue;
     }
     const entry = list.get(m[2]), holder = open.findLast(({ tag }) => (entry?.tag ? tag === entry.tag : tag.startsWith('text:')));
-    if (holder) out[holder.at] = out[holder.at].replace(/>$/, () => ` edentext:format-change="${escapeXml(entry?.own ?? '')}">`);
+    if (holder) out[holder.at] = out[holder.at].replace(/>$/, () => ` edentext:${entry?.attr ?? 'format-change'}="${escapeXml(entry?.own ?? '')}">`);
   }
   return out.join('') + content.slice(from);
 }
@@ -6487,8 +6495,7 @@ function exportTable(node: TiptapNode, doc: OdtDocument, contentWidthCm: number,
   // allows one length there. A cell's own attr overrides the table's.
   const tablePad = parseCellPadding(node.attrs?.cellPadding) ?? DEFAULT_CELL_PADDING;
   const padValue = (p: CellPadding) => p.map(n => `${n}cm`).join(' ');
-  // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
-  const mergedColumn = rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));
+  const mergedColumn = columnThroughMerged(rows);
   doc.addTable((t: TableBuilder) => {
     for (const row of rows) {
       t.addRow((r: RowBuilder) => {

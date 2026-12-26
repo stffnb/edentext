@@ -15,7 +15,7 @@ import {
 import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
 import { columnWidthsAttr, columnWidthsFor } from '../utils/columnWidths';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
-import { blockFormat, sameBlockFormat, sameLevel, type ListLevel, type RevFormat } from '../editor/extensions/trackChanges';
+import { blockFormat, columnThroughMerged, sameBlockFormat, sameLevel, type ListLevel, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, includeTextInstr } from '../utils/linkedSections';
 import type { TiptapNode } from 'odf-kit';
@@ -53,7 +53,7 @@ import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../
 import { controlText, showsPlaceholder, isLegacyField, EMPTY_FORM_TEXT, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { sanitizeBookmarkName, stampBookmarkEdges, bookmarkEdgesOf } from '../editor/extensions/bookmark';
 import { isCrossRefFormat, isCrossRefKind, type CrossRefFormat, type CrossRefKind } from '../editor/extensions/crossReference';
-import { cleanIndexEntry, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
+import { cleanIndexEntry, EDENTEXT_NS, indexPageText, pagePrint } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
 import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type IndexKind, leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, listsBareCaptions, pagelessLevels, tabOfLevel, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
@@ -3961,17 +3961,18 @@ function placeEffectToggles(xml: string): string {
     (_m, w14: string, rest: string, end: string) => `${rest}${decodeURIComponent(w14)}${end}`);
 }
 
-// A part holding w14 markup declares the namespace ignorable, or a reader without it
+// A part holding w14 markup or ours declares the namespace ignorable, or a reader without it
 // rejects the part.
 const W14_ROOT = /<w:(?:document|styles|hdr|ftr|footnotes|endnotes|comments|numbering)\b[^>]*>/;
-function declareW14(xml: string): string {
-  if (!xml.includes('<w14:')) return xml;
+const declareIgnorable = (xml: string) => declareNs(declareNs(xml, 'w14', W14_NS), 'edentext', EDENTEXT_NS);
+function declareNs(xml: string, prefix: string, uri: string): string {
+  if (!xml.includes(`<${prefix}:`)) return xml;
   return xml.replace(W14_ROOT, (tag) => {
     let t = tag;
-    if (!/\sxmlns:w14=/.test(t)) t = t.replace(/^(<w:\w+)/, `$1 xmlns:w14="${W14_NS}"`);
+    if (!t.includes(` xmlns:${prefix}=`)) t = t.replace(/^(<w:\w+)/, `$1 xmlns:${prefix}="${uri}"`);
     if (!/\sxmlns:mc=/.test(t)) t = t.replace(/^(<w:\w+)/, '$1 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"');
-    if (!/\smc:Ignorable="/.test(t)) return t.replace(/^(<w:\w+)/, '$1 mc:Ignorable="w14"');
-    return t.replace(/(\smc:Ignorable=")([^"]*)"/, (m, pre: string, list: string) => list.split(/\s+/).includes('w14') ? m : `${pre}w14 ${list}"`.replace(' "', '"'));
+    if (!/\smc:Ignorable="/.test(t)) return t.replace(/^(<w:\w+)/, `$1 mc:Ignorable="${prefix}"`);
+    return t.replace(/(\smc:Ignorable=")([^"]*)"/, (m, pre: string, list: string) => list.split(/\s+/).includes(prefix) ? m : `${pre}${prefix} ${list}"`.replace(' "', '"'));
   });
 }
 
@@ -4003,7 +4004,7 @@ function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uin
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
     // A format change from no formatting of its own still holds the w:rPr the schema requires.
-    const sorted = declareW14(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareIgnorable(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -5426,8 +5427,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
   const rtl = isRtl(node.attrs);
   cellListsBefore(node, num.cellBefore);
   const rows = (node.content ?? []).filter((r) => r.type === 'tableRow');
-  // LibreOffice's reject takes the whole table for a column some row has no cell of (probed).
-  const mergedColumn = rows.some((row) => !row.attrs?.revMark && !row.content?.some((c) => c.attrs?.revMark));
+  const mergedColumn = columnThroughMerged(rows);
   // The named table style, if the registry still knows it: Word gets the reference
   // (w:tblStyle) plus the baked cell formatting, since w:tblStylePr isn't emitted.
   const styleName = typeof node.attrs?.tableStyle === 'string' ? node.attrs.tableStyle : null;
@@ -5494,9 +5494,13 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
           (widthTwip ? widthTwip * 2.54 / 1440 : (contentWidthCm - ml - mr) * colspan / gridCols)
             - (ownPad ?? pad)[1] - (ownPad ?? pad)[3]), node.attrs?.keepNext === true)),
       });
-      if (cell.attrs?.revFormat) cellRecords.set(out, cell.attrs.revFormat as RevFormat);
+      const rev = cell.attrs?.revFormat as RevFormat | null | undefined;
+      if (rev) cellRecords.set(out, rev);
       if (cell.attrs?.noWrap === true) addProperty(out, '<w:noWrap/>', ['w:tcMar', 'w:textDirection', ...AFTER_FIT]);
       if (cell.attrs?.fitText === true) addProperty(out, '<w:tcFitText/>', AFTER_FIT);
+      // What w:cellIns and w:tcPrChange cannot say without harm in LibreOffice (review.md).
+      for (const [kind, attrs] of Object.entries((mergedColumn && cell.attrs?.revMark) || {})) addProperty(out, `<edentext:${kind === 'insertion' ? 'cellIns' : 'cellDel'} ${txbxRevAttrs(attrs as Record<string, unknown>)}/>`);
+      if (rev?.old?.span) addProperty(out, `<edentext:formerSpan ${txbxRevAttrs(rev)} w:cols="${rev.old.span[0]}" w:rows="${rev.old.span[1]}"/>`);
       for (const e of currentTableRaw('cell', cell.attrs?.docxRaw, cellRawKeys(cell.attrs))) {
         if (e.n !== 'gridGap') placeProperty(rootOf(rootOf(out)[0]), e.n === 'shd' && fill ? { ...e, a: { ...e.a, fill } } : e, TCPR_ORDER);
       }
