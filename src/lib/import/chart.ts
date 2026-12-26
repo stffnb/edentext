@@ -420,10 +420,15 @@ function parseOdfChart(doc: Document): Chart | null {
   const series: Series[] = Array.from(plotArea?.getElementsByTagNameNS(NS_CHART, 'series') ?? []).map((ser, i) => {
     const fill = odfStyleProp(styles, ser.getAttributeNS(NS_CHART, 'style-name'), NS_DRAW, 'graphic-properties', 'fill-color');
     const label = column(ser.getAttributeNS(NS_CHART, 'label-cell-address'), 'text')[0];
+    const values = column(ser.getAttributeNS(NS_CHART, 'values-cell-range-address'), 'num') as (number | null)[];
     return {
       name: (typeof label === 'string' && label) || `Series ${i + 1}`,
       color: fill ?? DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length],
-      values: column(ser.getAttributeNS(NS_CHART, 'values-cell-range-address'), 'num') as (number | null)[],
+      values,
+      points: Array.from(ser.getElementsByTagNameNS(NS_CHART, 'data-point')).flatMap((pt) => {
+        const own = odfStyleProp(styles, pt.getAttributeNS(NS_CHART, 'style-name'), NS_DRAW, 'graphic-properties', 'fill-color') ?? undefined;
+        return Array<string | undefined>(boundedInt(pt.getAttributeNS(NS_CHART, 'repeated') ?? '1', 1, IMPORT_LIMITS.chartPoints) ?? 1).fill(own);
+      }).slice(0, values.length),
     };
   });
   if (!series.length) return null;
@@ -469,7 +474,12 @@ function tableOf(c: Chart | null): ChartData | null {
   return {
     kind, stacked: c.stacked && kind !== 'pie', title: c.title, legend: c.legend,
     categories: Array.from({ length: n }, (_, i) => c.cats[i] ?? ''),
-    series: c.series.map((s) => ({ name: s.name, color: s.color.toUpperCase(), values: Array.from({ length: n }, (_, i) => s.values[i] ?? null) })),
+    series: c.series.map((s) => {
+      // A slice in the colour it takes anyway needs none of its own.
+      const points = Array.from({ length: n }, (_, i) => s.points?.[i]?.toUpperCase() ?? null)
+        .map((p, i) => (kind === 'pie' && p === DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length] ? null : p));
+      return { name: s.name, color: s.color.toUpperCase(), values: Array.from({ length: n }, (_, i) => s.values[i] ?? null), ...(points.some(Boolean) ? { points } : {}) };
+    }),
   };
 }
 
@@ -492,7 +502,7 @@ export function chartDataSvgUrl(d: ChartData, widthPx: number, heightPx: number)
   return svgUrl({
     kind: d.kind === 'column' ? 'bar' : d.kind === 'bar' ? 'hbar' : d.kind,
     stacked: d.stacked && !pie, title: d.title, cats: d.categories,
-    series: pie ? d.series.slice(0, 1) : d.series, legend: d.legend, grid: !pie,
+    series: (pie ? d.series.slice(0, 1) : d.series).map((s) => ({ ...s, points: s.points?.map((p) => p ?? undefined) })), legend: d.legend, grid: !pie,
     catTitle: '', valTitle: '', axMin: null, axMax: null,
   }, widthPx, heightPx);
 }

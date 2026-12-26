@@ -275,6 +275,16 @@ describe('a chart in an imported document', () => {
       expect(formatLosses(docOf(chart) as never, 'odt')).toEqual([]);
     });
 
+    it.each(['pie', 'column', 'bar'] as const)('%s: a slice or bar keeps the colour of its own', async (kind) => {
+      const chart = table(kind);
+      chart.series[0].points = chart.categories.map((_, i) => (i === 1 ? '#112233' : null));
+      for (const back of [importDocx(await buildDocx(docOf(chart) as never)), importOdt(await buildOdt(docOf(chart) as never))]) {
+        const got = imageOf(back.content).attrs.chart;
+        expect(got.series[0].points).toEqual(chart.series[0].points);
+        expect(decodeURIComponent(chartDataSvgUrl(got, 400, 240))).toContain('#112233');
+      }
+    });
+
     it('DOCX carries number and string caches and a workbook holding the table', async () => {
       const files = unzipSync(await buildDocx(docOf(table('column')) as never));
       const part = Object.keys(files).find((p) => /^word\/charts\/[^/]+\.xml$/.test(p))!;

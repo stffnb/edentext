@@ -9,7 +9,7 @@ import { bytesToBase64 } from '../import/imageFormats';
 import type { EmbeddedObject, ObjectPart } from './embeddedObject';
 
 export type ChartKind = 'column' | 'bar' | 'line' | 'area' | 'pie';
-export type ChartSeries = { name: string; color: string; values: (number | null)[] };
+export type ChartSeries = { name: string; color: string; values: (number | null)[]; /** A slice's or bar's own colour by row, where it has one. */ points?: (string | null)[] };
 export type ChartData = {
   kind: ChartKind;
   stacked: boolean;
@@ -31,6 +31,7 @@ export function asChartData(v: unknown): ChartData | null {
   if (!Array.isArray(c.categories) || !Array.isArray(c.series) || !c.series.length) return null;
   if (c.categories.length > MAX_ROWS || c.series.length > MAX_SERIES || !c.categories.every((s) => typeof s === 'string')) return null;
   const okSeries = c.series.every((s) => s && typeof s.name === 'string' && typeof s.color === 'string'
+    && (s.points === undefined || (Array.isArray(s.points) && s.points.length <= MAX_ROWS && s.points.every((p) => p === null || /^#[0-9a-f]{6}$/i.test(p))))
     && Array.isArray(s.values) && s.values.length <= MAX_ROWS && s.values.every((v) => v === null || (typeof v === 'number' && Number.isFinite(v))));
   return okSeries && typeof c.title === 'string' ? { ...c, stacked: !!c.stacked, legend: !!c.legend } : null;
 }
@@ -73,6 +74,10 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 // The rows a series' values cover: as many as there are categories, at least one.
 const rowCount = (c: ChartData) => Math.max(1, c.categories.length, ...c.series.map((s) => s.values.length));
 
+/** The colour a slice, bar or column is drawn in, null for its series'. */
+export const pointColor = (c: Pick<ChartData, 'kind'>, s: ChartSeries, i: number): string | null =>
+  (c.kind === 'line' || c.kind === 'area' ? null : s.points?.[i] ?? (c.kind === 'pie' ? DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length] : null));
+
 // ---- DOCX ------------------------------------------------------------------
 
 const C_NS = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
@@ -97,7 +102,10 @@ function docxChartXml(c: ChartData): string {
   const ser = series.map((s, si) => {
     const letter = col(si + 1);
     const values = Array.from({ length: n }, (_, i) => s.values[i] ?? null);
-    const points = c.kind === 'pie' ? cats.map((_, i) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/>${fill(DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length])}</c:dPt>`).join('') : '';
+    const points = cats.map((_, i) => {
+      const own = pointColor(c, s, i), bar = c.kind === 'pie' ? '' : '<c:invertIfNegative val="0"/>';
+      return own ? `<c:dPt><c:idx val="${i}"/>${bar}<c:bubble3D val="0"/>${fill(own)}</c:dPt>` : '';
+    }).join('');
     return `<c:ser><c:idx val="${si}"/><c:order val="${si}"/><c:tx>${strCache(`Sheet1!$${letter}$1`, [s.name])}</c:tx>`
       + fill(s.color, c.kind === 'line')
       + (c.kind === 'column' || c.kind === 'bar' ? '<c:invertIfNegative val="0"/>' : '')
@@ -174,7 +182,7 @@ const ODF_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" 
 const ODF_CLASS: Record<ChartKind, string> = { column: 'bar', bar: 'bar', line: 'line', area: 'area', pie: 'circle' };
 
 function odfContentXml(c: ChartData): string {
-  const n = rowCount(c);
+  const n = rowCount(c), rowsOf = Array.from({ length: n });
   const series = c.kind === 'pie' ? c.series.slice(0, 1) : c.series;
   const last = n + 1;
   const styles = ['<style:style style:name="chart" style:family="chart"><style:graphic-properties draw:stroke="none" draw:fill-color="#ffffff"/></style:style>',
@@ -183,11 +191,14 @@ function odfContentXml(c: ChartData): string {
     `<style:style style:name="plot" style:family="chart"><style:chart-properties chart:vertical="${c.kind === 'bar'}"${c.stacked && c.kind !== 'pie' ? ' chart:stacked="true"' : ''}${c.kind === 'line' ? ' chart:symbol-type="none"' : ''}/></style:style>`,
     ...series.map((s, i) => `<style:style style:name="ser${i}" style:family="chart">${c.kind === 'line' ? '<style:chart-properties chart:symbol-type="none"/>' : ''}`
       + `<style:graphic-properties draw:fill="solid" draw:fill-color="#${hex(s.color).toLowerCase()}" svg:stroke-color="${c.kind === 'pie' ? '#ffffff' : `#${hex(s.color).toLowerCase()}`}"${c.kind === 'line' ? ' svg:stroke-width="0.08cm"' : ''}/></style:style>`),
-    ...(c.kind === 'pie' ? Array.from({ length: n }, (_, i) => `<style:style style:name="pt${i}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${DEFAULT_ACCENTS[i % DEFAULT_ACCENTS.length].toLowerCase()}"/></style:style>`) : []),
+    ...series.flatMap((s, i) => rowsOf.map((_, p) => {
+      const own = pointColor(c, s, p);
+      return own ? `<style:style style:name="pt${i}-${p}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="${own.toLowerCase()}"/></style:style>` : '';
+    })),
   ];
   const ser = series.map((s, i) => `<chart:series chart:style-name="ser${i}" chart:class="chart:${ODF_CLASS[c.kind]}"`
     + ` chart:values-cell-range-address="local-table.$${col(i + 1)}$2:.$${col(i + 1)}$${last}" chart:label-cell-address="local-table.$${col(i + 1)}$1">`
-    + (c.kind === 'pie' ? Array.from({ length: n }, (_, p) => `<chart:data-point chart:style-name="pt${p}"/>`).join('') : '')
+    + (rowsOf.some((_, p) => pointColor(c, s, p)) ? rowsOf.map((_, p) => (pointColor(c, s, p) ? `<chart:data-point chart:style-name="pt${i}-${p}"/>` : '<chart:data-point/>')).join('') : '')
     + '</chart:series>').join('');
   // An axis shows its labels only where its style asks for them.
   const axes = `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="axis"><chart:categories table:cell-range-address="local-table.$A$2:.$A$${last}"/></chart:axis>`
