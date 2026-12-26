@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
-const ed = 'document.querySelector(".tiptap-host .tiptap").editor';
+const ed = 'document.querySelector(".tiptap-host .tiptap")?.editor';
 const lines = (n) => Array.from({ length: n }, (_, i) => `<p>line${i}</p>`).join('');
 
 export async function pageFill(browser, port, check, pageErrors) {

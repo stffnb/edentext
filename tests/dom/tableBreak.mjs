@@ -11,7 +11,7 @@
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, MOD, openApp, previewServer, settle } from '../browser.mjs';
 
-const ed = 'document.querySelector(".tiptap-host .tiptap").editor';
+const ed = 'document.querySelector(".tiptap-host .tiptap")?.editor';
 const WIDTHS = [1300, 1000, 800, 4200, 950, 1750];
 
 const para = (text) => ({

@@ -15,7 +15,7 @@ const DOC = `<p>Before</p>${tableHtml([['', ''], ['', '']])}<p>Middle</p>${table
 export async function emptyMark(browser, port, check, pageErrors) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'empty mark: ');
-  const ed = 'document.querySelector(".tiptap-host .tiptap").editor';
+  const ed = 'document.querySelector(".tiptap-host .tiptap")?.editor';
   const fontBox = page.locator('.rb-combo-input[title="Font Name"]').first();
   const sizeBox = page.locator('.rb-combo-input[title="Font size"]').first();
   // The cell (table t, row r, column c) of the body, as a locator.
