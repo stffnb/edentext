@@ -4414,6 +4414,9 @@ export const PageBreaks = Extension.create({
             seenLayouts = new Map([[placementsKey, pagesFound]]);
             cycleKept = null;
           }
+          // Measured: whoever reads the pages from here on (the chapters' pages, the frames placed
+          // below) finds the breaks inside paragraphs in place.
+          show();
           if (rewrote) {
             lastPlacementsKey = placementsKey;
             lastPages = pagesFound;
@@ -4510,9 +4513,7 @@ export const PageBreaks = Extension.create({
           // The spacers this pass placed moved every page-placed frame's anchor; the
           // frames sit out of the flow, so re-placing them changes no measurement.
           // Draft view has no page to place a frame on: it keeps its last place.
-          // They are measured on the pages as shown, the breaks inside paragraphs back in place.
           let floatsMoved = false;
-          show();
           if (!draft) {
             floatsMoved = placePageFrames(editorView, vm.grid);
             framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };

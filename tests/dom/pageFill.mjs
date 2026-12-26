@@ -8,7 +8,7 @@
 // Blocks longer than a page fill their own section's text area on every page, also below a
 // break of their own or with text beside a frame, and leave the notes their room. A frame
 // longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
-// A block opening with a frame shows every line. A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
+// A block opening with a frame shows every line. A page's running title is its own. A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -247,6 +247,40 @@ export async function leadingFrames(browser, port, check, pageErrors) {
     } finally {
       await close();
     }
+  }
+}
+
+// A page's running title names the last heading begun on it, at opening and after an edit below a
+// paragraph split over the page end; a title as tall as this one also sets the page's text area,
+// so one read wrong would lay the pages out again with every edit.
+export async function runningTitles(browser, port, check, pageErrors) {
+  const heading = (text) => ({ type: 'heading', attrs: { level: 1 }, content: [t(text)] });
+  const footer = { type: 'doc', content: [1, 2, 3, 4].map(() => p([{ type: 'chapterField', attrs: { level: 1 } }])) };
+  const { page, close } = await opened(browser, port, pageErrors, 'running titles',
+    [heading('short'), ...plain(38), p(words(250)), heading(`long ${words(150)}`), ...plain(60)], { 'edentext-footer': JSON.stringify(footer) });
+  try {
+    const got = await page.evaluate(async () => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      const split = () => ed.view.dom.querySelector('p > [data-page-break-spacer]')?.offsetTop;
+      const title = () => document.querySelector('.hf-layer .hf-footer').textContent.slice(0, 5);
+      const out = { titles: [title()], ends: [split()], passes: [] };
+      let count = 0, at = 0;
+      ed.on('transaction', ({ transaction }) => { if (Object.keys(transaction.meta).some((k) => k.startsWith('pageBreaks'))) count++; });
+      ed.state.doc.forEach((node, pos) => { if (node.type.name === 'heading') at = pos + node.nodeSize; });
+      for (let i = 0; i < 4; i++) {
+        count = 0;
+        ed.view.dispatch(i % 2 ? ed.state.tr.delete(at, at + 3) : ed.state.tr.insert(at, ed.schema.nodes.paragraph.create(null, ed.schema.text('x'))));
+        await new Promise((r) => setTimeout(r, 1200));
+        out.titles.push(title());
+        out.ends.push(split());
+        out.passes.push(count);
+      }
+      return out;
+    });
+    check(got.titles.every((n) => n === 'short') && got.ends[0] > 0 && new Set(got.ends).size === 1 && got.passes.every((n) => n === 1),
+      `the page before a long heading keeps its own running title and its end through edits, one pass each (${JSON.stringify(got)})`);
+  } finally {
+    await close();
   }
 }
 
@@ -615,6 +649,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await longBlocks(browser, port, check, pageErrors);
     await belowFrames(browser, port, check, pageErrors);
     await leadingFrames(browser, port, check, pageErrors);
+    await runningTitles(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);
