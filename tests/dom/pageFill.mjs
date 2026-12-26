@@ -219,6 +219,8 @@ export async function belowFrames(browser, port, check, pageErrors) {
     // It grows in steps, each as its text area shrinks: the last one counts.
     ['a paragraph below a shape grown by its text', [...plain(4), p([diamond]), p('after')], 3],
     ['the anchor of a box over the text that would run off the sheet', [...plain(40), p([over, t('after')])], 1, false],
+    ["what follows a band box alone in its paragraph, below that paragraph's own line", [...plain(1), frame(300), heading], 1, 508],
+    ['what follows a band box that leaves no room for that line', [...plain(1), frame(945), heading], 2],
     // The first page has no header, so its text area is longer than the other pages'.
     ["a heading below a frame as tall as the section's first page", [frame(950), heading, ...plain(3)], 2, 157, {
       'edentext-hf-different-first': 'true', 'edentext-header': JSON.stringify({ type: 'doc', content: plain(6) }) }],

@@ -2899,7 +2899,9 @@ export const PageBreaks = Extension.create({
                 // editor.css draws the block up by half its extra leading (`top`); a bottom
                 // padding or border holds the last line's leading inside the block.
                 const below = !isAtomic && !inTableCell && floatBottom <= child.offsetHeight ? leadingBelow(child, cs) : 0;
-                const hang = below ? atomHang(child, below / 2) : 0;
+                // The empty line below a band standing alone in its block hangs past the page end whole (probed).
+                const hang = floats.length && child.dataset.bandLineless != null ? parseFloat(cs.lineHeight) || 0
+                  : below ? atomHang(child, below / 2) : 0;
                 const boxAbove = boxSpace(child);
                 leaves.push({
                   el: child,

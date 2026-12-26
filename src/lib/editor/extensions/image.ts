@@ -1387,7 +1387,7 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   // 'open': only full-width bands, so it runs in the room above one where it fits.
   let band: 'true' | 'anchored' | 'open' | null = null;
   let sideOrPair = false;
-  let lineless = true;
+  let lineless = true, banded = false;
   const flush = () => {
     if (!text) for (const [at, size] of images) decos.push(Decoration.node(at, at + size, { class: 'image-line' }));
     images = [];
@@ -1401,6 +1401,7 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
       if (wrap === 'left' || wrap === 'right' || a.wrapAlign) sideOrPair = true;
       // A box in the line is a frame like a picture: alone there it hangs no descent (probed).
       if (wrap === 'inline') images.push([pos + 1 + offset, child.nodeSize]);
+      if (wrap === 'topBottom' && !a.anchorPage) banded = true;
       if (child.type.name === 'textBox') return;
       if (wrap === 'topBottom' && band !== 'true') band = a.anchorPage ? 'anchored' : 'true';
     } else if (child.isText ? child.text?.trim() : true) text = true;
@@ -1409,8 +1410,9 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   if (band === 'true' && !sideOrPair) band = 'open';
   // The attribute editor.css keys the clearing on — an attribute, since a `:has()`
   // there makes Chromium restyle the whole document on every insertion.
-  // A block holding nothing but floats still has its one line, set below a band (probed).
-  if (band) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-wrap-band': band, ...(lineless ? { 'data-band-lineless': '' } : {}) }));
+  if (band) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-wrap-band': band }));
+  // A block holding nothing but floats still has its one line, set below a band, a box's too (probed).
+  if (lineless && (band || banded)) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-lineless': '' }));
 }
 
 // A textblock holding an as-character box holds that box's paragraphs too.
