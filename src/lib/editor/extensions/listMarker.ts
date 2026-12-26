@@ -7,6 +7,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cssFontFamily, resolveStyle, screenFontName, type StyleSheet, type TextProps } from '../../styles/styleSheet';
 import { blockStyleName } from './paragraphStyle';
 import type { ListStyle } from '../../styles/listStyles';
+import { embeddedFontLacks, embeddedFonts } from '../../fonts/embeddedFonts';
 import { emptyMarkRun, type MarkJson } from '../../utils/markRun';
 
 // A list marker's direct formatting. CSS values, since that is what two of the three
@@ -214,7 +215,9 @@ export function listMarkerAttrs(doc: ProseMirrorNode, charProps?: CharStyleProps
     node.firstChild?.forEach((c) => {
       if ((c.type.name === 'image' || c.type.name === 'textBox' || c.type.name === 'frameGroup') && (c.attrs.wrap ?? 'inline') === 'inline') framed = true;
     });
-    const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && 'marker-font', framed && 'marker-inline'].filter(Boolean).join(' ');
+    // A label its font has no glyph for is drawn in another, whose height is no more than the text's.
+    const label = parent.type.name === 'orderedList' ? '1' : (parent.attrs.bulletChar as string | null) ?? list?.style?.levels[list.depth - 1]?.bulletChar ?? '•';
+    const cls = [own?.fontSize && 'marker-sized', own?.fontFamily && !embeddedFontLacks(own.fontFamily, label) && 'marker-font', framed && 'marker-inline'].filter(Boolean).join(' ');
     items.push({ pos, node, attrs: { style: markerStyle(format), ...(cls ? { class: cls } : {}) } });
   });
   return items;
@@ -268,7 +271,7 @@ function itemMarkerFormat(item: ProseMirrorNode, charProps?: CharStyleProps, she
   return markerFormat(first.marks.map((m) => ({ type: m.type.name, attrs: m.attrs })), block.attrs.fontSize, charProps, para);
 }
 
-const listMarkerKey = new PluginKey<DecorationSet>('listMarkerFormat');
+const listMarkerKey = new PluginKey<{ set: DecorationSet; fonts: unknown }>('listMarkerFormat');
 
 export const ListMarker = Extension.create<{ sheet: () => StyleSheet }>({
   name: 'listMarker',
@@ -335,19 +338,20 @@ export const ListMarker = Extension.create<{ sheet: () => StyleSheet }>({
 
   addProseMirrorPlugins() {
     const props = () => charStyleProps(this.options.sheet());
-    const decos = (doc: ProseMirrorNode) => listMarkerDecos(doc, props(), this.options.sheet());
+    // `fonts`: the embedded ones the labels were read against; a set arriving reads them again.
+    const decos = (doc: ProseMirrorNode) => ({ set: listMarkerDecos(doc, props(), this.options.sheet()), fonts: embeddedFonts() });
     return [
       new Plugin({
         key: listMarkerKey,
         state: {
           init: (_, state) => decos(state.doc),
           apply: (tr, old) =>
-            tr.getMeta(SHEET_CHANGED) || (tr.docChanged && touchesList(tr)) ? decos(tr.doc)
-            : tr.docChanged ? old.map(tr.mapping, tr.doc) : old,
+            tr.getMeta(SHEET_CHANGED) || old.fonts !== embeddedFonts() || (tr.docChanged && touchesList(tr)) ? decos(tr.doc)
+            : tr.docChanged ? { ...old, set: old.set.map(tr.mapping, tr.doc) } : old,
         },
         props: {
           decorations(state) {
-            return listMarkerKey.getState(state);
+            return listMarkerKey.getState(state)?.set;
           },
         },
       }),

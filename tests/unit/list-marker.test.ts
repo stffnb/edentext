@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { clearEmbeddedFonts, registerEmbeddedFonts } from '../../src/lib/fonts/embeddedFonts';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { Editor, getSchema } from '@tiptap/core';
@@ -197,6 +198,20 @@ describe('a list level sized apart from its text', () => {
   it('puts its label in the line', () => expect(classOf({ fontSize: '12pt' })).toBe('marker-sized'));
   it('leaves a merely coloured one floated', () => expect(classOf({ color: '#006465' })).toBe(''));
   it('puts a label in its own font in the line', () => expect(classOf({ fontFamily: 'Symbol' })).toBe('marker-font'));
+  // An embedded font without the label's glyph draws nothing of it, so its height does not count.
+  it('leaves one its embedded font has no glyph for floated', async () => {
+    // A TrueType file of one table, a format 4 character map of the given range.
+    const font = (from: number, to: number) => {
+      const seg = [0, 4, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12, 0, 4, 0, 32, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, to, 255, 255, 0, 0, 0, from, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0].slice(2);
+      return new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 99, 109, 97, 112, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 60, 0, 0, ...seg]);
+    };
+    const face = (from: number, to: number) => ({ family: 'Labels', weight: 'normal' as const, style: 'normal' as const, data: font(from, to) });
+    await registerEmbeddedFonts([face(65, 90)]);
+    expect(classOf({ fontFamily: 'Labels' })).toBe('');
+    await registerEmbeddedFonts([face(48, 57)]);
+    expect(classOf({ fontFamily: 'Labels' })).toBe('marker-font');
+    clearEmbeddedFonts();
+  });
 });
 
 // The decorations are rebuilt for an edit inside an item, since a marker takes its format

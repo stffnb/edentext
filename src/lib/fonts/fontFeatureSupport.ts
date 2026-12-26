@@ -26,6 +26,40 @@ function featureList(view: DataView, off: number, into: Set<string>) {
   for (let i = 0; i < count; i++) into.add(tag(view, list + 2 + 6 * i));
 }
 
+/** Whether a TrueType/OpenType font has a glyph for the character, by its Unicode character
+ *  maps (formats 4 and 12); null where the file has none this can read. */
+export function fontFileHas(bytes: Uint8Array, char: string): boolean | null {
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const cp = char.codePointAt(0)!, at = tables(view, 0).get('cmap')?.[0];
+    if (at === undefined) return null;
+    let read = false;
+    for (let i = 0; i < view.getUint16(at + 2); i++) {
+      const o = at + 4 + 8 * i, platform = view.getUint16(o), encoding = view.getUint16(o + 2);
+      if (platform !== 0 && !(platform === 3 && (encoding === 1 || encoding === 10))) continue;
+      const map = at + view.getUint32(o + 4), format = view.getUint16(map);
+      if (format === 12) {
+        read = true;
+        for (let g = 0; g < view.getUint32(map + 12); g++) {
+          const from = view.getUint32(map + 16 + 12 * g);
+          if (cp >= from && cp <= view.getUint32(map + 20 + 12 * g)) return true;
+        }
+      } else if (format === 4) {
+        read = true;
+        const size = view.getUint16(map + 6);
+        for (let g = 0; g < size; g += 2) {
+          if (cp > view.getUint16(map + 14 + g)) continue;
+          if (cp < 0xffff && cp >= view.getUint16(map + 16 + size + g)) return true;
+          break;
+        }
+      }
+    }
+    return read ? false : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The feature tags of a TrueType/OpenType font, a collection (all its faces) or a WOFF;
  *  null for a format this cannot read (WOFF2). */
 export function fontFileFeatures(bytes: Uint8Array): Set<string> | null {
