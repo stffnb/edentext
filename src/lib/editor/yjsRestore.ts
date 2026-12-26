@@ -409,7 +409,7 @@ export function planPop(tr: Y.Transaction, step: Step, copies: Copies, keeps: (i
       from = firstBox.get(first)!;
     }
     const wrote = block && out.get(block), now = wrote && blockOf(end);
-    if (now && !pop.turned.has(block) && isBlock(now) && now.parent === block.parent && adjacent(now, wrote) && !inPlace(step, block, wrote)) pop.turned.set(block, now);
+    if (now && !pop.turned.has(block) && isBlock(now) && now.parent === block.parent && adjacent(now, wrote) && !inPlace(tr, step, block, wrote)) pop.turned.set(block, now);
     const behindTheirs = !home && !!part(src, to, end);
     if (!home && !(block && out.has(block)) && !behindTheirs && !behindKept(src, end) && (here === from || here === where || flowed(here, where))) {
       if (linked) unlink(src);
@@ -478,28 +478,45 @@ const adjacent = (p: Y.Item, q: Y.Item, over = (it: Y.Item) => it.deleted): 'rig
 };
 // Whether the step wrote its copy where the original stood (a list, a heading): then another
 // moved it on since, else the step itself did (a sort).
-const inPlace = (step: Step, p: Y.Item, wrote: Y.Item): boolean => {
+const inPlace = (tr: Y.Transaction, step: Step, p: Y.Item, wrote: Y.Item): boolean => {
   let top: Y.Item | null = wrote;
   while (top && top.parent !== p.parent) top = boxOf(top);
   return !!top && !!adjacent(p, top, (it) => cameAfter(step, it) || Y.isDeleted(step.deletions, it.id)
-    || (it.deleted && !it.redone && !Y.isDeleted(step.insertions, it.id)));
+    || (it.deleted && !it.redone && !Y.isDeleted(step.insertions, it.id) && !standIn(tr, it)));
+};
+
+// The block that holds what a deleted one's first letters came back as, where it has no copy itself.
+function standIn(tr: Y.Transaction, p: Y.Item): Y.Item | null {
+  if (!p.deleted || !isBlock(p)) return null;
+  for (let t = (p.content as Y.ContentType).type._start; t; t = t.right) {
+    if (!(t.content instanceof Y.ContentType) || !(t.content.type instanceof Y.XmlText)) continue;
+    for (let l = t.content.type._start; l; l = l.right) if (l.redone) { const at = follow(tr, l); return at.deleted ? null : blockOf(at); }
+  }
+  return null;
+}
+
+// Whether a block written since the step still counts as one from before it: put back by a later
+// sort undone, or written again (a heading).
+const olderBlocks = (tr: Y.Transaction, step: Step) => {
+  const again = new Map<Y.AbstractType<any>, Set<Y.Item>>();
+  return (it: Y.Item): boolean => {
+    const parent = it.parent as Y.AbstractType<any>;
+    let now = again.get(parent);
+    if (!now) {
+      again.set(parent, now = new Set());
+      for (let x = parent._start; x; x = x.right) if (!cameAfter(step, x)) {
+        const stand = x.redone ? follow(tr, x) : standIn(tr, x);
+        if (stand) now.add(stand);
+      }
+    }
+    return now.has(it);
+  };
 };
 
 // An element the pop restores goes beside the one its text stands in now, where another
 // client's Enter or join has since put elements between them.
 function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
-  const seen = new Set<Y.Item>(), behind = new Map<Y.Item, Y.Item>();
-  // Written again since (a later sort undone), a block still counts as the one it was.
-  const again = new Map<Y.AbstractType<any>, Set<Y.Item>>();
-  const wasThere = (it: Y.Item) => {
-    const parent = it.parent as Y.AbstractType<any>;
-    let now = again.get(parent);
-    if (!now) {
-      again.set(parent, now = new Set());
-      for (let x = parent._start; x; x = x.right) if (x.redone && !cameAfter(step, x)) now.add(follow(tr, x));
-    }
-    return now.has(it);
-  };
+  const seen = new Set<Y.Item>(), behind = new Map<Y.Item, Y.Item>(), wasThere = olderBlocks(tr, step);
   // Text another typed among copies goes back with them (`carryAlong`), so it does not stay.
   const along = new Set(pop.back.all().map((b) => b.end.parent));
   const stays = (it: Y.Item): boolean => {
@@ -525,7 +542,7 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
       for (; top && boxOf(top) !== over; top = boxOf(top)) for (let l = top.left; l && !late; l = l.left) late = stays(l);
       // A columns section holds whole blocks, which Yjs puts back in their order.
       if (!top || top.content instanceof Y.ContentType && (top.content.type as Y.XmlElement).nodeName === 'columns' || over?.deleted || (!over && top.parent !== p.parent) || !moves(p, q, top, late)) continue;
-      if (!inPlace(step, p, wrote) && !adjacent(p, top, (it) => it.deleted || (cameAfter(step, it) && !wasThere(it)))) continue;
+      if (!inPlace(tr, step, p, wrote) && !adjacent(p, top, (it) => it.deleted || (cameAfter(step, it) && !wasThere(it)))) continue;
       const left: Y.Item | null = late ? behind.get(top) ?? top : top.left, copy = insert(tr, p, top.parent as Y.AbstractType<any>, left);
       if (late) behind.set(top, copy);
       continue;

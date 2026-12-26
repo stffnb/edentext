@@ -501,6 +501,8 @@ describe('undoing block changes of both to the start', () => {
     ['10', '1list>delta 1list>echo'], ['01', '0s>delta 1list>alpha'], ['01', '0heading>cargo 1s>delta'], ['01', '0heading>delta 1s->delta'], ['10', '1heading>cargo 0s>delta'], ['01', '1up>echo 0heading>alpha'],
     ['01', '0s>delta 1up>bravo'], ['01', '0s>delta 1up>delta'], ['01', '0s>delta 1up>echo'], ['01', '0s->delta 1up>cargo'],
     ['10', '1s>delta 0up>bravo'], ['10', '1s>delta 0up>delta'], ['10', '1s>delta 0up>echo'], ['10', '1s->delta 0up>cargo'],
+    ['01', '1s->delta 0heading>echo'], ['01', '1up>cargo 0heading>cargo'], ['01', '1up>echo 0heading>echo'],
+    ['01', '0heading>alpha 1list>echo'], ['01', '0heading>delta 1list>echo'], ['01', '0heading>alpha 1heading>echo'],
   ])('%s after %s', async (who, steps) => {
     open(TEXT, START);
     await relay();
