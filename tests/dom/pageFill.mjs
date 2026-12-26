@@ -258,6 +258,27 @@ export async function belowFrames(browser, port, check, pageErrors) {
       await close();
     }
   }
+  // A cross-reference that wraps leaves its paragraph no line end to break at, so it moves on
+  // whole and the heading above it goes along, wherever on the page they stand.
+  const { page, close } = await opened(browser, port, pageErrors, 'heading above a wrapped reference', plain(3));
+  try {
+    const apart = [];
+    for (let n = 42; n <= 52; n++) {
+      await page.evaluate((content) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content }), [p([{ ...t(words(12)), marks: [{ type: 'bookmark', attrs: { name: 'far' } }] }]), ...plain(n), heading,
+        { type: 'paragraph', attrs: { widowControl: false }, content: [t(`${words(8)} `), { type: 'crossRef', attrs: { name: 'far', kind: 'bookmark', format: 'text', text: words(12) } }, t(' end')] }]);
+      await settle(page, true, 60_000, 300);
+      const on = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        const head = document.querySelector('.tiptap-host .tiptap h2'), ref = document.querySelector('.tiptap-host .tiptap .cross-ref');
+        const top = (r) => sheets.findIndex((s) => r.top >= s.top - 1 && r.top <= s.bottom) + 1;
+        return { head: top(head.getBoundingClientRect()), next: top(ref.getClientRects()[0]), lines: ref.getClientRects().length };
+      });
+      if (on.head !== on.next || on.lines < 2) apart.push([n, on]);
+    }
+    check(!apart.length, `a heading stays with a paragraph whose reference wraps (${JSON.stringify(apart)})`);
+  } finally {
+    await close();
+  }
 }
 
 // Text a box clips, at its fixed height or where its page ends, is marked at the edge on the

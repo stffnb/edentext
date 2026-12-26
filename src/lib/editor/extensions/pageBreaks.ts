@@ -2207,7 +2207,10 @@ export const PageBreaks = Extension.create({
           if (!lines.length) return { h: el.offsetHeight, box: true };
           // A block with fewer lines than orphan and widow control demand together has
           // no legal split point at all, so the pair needs room for the whole of it.
-          const keep = lines.length < want * 2 ? lines.length : want;
+          let keep = lines.length < want * 2 ? lines.length : want;
+          // Nor is there one inside an atom that wraps (a cross-reference's text, findLineSplit).
+          const wrapped = lines[keep] ? Array.from(el.querySelectorAll('[contenteditable="false"]'), (a) => a.getClientRects()).filter((r) => r.length > 1) : [];
+          while (lines[keep] && wrapped.some((r) => r[0].top < lines[keep].top - 0.5 && r[r.length - 1].bottom > lines[keep].top + 0.5)) keep++;
           const next = lines[keep];
           if (!next) return { h: whole, box: true };
           // To the next line's top, less a break already in between: the line box is what
