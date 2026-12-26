@@ -593,6 +593,15 @@ describe('a picture bullet', () => {
     expect(pic(odt)).toEqual([want, fallback]);
   });
 
+  it('keeps a picture set on a list, or on its sub-list, in a list style', async () => {
+    const styled = (l: N, picture: boolean) => ({ ...l, attrs: { listStyleName: 'Diamond Bullets', ...(picture ? { bulletImage: { src: PNG, width: 9, height: 6 } } : {}) } });
+    const styles = builtinStyleSheet();
+    for (const outer of [true, false]) {
+      const d = { type: 'doc', content: [styled({ type: 'bulletList', content: [item('one', styled(plain, !outer)), item('two')] }, outer)] };
+      expect((await roundTrips(d, styles)).map(pic)).toEqual(Array(2).fill(outer ? [want, null] : [null, want]));
+    }
+  });
+
   it('writes the picture as a part each format links, and DOCX goes on to ODT and back', async () => {
     const odtFiles = unzipSync(await buildOdt(doc()));
     expect(Object.keys(odtFiles).some((p) => /^Pictures\/.*\.png$/.test(p))).toBe(true);
