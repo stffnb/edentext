@@ -12,6 +12,8 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../src/lib/editor/extensions';
 
 type N = any;
 
@@ -83,7 +85,22 @@ describe.skipIf(!files.length)('the authored corpus', () => {
     expect(odt).toEqual(expect.arrayContaining(docx));
   });
 
+  // Exported as the app does, from the filled-in document and with the file's sections; the
+  // smallest sizes are rounded, a box in the line has no alignment, and a style may say the same.
+  const schema = getSchema(extensions);
+  const filled = (doc: N): N => JSON.parse(JSON.stringify(schema.nodeFromJSON(structuredClone(doc)).toJSON()));
+  const LOOSE: Record<string, RegExp> = { '29-group-box.odt': /"(strokeWidthPt|shapePath|width|height|wrapOffsetY?|widowControl)":("[^"]*"|[^,}]*),?/g, '30-band-gap.odt': /"height":0\.11,?/g, '32-box-split.odt': /"wrapAlign":"center",?/g, '36-hf-first-shared.odt': /"widowControl":false,?/g };
   for (const f of files) {
+    it(`${f} keeps its look through its own format`, async () => {
+      const read = readAny(f, load(f)), doc = filled(read.content);
+      const hf = { sections: read.hfSections, pageCount: 1 } as N;
+      const again = f.endsWith('.odt')
+        ? importOdt(await buildOdt(doc, read.margins ?? undefined, 'portrait', hf, undefined, undefined, read.styles))
+        : importDocx(await buildDocx(doc, read.margins ?? undefined, 'portrait', hf, undefined, undefined, read.styles));
+      const seen = (d: N) => look(d).map((l) => l.replace(/"\w+":null,?/g, '').replace(LOOSE[f] ?? /$^/, '').replace(/,}/g, '}').replace(/textStyle\{\},?/, ''));
+      expect(seen(filled(again.content))).toEqual(seen(doc));
+    });
+
     it(`${f} imports and survives its own round trip`, async () => {
       const read = readAny(f, load(f));
       const doc = read.content;
