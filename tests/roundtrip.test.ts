@@ -1040,6 +1040,22 @@ describe('Leg 2: foreign (LibreOffice/Word-style) .odt → importOdt', () => {
     check('shape fill/stroke: explicit none → null stroke', none.attrs.strokeColor === null, none.attrs);
   });
 
+  it('draws a frame\'s line where the file gives it side by side', () => {
+    const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+    const sides = ['left', 'right', 'top', 'bottom'].map((s) => `fo:border-${s}="2pt solid #aa0000"`).join(' ');
+    const frame = (style: string) => `<text:p><draw:frame draw:style-name="${style}" text:anchor-type="paragraph" svg:width="4cm"><draw:text-box fo:min-height="1cm"><text:p>x</text:p></draw:text-box></draw:frame></text:p>`;
+    const foreign = zipSync({
+      mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }],
+      'styles.xml': strToU8(`<office:document-styles ${ns}><office:styles><style:style style:name="box" style:family="graphic"><style:graphic-properties ${sides}/></style:style></office:styles></office:document-styles>`),
+      'content.xml': strToU8(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="bare" style:family="graphic" style:parent-style-name="box"><style:graphic-properties fo:border="none"/></style:style></office:automatic-styles><office:body><office:text>${frame('box')}${frame('bare')}</office:text></office:body></office:document-content>`),
+    } as any);
+    const boxes: N[] = [];
+    const walk = (n: N): void => { if (n?.type === 'textBox') boxes.push(n); (n?.content || []).forEach(walk); };
+    walk(importOdt(foreign).content);
+    const lines = boxes.map((b) => [b.attrs.strokeColor, b.attrs.strokeWidthPt]);
+    check('frame line from its sides, none from a shorthand of its own', JSON.stringify(lines) === '[["#AA0000",2],[null,null]]', lines);
+  });
+
   it('wraps the body in columns when the page layout declares them', () => {
     const stylesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">

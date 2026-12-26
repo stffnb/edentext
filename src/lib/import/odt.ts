@@ -913,7 +913,9 @@ const FRAME_BORDER_DASH = /^(dotted|dashed|fine-dashed|dash-dot|dash-dot-dot|dot
 function shapeStroke(gp: PropMap, defaultSolid: boolean): { color: string | null; widthPt: number | null; dash?: StrokeDash | null } {
   // A drawn shape's outline is draw:stroke alone: its style chain ends in LibreOffice's
   // Frame style, whose hairline fo:border belongs to text frames.
-  const border = defaultSolid ? undefined : gp['fo:border'];
+  // Sides of their own beat the shorthand; a frame has one line for all, the first drawn.
+  const sides = ['top', 'bottom', 'left', 'right'].map((s) => gp[`fo:border-${s}`]).filter((b) => b !== undefined);
+  const border = defaultSolid ? undefined : sides.find((b) => !/^\s*(none|hidden)\b/.test(b)) ?? sides[0] ?? gp['fo:border'];
   if (border !== undefined) {
     let widthPt: number | null = null, color: string | null = null, styleTok: string | null = null;
     for (const part of border.trim().split(/\s+/)) {
