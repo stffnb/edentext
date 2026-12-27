@@ -461,10 +461,9 @@ const CARLITO = { singleLine: 1.2208, lo: [2048, 1950, 550, 0] as const };
 // SimSun where the font is missing, and LibreOffice's fallback measures 1.34.
 const SONG = { singleLine: 1.3, noBold: true, wideQuotes: true };
 const CJK_NO_BOLD = { noBold: true, wideQuotes: true };
-const SEGOE = { singleLine: 1.33 };
+const line = (singleLine: number) => ({ singleLine });
 const sansLine = (singleLine: number) => ({ singleLine, drawnSans: true });
 const SEGOE = sansLine(1.33);
-const line = (singleLine: number) => ({ singleLine });
 const FONT_PROFILES: Record<string, FontProfile> = {
   'Liberation Serif': { stack: "'Liberation Serif', 'Times New Roman'", lo: [2048, 1825, 443, 87] },
   'Liberation Sans': SANS,
@@ -530,6 +529,13 @@ export function fauxBold(asian: string): boolean {
   return !!fontProfile(asian).noBold;
 }
 
+// Word's files name Times New Roman or the like as the asian font where nobody chose one: it
+// has no Han glyphs, and ahead of the tail it would take the text of a missing western face.
+function westernFace(name: string): boolean {
+  const p = FONT_PROFILES[name];
+  return !!p && !(p.asian || p.noBold || p.wideQuotes);
+}
+
 function westNames(name: string): string {
   const p = fontProfile(name);
   return (p.stack ?? `"${cssString(name)}"`) + (p.wideQuotes ? ", 'EdenText Quotes'" : '');
@@ -541,17 +547,17 @@ function westNames(name: string): string {
 export function fontPairDeclarations(west?: string | null, asian?: string | null): string[] {
   if (!west && !asian) return [];
   const out: string[] = [];
-  const tail = west ? genericTail(west) : 'var(--font-serif)';
+  const tail = west ? genericTail(west) : 'var(--font-serif)', western = !!asian && westernFace(asian);
   if (west) out.push(`--font-west: ${westNames(west)}`, `--font-tail: ${tail}`);
   if (asian) {
-    out.push(`--font-asian: "${cssString(asian)}"`);
+    out.push(...(western ? ['--font-asian: initial', `--asian-name: "${cssString(asian)}"`] : [`--font-asian: "${cssString(asian)}"`]));
     out.push(...(fauxBold(asian) ? ['--bold-weight: 400', '--bold-stroke: 0.025em'] : ['--bold-weight: 700', '--bold-stroke: 0']));
   }
   out.push(`font-family: var(--font-space,) ${[
     west ? westNames(west) : 'var(--font-west)',
-    asian ? `"${cssString(asian)}"` : 'var(--font-asian, var(--font-tail))',
+    asian ? !western && `"${cssString(asian)}"` : 'var(--font-asian, var(--font-tail))',
     west ? tail : 'var(--font-tail)',
-  ].join(', ')}`);
+  ].filter(Boolean).join(', ')}`);
   return out;
 }
 

@@ -92,6 +92,16 @@ describe('font pair rendering', () => {
     expect(decls).toContain('--font-asian: "SimHei"');
   });
 
+  // Word writes w:eastAsia="Times New Roman" into most files' defaults.
+  it('leaves a western face named as the asian font out of the text of a missing western one', () => {
+    const attrs = { fontFamily: 'Zqx Grotesk', fontFamilyAsian: 'Liberation Serif' };
+    const family = (decls: string[]) => decls.find((d) => d.startsWith('font-family:'));
+    expect(family(textDeclarations(attrs))).toBe('font-family: var(--font-space,) "Zqx Grotesk", var(--font-serif)');
+    expect(textDeclarations({ fontFamilyAsian: 'Liberation Serif' })).toContain('--font-asian: initial');
+    expect(textDeclarations({ ...attrs, fontFamilyAsian: 'Malgun Gothic' })).toContain('--font-asian: "Malgun Gothic"');
+    expect(makeEditor(makeEditor(doc(run('x', attrs))).getHTML()).getJSON().content![0].content![0].marks![0].attrs).toMatchObject(attrs);
+  });
+
   it('gives a fixed-pitch family a fixed-pitch tail', () => {
     for (const f of ['Liberation Mono', 'DejaVu Sans Mono', 'Courier New', 'Consolas', 'Lucida Console']) {
       expect(textDeclarations({ fontFamily: f }), f).toContain('--font-tail: var(--font-mono)');
@@ -116,6 +126,15 @@ describe('font pair rendering', () => {
       .toEqual({ 'Zqx Grotesk': 'sans' });
   });
 
+  it('draws a face known as sans in one where the file does not say its class', () => {
+    const tail = (f: string) => textDeclarations({ fontFamily: f }).find((d) => d.startsWith('--font-tail'));
+    for (const f of ['Segoe UI', 'Aptos', 'Verdana']) expect(tail(f), f).toBe('--font-tail: var(--font-heading)');
+    for (const f of ['Georgia', 'Garamond', 'Zqx Antiqua']) expect(tail(f), f).toBe('--font-tail: var(--font-serif)');
+    setFontClasses({ Verdana: 'serif' });
+    expect(tail('Verdana')).toBe('--font-tail: var(--font-serif)');
+    setFontClasses({});
+  });
+
   it('strokes bold in a face without one and sets a Chinese face\'s quotes full width', () => {
     const song = textDeclarations({ fontFamily: 'FangSong', fontFamilyAsian: '宋体', bold: true });
     expect(song).toContain('--bold-stroke: 0.025em');
@@ -126,15 +145,6 @@ describe('font pair rendering', () => {
     expect(yahei).toContain("--font-west: 'Arial', 'Liberation Sans'");
   });
 });
-  it('draws a face known as sans in one where the file does not say its class', () => {
-    const tail = (f: string) => textDeclarations({ fontFamily: f }).find((d) => d.startsWith('--font-tail'));
-    for (const f of ['Segoe UI', 'Aptos', 'Verdana']) expect(tail(f), f).toBe('--font-tail: var(--font-heading)');
-    for (const f of ['Georgia', 'Garamond', 'Zqx Antiqua']) expect(tail(f), f).toBe('--font-tail: var(--font-serif)');
-    setFontClasses({ Verdana: 'serif' });
-    expect(tail('Verdana')).toBe('--font-tail: var(--font-serif)');
-    setFontClasses({});
-  });
-
 
 describe('font box', () => {
   it('knows the asian faces by name, script or region tag', () => {
