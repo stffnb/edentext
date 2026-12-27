@@ -6062,14 +6062,14 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   return { type: 'textBox', attrs, content: [table] };
 }
 
-// Whether a long floating table starts at its paragraph and leaves no text the inch Word wants
-// beside it: it lies as one in the flow, which goes on over the pages, as Word's floating one.
-// A short one stays a frame, whose wrap can be set.
+// Whether a floating table starts at its paragraph (Word writes no offset as 1) and leaves no
+// text the inch Word wants beside it: it lies as one in the flow, which goes on over the pages,
+// as Word's floating one.
 function fillsLine(tbl: Element, ctx: Ctx): boolean {
   const pos = fc(fc(tbl, 'tblPr'), 'tblpPr');
-  if (!pos || fcAll(tbl, 'tr').length <= 10 || pos.getAttributeNS(W, 'vertAnchor') !== 'text' || pos.getAttributeNS(W, 'tblpYSpec')) return false;
+  if (!pos || pos.getAttributeNS(W, 'vertAnchor') !== 'text' || pos.getAttributeNS(W, 'tblpYSpec')) return false;
   const y = intAttr(pos, W, 'tblpY') ?? 0, textCm = columnWidthCm(ctx), widthCm = floatTableWidthCm(tbl, textCm);
-  if (y < 0 || y > 20 || !widthCm) return false;
+  if (y < 0 || y > 1 || !widthCm) return false;
   const { side, xCm } = floatTableX(pos, widthCm, textCm, ctx);
   const left = side === 'left' ? xCm ?? 0 : textCm - widthCm - (xCm ?? 0);
   return Math.max(left, textCm - left - widthCm) < 2.54;
@@ -6492,7 +6492,9 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   let holder = float ? tbl.parentElement : null;
   while (holder && /^sdt(?:Content)?$/.test(holder.localName)) holder = holder.parentElement;
   const at = spec || holder?.localName === 'txbxContent' || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
-  const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
+  // One floating in the body starts where one in the flow does (measured), a place on the page aside.
+  const toText = ctx.compatMode < 15 && !!tblInd && (!float || (ctx.cellWidthCm == null && float.getAttributeNS(W, 'horzAnchor') !== 'page'));
+  const indent = twipToCm((float ? at : dxa(tblInd)) ?? 0) - (toText ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc') ?? ctx.styles.tableJc(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));

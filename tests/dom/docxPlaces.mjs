@@ -61,7 +61,7 @@ const pageBand = (y, high) => '<w:r><w:drawing><wp:anchor xmlns:wp="http://schem
 
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
-  'a long floating table over the whole line goes on over the page': {
+  'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'
       + [...Array(30)].map((_, i) => `<w:tr><w:trPr><w:trHeight w:val="567" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${p(run(`R${i + 1}`))}</w:tc></w:tr>`).join('') + `</w:tbl>${p(run('End'))}` },
     at: { Head: [1, 25, 25], R1: [1, null, 29.5], R24: [1, null, 259.5], R25: [2, null, 25], End: [2, 25, 85] },

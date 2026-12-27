@@ -116,7 +116,10 @@ describe('text wrap around a table', () => {
     expect(editor.commands.setTableWrap(true)).toBe(false);
     const xml = strFromU8(unzipSync(await buildDocx(wrapped))['word/document.xml']);
     expect(xml).toMatch(/<w:tblpPr/);
-    expect(find(importDocx(await buildDocx(wrapped)).content as N, 'textBox')?.content?.[0]?.type).toBe('table');
+    // Over the whole line no text stands beside it, so it reopens in the flow and still floats for Word.
+    const reopened = importDocx(await buildDocx(wrapped)).content as N;
+    expect(reopened.content[0].type).toBe('table');
+    expect(strFromU8(unzipSync(await buildDocx(reopened))['word/document.xml'])).toMatch(/<w:tblpPr/);
     expect(editor.commands.setTableWrap(false)).toBe(true);
     expect(caretIn()).toBe('b');
     const back = editor.getJSON() as N;
@@ -158,7 +161,7 @@ describe("a floating table's place across the page", () => {
     ['w:horzAnchor="margin" w:tblpXSpec="center"', 'left', 4, { width: '<w:tblW w:w="2500" w:type="pct"/>' }],
     ['w:horzAnchor="text" w:tblpXSpec="left"', 'left', 0, { ppr: '<w:ind w:left="567" w:right="567"/>' }],
     ['w:horzAnchor="text" w:tblpXSpec="right"', 'right', 11, { ppr: '<w:ind w:left="567" w:right="567"/>' }],
-    ['w:horzAnchor="text" w:tblpXSpec="center"', 'left', 1.19, { cols: '<w:cols w:num="2" w:space="708"/>' }],
+    ['w:horzAnchor="text" w:tblpXSpec="center"', 'left', 2.69, { width: '<w:tblW w:w="1134" w:type="dxa"/>', cols: '<w:cols w:num="2" w:space="708"/>' }],
   ])('%s: %s at %s, and saves as it was read', async (place, wrap, x, opts) => {
     const bytes = file(place, opts), box = boxOf(bytes);
     expect(box.attrs.wrap).toBe(wrap);
@@ -226,20 +229,29 @@ describe("a floating table's place across the page", () => {
     }
   });
 
-  // One of more rows than a few that leaves no text beside it goes on over the pages in Word.
-  it('a long one over the whole line lies in the flow and saves as it was read', async () => {
+  // One that leaves no text beside it is a table of the flow, which goes on over the pages in Word.
+  it('one over the whole line lies in the flow and saves as it was read', async () => {
     const long = (n: number, place: string, w: number) => docxOf(`<w:p><w:r><w:t>Above</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" ${place}/><w:tblW w:w="${w}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${w}"/></w:tblGrid>`
       + `<w:tr><w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>r</w:t></w:r></w:p></w:tc></w:tr>`.repeat(n) + '</w:tbl><w:p><w:r><w:t>Below</w:t></w:r></w:p>');
     const at = 'w:vertAnchor="text" w:tblpX="-72" w:tblpY="1"';
     const kinds = (bytes: Uint8Array) => (importDocx(bytes).content as N).content.map((b: N) => (find(b, 'textBox') ? 'frame' : b.type));
+    expect(kinds(long(3, at, 9000))).toEqual(['paragraph', 'table', 'paragraph']);
     const wide = long(12, at, 9000);
     expect(kinds(wide)).toEqual(['paragraph', 'table', 'paragraph']);
     const saved = await buildDocx(importDocx(wide).content as N);
     expect(strFromU8(unzipSync(saved)['word/document.xml'])).toMatch(/<w:tblpPr(?=[^>]*w:vertAnchor="text")(?=[^>]*w:tblpX="-72")(?=[^>]*w:tblpY="1")/);
     expect(kinds(saved)).toEqual(['paragraph', 'table', 'paragraph']);
-    for (const [n, place, w] of [[3, at, 9000], [12, at, 5000], [12, 'w:vertAnchor="page" w:tblpY="1"', 9000], [12, 'w:vertAnchor="text" w:tblpY="600"', 9000]] as const) {
+    for (const [n, place, w] of [[12, at, 5000], [12, 'w:vertAnchor="page" w:tblpY="1"', 9000], [12, 'w:vertAnchor="text" w:tblpY="600"', 9000]] as const) {
       expect(kinds(long(n, place, w))).toContain('frame');
     }
+  });
+
+  it('one in the flow starts its text at the text’s edge below mode 15, as a table there does', () => {
+    const left = (pr: string, mode: number) => find(importDocx(docxOf(`<w:tbl><w:tblPr><w:tblStyle w:val="T"/>${pr}<w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, {
+      styles: '<w:style w:type="table" w:default="1" w:styleId="T"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>',
+      settings: `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat>` })).content as N, 'table').attrs?.marginLeft ?? 0;
+    for (const mode of [14, 15]) expect(left('<w:tblpPr w:vertAnchor="text" w:tblpY="1"/>', mode)).toBe(left('', mode));
+    expect(left('', 14)).toBeCloseTo(-0.19, 2);
   });
 
   it('keeps its name on a save from the running editor, which notes the line it stands at', async () => {
