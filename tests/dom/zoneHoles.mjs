@@ -19,10 +19,10 @@ const body = (n) => Array.from({ length: n }, (_, i) => para(`P${i + 1} ${'alpha
 const table = (n) => `<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4819"/><w:gridCol w:w="4819"/></w:tblGrid>${Array.from({ length: n }, (_, i) =>
   `<w:tr>${['a', 'b'].map((c) => `<w:tc><w:tcPr><w:tcW w:w="4819" w:type="dxa"/></w:tcPr>${para(`T${i}${c} cell`)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
 // A text box placed from the page, all in cm; `wrap` its wrap element's name and side.
-const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0) => {
+const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0, from = 'page') => {
   const [name, ...rest] = wrap.split('"');
   return `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="1" behindDoc="${behind}" locked="0" layoutInCell="1" allowOverlap="1">`
-    + `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${cm(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${cm(y)}</wp:posOffset></wp:positionV>`
+    + `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${cm(x)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="${from}"><wp:posOffset>${cm(y)}</wp:posOffset></wp:positionV>`
     + `<wp:extent cx="${cm(w)}" cy="${cm(h)}"/><wp:wrap${name}${rest.length ? `${rest.join('"')}"` : ''}/><wp:docPr id="1" name="Box"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">`
     + `<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cm(w)}" cy="${cm(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>`
     + `<wps:txbx><w:txbxContent>${para('BOX')}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r></w:p>`;
@@ -34,11 +34,13 @@ const frame = '<w:framePr w:w="3402" w:h="1701" w:hRule="exact" w:hSpace="142" w
 function docx(content, zones, mirror = false) {
   const part = (i) => `${zones[i][0]}${i}.xml`;
   const files = {
+    // Its own paragraph defaults, or Word's spacing would stand in for the ones left out.
+    'word/styles.xml': `${XML}<w:styles ${NS}><w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults></w:styles>`,
     '[Content_Types].xml': `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
-      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
       + `${zones.map(([kind], i) => `<Override PartName="/word/${part(i)}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/>`).join('')}</Types>`,
     '_rels/.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
-    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${zones.map(([kind], i) => `<Relationship Id="z${i}" Type="${REL}/${kind}" Target="${part(i)}"/>`).join('')}</Relationships>`,
+    'word/_rels/document.xml.rels': `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="st" Type="${REL}/styles" Target="styles.xml"/>${zones.map(([kind], i) => `<Relationship Id="z${i}" Type="${REL}/${kind}" Target="${part(i)}"/>`).join('')}</Relationships>`,
     'word/document.xml': `${XML}<w:document ${NS}><w:body>${content}<w:sectPr>${zones.map(([kind, type], i) => `<w:${kind}Reference w:type="${type}" r:id="z${i}"/>`).join('')}`
       + `<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="${mirror ? 2268 : 1134}" w:bottom="1701" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/>`
       + `${zones.some(([, type]) => type === 'first') ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`,
@@ -87,6 +89,13 @@ const near = (a, b, by = 0.15) => Math.abs(a - b) < by;
 
 const CASES = [
   ['a box at the left of the header', body(3), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.32)) && near(r.lines[0][5][0], 2)],
+  ['a box from within the first line down', body(20), [['header', 'default', box([2, 3.2, 6, 3])]], (r) => r.lines.length === 2 && r.lines.every((p) => p.slice(0, 5).every((l) => near(l[0], 8.32)))],
+  // A tab laid out to its stop leaves the header the one line its text needs.
+  ...[['', ''], [' with a page number', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>']]
+    .map(([name, field]) => [`a box under a header line with a tab${name}`, body(3), [['header', 'default', para('L').repeat(4)
+      + para('A</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>' + '0'.repeat(90), '<w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs>').replace('</w:p>', `${field}</w:p>`)
+      + box([2, 0.6, 6, 2], undefined, 0, 'margin')]],
+    (r) => near(r.lines[0][0][0], 2) && near(r.lines[0][0][1], 3.45) && r.lines[0].slice(1, 4).every((l) => near(l[0], 8.32))]),
   ['a box at the right', body(3), [['header', 'default', box([14, 2, 5, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => l[2] < 13.75) && r.lines[0].some((l) => l[2] > 17)],
   ['a paragraph frame', body(3), [['header', 'default', para('F', frame) + para('')]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.25)) && near(r.lines[0][5][0], 2)],
   ['a paragraph frame with no text beside it', body(3), [['header', 'default', para('F', frame.replace('around', 'notBeside')) + para('')]], (r) => near(r.at[0], 2) && r.lines[0][0][1] > 4.95 && near(r.lines[0][0][0], 2)],

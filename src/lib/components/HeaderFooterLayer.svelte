@@ -414,12 +414,14 @@
       filledVersion = version;
       for (const el of filled) if (el.offsetHeight) own[el.dataset.filled!] = heightOf(el);
       if (JSON.stringify(own) !== JSON.stringify(untrack(() => filledHeights))) filledHeights = own;
+      // The holes stand on the pages, whose zones are as tall as with their fields filled in.
+      const tall = untrack(() => renderedHeights);
       const past = setSig.map((_, i) => HF_ZONE_KEYS.map((key, k) => (key.startsWith('header') ? intrusion(boxes[i * n + k]) : rise(boxes[i * n + k]))));
       const holes = writeZoneHoles(setSig.map((_, i) => ({
         first: !!sets[i].differentFirstPage, even: !!sets[i].differentOddEven,
-        zones: HF_ZONE_KEYS.map((key, k) => holesIn(i, key, boxes[i * n + k], next[i])),
+        zones: HF_ZONE_KEYS.map((key, k) => holesIn(i, key, boxes[i * n + k], tall[i])),
       })));
-      if (columnSections.size) for (const i of columnSections) past[i] = past[i].map((px, k) => Math.max(px, clearPx(i, HF_ZONE_KEYS[k], boxes[i * n + k], next[i])));
+      if (columnSections.size) for (const i of columnSections) past[i] = past[i].map((px, k) => Math.max(px, clearPx(i, HF_ZONE_KEYS[k], boxes[i * n + k], tall[i])));
       if (String(past) !== String(untrack(() => zoneIntrusions))) zoneIntrusions = past;
       if (holes !== untrack(() => zoneHoles)) zoneHoles = holes;
     };
@@ -434,7 +436,8 @@
   // A zone with page fields is as tall as their text makes it on each page: a longer
   // number wraps a line, and the body has to clear the zone the page really shows. Pages
   // whose fields are equally wide share one filled copy, so a long document measures few.
-  const FIELD_NODES = ['"pageNumber"', '"pageCount"', '"chapterField"'];
+  // A tab too is laid out in the copy alone, and a line its text would else run past is no line.
+  const FILLED = ['"pageNumber"', '"pageCount"', '"chapterField"', '\\t'];
   type Filled = { key: string; id: string; index: number; zoneKey: HfZoneKey; zone: HfZone; page: number; pages: number };
   let fontVersion = $state(0);
   $effect(() => {
@@ -482,7 +485,7 @@
       const variant = variantFor(page, index);
       const keys = (['header', 'footer'] as const).map((zone) => {
         const zk = zoneKey(zone, variant), id = `${index}:${zk}`, sig = setSig[index][zk];
-        const src = sig && FIELD_NODES.some((f) => sig.includes(f)) ? sources[id] : undefined;
+        const src = sig && FILLED.some((f) => sig.includes(f)) ? sources[id] : undefined;
         if (!src) return '';
         let els = fields.get(id);
         if (!els) fields.set(id, els = Array.from(src.querySelectorAll('[data-page-field]'), fieldFont));
