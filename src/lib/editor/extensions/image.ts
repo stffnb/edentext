@@ -696,9 +696,11 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
     sinkFromPage(view, d);
     return;
   }
-  const gap = sinkToOffset(d, typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y);
+  const at = typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y;
+  const gap = sinkToOffset(d, at);
   if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
   d.dataset.sinkGap = String(gap);
+  d.dataset.sinkY = String(cmToPx(at as number));
   d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
   sinkSideFloat(d);
 }
@@ -1657,6 +1659,7 @@ export class ImageView {
     d.style.margin = '';
     d.style.shapeOutside = '';
     delete d.dataset.sinkGap;
+    delete d.dataset.sinkY;
     delete d.dataset.gapTop;
     d.style.position = '';
     d.style.zIndex = '';

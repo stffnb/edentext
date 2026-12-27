@@ -898,6 +898,25 @@ export function shiftToOffset(el: HTMLElement): void {
     setFloatMargins(el, far, reach((right - x1) / s, far, right - edge));
   }
   el.style.shapeOutside = shape;
+  // Set beside the earlier frame it no longer stands below it, so its offset counts from that line.
+  if (el.dataset.sinkY == null || !followsFrame(el)) return;
+  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (top - b.top) / s));
+  if (String(down) === el.dataset.sinkGap) return;
+  el.dataset.sinkGap = String(down);
+  if (down > 0) sinkSideFloat(el);
+  else { el.style.marginTop = '0px'; el.style.shapeOutside = ''; }
+}
+
+// True for a frame with only other frames before it in its block, one at least.
+function followsFrame(el: HTMLElement): boolean {
+  let frames = 0;
+  for (let n = el.previousSibling; n; n = n.previousSibling) {
+    if (!(n instanceof HTMLElement)) return false;
+    if (n.classList.contains('ProseMirror-separator')) continue;
+    if (n.dataset.wrap == null) return false;
+    frames++;
+  }
+  return frames > 0;
 }
 
 function setFloatMargins(el: HTMLElement, ml: number, mr: number): void {

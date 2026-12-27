@@ -44,8 +44,24 @@ const NUMBERS = '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w
 const note = (id, t, ppr = '') => `<w:footnote w:id="${id}">${p(`<w:r><w:footnoteRef/></w:r>${run(` ${t}`)}`, ppr)}</w:footnote>`;
 const ref = (id) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
 
+// A box over the whole text width, `y` mm below its paragraph's top, square-wrapped.
+const wideBox = (id, t, y, align) => `<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="${id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>`
+  + `<wp:positionH relativeFrom="margin"><wp:align>${align}</wp:align></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${y * 36000}</wp:posOffset></wp:positionV><wp:extent cx="5760000" cy="1080000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="${id}" name="Box ${id}"/>`
+  + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/>'
+  + `<wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>${p(run(t))}</w:txbxContent></wps:txbx><wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+const boxesDown = (align) => p(run('Head')) + p([['Third', 90], ['First', 10], ['Fourth', 130], ['Second', 50]].map(([t, y], i) => wideBox(i + 1, t, y, align)).join('')) + p(run('End'), '<w:pageBreakBefore/>');
+
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
+  'boxes of one paragraph written in another order than they stand, at the right': {
+    docx: { body: boxesDown('right') }, at: { First: [1, null, 39.5], Second: [1, null, 79.5], Third: [1, null, 119.5], Fourth: [1, null, 159.5], End: [2, 25, 25] },
+  },
+  'boxes of one paragraph written in another order than they stand, in the middle': {
+    docx: { body: boxesDown('center') }, at: { First: [1, null, 39.5], Second: [1, null, 79.5], Third: [1, null, 119.5], Fourth: [1, null, 159.5], End: [2, 25, 25] },
+  },
+  'fifty lines of Aptos 11pt, by its typographic metrics': {
+    docx: { body: [...Array(50)].map((_, i) => p(run(`A${i + 1}`, '<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/>'))).join('') }, at: { A1: [1, 25, 25], A50: [1, 25, 257.2] },
+  },
   'a page break before a later list item in columns': {
     docx: { numbering: NUMBERS, body: p(run('Head')) + section('continuous') + ['N1', 'N2', 'N3'].map((t) => item(t)).join('') + item('N4', '<w:pageBreakBefore/>')
       + ['N5', 'N6', 'N7'].map((t) => item(t)).join('') + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('After')) },
