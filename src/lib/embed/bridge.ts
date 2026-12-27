@@ -23,6 +23,7 @@ export interface EmbedSettings {
   spelling?: boolean | HostSpelling;
   templates?: boolean | HostTemplates;
   defaults?: HostDefaults;
+  readOnly?: boolean;
 }
 
 export interface EmbedApi {

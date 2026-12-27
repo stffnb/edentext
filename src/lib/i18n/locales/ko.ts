@@ -2590,6 +2590,7 @@ const ko: Messages = {
     },
   },
   status: {
+    viewOnly: '읽기 전용: 여기에서는 이 문서를 편집할 수 없습니다.',
     overwrite: '겹쳐쓰기',
     overwriteHint: '입력한 글자가 커서 뒤의 텍스트를 바꿉니다. 끄려면 클릭하거나 Insert 키를 누르세요.',
     signed: '서명됨',

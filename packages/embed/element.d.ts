@@ -5,6 +5,7 @@ import type { EdenTextEvents, EdenTextFrame, EdenTextSettings } from './index.js
 /**
  * `<eden-text url="/edentext/" user="Jane Doe" locale="de" ai="false">`. Attributes are
  * the options (`ai="false"` hides the assistant); a changed attribute is sent as `configure`.
+ * `readonly` shows the document without letting the reader change it; taken off, they may again.
  * `loading="eager"` loads the editor with the page instead of once it nears the viewport;
  * `await-load` keeps the start screen up until the first `load` is in (sent within 10 s, then 30 s at most).
  */

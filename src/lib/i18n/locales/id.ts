@@ -2585,6 +2585,7 @@ const id: Messages = {
     },
   },
   status: {
+    viewOnly: 'Hanya baca: dokumen ini tidak dapat diedit di sini.',
     overwrite: 'Timpa',
     overwriteHint: 'Ketikan menggantikan teks setelah kursor. Klik atau tekan Insert untuk mematikannya.',
     signed: 'Ditandatangani',

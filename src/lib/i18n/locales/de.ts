@@ -2594,6 +2594,7 @@ const de: Messages = {
     },
   },
   status: {
+    viewOnly: 'Nur lesen: Dieses Dokument lässt sich hier nicht ändern.',
     overwrite: 'Überschreiben',
     overwriteHint: 'Was du tippst, ersetzt den Text nach dem Cursor. Klicken oder Einfg drücken, um es auszuschalten.',
     signed: 'Signiert',

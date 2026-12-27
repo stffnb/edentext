@@ -2597,6 +2597,7 @@ const fr: Messages = {
     },
   },
   status: {
+    viewOnly: 'Lecture seule : ce document ne peut pas être modifié ici.',
     overwrite: 'Refrappe',
     overwriteHint: 'La saisie remplace le texte après le curseur. Cliquez ou appuyez sur Inser pour la désactiver.',
     signed: 'Signé',

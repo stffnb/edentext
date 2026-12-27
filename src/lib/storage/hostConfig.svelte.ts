@@ -135,6 +135,11 @@ const none = (): Sections => ({ ai: {}, dictation: {}, grammar: {}, spelling: {}
 let file = $state<Sections>(none());
 let embed = $state<Sections>(none());
 
+// The host's `readOnly`: the document is shown and nothing changes it (`collab/reading.svelte.ts`).
+let shownOnly = $state(false);
+export function viewOnly(): boolean { return shownOnly; }
+export function setHostViewOnly(value: boolean): void { shownOnly = value; }
+
 /** An embedding host's option: false switches the feature off, true leaves it as it is,
  *  an object takes the file's fields and overrides them. `defaults` takes an object only. */
 export function setEmbedHostConfig(kind: keyof Sections, value: unknown): void {
@@ -193,7 +198,7 @@ export function templateOffer(embedded = isEmbedded): TemplateOffer {
   const off = { gallery: false, builtIn: false, items: [], save: false };
   const merged = { ...file.templates, ...embed.templates };
   const own = embed.templates;
-  if (merged.enabled === false || (embedded && !own.items?.length && own.builtIn !== true)) return off;
+  if (shownOnly || merged.enabled === false || (embedded && !own.items?.length && own.builtIn !== true)) return off;
   const builtIn = embedded ? merged.builtIn === true : merged.builtIn !== false;
   const items = merged.items ?? [];
   return { gallery: builtIn || items.length > 0, builtIn, items, save: !embedded && merged.save !== false };

@@ -2609,6 +2609,7 @@ const pl: Messages = {
     },
   },
   status: {
+    viewOnly: 'Tylko do odczytu: tego dokumentu nie można tutaj edytować.',
     overwrite: 'Zastępowanie',
     overwriteHint: 'Wpisywany tekst zastępuje tekst za kursorem. Kliknij lub naciśnij Insert, aby to wyłączyć.',
     signed: 'Podpisany',

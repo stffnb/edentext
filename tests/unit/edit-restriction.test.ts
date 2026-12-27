@@ -11,6 +11,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { extensions } from '../../src/lib/editor/extensions';
 import { RESTRICTION_BYPASS, controlPositions, stepToControl } from '../../src/lib/editor/extensions/editRestriction';
 import { isRestriction, setEditRestriction, type EditRestriction } from '../../src/lib/storage/editRestriction.svelte';
+import { reading, setReading, setViewOnly } from '../../src/lib/collab/reading.svelte';
 import { recordKeyMatches } from '../../src/lib/crypto/protect';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
@@ -231,6 +232,28 @@ describe('Restrict Editing enforcement', () => {
     try {
       ed.chain().setMeta(RESTRICTION_BYPASS, true).setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'new' }] }] }).run();
       expect(ed.state.doc.textContent).toBe('new');
+    } finally {
+      setEditRestriction(null);
+      ed.destroy();
+    }
+  });
+
+  it('an embedding host\'s readOnly outranks the document\'s mode, and neither it nor a session\'s reading ends the other', () => {
+    const ed = make();
+    const type = () => { const was = ed.state.doc; ed.commands.insertContentAt(1, 'x'); return !ed.state.doc.eq(was); };
+    try {
+      setEditRestriction({ mode: 'comments' });
+      setViewOnly(ed, true);
+      setEditRestriction(null);
+      expect([type(), ed.isEditable, reading()]).toEqual([false, false, true]);
+      setReading(ed, true);
+      setViewOnly(ed, false);
+      expect([ed.isEditable, reading()]).toEqual([false, true]);
+      setViewOnly(ed, true);
+      setReading(ed, false);
+      expect([type(), ed.isEditable, reading()]).toEqual([false, false, true]);
+      setViewOnly(ed, false);
+      expect([type(), ed.isEditable, reading()]).toEqual([true, true, false]);
     } finally {
       setEditRestriction(null);
       ed.destroy();

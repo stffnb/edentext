@@ -2589,6 +2589,7 @@ const es: Messages = {
     },
   },
   status: {
+    viewOnly: 'Solo lectura: este documento no se puede editar aquí.',
     overwrite: 'Sobrescribir',
     overwriteHint: 'Lo que escribes reemplaza el texto que sigue al cursor. Haz clic o pulsa Insert para desactivarlo.',
     signed: 'Firmado',

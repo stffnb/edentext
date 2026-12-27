@@ -2,6 +2,7 @@
 
 import { docKey, docStore } from './docScope';
 import { isWordAttrs } from './docxProtection';
+import { viewOnly } from './hostConfig.svelte';
 
 // What the document lets a reader change (Review ▸ Restrict Editing): nothing, comments, or
 // the form controls alone. Recording changes under protection is the record lock
@@ -42,9 +43,14 @@ export function editRestriction(): EditRestriction | null {
   return current;
 }
 
-/** The mode in force, or null. */
+/** The document's own mode, or null. */
 export function restrictionMode(): RestrictionMode | null {
   return current?.mode ?? null;
+}
+
+/** The mode edits are held to: an embedding host's `readOnly` goes above the document's own. */
+export function modeInForce(): RestrictionMode | null {
+  return viewOnly() ? 'readOnly' : restrictionMode();
 }
 
 export function setEditRestriction(next: EditRestriction | null): void {

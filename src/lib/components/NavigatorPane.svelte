@@ -20,6 +20,7 @@
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { navigatorSettings, setNavigator, NAVIGATOR_TABS, NAVIGATOR_WIDTH, type NavigatorTab } from '../storage/navigator.svelte';
+  import { viewOnly } from '../storage/hostConfig.svelte';
   import { clampPaneWidth, dockSide } from '../storage/panes.svelte';
 
   // LibreOffice's Navigator and Word's Navigation pane: the chapters of the document as a
@@ -358,12 +359,12 @@
                 <svg width="8" height="8" viewBox="0 0 8 8" class="icon-flip" class:folded={isFolded(r)} aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
               <span class="label doc-quote" dir="auto">{#if r.num}<span class="num">{r.num}</span>{/if}{r.text || t().navigator.untitled}</span>
-              <span class="ops">
+              {#if !viewOnly()}<span class="ops">
                 <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, -1); }} title={t().navigator.moveUp} aria-label={t().navigator.moveUp}>↑</button>
                 <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, 1); }} title={t().navigator.moveDown} aria-label={t().navigator.moveDown}>↓</button>
                 <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r, -1); }} title={t().navigator.promote} aria-label={t().navigator.promote}>←</button>
                 <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r, 1); }} title={t().navigator.demote} aria-label={t().navigator.demote}>→</button>
-              </span>
+              </span>{/if}
             </li>
           {/each}
         </ul>

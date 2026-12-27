@@ -39,7 +39,7 @@
   import { contextualTabs, inTextBox } from './contextTabs';
   import { visibleStyles } from '../../styles/styleSheet';
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
-  import { tick as settled } from 'svelte';
+  import { tick as settled, untrack } from 'svelte';
   import { locale, t } from '../../i18n/i18n.svelte';
   import { featureOn } from '../../features';
   import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
@@ -61,7 +61,7 @@
   import { volatile } from '../../storage/docScope';
   import { ownTemplateOffer } from '../../storage/ownTemplates.svelte';
   import { embedded } from '../../embed/mode';
-  import { templateOffer } from '../../storage/hostConfig.svelte';
+  import { templateOffer, viewOnly } from '../../storage/hostConfig.svelte';
   import { focusInPlace } from '../../editor/extensions/overlay';
 
   let {
@@ -254,7 +254,15 @@
     void collapsed;
     void settled().then(() => stripScroll?.reveal(document.getElementById(`ribbon-tab-${id}`)));
   });
-  $effect(() => saveRibbonCollapsed(collapsed));
+  // Shown only, as an embedding host asked, the greyed commands stay folded away until the
+  // reader opens them; neither is the reader's own choice, so it comes back afterwards.
+  $effect(() => {
+    if (!viewOnly()) return;
+    const own = untrack(() => collapsed);
+    collapsed = true;
+    return () => { collapsed = own; };
+  });
+  $effect(() => { if (!viewOnly()) saveRibbonCollapsed(collapsed); });
 
   function run(fn?: () => void) {
     closeMenu();
@@ -481,7 +489,7 @@
       {/if}
     </div>
 
-    <button class="qa-btn" onclick={onSave} disabled={!editor || pdfBusy} title={`${t().app.save} (${shortcutHint('save')})`}>
+    <button class="qa-btn" onclick={onSave} disabled={!editor || pdfBusy || viewOnly()} title={`${t().app.save} (${shortcutHint('save')})`}>
       <Icon name="save" size={16} />
     </button>
     <ReadGate>
@@ -647,7 +655,7 @@
           {/if}
           <hr />
           {/if}
-          <button data-cmd="save" onclick={() => run(onSave)} disabled={!editor || pdfBusy}>
+          <button data-cmd="save" onclick={() => run(onSave)} disabled={!editor || pdfBusy || viewOnly()}>
             <Icon name="save" size={16} />{t().app.save}
             <span class="menu-key">{shortcutHint('save')}</span>
           </button>
@@ -685,7 +693,7 @@
           <button data-cmd="printPreview" onclick={() => run(onPrintPreview)} disabled={!editor || pdfBusy}>
             <Icon name="printPreview" size={16} />{t().app.printPreview}
           </button>
-          <button data-cmd="protect" onclick={() => run(onProtect)}>
+          <button data-cmd="protect" disabled={viewOnly()} onclick={() => run(onProtect)}>
             <Icon name="lock" size={16} />{t().password.menu}
             {#if hasPassword}<span class="menu-key">{t().password.menuOn}</span>{/if}
           </button>

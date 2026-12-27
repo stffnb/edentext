@@ -2605,6 +2605,7 @@ const nl: Messages = {
     },
   },
   status: {
+    viewOnly: 'Alleen-lezen: dit document kan hier niet worden bewerkt.',
     overwrite: 'Overschrijven',
     overwriteHint: 'Typen vervangt de tekst na de cursor. Klik of druk op Insert om dit uit te zetten.',
     signed: 'Ondertekend',

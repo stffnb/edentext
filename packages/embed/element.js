@@ -4,10 +4,15 @@
 import { EdenTextFrame } from './index.js';
 
 // templates and defaults take an object, so they go through configure().
-const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'spelling'];
+const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'spelling', 'readonly'];
 const EVENTS = ['dirty', 'saveRequest', 'warning', 'template'];
 
-const value = (name, raw) => (name === 'ai' || name === 'dictation' || name === 'ruler' || name === 'spelling' ? raw !== 'false' : raw);
+// An attribute as its option. `readonly` is a boolean attribute: taken off, it means false.
+const setting = (name, raw) => {
+  if (name === 'readonly') return { readOnly: raw !== null && raw !== 'false' };
+  if (raw === null) return { [name]: undefined };
+  return { [name]: name === 'ai' || name === 'dictation' || name === 'ruler' || name === 'spelling' ? raw !== 'false' : raw };
+};
 
 // Module evaluation must not fail where there is no DOM (server-side rendering).
 const Base = globalThis.HTMLElement ?? class {};
@@ -20,7 +25,7 @@ export class EdenTextElement extends Base {
     if (this.#frame) return;
     if (!this.style.display) this.style.display = 'block';
     const settings = {};
-    for (const name of SETTINGS) if (this.hasAttribute(name)) settings[name] = value(name, this.getAttribute(name));
+    for (const name of SETTINGS) if (this.hasAttribute(name)) Object.assign(settings, setting(name, this.getAttribute(name)));
     const frame = new EdenTextFrame(this, {
       url: this.getAttribute('url') ?? undefined,
       loading: this.getAttribute('loading') === 'eager' ? 'eager' : 'lazy',
@@ -45,7 +50,7 @@ export class EdenTextElement extends Base {
   attributeChangedCallback(name, old, raw) {
     const frame = this.#frame;
     if (!frame || old === raw) return;
-    frame.ready.then(() => frame.configure({ [name]: raw === null ? undefined : value(name, raw) }), () => {});
+    frame.ready.then(() => frame.configure(setting(name, raw)), () => {});
   }
 
   #need() {

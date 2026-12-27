@@ -113,6 +113,12 @@ export interface EdenTextSettings {
    * hides it. Save as Template never shows, as the host keeps the files.
    */
   templates?: boolean | EdenTextTemplates;
+  /**
+   * true shows the document without letting the reader change it; they still scroll, zoom,
+   * search, copy and print, and `load` and `export` work as before. false (default) hands it
+   * back. It locks the interface and is no access control: check the rights where you save.
+   */
+  readOnly?: boolean;
 }
 
 export interface EdenTextOptions extends EdenTextSettings {

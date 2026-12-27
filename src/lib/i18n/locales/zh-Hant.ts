@@ -2589,6 +2589,7 @@ const zhHant: Messages = {
     },
   },
   status: {
+    viewOnly: '唯讀：無法在此處編輯本文件。',
     overwrite: '取代',
     overwriteHint: '輸入的文字會取代游標後的文字。按一下或按 Insert 鍵關閉。',
     signed: '已簽署',

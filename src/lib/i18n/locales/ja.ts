@@ -2590,6 +2590,7 @@ const ja: Messages = {
     },
   },
   status: {
+    viewOnly: '閲覧専用のため、この文書はここでは編集できません。',
     overwrite: '上書き',
     overwriteHint: '入力した文字がカーソルの後ろの文字を置き換えます。クリックするか Insert キーで解除します。',
     signed: '署名あり',

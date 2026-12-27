@@ -64,6 +64,10 @@ type Watch = {
 };
 const watches = new Map<string, Watch>();
 
+// While this holds, a watched store goes back to what it was, whichever control wrote it.
+let held: () => boolean = () => false;
+export function holdStates(when: () => boolean): void { held = when; }
+
 // A store beside the text, put on the body's stack: `read` gives its values as they are
 // (references, so a change shows without serializing), `toJSON` what a step keeps of them.
 export function watchState(id: string, body: () => Editor | null, read: () => Fields, write: (v: Fields) => void, toJSON: (v: Fields) => unknown = (v) => v): Watch {
@@ -96,6 +100,7 @@ export function noteState(w: Watch): void {
   untrack(() => {
     w.seen = Object.values(fields);
     if (now === w.base) return;
+    if (held()) return void w.write(JSON.parse(w.base));
     if (w.from === null) {
       w.from = w.base;
       w.epoch = epoch;

@@ -5,6 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { STATE_RESTORED } from '../editor/undo';
 import { setAiHostOff } from '../storage/ai.svelte';
+import { setHostViewOnly, viewOnly } from '../storage/hostConfig.svelte';
 import { spellController } from '../spell/controller';
 
 // A tab joined through a read link (`#view=`) takes no input, greys editing controls
@@ -15,15 +16,27 @@ let on = $state(false);
 
 export const readingKey = new PluginKey('readOnly');
 
-/** Whether this tab reads along in a session. */
+/** Whether this tab only reads: along in a session, or as its embedding host asked. */
 export function reading(): boolean {
-  return on;
+  return on || viewOnly();
 }
 
 export function setReading(editor: Editor, value: boolean): void {
   on = value;
-  setAiHostOff(value);
-  editor.setEditable(!value);
+  settle(editor);
+}
+
+/** An embedding host's `readOnly`. Its edits are refused by `EditRestriction`, whose mode
+ *  it sets (`modeInForce`), so a session's updates and the host's `load` still go through. */
+export function setViewOnly(editor: Editor, value: boolean): void {
+  setHostViewOnly(value);
+  settle(editor);
+}
+
+// Either reason keeps the tab read-only after the other has gone.
+function settle(editor: Editor): void {
+  setAiHostOff(reading());
+  editor.setEditable(!reading());
   // The spell check drops or brings back its squiggles.
   spellController.refresh();
 }

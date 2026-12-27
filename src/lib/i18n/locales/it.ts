@@ -2586,6 +2586,7 @@ const it: Messages = {
     },
   },
   status: {
+    viewOnly: 'Sola lettura: questo documento non può essere modificato qui.',
     overwrite: 'Sovrascrivi',
     overwriteHint: 'Quello che digiti sostituisce il testo dopo il cursore. Fai clic o premi Ins per disattivarla.',
     signed: 'Firmato',

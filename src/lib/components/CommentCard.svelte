@@ -8,6 +8,7 @@
   import { formatMoment } from '../storage/dateFormat.svelte';
   import { aiAnswering, aiEnabled, AI_COMMENT_EVENT } from '../storage/ai.svelte';
   import { mentionsAi } from '../ai/tools';
+  import { viewOnly } from '../storage/hostConfig.svelte';
   import Icon from './ribbon/Icon.svelte';
   import { ensureUserName } from './reviewItems';
   import { authorColor, authorInk } from '../editor/authorColors';
@@ -99,6 +100,7 @@
       <span>{formatMoment(c.date)}</span>
     </div>
   </button>
+  {#if !viewOnly()}
   <button
     class="tool"
     class:on={c.resolved}
@@ -121,6 +123,7 @@
     title={t().common.remove}
     onclick={() => { if (editor) { editor.chain().removeComment(c.id).run(); focusInPlace(editor.view); } }}
   ><Icon name="trash" size={14} /></button>
+  {/if}
 </div>
 {#if !folded}
   <button class="card" onclick={onSelect}>
@@ -151,6 +154,7 @@
     <div class="reply">
       <div class="head">
         <div class="meta"><b style:color={authorInk(authorColor(colors, r.author))}>{r.author || t().revisions.unknownAuthor}</b><span>{formatMoment(r.date)}</span></div>
+        {#if !viewOnly()}
         <button
           class="tool edit"
           class:on={editingReply === i}
@@ -165,6 +169,7 @@
           title={t().comments.removeReply}
           onclick={() => removeReply(i)}
         ><Icon name="trash" size={14} /></button>
+        {/if}
       </div>
       {#if editingReply === i}
         <textarea
@@ -212,7 +217,7 @@
     <button onclick={stopEditing}>{t().common.cancel}</button>
     <button class="primary" onclick={sendReply}>{t().comments.reply}</button>
   </div>
-{:else if !editing && editingReply < 0 && !folded}
+{:else if !editing && editingReply < 0 && !folded && !viewOnly()}
   <div class="actions">
     <button onclick={async () => (replying = await ensureUserName())}>{t().comments.reply}</button>
   </div>

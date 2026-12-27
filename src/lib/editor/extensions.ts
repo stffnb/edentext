@@ -148,7 +148,7 @@ import { HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { setOutline, styleSheet } from '../styles/sheet.svelte';
 import { noteSettings } from '../storage/notes.svelte';
 import { recordChanges, recordLock } from '../storage/trackChanges.svelte';
-import { restrictionMode } from '../storage/editRestriction.svelte';
+import { modeInForce } from '../storage/editRestriction.svelte';
 import { EditRestriction } from './extensions/editRestriction';
 import { markupFilterKey, markupView, revisionShown } from '../storage/markup.svelte';
 import { authorName } from '../storage/userName.svelte';
@@ -607,8 +607,8 @@ export const extensions = [
     shown: revisionShown,
     filterKey: markupFilterKey,
   }),
-  // Restrict Editing: what the protection in force lets through.
-  EditRestriction.configure({ mode: restrictionMode }),
+  // Restrict Editing and an embedding host's readOnly: what the mode in force lets through.
+  EditRestriction.configure({ mode: modeInForce }),
   AutoCorrect,
   WordCompletion,
   // Named blocks of text kept beside the documents; F3 expands a typed shortcut.

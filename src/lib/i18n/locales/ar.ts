@@ -2606,6 +2606,7 @@ const ar: Messages = {
     },
   },
   status: {
+    viewOnly: 'للقراءة فقط: لا يمكن تعديل هذا المستند هنا.',
     overwrite: 'كتابة فوقية',
     overwriteHint: 'ما تكتبه يحل محل النص بعد المؤشر. انقر أو اضغط Insert لإيقافه.',
     signed: 'موقَّع',

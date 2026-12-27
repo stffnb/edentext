@@ -34,6 +34,23 @@ and `defaults` (starting values for the reader's own settings, such as `{ unit: 
 so nobody sees an empty editor first. The full protocol is in
 [docs/architecture/embed.md](https://github.com/stffnb/edentext/blob/main/docs/architecture/embed.md).
 
+## Showing a document without editing
+
+`readOnly: true` shows the document and takes no changes: an older version, a signed contract, a
+reader without write access. Scrolling, zooming, searching, copying and printing still work, and so do
+your `load` and `export`. Switch it while the editor is open, without a new iframe:
+
+```js
+await ed.configure({ readOnly: true });
+await ed.load(oldVersion, 'contract.docx');
+```
+
+Load the old version only after `configure` has resolved, and the other way round on the way back. What
+the reader had changed before stays unsaved, so ask about it first. This locks the interface and is no
+access control: check on your server who may change a file when it is stored.
+
+On the element it is the attribute `readonly`, in React the prop `readOnly`.
+
 ## Custom element (Vue, Svelte, Angular, plain HTML)
 
 ```html

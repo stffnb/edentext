@@ -5,7 +5,7 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { EdenTextFrame } from './index.js';
 
-const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'grammar', 'spelling', 'templates', 'defaults'];
+const SETTINGS = ['user', 'locale', 'theme', 'chrome', 'ruler', 'name', 'accent', 'ai', 'dictation', 'grammar', 'spelling', 'templates', 'defaults', 'readOnly'];
 
 export const EdenText = forwardRef(function EdenText(props, ref) {
   const { url, loading, awaitLoad, onReady, onDirty, onSaveRequest, onWarning, onTemplate, onError, ...rest } = props;
@@ -41,8 +41,10 @@ export const EdenText = forwardRef(function EdenText(props, ref) {
   useEffect(() => {
     const ed = frame.current;
     if (!ed || ed.sent === key) return;
+    // A `readOnly` prop left out again means false, as on any React element.
+    const freed = 'readOnly' in JSON.parse(ed.sent) ? { readOnly: false } : {};
     ed.sent = key;
-    ed.ready.then(() => frame.current === ed && ed.configure(latest.current.settings), () => {});
+    ed.ready.then(() => frame.current === ed && ed.configure({ ...freed, ...latest.current.settings }), () => {});
   }, [key]);
 
   useImperativeHandle(ref, () => {

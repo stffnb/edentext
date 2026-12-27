@@ -3,11 +3,11 @@
 <script lang="ts">
   import { prefs } from './lib/storage/prefs';
   import ReadGate from './lib/components/ReadGate.svelte';
-  import { onMount, tick as domUpdated, untrack } from 'svelte';
+  import { flushSync, onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import type { Content, Editor } from '@tiptap/core';
   import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
-  import { StateStep, watchState, noteState, rebaseStates, shareZoneValues, takeStateSteps, flushPending } from './lib/editor/extensions/stateHistory';
+  import { StateStep, watchState, noteState, rebaseStates, shareZoneValues, takeStateSteps, flushPending, holdStates } from './lib/editor/extensions/stateHistory';
   import EditorComponent from './lib/components/Editor.svelte';
   import Toolbar from './lib/components/Toolbar.svelte';
   import ToolbarExpanded from './lib/components/ToolbarExpanded.svelte';
@@ -18,6 +18,7 @@
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
+  import { setViewOnly } from './lib/collab/reading.svelte';
   import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
@@ -140,7 +141,7 @@
   import NavigatorPane from './lib/components/NavigatorPane.svelte';
   import type { PageBox } from './lib/utils/pageStrip';
   import AiPane, { askAi, resetAiChat } from './lib/components/AiPane.svelte';
-  import { embedHostSettled, hostDefaults, pickText, setEmbedHostConfig, templateOffer, type HostTemplate } from './lib/storage/hostConfig.svelte';
+  import { embedHostSettled, hostDefaults, pickText, setEmbedHostConfig, templateOffer, viewOnly, type HostTemplate } from './lib/storage/hostConfig.svelte';
   import { appLanguageStored } from './lib/storage/appLanguage';
   import { spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
@@ -497,7 +498,7 @@
   // The property whose input File ▸ Properties focuses; a notice after inserting an empty field.
   let docPropsFocus = $state<string | null>(null);
   let fieldNotice = $state<{ message: string; kind: string } | null>(null);
-  function openDocProps(focus: string | null) { docPropsFocus = focus; docPropsOpen = true; }
+  function openDocProps(focus: string | null) { if (viewOnly()) return; docPropsFocus = focus; docPropsOpen = true; }
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
@@ -1567,6 +1568,7 @@
 
   // A lock without a key holds nothing to check a password against.
   async function openRecordLock(e: Event): Promise<void> {
+    if (viewOnly()) return;
     afterUnlock = (e as CustomEvent<(() => void) | null>).detail ?? null;
     const lock = recordLock();
     if (lock && !hasPassword(lock)) { setRecordLock(null); afterUnlock?.(); return; }
@@ -1608,6 +1610,7 @@
   });
 
   function openRestrictEditing(): void {
+    if (viewOnly()) return;
     restrictWrong = false;
     restrictOpen = true;
   }
@@ -1654,6 +1657,7 @@
   }
 
   function applyPassword(password: string | null): void {
+    if (viewOnly()) return;
     docPassword = password;
     passwordLost = false;
     setResolve?.(true);
@@ -1776,6 +1780,7 @@
   }
 
   async function pickToCompare(theirs: boolean) {
+    if (viewOnly()) return;
     if (!fsSupported) {
       compareTheirs = theirs;
       fileInput?.click();
@@ -2219,7 +2224,7 @@
     // Embedded, the host application saves: it is asked to, and fetches the bytes itself,
     // once the reader has agreed to lose the signatures.
     if (embedded) {
-      if (!dropSignatureAsked()) return;
+      if (viewOnly() || !dropSignatureAsked()) return;
       dirty = differs();
       tellDirty();
       notify('saveRequest');
@@ -2645,6 +2650,24 @@
 
   // Embedded, the host application loads and saves the document through the bridge
   // (lib/embed/bridge.ts); the reader's own file commands are gone.
+  // The host's `readOnly`, switched at any time. What the reader was in the middle of lands
+  // first (an open header, a value just typed) and stays as an edit; then everything closes.
+  function configureReadOnly(value: boolean): void {
+    if (!editor || value === viewOnly()) return;
+    if (value) {
+      stopDictation();
+      editor.chain().cancelCommentDraft().run();
+      for (const d of document.querySelectorAll('dialog[open]')) (d as HTMLDialogElement).close();
+      flushSync(() => { hfActive = null; exportMenuOpen = false; templateGalleryOpen = false; });
+      flushPending();
+      dirty = differs();
+    }
+    setViewOnly(editor, value);
+  }
+  // A document the host opens brings its own page setup, styles and language.
+  let hostOpening = 0;
+  holdStates(() => viewOnly() && !hostOpening);
+
   // What the host sets holds for this page and is never stored: a page framing the
   // editor must not leave a name or a look behind for the reader's own visits.
   const hostSet = { locale: false, theme: false, ruler: false };
@@ -2666,6 +2689,7 @@
     }
     if (s.templates !== undefined) setEmbedHostConfig('templates', s.templates);
     if (s.spelling !== undefined) setEmbedHostConfig('spelling', s.spelling);
+    if (typeof s.readOnly === 'boolean') configureReadOnly(s.readOnly);
     if (s.defaults !== undefined) {
       setEmbedHostConfig('defaults', s.defaults);
       presetDefaults();
@@ -2768,11 +2792,17 @@
       configure: configureEmbed,
       load: (bytes, name) => {
         firstLoadStarted();
-        return applyImport(bytes, null, name, { warn: (warnings) => notify('warning', { warnings }) }).finally(() => void firstDocumentShown());
+        hostOpening++;
+        return applyImport(bytes, null, name, { warn: (warnings) => notify('warning', { warnings }) })
+          .finally(() => { flushSync(); hostOpening--; void firstDocumentShown(); });
       },
       newDocument: (name) => {
-        startBlank();
-        if (name !== undefined) { documentName = name; markOpened(); }
+        hostOpening++;
+        try {
+          startBlank();
+          if (name !== undefined) { documentName = name; markOpened(); }
+          flushSync();
+        } finally { hostOpening--; }
         void firstDocumentShown();
       },
       exportAs: exportForHost,
@@ -2835,8 +2865,9 @@
     sessionCue = true;
     setTimeout(() => (sessionCue = false), CUE_MS);
   });
-  // Keys that would edit, in a tab that only reads along, say briefly why nothing happens.
-  const readingAlong = $derived(!!sessionView?.reading && sessionView.status !== 'closed');
+  // Keys that would edit, in a tab that only reads (along in a session, or as the embedding
+  // host asked), say briefly why nothing happens.
+  const readingAlong = $derived((!!sessionView?.reading && sessionView.status !== 'closed') || viewOnly());
   let readerNudge = $state(false);
   $effect(() => {
     if (!readingAlong) return;
@@ -3149,9 +3180,9 @@
       ['findPrevious', () => (findOpen && activeEditor ? stepSearch(activeEditor as Editor, -1) : openFind('find'))],
       ['formattingMarks', () => (showFormattingMarks = !showFormattingMarks)],
       ['navigator', toggleNavigator],
-      ['thesaurus', () => (thesaurusOpen = true)],
+      ['thesaurus', () => { if (!viewOnly()) thesaurusOpen = true; }],
       ['splitView', () => (splitView = !splitView)],
-      ['recordChanges', toggleRecordChanges],
+      ['recordChanges', () => { if (!viewOnly()) void toggleRecordChanges(); }],
       // A header or footer takes no comment, and a reader writes none.
       ['newComment', () => { if (!hfActive && !readingAlong) void addComment(); }],
       // The body's fields with the focus outside it; inside an editor its keymap took the key.
@@ -3896,8 +3927,9 @@
       {/if}
       </div>
       <CollabNews covered={!!collabNotice} endCovered={!!collabNotice || readerNudge} />
-      {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{t().collab.readingNudge}</span>{/if}
     {/if}
+    {#if viewOnly()}<span class="view-only" title={t().status.viewOnly}><Icon name="lock" size={14} />{t().collab.readOnly}</span>{/if}
+    {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{viewOnly() ? t().status.viewOnly : t().collab.readingNudge}</span>{/if}
     <BusyIndicator {editor} task={busyTask} progress={busyProgress} />
     <div class="zoom-controls">
       <button class="zoom-btn" onclick={() => setZoom(zoom - 10)} disabled={zoom <= MIN_ZOOM} title={t().status.zoomOut}>−</button>
@@ -4700,6 +4732,16 @@
     height: 18px;
     border-radius: 3px;
     cursor: pointer;
+    white-space: nowrap;
+  }
+  .view-only {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    font-size: 0.75rem;
     white-space: nowrap;
   }
   .collab-btn:hover { background: var(--color-btn-hover); }

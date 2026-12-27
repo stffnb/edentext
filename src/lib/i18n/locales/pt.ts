@@ -2587,6 +2587,7 @@ const pt: Messages = {
     },
   },
   status: {
+    viewOnly: 'Só de leitura: este documento não pode ser editado aqui.',
     overwrite: 'Substituir',
     overwriteHint: 'O que escreve substitui o texto depois do cursor. Clique ou prima Insert para desativar.',
     signed: 'Assinado',

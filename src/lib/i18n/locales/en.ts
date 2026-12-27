@@ -2605,6 +2605,7 @@ const en = {
     },
   },
   status: {
+    viewOnly: 'Read only: this document cannot be edited here.',
     overwrite: 'Overwrite',
     overwriteHint: 'Typing replaces the text after the cursor. Click or press Insert to switch it off.',
     signed: 'Signed',

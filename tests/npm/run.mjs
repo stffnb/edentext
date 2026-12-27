@@ -33,7 +33,8 @@ for (const t of ['dirty', 'saveRequest', 'warning']) ed.on(t, (m) => events.push
 ed.ready.then(() => { window.isReady = true; }, (e) => { window.readyError = e.message; });
 </script>`;
 writeFileSync(join(project, 'index.html'), page(`import { EdenTextFrame } from '@edentext/embed';
-window.ed = new EdenTextFrame(document.getElementById('c'), { url: new URLSearchParams(location.search).get('url') ?? undefined, user: 'Host', ruler: false });`));
+window.ed = new EdenTextFrame(document.getElementById('c'), { url: new URLSearchParams(location.search).get('url') ?? undefined, user: 'Host', ruler: false });
+window.lock = (on) => ed.configure({ readOnly: on });`));
 // The element and the wrapper behind the helper's interface, so one check list drives all three.
 writeFileSync(join(project, 'element.html'), page(`import '@edentext/embed/element';
 const el = document.createElement('eden-text');
@@ -42,16 +43,19 @@ el.setAttribute('ruler', 'false');
 el.style.height = '100%';
 document.getElementById('c').append(el);
 window.ed = { get ready() { return el.ready; }, load: (...a) => el.load(...a), export: (f) => el.export(f), markSaved: (f) => el.markSaved(f),
-  on: (t, fn) => el.addEventListener(t, (e) => fn(e.detail)) };`));
+  on: (t, fn) => el.addEventListener(t, (e) => fn(e.detail)) };
+window.lock = (on) => el.toggleAttribute('readonly', on);`));
 writeFileSync(join(project, 'react.html'), page(`import { createElement, createRef, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { EdenText } from '@edentext/embed/react';
 const ref = createRef();
 const handlers = new Map();
 const emit = (t, m) => handlers.get(t)?.(m);
-createRoot(document.getElementById('c')).render(createElement(StrictMode, null, createElement(EdenText, { ref, user: 'Host', ruler: false,
+const root = createRoot(document.getElementById('c'));
+window.lock = (on) => root.render(createElement(StrictMode, null, createElement(EdenText, { ref, user: 'Host', ruler: false, readOnly: on || undefined,
   onDirty: (dirty) => emit('dirty', { type: 'dirty', dirty }), onSaveRequest: () => emit('saveRequest', { type: 'saveRequest' }),
   onWarning: (warnings) => emit('warning', { type: 'warning', warnings }), onReady: () => emit('ready') })));
+window.lock(false);
 const ready = new Promise((r) => handlers.set('ready', r));
 window.ed = { ready, load: (...a) => ref.current.load(...a), export: (f) => ref.current.export(f), markSaved: (f) => ref.current.markSaved(f),
   on: (t, fn) => handlers.set(t, fn) };`));
@@ -130,6 +134,11 @@ try {
     check(docx.join() === 'PK,table.docx,true,false,TypeError' && await frame.evaluate(() => document.querySelector('.tiptap').textContent.includes('Packaged')),
       `${which}: export gives a .docx that markSaved takes and that loads back with the edit (${docx})`);
     const csp = await host.evaluate(() => window.cspViolation) ?? await frame.evaluate(() => window.cspViolation);
+    const editable = (want) => frame.waitForFunction((w) => document.querySelector('.tiptap').isContentEditable === w, want, { timeout: 10_000 }).then(() => true, () => false);
+    await host.evaluate(() => lock(true));
+    const locked = await editable(false);
+    await host.evaluate(() => lock(false));
+    check(locked && await editable(true), `${which}: readOnly locks the text and, taken away, frees it again`);
     check(!csp, `${which}: no Content-Security-Policy violation${csp ? ` (${csp})` : ''}`);
     if (i) await host.close();
   }

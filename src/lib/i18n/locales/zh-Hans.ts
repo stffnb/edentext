@@ -2588,6 +2588,7 @@ const zhHans: Messages = {
     },
   },
   status: {
+    viewOnly: '只读：无法在此处编辑本文档。',
     overwrite: '改写',
     overwriteHint: '输入的文字会替换光标后的文字。单击或按 Insert 键关闭。',
     signed: '已签名',

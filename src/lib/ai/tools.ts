@@ -30,7 +30,7 @@ import type { OrderedListType } from '../utils/orderedListTypes';
 import { DEFAULT_STYLE, visibleStyles, type Style } from '../styles/styleSheet';
 import { styleLabel, t } from '../i18n/i18n.svelte';
 import { docBudget, type AiConfig, type AiMode } from '../storage/ai.svelte';
-import { restrictionMode } from '../storage/editRestriction.svelte';
+import { modeInForce } from '../storage/editRestriction.svelte';
 import { hiddenCss } from '../features';
 import { streamChat, parseArgs, type ChatMessage, type ToolCall, type ToolDef } from './client';
 import { blockLine, blockText, blockTexts, cellAt, trackedChanges, isFrame, htmlToSlice, type CellAt, inlineContent, pageLayout, serializeDoc, stripFences, zoneDocFromHtml, fillNotes, type Block } from './doc';
@@ -1232,7 +1232,7 @@ export function runTool(ctx: TurnContext, call: ToolCall): ToolResult {
   // A model may call a tool it was not offered.
   if (ctx.allowed && !ctx.allowed.has(call.name)) return { result: 'error: chat mode cannot change the document; tell the user to switch to Edit mode', summary: '' };
   try {
-    const mode = restrictionMode();
+    const mode = modeInForce();
     if (mode && call.name !== 'read_paragraphs' && !(mode === 'comments' && COMMENT_TOOLS.has(call.name))) {
       throw new ToolError(`the document is protected (${mode === 'forms' ? 'only its form fields can be filled in' : mode === 'comments' ? 'only comments are allowed' : 'read only'}): only the user can lift that`);
     }

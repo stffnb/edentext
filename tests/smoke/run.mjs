@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { ROOT, MOD, checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
 import { checkSectionPdfs } from './pdfSections.mjs';
 import { checkPdfNav } from './pdfNav.mjs';
+import { checkReadOnly } from './readOnly.mjs';
 
 const PORT = +(process.env.SMOKE_PORT ?? 4180);
 const { check, failures } = checker();
@@ -579,6 +580,8 @@ try {
   const narrowRuler = await narrowFrame.evaluate(() => [innerWidth <= 600, !!document.querySelector('.ruler'), localStorage.getItem('embed:edentext-ruler')].join());
   check(narrowRuler === 'true,true,', `embed: ruler: true shows the ruler in a frame of 600 px or less without storing it (${narrowRuler})`);
   await narrow.close();
+
+  await checkReadOnly(browser, { port: PORT, check, pageErrors });
 
   // The spell check switched off by the installation (edentext.config.json) and by a host
   // (spelling: false): no waves, no dictionary fetched, the browser's own check off as well.
