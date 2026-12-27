@@ -144,11 +144,10 @@ Home's Text Direction button shows only where the interface, the document's lang
 block (`hasRtlBlock`, in a text box too) runs right to left. Elsewhere it is out of sight but still rendered, so the
 command search and pinned buttons work it; the Paragraph dialog and the keys set the direction too.
 
-**Review**'s Spelling button goes to the next error; its arrow opens the check's switch, the grammar
-switch and the languages (`components/spellLanguage.svelte.ts`, shared with the status bar's picker).
-With checking off the button opens that menu. `App.svelte`'s `checksSpelling`/`setSpelling` is the one
-switch it shares with Settings: off is the app's setting or the document's "No spell check", and on
-again restores the language the document had before.
+**Review**'s Spelling button goes to the next error; its arrow (with checking off, the button too) opens
+the check's switch, the grammar switch and the languages (`components/spellLanguage.svelte.ts`, shared with the
+status bar's picker). `App.svelte`'s `checksSpelling`/`setSpelling` is the one switch it shares with Settings: off is the
+app's setting or the document's "No spell check", and on again restores the language the document had before.
 
 **Header & Footer** is the one that opens itself: a zone is entered to work on the zone, so
 `hfActive` both shows the tab and selects it. It carries what a zone can do — the jump between
@@ -159,11 +158,6 @@ dialog the running head's stops ride on, Link to previous (a toggle for the open
 section and kind, greyed in the first section, from `hfLink.svelte.ts`) and Close. Its commands
 need no editor of their own: `App.svelte` hands the ribbon `activeEditor`, which is the zone's
 editor while one is open.
-
-The ribbon surfaces a good deal the engine already carried with nothing to reach it: change case,
-underline and strikethrough line styles, Find and Replace as buttons, the page break, section
-breaks, absolute left/right indent, the table-of-contents depth and its page numbers, cell
-margins, Save As.
 
 ## Command search
 
