@@ -308,3 +308,18 @@ describe('table borders', () => {
     expect(sides(style, own)).toEqual(want);
   });
 });
+
+describe('a paragraph naming a style the file lacks', () => {
+  it('is in the default style, in a cell over the table style', () => {
+    const styles = '<w:docDefaults><w:rPrDefault/><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+      + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:i/></w:rPr></w:style>'
+      + '<w:style w:type="table" w:styleId="Tight"><w:name w:val="Tight"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>';
+    const para = (id: string) => `<w:p><w:pPr>${id && `<w:pStyle w:val="${id}"/>`}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const [cell, ...body] = blocksOf(`<w:tbl><w:tblPr><w:tblStyle w:val="Tight"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+      <w:tr><w:tc>${para('')}${para('ListParagraph')}</w:tc></w:tr></w:tbl>${para('')}${para('ListParagraph')}`, { styles });
+    const [plain, named] = cell.content[0].content[0].content;
+    expect(plain.attrs.lineHeight).toBe('1');
+    expect(named).toEqual(plain);
+    expect(body[1]).toEqual(body[0]);
+  });
+});

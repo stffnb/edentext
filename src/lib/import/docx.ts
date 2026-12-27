@@ -1018,7 +1018,7 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean,
     : { nums: tail.trim() ? [pagePrint(tail)] : [], see: '' };
   if (!body) return null;
   // A style the file names but does not define still says its level in its id (TOC2).
-  const id = styleIdOf(fc(p, 'pPr'), ctx) ?? '';
+  const named = fc(fc(p, 'pPr'), 'pStyle'), id = (named && wVal(named)) ?? styleIdOf(null, ctx) ?? '';
   const name = ctx.styleNames.get(id);
   const levelMatch = name ? INDEX_LEVEL_STYLES[kind]?.exec(name) : /(\d+)$/.exec(id);
   const level = Number(levelMatch?.[1]) || 1;
@@ -2031,11 +2031,13 @@ function layerEastAsian(base: EastAsianState, style: RunProps): EastAsianState {
 }
 const animationOf = (run: RunProps): TextAnimation | null => (run.animation && run.animation !== 'none' ? run.animation : null);
 
-// The style a paragraph names, else Word's default paragraph style.
-function styleIdOf(ppr: Element | null, ctx: Ctx): string | null {
-  const ps = fc(ppr, 'pStyle');
-  return (ps ? wVal(ps) : null) ?? ctx.styles.defaultParagraphStyle();
+// The style a paragraph names, null without one. A w:pStyle no style answers to is ignored
+// (ECMA-376 17.3.1.27); a heading's id still says its level.
+function namedStyleOf(ppr: Element | null, ctx: Ctx): string | null {
+  const ps = fc(ppr, 'pStyle'), id = ps && wVal(ps);
+  return id && (ctx.styles.definesParagraphStyle(id) || ctx.styles.headingStyleLevel(id)) ? id : null;
 }
+const styleIdOf = (ppr: Element | null, ctx: Ctx): string | null => namedStyleOf(ppr, ctx) ?? ctx.styles.defaultParagraphStyle();
 
 // Word's own names for the standard styles map onto the editor's registry names.
 // `isDefault` marks the document's default paragraph style (Word calls it Normal,
@@ -2468,12 +2470,11 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
 // `around`: what a list item's list stands in.
 function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault: boolean, around: BlockKind = kind): Node {
   const ppr = fc(el, 'pPr');
-  const pStyle = fc(ppr, 'pStyle');
   const level = headingLevelOf(ppr, ctx);
   // Alignment: direct w:pPr/w:jc wins, else resolve it from the style chain (the default
   // paragraph style commonly carries justify), so style-level alignment isn't lost.
   const directJc = fc(ppr, 'jc');
-  const styleJc = ctx.styles.paragraphAlign(pStyle ? wVal(pStyle) : null);
+  const styleJc = ctx.styles.paragraphAlign(namedStyleOf(ppr, ctx));
   const mathJc = mathParaAlign(el, ctx);
   const jcVal = mathJc ?? (directJc ? wVal(directJc) : styleJc);
   const styleId = styleIdOf(ppr, ctx);
@@ -3354,9 +3355,8 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   // only re-states the stock look equals a styleName-less note and is suppressed like
   // any default-equal value.
   const styleOf = (para: Element): string | null => {
-    const pStyle = fc(fc(para, 'pPr'), 'pStyle');
     // A note paragraph naming no style is in the default one, as anywhere else (probed).
-    const styleId = pStyle ? wVal(pStyle) : ctx.styles.defaultParagraphStyle();
+    const styleId = styleIdOf(fc(para, 'pPr'), ctx);
     const styleName = styleId && !isStockNoteStyle(ctx, styleId) ? ctx.styleNames.get(styleId) ?? null : null;
     if (styleId && styleName) ctx.usedStyles.add(styleId);
     return styleName;
