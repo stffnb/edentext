@@ -1189,11 +1189,11 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   host.querySelectorAll<HTMLTableElement>('table[data-repeat-header]').forEach(headRows);
   // A block of hidden text, or an empty one with a hidden mark, takes no line, as its
   // decoration does in the editor.
-  host.querySelectorAll('p, h1, h2, h3, h4, h5, h6').forEach((el) => {
+  host.querySelectorAll('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10').forEach((el) => {
     if (el.firstChild ? !showsText(el) : el.getAttribute('data-hidden-mark') === 'true') el.classList.add('pm-hidden-block');
   });
   host.querySelectorAll('li').forEach((li) => {
-    const blocks = li.querySelectorAll('p, h1, h2, h3, h4, h5, h6');
+    const blocks = li.querySelectorAll('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
     if (blocks.length && [...blocks].every((b) => b.classList.contains('pm-hidden-block'))) li.classList.add('pm-hidden-item');
   });
   // A paragraph its condition hides, by the page's own reading of it (userFields.ts).
@@ -1645,7 +1645,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap thead { break-after: avoid; }
 .paper .tiptap [data-widow-control="false"] { orphans: 1; widows: 1; }
 /* Lines kept together; the counts keep Chromium from missing the place before a run of blocks kept with the next. */
-.paper .tiptap :is(h1, h2, h3, h4, h5, h6, [data-keep-lines="true"]):not(td *, th *, .columns-node *, [data-textbox] *) { break-inside: avoid; orphans: 99; widows: 99; }
+.paper .tiptap :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, [data-keep-lines="true"]):not(td *, th *, .columns-node *, [data-textbox] *) { break-inside: avoid; orphans: 99; widows: 99; }
 .paper .tiptap [data-color] { color: var(--font-color, var(--color-page-text)) !important; }
 /* Manual page break (breakBefore) → native page break; never on the first block (no blank leading page).
    As on the page, a list item takes one too, and in a columns section the fragment it opens;

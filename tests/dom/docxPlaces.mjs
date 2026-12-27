@@ -93,6 +93,13 @@ export const CASES = {
   'fifty lines of Aptos 11pt, by its typographic metrics': {
     docx: { body: [...Array(50)].map((_, i) => p(run(`A${i + 1}`, '<w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/>'))).join('') }, at: { A1: [1, 25, 25], A50: [1, 25, 257.2] },
   },
+  'a heading of a level HTML has no tag for starts a page and stays with the next block': {
+    docx: { styles: [6, 7, 10].map((n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:keepNext/><w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`).join(''),
+      body: p(run('ONE')) + p(run('SEVEN'), '<w:pStyle w:val="Heading7"/><w:pageBreakBefore/>') + p(run('TEN'), '<w:pStyle w:val="Heading10"/><w:pageBreakBefore/>')
+        + [6, 7, 10].map((n) => p(run(`F${n}`), `<w:pageBreakBefore/><w:spacing w:before="13400"/>`) + p(run(`K${n}`), `<w:pStyle w:val="Heading${n}"/>`)
+          + p(run(`N${n}`), '<w:spacing w:before="200"/>')).join('') },
+    at: { ONE: [1, 25, null], SEVEN: [2, 25, 24.7], TEN: [3, 25, 24.7], K6: [5, 25, 24.7], K7: [7, 25, 24.7], K10: [9, 25, 24.7] },
+  },
   'a page break before a later list item in columns': {
     docx: { numbering: NUMBERS, body: p(run('Head')) + section('continuous') + ['N1', 'N2', 'N3'].map((t) => item(t)).join('') + item('N4', '<w:pageBreakBefore/>')
       + ['N5', 'N6', 'N7'].map((t) => item(t)).join('') + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('After')) },

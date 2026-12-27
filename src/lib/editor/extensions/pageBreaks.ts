@@ -684,7 +684,7 @@ export function placeTogether(run: () => void): void {
 // Where the frames in columns stand without their margins, which past a column's foot move
 // them into the next. All at once: they are out of the flow, and a write between two reads
 // lays the document out again.
-const inColumns = (el: HTMLElement) => !!el.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, .note')?.closest('[style*="column-count"]');
+const inColumns = (el: HTMLElement) => !!el.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note')?.closest('[style*="column-count"]');
 function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, number> {
   const held = frames.filter(([, el]) => el.isConnected && el.dataset.columnY != null && inColumns(el));
   const was = held.map(([, el]) => el.style.marginTop);
@@ -696,7 +696,7 @@ function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, num
 
 function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, number>, gridOf: () => PageGrid): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
-  const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, .note');
+  const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note');
   const block = blockOf(el);
   if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
@@ -830,7 +830,7 @@ export function shownFromPage(view: EditorView, el: HTMLElement, body: boolean):
 // last block above that is not a blank paragraph; `top` itself in a later line of its block.
 function roomAbove(view: EditorView, el: HTMLElement, top: number, g: PageGrid, page: number): number {
   let block: HTMLElement = el;
-  while (block.parentElement && !/^(P|H[1-6])$/.test(block.tagName)) block = block.parentElement;
+  while (block.parentElement && !/^(P|H\d+)$/.test(block.tagName)) block = block.parentElement;
   if (top - topInEditor(view, block) - (parseFloat(getComputedStyle(block).paddingTop) || 0) > 2) return top;
   if (block.closest('[style*="column-count"]')) return top;
   for (let n = block; n !== view.dom;) {
@@ -980,7 +980,7 @@ function floatContext(el: HTMLElement): HTMLElement | null {
 export function hideLineSpacers(root: HTMLElement): () => void {
   const hidden: HTMLElement[] = [];
   for (const sp of Array.from(root.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
-    const block = sp.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6');
+    const block = sp.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
     if (block && root.contains(block)) hidden.push(sp);
   }
   for (const sp of hidden) sp.style.display = 'none';
@@ -1545,7 +1545,7 @@ export function repairDecos(
   return DecorationSet.create(tr.doc, decos);
 }
 
-const ATOMIC_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+const ATOMIC_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8', 'H9', 'H10']);
 const SPLITTABLE_TAGS = new Set(['P']);
 const CONTAINER_TAGS = new Set(['UL', 'OL', 'LI', 'BLOCKQUOTE']);
 
@@ -2957,7 +2957,7 @@ export const PageBreaks = Extension.create({
                   // A heading keeps with the next block in both Word and LibreOffice,
                   // unless the file's own heading style drops it (`false`).
                   keepNext: !inTableCell && (child.dataset?.keepNext === 'true'
-                    || (/^H[1-5]$/.test(child.tagName) && child.dataset?.keepNext !== 'false')),
+                    || (/^H\d+$/.test(child.tagName) && child.dataset?.keepNext !== 'false')),
                   sectionStart: !inTableCell && child.dataset?.sectionBreak === 'true',
                   refs: refsWithin(child),
                   remeasure: () => {

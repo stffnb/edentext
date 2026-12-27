@@ -1284,7 +1284,7 @@
      the text column, which is the zone's, and its y from the page top, which the zone
      sits --hf-page-y below. Out of the flow, it leaves the zone's height alone. */
   .hf-zone :global(.tiptap),
-  .hf-zone :global(:is(p, h1, h2, h3, h4, h5, h6):has(> [data-page-y])) {
+  .hf-zone :global(:is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> [data-page-y])) {
     position: static !important;
   }
   .hf-zone :global([data-page-y]) {

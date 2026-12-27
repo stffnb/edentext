@@ -126,7 +126,7 @@ export function lineAdvance(lines: { top: number }[]): number {
 // The as-character frames of a paragraph, which no column holds a part of: each one's
 // height and the text lines before it.
 export function columnFrames(el: Element): { height: number; lines: number }[] {
-  if (!/^(P|H[1-6])$/.test(el.tagName)) return [];
+  if (!/^(P|H\d+)$/.test(el.tagName)) return [];
   return Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .filter((f) => !f.style.float && !f.parentElement?.closest('.textbox-node') && !/absolute|fixed/.test(getComputedStyle(f).position))
     .map((f) => {

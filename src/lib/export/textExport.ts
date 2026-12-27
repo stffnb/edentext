@@ -562,7 +562,7 @@ export interface HtmlLook {
   sheet?: StyleSheet;
 }
 
-const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6';
+const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 
 /** Make serialized editor HTML stand on its own: every style resolved, the body font on
  *  each block that has none. `keep` holds the original style in `data-pm-style`, so the
@@ -720,9 +720,9 @@ function floats(host: HTMLElement): void {
 // A text box holds blocks, which no paragraph may: each box (or group of them) leaves its
 // paragraph for a block of its own beside it, before it when no text precedes it, after it
 // otherwise; a paragraph it leaves with nothing to show goes.
-const BLOCKS = 'div, p, table, ul, ol, h1, h2, h3, h4, h5, h6';
+const BLOCKS = 'div, p, table, ul, ol, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 function hoistBoxes(host: HTMLElement): void {
-  for (let para; (para = Array.from(host.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6')).find((p) => p.querySelector(BLOCKS)));) {
+  for (let para; (para = Array.from(host.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10')).find((p) => p.querySelector(BLOCKS)));) {
     const shows = (n: Node) => !!n.textContent?.trim() || (n instanceof Element && !!(n.matches('img, br') || n.querySelector('img')));
     let after = para;
     for (const child of Array.from(para.childNodes)) {

@@ -27,7 +27,7 @@ export function fitPicture(editor: Editor, width: number, height: number, pos = 
   const inner = at.node instanceof Element ? at.node.children[at.offset] ?? at.node : at.node.parentElement;
   let top: Element | null = inner;
   while (top?.parentElement && top.parentElement !== root) top = top.parentElement;
-  const block = inner?.closest('p, h1, h2, h3, h4, h5, h6, pre') ?? top ?? root;
+  const block = inner?.closest('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, pre') ?? top ?? root;
   // In a columns section a line is as wide as its column.
   const wide = (top?.classList.contains('columns-node') ? block : top ?? root) as HTMLElement;
   const cs = getComputedStyle(wide);
