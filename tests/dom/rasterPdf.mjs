@@ -450,7 +450,8 @@ export async function checkTextBothSides({ page: tab, check, mod }) {
   const fill = (docx) => tab.evaluate((docx) => {
     const paper = document.querySelector('.paper');
     paper.toggleAttribute('data-justify-shrink', docx);
-    const text = (s, size = docx ? '10pt' : null) => ({ type: 'text', text: s, ...(size ? { marks: [{ type: 'textStyle', attrs: { fontSize: size } }] } : {}) });
+    // The plain one in a font of its own, not the one the document before left as the default.
+    const text = (s, fontSize = docx ? '10pt' : '12pt') => ({ type: 'text', text: s, marks: [{ type: 'textStyle', attrs: { fontSize, ...(docx ? {} : { fontFamily: 'Arial' }) } }] });
     const box = { type: 'textBox', attrs: { width: 160, height: 90, wrap: 'left', wrapSide: 'both', wrapOffset: 6, wrapOffsetY: 1, wrapDist: 0.3 }, content: [{ type: 'paragraph', content: [text('Box')] }] };
     const some = (n) => 'The words beside this frame go on at its far\u00a0side and never under it. '.repeat(n);
     document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: ['left', 'justify'].map((textAlign) => (
@@ -459,10 +460,12 @@ export async function checkTextBothSides({ page: tab, check, mod }) {
     window.__words = (root, frames, zoom) => [...root.querySelectorAll(':scope > p')].map((p) => {
       const o = p.getBoundingClientRect(), at = (r) => ({ l: (r.left - o.left) / zoom, r: (r.right - o.left) / zoom, t: (r.top - o.top) / zoom, b: (r.bottom - o.top) / zoom });
       const words = [], range = p.ownerDocument.createRange(), walk = p.ownerDocument.createTreeWalker(p, 4);
+      let open = false; // a word going on in the next text node
       while (walk.nextNode()) {
         const n = walk.currentNode;
         if (n.parentElement.closest(frames)) continue;
-        for (const m of n.data.matchAll(/[^\s]+/g)) { range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length); words.push({ ...at(range.getBoundingClientRect()), w: m[0] }); }
+        for (const m of n.data.matchAll(/[^\s]+/g)) { range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length); const b = at(range.getBoundingClientRect()), last = words.at(-1); if (open && !m.index) { last.w += m[0]; last.r = b.r; } else words.push({ ...b, w: m[0] }); }
+        if (n.data) open = !/\s$/.test(n.data);
       }
       return { words, frame: at(p.querySelector(frames).getBoundingClientRect()), width: o.width / zoom };
     });
@@ -519,22 +522,38 @@ export async function checkTextBothSides({ page: tab, check, mod }) {
   }
   check(!typed.length, `typing before, at and after a gap keeps both sides and is one undo step (${typed.join(' | ') || 'ok'})`);
 
-  const page = await lay();
-  await vectorHtml(tab);
-  const printed = await tab.evaluate(async () => {
-    const paper = document.querySelector('.paper'), frame = document.createElement('iframe');
-    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
-    document.body.appendChild(frame);
-    frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
-    await frame.contentDocument.fonts.ready;
-    await new Promise((r) => setTimeout(r, 300));
-    const got = window.__words(frame.contentDocument.querySelector('.tiptap'), '.print-frame', 1);
-    frame.remove();
-    delete window.__words; window.__printHtml = null;
-    return got;
+  // The words the print page sets more than 2px from the page's, and what is wrong with its lines.
+  const printed = async () => {
+    const page = await lay();
+    await vectorHtml(tab);
+    const got = await tab.evaluate(async () => {
+      const paper = document.querySelector('.paper'), frame = document.createElement('iframe');
+      frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+      document.body.appendChild(frame);
+      frame.contentDocument.open(); frame.contentDocument.write(window.__printHtml); frame.contentDocument.close();
+      await frame.contentDocument.fonts.ready;
+      await new Promise((r) => setTimeout(r, 300));
+      const got = window.__words(frame.contentDocument.querySelector('.tiptap'), '.print-frame', 1);
+      frame.remove();
+      window.__printHtml = null;
+      return got;
+    });
+    const moved = page.flatMap(({ words }, i) => words.filter((w, j) => { const p = got[i]?.words[j]; return !p || p.w !== w.w || Math.abs(p.l - w.l) > 2 || Math.abs(p.t - w.t) > 2; }).map((w) => `${i}: ${w.w}`));
+    return { page, got, moved, text: `${moved.length} words elsewhere${moved.length ? `, ${moved.slice(0, 4).join(', ')}` : ''}` };
+  };
+  const both = await printed(), wrong = faults(both.got);
+  check(!both.moved.length && !wrong.length, `the vector PDF sets the lines beside such a frame as the page does (${both.text}; ${wrong.slice(0, 3).join(', ') || 'ok'})`);
+
+  // Words too long for the left side: the text's last line begins past the frame.
+  await tab.evaluate(() => {
+    const box = { type: 'textBox', attrs: { width: 200, height: 90, wrap: 'left', wrapSide: 'both', wrapOffset: 3.2, wrapOffsetY: 1, wrapDist: 0.3 }, content: [{ type: 'paragraph' }] };
+    const text = { type: 'text', text: `${'Incomprehensibilities misunderstanding '.repeat(4)}Incomprehensibilities`, marks: [{ type: 'textStyle', attrs: { fontFamily: 'Arial', fontSize: '12pt' } }] };
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'justify' }, content: [box, text] }] });
   });
-  const moved = page.flatMap(({ words }, i) => words.filter((w, j) => { const p = printed[i]?.words[j]; return !p || p.w !== w.w || Math.abs(p.l - w.l) > 3 || Math.abs(p.t - w.t) > 3; }).map((w) => `${i}: ${w.w}`));
-  check(!moved.length && !faults(printed).length, `the vector PDF sets the lines beside such a frame as the page does (${moved.length} words elsewhere${moved.length ? `, ${moved.slice(0, 4).join(', ')}` : ''}; ${faults(printed).slice(0, 3).join(', ') || 'ok'})`);
+  await rest();
+  const past = await printed(), last = past.page[0].words.at(-1), hole = past.page[0].frame;
+  check(last.l >= hole.r && last.t < hole.b && !past.moved.length, `the vector PDF keeps a last line that begins past the frame there (${Math.round(last.l)} beside ${Math.round(hole.r)}; ${past.text})`);
+  await tab.evaluate(() => { delete window.__words; });
 }
 
 // The vector PDF's footnotes: each page the editor ends in the text, a list or a table ends in

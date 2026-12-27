@@ -12,8 +12,9 @@ type El = HTMLElement;
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 
 // What stands before each cut in a block's text: the first part of a line and how far the
-// second begins from its start, a whole line, or text a manual break ends.
-type Cut = { from: number; to: number; kind: 'gap' | 'end' | 'break'; wide: number; lead: number; stretch: string };
+// second begins from its start, a whole line, or text a manual break ends. `fill`: on a line
+// justified to the margin, the end of its last word and how wide the words stand on the page.
+type Cut = { from: number; to: number; kind: 'gap' | 'end' | 'break'; wide: number; lead: number; stretch: string; fill?: { to: number; wide: number } };
 
 /** A place in a text by its count of characters; `after` the one before it, not before the next. */
 function spot(nodes: Text[], at: number, after = false): [Text, number] | null {
@@ -26,35 +27,45 @@ function spot(nodes: Text[], at: number, after = false): [Text, number] | null {
 
 function cutsOf(block: El, nodes: Text[], k: number): Cut[] {
   const marks = new Map<number, Cut['kind']>();
-  let at = 0;
+  let at = 0, moved = -1;
   const starts = nodes.map((n) => { const s = at; at += n.length; return s; });
   nodes.forEach((n, i) => {
     const el = n.parentElement!.closest<El>('[data-wrap-gap]');
     if (!el) return;
+    if (el.style.marginLeft) moved = starts[i];
     if (el.hasAttribute('data-wrap-end')) marks.set(starts[i] + n.length, 'end');
     else if (el.style.marginRight) marks.set(starts[i] + n.length, 'gap');
   });
-  if (!marks.size) return [];
+  if (!marks.size && moved < 0) return [];
   for (const br of Array.from(block.querySelectorAll('br:not(.ProseMirror-widget, .ProseMirror-trailingBreak)'))) {
     if (br.closest(BLOCKS) !== block) continue;
     const i = nodes.findIndex((n) => n.compareDocumentPosition(br) & Node.DOCUMENT_POSITION_PRECEDING);
     marks.set(i < 0 ? at : starts[i], 'break');
   }
-  const x = (pos: number): number => {
-    const s = spot(nodes, pos);
+  // WebKit gives a character's place in whole pixels, exact only at the ends of its text node.
+  const x = (pos: number, after = false): number => {
+    const s = spot(nodes, pos, after);
     if (!s) return 0;
-    const r = document.createRange();
-    r.setStart(...s);
-    r.setEnd(s[0], s[1] + 1);
-    return r.getBoundingClientRect().left;
+    const [n, i] = s, r = document.createRange();
+    r.setStart(n, after && i < n.length ? i - 1 : after ? 0 : i);
+    r.setEnd(n, after ? i : i ? i + 1 : n.length);
+    const rects = Array.from(r.getClientRects());
+    return (after ? rects[rects.length - 1]?.right : rects[0]?.left) ?? 0;
   };
   let from = 0;
-  const ends = [...marks].sort((a, b) => a[0] - b[0]);
-  if (ends[ends.length - 1][1] === 'gap') ends.push([at, 'break']);
-  return ends.flatMap(([to, kind]) => {
+  const ends = [...marks].sort((a, b) => a[0] - b[0]), text = textOf(nodes);
+  // The text's last line has no mark at its end: cut too where it holds a gap or begins past the frame.
+  const tail = ends[ends.length - 1];
+  if (!tail || tail[1] === 'gap' || moved >= tail[0]) ends.push([at, 'break']);
+  const justified = getComputedStyle(block).textAlign === 'justify';
+  return ends.flatMap(([to, kind], i) => {
     const start = from, first = spot(nodes, start)?.[0].parentElement?.closest<El>('[data-wrap-gap]');
     from = to;
-    return to > start ? [{ from: start, to, kind, wide: kind === 'gap' ? (x(to) - x(start)) / k : 0, lead: parseFloat(first?.style.marginLeft ?? '') || 0, stretch: first?.style.wordSpacing ?? '' }] : [];
+    if (to <= start) return [];
+    const cut: Cut = { from: start, to, kind, wide: kind === 'gap' ? (x(to) - x(start)) / k : 0, lead: parseFloat(first?.style.marginLeft ?? '') || 0, stretch: first?.style.wordSpacing ?? '' };
+    const last = start + text.slice(start, to).replace(/ +$/, '').length;
+    if (justified && last > start && ends.slice(i).find(([, e]) => e !== 'gap')?.[1] === 'end') cut.fill = { to: last, wide: (x(last, true) - x(start)) / k };
+    return [cut];
   });
 }
 
@@ -107,10 +118,24 @@ export function placeWraps(host: El): void {
       part.append(range.extractContents());
       range.insertNode(part);
       dropEmptied(part);
+      const end = c.fill && spot(textNodes(part), c.fill.to - c.from, true);
+      if (c.fill && end) {
+        const words = document.createElement('span');
+        words.className = 'print-fill';
+        words.style.width = `${Math.round(c.fill.wide * 100) / 100}px`;
+        range.setStart(part, 0);
+        range.setEnd(...end);
+        words.append(range.extractContents());
+        part.prepend(words);
+        dropEmptied(words);
+      }
       if (c.kind === 'end') part.after(document.createElement('br'));
     }
   }
 }
 
-// The part that ends a line takes no width, so nothing sends it to the next one.
-export const WRAP_CSS = '.print-wrap { display: inline-block; width: 0; text-indent: 0; text-align: left; white-space: pre; }\n';
+// The part that ends a line takes no width, so nothing sends it to the next one. The editor's
+// engine spreads what its measured word spacing leaves of a justified line; here it does too.
+export const WRAP_CSS = `.print-wrap { display: inline-block; width: 0; text-indent: 0; text-align: left; white-space: pre; }
+.print-fill { display: inline-block; text-align: justify; text-align-last: justify; }
+`;
