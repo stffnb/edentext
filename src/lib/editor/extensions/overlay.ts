@@ -2,6 +2,9 @@
 
 import type { EditorView } from '@tiptap/pm/view';
 
+/** On the transaction that puts a document in front of the reader: its caret is no choice of theirs. */
+export const DOCUMENT_OPENED = 'documentOpened';
+
 // Elements drawn at a document position outside the editable DOM, so they take no part in
 // line breaking. They live in the view's host, in its offset parent's unscaled coordinates,
 // which the zoom transform scales along with the text.

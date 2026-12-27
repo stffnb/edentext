@@ -184,7 +184,7 @@
   import { localizeImportMessage } from './lib/i18n/importMessages';
   import type { TextFormat } from './lib/import/textFormats';
   import { unsupportedType, unsupportedError, textFormatOf, type RefusedType, openAccept, isDocumentFile, isPictureFile } from './lib/import/fileType';
-  import { focusInPlace, keepScroll } from './lib/editor/extensions/overlay';
+  import { DOCUMENT_OPENED, focusInPlace, keepScroll } from './lib/editor/extensions/overlay';
   import { unavailableFonts } from './lib/utils/fontDetect';
   import { registerEmbeddedFonts, clearEmbeddedFonts, embeddedFonts, fontSum, type EmbeddedFont } from './lib/fonts/embeddedFonts';
   import { lackedFontKeys } from './lib/collab/fonts';
@@ -1412,7 +1412,7 @@
   // reader deep into a document that has not paginated yet.
   function loadContent(content: Content): void {
     documentReplaced();
-    editor?.chain().setMeta(RECORDING, true).setMeta(RESTRICTION_BYPASS, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
+    editor?.chain().setMeta(DOCUMENT_OPENED, true).setMeta(RECORDING, true).setMeta(RESTRICTION_BYPASS, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
       .command(({ tr }) => { tr.setSelection(Selection.atStart(tr.doc)); return true; }).run();
     dropOrphanPictures(editor?.view ?? null);
     editor?.view.dom.closest('.editor')?.scrollTo({ top: 0 });

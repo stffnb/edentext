@@ -2,7 +2,7 @@
 
 <script lang="ts">
   import ReadGate from './ReadGate.svelte';
-  import { caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
+  import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { Editor } from '@tiptap/core';
@@ -1254,11 +1254,20 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return out;
   }
 
+  // Until something is done in it, a document opens with its caret at the start: in a table
+  // there the bar would lie over the letterhead without anyone having gone to the table.
+  let untouched = true;
+  function touched() {
+    if (!untouched) return;
+    untouched = false;
+    scheduleTableUi();
+  }
+
   function recomputeTableUi() {
     const ed = uiEditor;
     const container = paneScroller();
     const view = uiView();
-    if (!ed || !container || !view) {
+    if (!ed || !container || !view || (untouched && ed === editor)) {
       if (tableUi.visible) tableUi = { ...tableUi, visible: false };
       return;
     }
@@ -1912,6 +1921,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
         // history dropdowns. e.state is the POST-transaction state, so the history
         // depths recordTransaction reads already reflect this transaction.
         recordTransaction(e.state, transaction);
+        if (transaction.getMeta(DOCUMENT_OPENED)) untouched = true;
+        else if (transaction.selectionSet) untouched = false;
         // Covers both doc and selection changes (entering/leaving a table,
         // adding/removing rows or columns).
         scheduleTableUi();
@@ -1938,6 +1949,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // On the view's own DOM, not hosts[0]: switching the pane layout replaces the
     // host element, and a listener there would go down with it.
     editor.view.dom.addEventListener('pm-pagecount', onPageCount);
+    for (const type of ['pointerdown', 'keydown', 'beforeinput']) editor.view.dom.addEventListener(type, touched);
     // Development switch for the undo a shared session uses (src/lib/editor/undoYjs.ts);
     // `yjs-join` only loads it, for tests/collab/undo.mjs to join another client's doc.
     const undoMode = import.meta.env.DEV ? new URLSearchParams(location.search).get('undo') : null;

@@ -153,6 +153,9 @@ minimum. A line drawn inside a table, across or down, splits the cell it starts 
 rows or two columns (`splitCellInto`); the new column line goes where the line was drawn,
 for a cell one column wide. The eraser merges the two cells either side of the cell line
 nearest a click (within 6px) through `mergeCells`, which refuses a merge that is no rectangle.
+The table's floating toolbar stays away from a document just opened (`DOCUMENT_OPENED`, `untouched` in `Editor.svelte`)
+until a press, key or selection in it: a table at its start would have the bar over the letterhead.
+
 Limits: a line splits only the cell it starts in, not every cell it crosses as Word's does;
 a row split halves nothing (rows take their content's height); the eraser cannot take a
 table's outer line, and each drawn table is three undo steps.

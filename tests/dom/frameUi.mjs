@@ -3,6 +3,8 @@
 // Pointer and dialog work on pictures and tables, held to generic invariants: a value typed
 // into a menu or dialog applies, shows again when it is reopened, and as many undos as it
 // took steps give the document back. run.mjs calls it; a probe can call it alone.
+import { zipSync, strToU8 } from 'fflate';
+
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAACcQAAAnEAGUaVEZAAAAoUlEQVR42u3QMQ0AAAgDsAmb/yALC3w8TaqgmZajKJAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAl69sCV9fW0Q6QbmMAAAAASUVORK5CYII=';
 
 export async function frameAndTableUi(page, check, MOD, units = ['in']) {
@@ -369,6 +371,35 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     }
     await page.keyboard.press('Escape');
     check(!bad.length, `the table bar sits on the side where it covers no text (${bad.join('; ') || `${cases.length} cases`})`);
+  }
+
+  // A document that begins with a table opens without the bar, which would lie over the
+  // letterhead; a press in the table brings it, and one more document opened takes it away.
+  {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+    const file = Buffer.from(zipSync(Object.fromEntries(Object.entries({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+      '_rels/.rels': `<Relationships xmlns="${REL}"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+      'word/document.xml': `<w:document ${W}><w:body><w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Opened cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>`,
+    }).map(([name, xml]) => [name, strToU8(xml)]))));
+    const bar = async () => { await quiet(1200); return page.locator('.table-toolbar').count(); };
+    const cell = page.locator('.tiptap-host .tiptap td', { hasText: 'Opened cell' });
+    const openFile = async () => {
+      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'table.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: file });
+      await cell.waitFor({ timeout: 15000 });
+      return bar();
+    };
+    const got = { opened: await openFile() };
+    await cell.click();
+    got.pressed = await bar();
+    got.again = await openFile();
+    await page.reload({ waitUntil: 'load' });
+    await cell.waitFor({ timeout: 30000 });
+    got.reloaded = await bar();
+    await ed(`ed.commands.focus()`);
+    await page.keyboard.press('End');
+    got.typed = await bar();
+    check(JSON.stringify(got) === '{"opened":0,"pressed":1,"again":0,"reloaded":0,"typed":1}', `a document opening with a table shows the table bar once the table is worked in (${JSON.stringify(got)})`);
   }
 
   // A double click on a column's border fits the column before it; the scale handle's drag
