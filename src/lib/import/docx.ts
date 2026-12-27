@@ -5089,14 +5089,17 @@ function frameNode(src: string, box: { w: number; h: number }, label: string, an
   return { type: 'image', attrs };
 }
 
+const inCell = (anchor: Element, ctx: Ctx): boolean => ctx.cellWidthCm != null && /^(1|true|on)$/.test(anchor.getAttribute('layoutInCell') ?? '');
+
 // How far below its anchor paragraph the frame sits, or below the top of its page (the
 // top margin's strip starts there too) or of the page's body text (`margin`). The strip
 // below the body starts at the bottom margin, a place on the page. In a footer that is the
 // footer's own top, so the offset counts from its first paragraph (probed; `atFooterTop`).
+// Laid out in a table cell (`layoutInCell`) the page and its text area are the cell.
 function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage: boolean; fromBody: boolean } {
   const posV = anchor.getElementsByTagNameNS(WP, 'positionV')[0];
   const rel = posV?.getAttribute('relativeFrom');
-  const from = rel === 'bottomMargin' && ctx.footer ? 'paragraph' : rel;
+  const from = (rel === 'bottomMargin' && ctx.footer) || (inCell(anchor, ctx) && /^(page|margin|topMargin)$/.test(rel ?? '')) ? 'paragraph' : rel;
   const fromBody = from === 'margin';
   // A page-relative offset counts from the top of the page the anchor lands on, which
   // is where a cover page's own blocks are placed; the node view resolves the page.
@@ -5134,7 +5137,7 @@ function anchorOffsetX(anchor: Element, ctx: Ctx): number | null {
   const from = posH?.getAttribute('relativeFrom');
   // At its anchor character is where a frame without an x of its own sits.
   if (from === 'character' && off === 0) return null;
-  const base = from === 'page' || from === 'leftMargin' ? -cmToEmu(ctx.leftMarginCm)
+  const base = inCell(anchor, ctx) ? 0 : from === 'page' || from === 'leftMargin' ? -cmToEmu(ctx.leftMarginCm)
     : from === 'rightMargin' ? cmToEmu(ctx.contentWidthCm) : 0;
   return round2((off + base) / 360000);
 }

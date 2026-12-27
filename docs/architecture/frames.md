@@ -190,6 +190,7 @@ An open outline is **stroked only**, whatever fill its style declares, as both p
   **In the line** that box is the group's place (probed: the line is as tall as the union, whichever member comes first): a see-through picture (`SPACER_IMAGE`) holds it unless the first member fills it, and every member runs over it from the box's corner.
   **A box nested in a box** leaves its blocks in the outer one; one without text leaves such a spacer where it took room from the text and nothing where the text ran through it (`unnestBoxes`).
   A line of one picture and frames out of the flow carries no descent (`imageLine`); a frame out of the flow takes any offset below its anchor, a float at least 6px.
+- **Laid out in its table cell** (`layoutInCell`) a DOCX frame placed from the page or its margins counts from the cell, in x and y (`inCell`): in Word a header's logo at 3.15pt from the margin stands 3.15pt below the header's top, not the body's.
 - **Writing** goes back out as the shape's own geometry: ODF a `non-primitive`
   `<draw:enhanced-geometry>` in its 21600 viewBox (LibreOffice writes it back unchanged),
   DOCX an `<a:custGeom>` path list in its EMU extent; LibreOffice draws both as we do.
