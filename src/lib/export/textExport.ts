@@ -19,6 +19,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { dropKeysIn } from '../storage/imageStore';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
+import { HEADING_LEVELS, HEADING_TAGS } from '../styles/headings';
 import { DEFAULT_STYLE, styleDeclarations, textDeclarations, type StyleSheet, type TextProps, resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { parseLatex } from '../math/latex';
@@ -562,7 +563,7 @@ export interface HtmlLook {
   sheet?: StyleSheet;
 }
 
-const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+const BLOCK_SELECTOR = `p, ${HEADING_TAGS}`;
 
 /** Make serialized editor HTML stand on its own: every style resolved, the body font on
  *  each block that has none. `keep` holds the original style in `data-pm-style`, so the
@@ -572,7 +573,7 @@ export function selfContained(root: ParentNode, look: HtmlLook, keep: boolean): 
     const original = el.getAttribute('style') ?? '';
     let style = resolvedStyle(el, look.vars);
     if (el.matches(BLOCK_SELECTOR)) {
-      const level = /^H(\d)$/.exec(el.tagName)?.[1];
+      const level = /^H(\d+)$/.exec(el.tagName)?.[1];
       const base = level ? look.headings[+level] : null;
       const add: string[] = [];
       // A nested item's text takes its font from the item around it; its margins it never does.
@@ -586,6 +587,8 @@ export function selfContained(root: ParentNode, look: HtmlLook, keep: boolean): 
       }
       if (!/margin-top/.test(style)) add.push('margin-top: 0');
       if (!/margin-bottom/.test(style)) add.push('margin-bottom: 0');
+      // An element past h6 is unknown to other readers, which would run it into the line.
+      if (Number(level) > 6) add.push('display: block');
       style = [style, ...add].filter(Boolean).join('; ');
     }
     if (style === original) continue;
@@ -614,7 +617,7 @@ const pt = (px: string) => (/px$/.test(px) ? `${+(parseFloat(px) * 0.75).toFixed
 export function pageLook(page: HTMLElement, sheet?: StyleSheet): HtmlLook {
   const css = getComputedStyle(page);
   const headings: HtmlLook['headings'] = {};
-  for (let level = 1; level <= 6; level++) {
+  for (const level of HEADING_LEVELS) {
     const h = page.querySelector<HTMLElement>(`h${level}`);
     if (!h) continue;
     const s = getComputedStyle(h);
@@ -636,7 +639,7 @@ function namedStyles(host: HTMLElement, sheet: StyleSheet): void {
   for (const s of Object.values(sheet.paragraph)) if (s.outlineLevel && !byLevel.has(s.outlineLevel)) byLevel.set(s.outlineLevel, s.name);
   for (const el of Array.from(host.querySelectorAll<HTMLElement>(`${BLOCK_SELECTOR}, [data-char-style]`))) {
     const char = el.getAttribute('data-char-style');
-    const level = /^H(\d)$/.exec(el.tagName)?.[1];
+    const level = /^H(\d+)$/.exec(el.tagName)?.[1];
     const name = char ?? el.getAttribute('data-style') ?? (level ? byLevel.get(+level) : el.tagName === 'P' ? DEFAULT_STYLE : null);
     if (!name) continue;
     const { css, hidden } = styleDeclarations(sheet, name, char != null ? 'character' : 'paragraph');
@@ -830,6 +833,14 @@ export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
       if (!/border/.test(cell.getAttribute('style') ?? '')) cell.style.border = '0.5pt solid #000';
       cell.style.verticalAlign ||= 'top';
     }
+  }
+  for (const h of Array.from(host.querySelectorAll('h7, h8, h9, h10'))) {
+    const div = document.createElement('div');
+    for (const { name, value } of Array.from(h.attributes)) div.setAttribute(name, value);
+    div.setAttribute('role', 'heading');
+    div.setAttribute('aria-level', h.tagName.slice(1));
+    div.append(...Array.from(h.childNodes));
+    h.replaceWith(div);
   }
   return host;
 }

@@ -22,6 +22,7 @@ import { columnPercents } from '../editor/extensions/tableView';
 import { columnSetup, opensPage } from '../editor/extensions/columns';
 import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
 import { defaultBulletChar } from '../utils/bulletListTypes';
+import { HEADING_TAGS } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
 import { headerRowCount } from '../utils/headerRows';
 import { countHeading, openedProperty, outlineLabel, showsLabel, TEXT_BOX } from '../styles/outlineNumbering';
@@ -766,8 +767,7 @@ async function renderCommentPages(
   }
 }
 
-const HEADINGS = Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ');
-const TEXT_BLOCKS = `p, ${HEADINGS}`;
+const TEXT_BLOCKS = `p, ${HEADING_TAGS}`;
 const squash = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 
 // A heading's words as the contents and the navigator take them (`blockText`): no note
@@ -786,7 +786,7 @@ function headingWords(h: HTMLElement, node?: PMNode | null): string {
 }
 
 // The document node behind each of the live editor's elements `sel` finds, for the copy's same ones.
-function liveNodes(source: HTMLElement | null, copy: HTMLElement[], sel = HEADINGS): (PMNode | null)[] {
+function liveNodes(source: HTMLElement | null, copy: HTMLElement[], sel = HEADING_TAGS): (PMNode | null)[] {
   const live = Array.from(source?.querySelectorAll<HTMLElement>(sel) ?? []);
   if (live.length !== copy.length) return copy.map(() => null);
   return live.map((el) => (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node ?? null);
@@ -807,7 +807,7 @@ function collectNav(clone: HTMLElement, source: HTMLElement, boxes: PageBox[], o
     return spot(r.left - base.left + 1, r.top - base.top + 1);
   };
   const flow = clone.querySelector('.tiptap');
-  const every = Array.from(flow?.querySelectorAll<HTMLElement>(HEADINGS) ?? []);
+  const every = Array.from(flow?.querySelectorAll<HTMLElement>(HEADING_TAGS) ?? []);
   const nodes = liveNodes(source, every);
   const heads = every
     .map((h, i) => ({ h, text: headingWords(h, nodes[i]) }))
@@ -1198,11 +1198,11 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   });
   // A paragraph its condition hides, by the page's own reading of it (userFields.ts).
   host.querySelectorAll<HTMLElement>('[data-hidden-paragraph]').forEach((el) => {
-    if (paragraphHidden({ condition: el.dataset.hiddenParagraph })) el.closest(`p, ${HEADINGS}`)?.classList.add('pm-hidden-block');
+    if (paragraphHidden({ condition: el.dataset.hiddenParagraph })) el.closest(`p, ${HEADING_TAGS}`)?.classList.add('pm-hidden-block');
   });
   // generateHTML omits ProseMirror's trailing <br>, so empty textblocks collapse to zero
   // height and blank lines vanish in print. Re-add a break so each keeps a line.
-  host.querySelectorAll('p, h1, h2, h3, h4, h5').forEach((el) => {
+  host.querySelectorAll(TEXT_BLOCKS).forEach((el) => {
     if (!el.firstChild) el.appendChild(document.createElement('br'));
   });
   if (!spots) dropBoxSpots(host);
@@ -1241,7 +1241,7 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
       }
     });
   }
-  const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADINGS));
+  const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADING_TAGS));
   if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]?.opened) el.style.setProperty(openedProperty(!!heads[i]!.boxed), heads[i]!.opened!); });
   const pictureEls = Array.from(host.querySelectorAll('img'));
   if (pictureEls.length === pictures.length) pictureEls.forEach((el, i) => {
@@ -1657,7 +1657,7 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap > .columns-node:has(+ [data-goes-on]) { column-fill: auto; }
 .paper .tiptap > :is([data-page-break-before], .columns-node):first-child { break-before: auto; }
 /* A heading, and any block set to, keeps with the next one. */
-.paper .tiptap :is(h1, h2, h3, h4, h5, [data-keep-next="true"]):not([data-keep-next="false"], td *, th *, .columns-node *, [data-textbox] *) { break-after: avoid; }
+.paper .tiptap :is(h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, [data-keep-next="true"]):not([data-keep-next="false"], td *, th *, .columns-node *, [data-textbox] *) { break-after: avoid; }
 .paper .tiptap table:is([data-keep-rows="true"], [data-keep-next="true"]) { break-inside: avoid; }
 /* The line under or through a recorded change, which its decoration draws in the editor. */
 .paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }

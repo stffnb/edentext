@@ -5,6 +5,7 @@
 // …); resolveTableCell is the single source of truth for applying, CSS, export and import.
 
 import { cssString, textDeclarations, type TextProps } from './styleSheet';
+import { HEADING_TAGS } from './headings';
 import { normalizeColor } from '../utils/color';
 
 // Ascending precedence, as in Word: a later region's properties win over an earlier one's.
@@ -362,7 +363,7 @@ export function tableStyleCss(styles: Record<string, TableStyle>): string {
       const decls = textDeclarations(text ?? {});
       if (!decls.length) return;
       const cell = `${table} > tbody > tr > ${cellSel}`;
-      const selectors = [cell, `${cell} > :is(p,h1,h2,h3,h4,h5)`, `${cell} > :is(ul,ol) li`];
+      const selectors = [cell, `${cell} > :is(p, ${HEADING_TAGS})`, `${cell} > :is(ul,ol) li`];
       rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
     };
     emit(':is(td,th)', style.wholeTable?.text);

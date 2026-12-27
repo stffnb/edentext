@@ -11,6 +11,7 @@ import { RECORDING } from './extensions/trackChanges';
 import { SETTLED } from './yjsMoves';
 import { wordLists, wordPictures } from './wordPaste';
 import { dropChapterNumbers, ownStyles } from '../export/textExport';
+import { HEADING_TAGS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
 import { normalizeColor } from '../utils/color';
 import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
@@ -40,7 +41,7 @@ export function dropRemoteImages(slice: Slice): Slice {
 export const PASTE_NOTICE_EVENT = 'odf-paste-notice';
 
 const HOLDS_CONTENT = 'img, br, hr, table, svg, math, video, canvas, input';
-const ALIGNED = 'p[align], h1[align], h2[align], h3[align], h4[align], h5[align], h6[align]';
+const ALIGNED = `:is(p, ${HEADING_TAGS})[align]`;
 const FETCH_MS = 20_000;
 const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
@@ -333,7 +334,7 @@ const cssCm = (value: string): number => {
 const QUOTE_CM = 1;
 const DEFAULT_HIGHLIGHT = '#FFFF00';
 const MONO = `'Liberation Mono', 'Courier New', monospace`;
-const TEXT_BLOCKS = 'p, h1, h2, h3, h4, h5, h6, pre';
+const TEXT_BLOCKS = `p, ${HEADING_TAGS}, pre`;
 const INLINE = 'span, a, b, strong, i, em, u, s, strike, sub, sup, code, kbd, samp, tt, font';
 
 /** A web page's block layout and inline code as the schema reads them: a block's
@@ -375,7 +376,7 @@ function webBlocks(doc: Document): boolean {
 // A `div` holding only text and runs is a paragraph, and so is a quote's loose text: a web
 // page's quote or indent (a mail's quoted reply) often sits on one, which the schema reads
 // as a bare paragraph without its look.
-const BLOCK_CHILD = 'p, div, h1, h2, h3, h4, h5, h6, pre, ul, ol, li, table, blockquote, hr, figure, section, article';
+const BLOCK_CHILD = `p, div, ${HEADING_TAGS}, pre, ul, ol, li, table, blockquote, hr, figure, section, article`;
 function textContainers(doc: Document): boolean {
   let changed = false;
   for (const quote of Array.from(doc.querySelectorAll('blockquote'))) {
@@ -402,6 +403,22 @@ function textContainers(doc: Document): boolean {
     for (const { name, value } of Array.from(div.attributes)) p.setAttribute(name, value);
     p.append(...Array.from(div.childNodes));
     div.replaceWith(p);
+    changed = true;
+  }
+  return changed;
+}
+
+/** A heading written without an element of its level (HTML ends at h6): a block with the
+ *  heading role and its level, Word's `MsoHeading7`–`9` paragraphs. */
+function headingBlocks(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('div[role="heading"][aria-level], p[role="heading"][aria-level], p[class^="MsoHeading"]'))) {
+    const level = Number(el.getAttribute('aria-level') ?? /^MsoHeading(\d)\b/.exec(el.className)?.[1]);
+    if (!Number.isInteger(level) || level < 1 || level > MAX_HEADING_LEVEL || el.querySelector(BLOCK_CHILD)) continue;
+    const h = doc.createElement(`h${level}`);
+    for (const { name, value } of Array.from(el.attributes)) if (name !== 'role' && name !== 'aria-level') h.setAttribute(name, value);
+    h.append(...Array.from(el.childNodes));
+    el.replaceWith(h);
     changed = true;
   }
   return changed;
@@ -439,7 +456,7 @@ function highlightRuns(doc: Document): boolean {
 
 // A run's `font-weight: 400`/`font-style: normal` where nothing around it is bold or italic
 // says nothing (Google Docs writes them on every run); kept, they would turn into a mark.
-const BOLD_TAGS = 'b, strong, th, h1, h2, h3, h4, h5, h6';
+const BOLD_TAGS = `b, strong, th, ${HEADING_TAGS}`;
 const ITALIC_TAGS = 'i, em, cite, var, dfn, address';
 function plainWeights(doc: Document): boolean {
   let changed = false;
@@ -469,13 +486,13 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|data-chapter-number/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
+  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
   const restyled = own || numbered || foreign.includes(true);

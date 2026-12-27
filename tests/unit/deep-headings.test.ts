@@ -11,6 +11,12 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { builtinStyleSheet, resolveStyle } from '../../src/lib/styles/styleSheet';
+import { tableStyleCss } from '../../src/lib/styles/tableStyles';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { htmlDocument, type HtmlLook } from '../../src/lib/export/textExport';
+import { textFileContent } from '../../src/lib/import/textFormats';
+import { localPastedHtml } from '../../src/lib/editor/paste';
 
 type N = any;
 
@@ -43,5 +49,30 @@ describe('heading levels 7–10', () => {
     const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
     expect(xml).toContain('w:val="Heading10"');
     expect(levels(importDocx(bytes).content as N)).toEqual([1, 6, 7, 8, 9, 10]);
+  });
+
+  const schema = getSchema(extensions);
+  const look: HtmlLook = { vars: () => null, body: { fontFamily: 'Arial', fontSize: '12pt' }, headings: { 10: { fontFamily: 'Arial', fontSize: '9pt', fontWeight: '700', color: 'red' } } };
+
+  it('go through an HTML file as headings any reader knows', () => {
+    const html = htmlDocument(schema.nodeFromJSON(doc), look, { title: 'T', lang: 'en', rtl: false });
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    expect(page.querySelector('h7, h8, h9, h10')).toBeNull();
+    const deepest = page.querySelector<HTMLElement>('[role="heading"][aria-level="10"]')!;
+    expect(deepest.style.fontSize).toBe('9pt');
+    expect(levels(textFileContent(new TextEncoder().encode(html), 'html', schema))).toEqual([1, 6, 7, 8, 9, 10]);
+  });
+
+  it('are read from Word\'s own HTML and keep a web page\'s block layout', () => {
+    const el = document.createElement('div');
+    el.innerHTML = localPastedHtml('<p class=MsoHeading8>a</p><h7 align="center" style="margin-left: 2cm">b</h7><div role="heading" aria-level="9">c</div>');
+    expect([...el.children].map((c) => c.tagName)).toEqual(['H8', 'H7', 'H9']);
+    const h7 = el.children[1] as HTMLElement;
+    expect([h7.style.textAlign, h7.getAttribute('data-indent')]).toEqual(['center', '2']);
+  });
+
+  it('take a table style\'s text like the levels above', () => {
+    const css = tableStyleCss({ T: { name: 'T', wholeTable: { text: { bold: true } }, regions: {} } as N });
+    for (const l of levels(doc)) expect(css).toMatch(new RegExp(`\\bh${l}\\b`));
   });
 });

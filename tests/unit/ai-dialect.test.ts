@@ -44,6 +44,13 @@ describe('AI HTML dialect', () => {
     expect(nodes.map((n) => [n.type.name, n.attrs.breakBefore ?? null])).toEqual([['paragraph', null], ['heading', 'page']]);
   });
 
+  it('formats a heading past level six like the others', () => {
+    const { nodes } = parse('<h8 class="quotations" style="text-align:center;margin-top:12pt">a <strong>b</strong></h8><aside style="width:5cm;height:6cm"><p>x</p></aside><h7>c</h7>');
+    expect(nodes.map((n) => [n.type.name, n.attrs.level])).toEqual([['heading', 8], ['heading', 7]]);
+    expect(nodes[0].attrs).toMatchObject({ textAlign: 'center', spaceBefore: 12 });
+    expect(find([nodes[1]], 'textBox')).not.toBeNull();
+  });
+
   it('gives every cell its column weight, with borders off and a table style', () => {
     const { nodes } = parse('<table border="0" class="simple grid"><colgroup><col width="25%"><col></colgroup><tr><td>2020</td><td style="background:#ddd">Job</td></tr><tr><td>2021</td><td>More</td></tr></table>');
     const table = nodes[0];

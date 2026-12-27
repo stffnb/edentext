@@ -26,3 +26,7 @@ export const HEADING_FONT = 'Arial';
 // Highest heading level the editor offers (extensions.ts, both importers, TOC).
 export const MAX_HEADING_LEVEL = HEADING_STYLE_OVERRIDES.length;
 export const HEADING_LEVELS = HEADING_STYLE_OVERRIDES.map((_, i) => i + 1);
+
+/** Every level's element as a selector. HTML ends at h6: the editor draws 7–10 as elements of
+ *  its own, a file for other readers writes them as `role="heading"` with `aria-level`. */
+export const HEADING_TAGS = HEADING_LEVELS.map((l) => `h${l}`).join(', ');

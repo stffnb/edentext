@@ -207,7 +207,7 @@ function linkedNotes(body: HTMLElement): void {
       b.remove();
       if (up?.tagName === 'SUP' && !up.textContent?.trim()) up.remove();
     }
-    const blocks = Array.from(target.children).filter((c) => /^(P|DIV|H[1-6])$/.test(c.tagName));
+    const blocks = Array.from(target.children).filter((c) => /^(P|DIV|H\d+)$/.test(c.tagName));
     const paras = blocks.length ? blocks : [target];
     paras.forEach((p, i) => {
       const div = doc.createElement('div');

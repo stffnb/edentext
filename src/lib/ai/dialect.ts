@@ -9,6 +9,7 @@ import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { normalizeColor } from '../utils/color';
 import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, wrapGap, wrapGapText, type WrapGap } from '../editor/extensions/image';
 import { isShapeKind } from '../utils/shapes';
+import { HEADING_LEVELS, HEADING_TAGS } from '../styles/headings';
 import { featureOn, hiddenCss } from '../features';
 import { CELL_PAD_VARS } from '../editor/extensions/tableCellPadding';
 import { formatTabStops, type TabAlign } from '../editor/extensions/tabStops';
@@ -84,7 +85,7 @@ function tabStopsAttr(v: string): string | null {
   }));
 }
 
-const BLOCKS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+const BLOCKS = new Set(['P', ...HEADING_LEVELS.map((l) => `H${l}`)]);
 
 function paragraph(el: HTMLElement, o: DialectOptions, dropped: string[]): void {
   const s = el.style;
@@ -397,7 +398,7 @@ function textBox(el: HTMLElement): void {
   }
   if (!box.firstChild) box.append(doc.createElement('p'));
   const next = el.nextElementSibling as HTMLElement | null;
-  if (el.closest('p, h1, h2, h3, h4, h5, h6, li, td, th')) el.replaceWith(box);
+  if (el.closest(`p, ${HEADING_TAGS}, li, td, th`)) el.replaceWith(box);
   else if (next && BLOCKS.has(next.tagName)) { next.prepend(box); el.remove(); }
   else { const p = doc.createElement('p'); p.append(box); el.replaceWith(p); }
 }
@@ -654,13 +655,13 @@ function collapseSpaces(body: HTMLElement): void {
   while (walker.nextNode()) texts.push(walker.currentNode as Text);
   for (const t of texts) {
     const parent = t.parentElement!;
-    const inline = /^(SPAN|STRONG|B|EM|I|U|S|A|SUB|SUP|MARK|P|H[1-6]|LI|TD|TH)$/.test(parent.tagName);
+    const inline = /^(SPAN|STRONG|B|EM|I|U|S|A|SUB|SUP|MARK|P|H\d+|LI|TD|TH)$/.test(parent.tagName);
     if (!t.data.replace(/[ \r\n\f]/g, '')) {
       if (!inline || !t.previousSibling || !t.nextSibling) { t.remove(); continue; }
     }
     t.data = t.data.replace(/[ \r\n\f]+/g, ' ');
-    if (!t.previousSibling && /^(P|H[1-6]|LI|TD|TH)$/.test(parent.tagName)) t.data = t.data.replace(/^ +/, '');
-    if (!t.nextSibling && /^(P|H[1-6]|LI|TD|TH)$/.test(parent.tagName)) t.data = t.data.replace(/ +$/, '');
+    if (!t.previousSibling && /^(P|H\d+|LI|TD|TH)$/.test(parent.tagName)) t.data = t.data.replace(/^ +/, '');
+    if (!t.nextSibling && /^(P|H\d+|LI|TD|TH)$/.test(parent.tagName)) t.data = t.data.replace(/ +$/, '');
   }
 }
 
