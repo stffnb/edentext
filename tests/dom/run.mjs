@@ -19,6 +19,7 @@ import { clipboardUi } from './clipboardUi.mjs';
 import { ownTemplatesUi } from './ownTemplatesUi.mjs';
 import { fullStorageUi, versionHistoryUi } from './versionHistoryUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
+import { textLibraryUi } from './textLibraryUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRtfFormulaPicture, checkTextBothSides, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
@@ -4597,6 +4598,8 @@ try {
     await clipboardUi(page, check, MOD).catch((err) => check(false, `clipboard pane threw: ${err.message ?? err}`));
     // Insert ▸ Quick Parts: the AutoText library in two tabs of its own, a field from Document Property (quickPartsUi.mjs).
     await quickPartsUi(page, check, MOD).catch((err) => check(false, `quick parts threw: ${err.message ?? err}`));
+    // The AutoText and templates pane, a category on the quick access bar, 5,000 entries (textLibraryUi.mjs).
+    await textLibraryUi(page, check).catch((err) => check(false, `text library threw: ${err.message ?? err}`));
 
     // File ▸ Save as my template and the gallery's own section, in a context of its own (ownTemplatesUi.mjs).
     await ownTemplatesUi(page, check).catch((err) => check(false, `own templates threw: ${err.message ?? err}`));

@@ -54,6 +54,17 @@ describe('own templates', () => {
     expect(await m.renameOwnTemplate(letter.id, 'Gone')).toBe('gone');
   });
 
+  it('copies a template with its file under a free name', async () => {
+    const t = await tab();
+    const first = await t.saveOwnTemplate(draft('Letter'));
+    if (!first.ok) throw new Error('not stored');
+    await t.copyOwnTemplate(first.id);
+    const again = await t.copyOwnTemplate(first.id);
+    expect(t.names()).toEqual(['Letter', 'Letter (2)', 'Letter (3)']);
+    expect(again.ok && await t.readTemplateBytes(again.id)).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await t.copyOwnTemplate('gone')).toEqual({ ok: false, why: 'gone' });
+  });
+
   it('keeps to its limits and deletes nothing for a new one', async () => {
     const m = await tab();
     expect(await m.saveOwnTemplate(draft('Big', new Uint8Array(50 * MB + 1)))).toEqual({ ok: false, why: 'tooLarge' });

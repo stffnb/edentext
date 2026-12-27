@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // The docked panes' layout, per browser: the side each docks on, its width and text size.
-// The reviewing panes, the session chat, the accessibility check, the alt text and the clipboard keep theirs here; the
-// navigator keeps it with its own settings.
+// The reviewing panes, the session chat, the accessibility check, the alt text, the clipboard and the
+// AutoText and templates pane keep theirs here; the navigator keeps it with its own settings.
 
 import { uiRtl } from '../i18n/i18n.svelte';
 import { prefs } from './prefs';
@@ -12,7 +12,7 @@ export type PaneSize = 'small' | 'medium' | 'large';
 /** `side` is a physical side once chosen; unset, the pane follows the interface (`dockSide`). */
 export type PaneLayout = { side?: PaneSide; size: PaneSize; width: number };
 export type ReviewPane = 'comments' | 'revisions';
-export type DockedPane = ReviewPane | 'chat' | 'accessibility' | 'altText' | 'clipboard';
+export type DockedPane = ReviewPane | 'chat' | 'accessibility' | 'altText' | 'clipboard' | 'textLibrary';
 
 export const PANE_SIZES: PaneSize[] = ['small', 'medium', 'large'];
 export const REVIEW_PANE_WIDTH = 260;
@@ -44,6 +44,7 @@ function load(): Record<DockedPane, PaneLayout> {
     accessibility: validLayout(raw.accessibility, REVIEW_PANE_WIDTH),
     altText: validLayout(raw.altText, REVIEW_PANE_WIDTH),
     clipboard: validLayout(raw.clipboard, REVIEW_PANE_WIDTH),
+    textLibrary: validLayout(raw.textLibrary, REVIEW_PANE_WIDTH),
   };
 }
 

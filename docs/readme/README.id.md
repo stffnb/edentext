@@ -73,7 +73,8 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
   yang dipahami Word dan LibreOffice; pratinjau cetak dengan rentang halaman, ekspor PDF dengan penanda
   dan tautan, serta pemeriksaan aksesibilitas
 - **Mengikuti cara kerja Anda** — Teks Otomatis dengan kategori dan pencarian, Bilah Akses Cepat
-  dan tab Favorit berisi perintah pilihan Anda, serta templat Anda sendiri
+  dan tab Favorit berisi perintah pilihan Anda, serta templat Anda sendiri;
+  panel samping membuat teks dan templat selalu terlihat
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,
   membandingkan dan menggabungkan dengan file lain,
   markup yang dapat dicetak, pemeriksaan ejaan (bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis,

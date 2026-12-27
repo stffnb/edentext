@@ -62,7 +62,7 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // Quick Parts' save and manage rows: the island's button opens the AutoText dialog, which does both.
 // The spell check's own switch is the ribbon's Spelling menu's; the picker has "No spell check".
 // Sorting paragraphs is the ribbon's; the table toolbar's More menu sorts a table.
-export const RIBBON_ONLY = new Set(['checkSpelling', 'customizeQuickAccess', 'customizeFavorites', 'clipboardHistory', 'autoTextSave', 'autoTextManage', 'sortParagraphs', 'sort-asc', 'sort-desc', 'sort-options', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
+export const RIBBON_ONLY = new Set(['checkSpelling', 'customizeQuickAccess', 'customizeFavorites', 'clipboardHistory', 'textLibrary', 'autoTextSave', 'autoTextManage', 'sortParagraphs', 'sort-asc', 'sort-desc', 'sort-options', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
   'splitTable', 'numberRecognition', 'firstColumn', 'rowBreak', 'cellTextFlow', 'cellMargins',
   ...['textDirectionNone', 'textDirection', 'textDirectionUp'].map((k) => `cellTextFlow-${k}`),
   ...['Left', 'Center', 'Right'].map((k) => `tableAlign-${k}`),

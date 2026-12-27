@@ -113,6 +113,20 @@ export async function putTemplate(draft: OwnTemplateDraft, replace: string | nul
   return why ? { ok: false, why } : { ok: true, id };
 }
 
+/** Stores a copy of a template under the first of `name (2)`, `name (3)`, … that is free. */
+export async function copyTemplate(id: string): Promise<Stored> {
+  try {
+    const own = (await readTemplates()).find((e) => e.id === id);
+    const bytes = own && await readTemplateBytes(id);
+    if (!own || !bytes) return { ok: false, why: 'gone' };
+    for (let n = 2; ; n++) {
+      const end = ` (${n})`;
+      const done = await putTemplate({ name: own.name.slice(0, NAME_MAX - end.length) + end, ext: extensionOf(own.fileName), bytes, preview: own.preview });
+      if (done.ok || done.why !== 'name') return done;
+    }
+  } catch { return { ok: false, why: 'blocked' }; }
+}
+
 export async function renameTemplate(id: string, to: string): Promise<Refusal | null> {
   const name = to.trim().slice(0, NAME_MAX);
   return write((list, s) => {

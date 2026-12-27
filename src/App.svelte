@@ -134,6 +134,8 @@
   import { readabilityRows } from './lib/components/readabilityRows';
   import { accessibilityOpen, setAccessibilityOpen } from './lib/components/accessibilityCheck.svelte';
   import AltTextPane from './lib/components/AltTextPane.svelte';
+  import TextLibraryPane from './lib/components/TextLibraryPane.svelte';
+  import { setTextLibraryOpen, textLibraryOpen } from './lib/storage/textLibrary.svelte';
   import ClipboardPane from './lib/components/ClipboardPane.svelte';
   import { clipboardPaneOpen, setClipboardPaneOpen } from './lib/editor/clipboardHistory.svelte';
   import { altTextOpen, setAltTextOpen } from './lib/components/altTextState.svelte';
@@ -3859,6 +3861,11 @@
   {/if}
   {#if clipboardPaneOpen()}
     <ClipboardPane editor={activeEditor} bodyEditor={editor} tick={activeTick} onClose={() => setClipboardPaneOpen(false)} />
+  {/if}
+  {#if textLibraryOpen() && !viewOnly()}
+    <TextLibraryPane editor={activeEditor} tick={activeTick} bar={chromeMode === 'ribbon'}
+      onPick={applyTemplate} onPickHost={applyHostTemplate} onPickOwn={applyOwnTemplate} onSaveTemplate={handleSaveMyTemplate}
+      onManage={() => (autoTextOpen = true)} onClose={() => setTextLibraryOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />

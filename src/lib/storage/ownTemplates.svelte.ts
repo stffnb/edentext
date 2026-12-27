@@ -7,7 +7,7 @@ import { embedded } from '../embed/mode';
 import { loadRetention } from './docScope';
 import { templateOffer, templatesEnabled } from './hostConfig.svelte';
 import {
-  OWN_TEMPLATES_DB, deleteTemplate, putTemplate, readTemplates, renameTemplate,
+  OWN_TEMPLATES_DB, copyTemplate, deleteTemplate, putTemplate, readTemplates, renameTemplate,
   type OwnTemplate, type OwnTemplateDraft, type Refusal, type Stored,
 } from './ownTemplates';
 
@@ -56,6 +56,7 @@ function change<T>(run: () => Promise<T>, done: (result: T) => boolean): Promise
 
 export const saveOwnTemplate = (draft: OwnTemplateDraft, replace: string | null = null): Promise<Stored> =>
   change(() => putTemplate(draft, replace), (r) => r.ok);
+export const copyOwnTemplate = (id: string): Promise<Stored> => change(() => copyTemplate(id), (r) => r.ok);
 export const renameOwnTemplate = (id: string, name: string): Promise<Refusal | null> => change(() => renameTemplate(id, name), (why) => !why);
 export const deleteOwnTemplate = (id: string): Promise<Refusal | null> => change(() => deleteTemplate(id), (why) => !why);
 
