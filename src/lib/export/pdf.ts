@@ -1053,6 +1053,8 @@ ${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
 // boxes (basic text + page numbers; rich inline formatting isn't expressible there).
 
 export interface PrintPdfOptions {
+  /** The pictures in the first page's top and bottom margin, SVG (`placeFrames`). */
+  firstArt?: string;
   json: Json;
   fileName?: string; // document name (any extension); overrides the heading-derived name
   margins: PageMargins;
@@ -1481,13 +1483,13 @@ function spareRoom(ends: number[], sections: number, hangs: Map<number, number>)
 // named is the section's first one, `end` the last page it has in the editor.
 function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, end: number, strip: number, right: number, over: number, width: number): string {
   const look = sectionLook(o, section), { zones: z } = zoneSection(o, section), m = look.margins;
-  const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section);
+  const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section) || !!o.firstArt;
   const rule = (at: string, kind: '' | 'First' | 'Even', opens: boolean, swap = false) => {
     const [header, footer] = ['header', 'footer'].map((z) => zones.get(`${section}:${z}${kind}`)).map((d) => (swap && d?.turned) || d);
     const l = swap ? m.right : m.left, r = fitRight(look.size, l, strip, right, width).margin;
     const own = { ...lendBottom(clearOf(m, zones, section, kind === 'First'), over), left: l, right: r };
     const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
-    const corner = decor ? ` ${decorBox(sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)))}` : '';
+    const corner = decor ? ` ${decorBox(sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)) + (at === ':first' ? o.firstArt ?? '' : ''))}` : '';
     return `@page ${name}${at} { margin: ${pageMargin(own, strip, right)};${corner}${fields ? `\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))}` : ''} }`;
   };
   const kind = first && z.differentFirstPage ? 'First' : '', leftKind = kind || (z.differentOddEven ? 'Even' : '');
@@ -1497,7 +1499,7 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
   return [
     rule('', kind, first),
     sides ? rule(turned(end) ? ':right' : ':left', leftKind, first, m.mirrored) : '',
-    !section && (z.differentFirstPage || look.border?.pages) ? rule(':first', z.differentFirstPage ? 'First' : opensLeft ? leftKind : '', true, opensLeft && m.mirrored) : '',
+    !section && (z.differentFirstPage || look.border?.pages || o.firstArt) ? rule(':first', z.differentFirstPage ? 'First' : opensLeft ? leftKind : '', true, opensLeft && m.mirrored) : '',
   ].join('\n');
 }
 
@@ -1694,7 +1696,7 @@ html, body { height: auto; margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }
 .paper .tiptap > * { --sec-inset-right: ${fitRight(d, m.left, strip, right, widths[0]).spare}px; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size ? DECOR_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size || o.firstArt ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
 }
 
@@ -1800,7 +1802,8 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   keepShortBlocks(host);
   placeTabs(host);
   alignPictures(host);
-  const placed = placeFrames(host, printEdges(o));
+  const art1: string[] = [], placed = placeFrames(host, printEdges(o), art1);
+  o.firstArt = art1.join('');
   if (placed) placeWraps(host);
   if (placed) tuckBlankLines(host);
   placeHoles(host);

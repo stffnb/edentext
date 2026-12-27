@@ -1709,9 +1709,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   text-indent: 0;
   --line-run: initial;
 }
-/* Beside a frame with text on both sides the label stands in the line (its float would queue
-   behind the frame), without height so the line keeps its own. */
-.paper .tiptap li:not(.marker-sized, .marker-font, .marker-inline) > [data-wrap-item]::before {
+/* Beside a frame with text on both sides, and in the lists after a band sunk below its line, the
+   label stands in the line (its float would queue behind the frame, a band's at the far edge),
+   without height so the line keeps its own. */
+.paper .tiptap li:not(.marker-sized, .marker-font, .marker-inline) > [data-wrap-item]::before,
+.paper .tiptap [data-band-over] ~ :is(ol, ul) li:not(.marker-sized, .marker-font, .marker-inline) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-band-led])::before {
   float: none !important;
   display: inline-block;
   height: 0;

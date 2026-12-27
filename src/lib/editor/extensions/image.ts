@@ -1389,7 +1389,7 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   // 'open': only full-width bands, so it runs in the room above one where it fits.
   let band: 'true' | 'anchored' | 'open' | null = null;
   let sideOrPair = false;
-  let lineless = true, banded = false;
+  let lineless = true, banded = false, sunk = false;
   // What the block opens with ahead of its text: a band, or frames with text beside them.
   let leading = true, led: '' | 'side' | null = null;
   const flush = () => {
@@ -1405,7 +1405,7 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
       if (wrap === 'left' || wrap === 'right' || a.wrapAlign) sideOrPair = true;
       // A box in the line is a frame like a picture: alone there it hangs no descent (probed).
       if (wrap === 'inline') images.push([pos + 1 + offset, child.nodeSize]);
-      if (wrap === 'topBottom' && !a.anchorPage) banded = true;
+      if (wrap === 'topBottom' && !a.anchorPage) { banded = true; sunk ||= a.wrapOffsetY > 0 || a.wrapFromPage || a.wrapFromBody; }
       if (wrap === 'inline') leading = false;
       else if (leading && wrap !== 'through' && !a.anchorPage) led = wrap === 'topBottom' ? '' : led ?? 'side';
       if (child.type.name === 'textBox') return;
@@ -1420,6 +1420,8 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   if (band) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-wrap-band': band }));
   // A list item's label stands with its text, not at the band (editor.css, tabStops.ts).
   if (led != null) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-led': led }));
+  // A band sunk below its line may stand beside later list items, whose labels float (editor.css).
+  if (sunk) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-over': '' }));
   // A block holding nothing but floats still has its one line, set below a band, a box's too (probed).
   if (lineless && (band || banded)) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-lineless': '' }));
 }

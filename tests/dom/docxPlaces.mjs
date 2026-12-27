@@ -6,6 +6,8 @@
 import { pathToFileURL } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+import { pdfPages } from '../smoke/pdfPages.mjs';
+import { vectorHtml } from './rasterPdf.mjs';
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -17,7 +19,7 @@ const item = (t, ppr = '', after = '', ind = '') => p(run(t), `${ppr}<w:numPr><w
 const sect = (inner = '') => `<w:sectPr>${inner}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/>`;
 const section = (type, cols = '') => p('', `${sect(`<w:type w:val="${type}"/>`)}${cols}</w:sectPr>`);
 
-export const docx = ({ body, styles = '', numbering = '', footnotes = '' }) => {
+export const docx = ({ body, styles = '', numbering = '', footnotes = '', picture }) => {
   const parts = { document: `<w:body>${body}${sect('<w:type w:val="continuous"/>')}</w:sectPr></w:body>`, numbering, footnotes,
     styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'
       + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${styles}`,
@@ -25,14 +27,15 @@ export const docx = ({ body, styles = '', numbering = '', footnotes = '' }) => {
   const names = Object.keys(parts).filter((k) => parts[k]);
   const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const files = {
-    '[Content_Types].xml': `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>${
+    '[Content_Types].xml': `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="gif" ContentType="image/gif"/>${
       names.map((n) => `<Override PartName="/word/${n}.xml" ContentType="${TYPE}${n === 'document' ? 'document.main' : n}+xml"/>`).join('')}</Types>`,
     '_rels/.rels': `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
     'word/_rels/document.xml.rels': `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${
-      names.slice(1).map((n, i) => `<Relationship Id="r${i + 1}" Type="${REL}/${n}" Target="${n}.xml"/>`).join('')}</Relationships>`,
+      names.slice(1).map((n, i) => `<Relationship Id="r${i + 1}" Type="${REL}/${n}" Target="${n}.xml"/>`).join('')}${picture ? `<Relationship Id="rPic" Type="${REL}/image" Target="media/dot.gif"/>` : ''}</Relationships>`,
   };
   for (const n of names) files[`word/${n}.xml`] = `${head}<w:${n} ${NS}>${parts[n]}</w:${n}>`;
-  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+  const dot = picture ? { 'word/media/dot.gif': new Uint8Array(Buffer.from(picture, 'base64')) } : {};
+  return Buffer.from(zipSync({ ...Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])), ...dot }));
 };
 
 // A repeated header row 212 mm high over a row of 49 mm; the page holds 247 mm.
@@ -50,9 +53,32 @@ const wideBox = (id, t, y, align) => `<w:r><w:drawing><wp:anchor xmlns:wp="http:
   + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/>'
   + `<wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>${p(run(t))}</w:txbxContent></wps:txbx><wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 const boxesDown = (align) => p(run('Head')) + p([['Third', 90], ['First', 10], ['Fourth', 130], ['Second', 50]].map(([t, y], i) => wideBox(i + 1, t, y, align)).join('')) + p(run('End'), '<w:pageBreakBefore/>');
+// A picture over the page's width with text above and below, `y` mm from the sheet's top.
+const pageBand = (y, high) => '<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+  + `<wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${y * 36000}</wp:posOffset></wp:positionV><wp:extent cx="5400000" cy="${high * 36000}"/><wp:wrapTopAndBottom/><wp:docPr id="1" name="Strip"/>`
+  + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Strip"/><pic:cNvPicPr/></pic:nvPicPr>'
+  + `<pic:blipFill><a:blip xmlns:r="${REL}" r:embed="rPic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5400000" cy="${high * 36000}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
+  'a picture in the bottom margin takes no line of the text, and the numbers after it stand at their items': {
+    docx: { body: p(pageBand(275, 12) + run('Head')) + [...Array(60)].map((_, i) => item(`N${i + 1}`)).join(''), numbering: NUMBERS, picture: 'R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' },
+    at: { Head: [1, 25, 25], N1: [1, 31.3, null], N54: [1, 31.3, null], N55: [2, 31.3, 25] },
+    async then(page, check) {
+      const html = await vectorHtml(page), art = [...html.matchAll(/url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => decodeURIComponent(m[1]).match(/<image x="([\d.-]+)" y="([\d.-]+)"/)).filter(Boolean);
+      const mm = (px) => px / 96 * 25.4;
+      check(art.length === 1 && Math.abs(mm(art[0][1])) < 0.6 && Math.abs(mm(art[0][2]) - 275) < 0.6, `DOCX places: the vector PDF draws it there once (${art.map((m) => m.slice(1).map((v) => mm(v).toFixed(1)))})`);
+      // Only Chromium prints to a file.
+      if (page.context().browser().browserType().name() !== 'chromium') return;
+      const sheet = await page.context().browser().newPage();
+      await sheet.setContent(html, { waitUntil: 'load' });
+      const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
+      await sheet.close();
+      const digits = pages.flatMap((q) => q.runs.filter((r) => /\d/.test(r.text)).map((r) => r.x / 72 * 25.4));
+      check(pages.length === 2 && pages[0].text.includes('N54') && !pages[0].text.includes('N55'), `DOCX places: its pages end where the editor's do (${pages.length}: ${pages[0].text.slice(-12)})`);
+      check(digits.length > 60 && digits.every((x) => x > 24.4 && x < 40), `DOCX places: each number stands before its item (${Math.min(...digits).toFixed(1)} to ${Math.max(...digits).toFixed(1)} mm)`);
+    },
+  },
   'boxes of one paragraph written in another order than they stand, at the right': {
     docx: { body: boxesDown('right') }, at: { First: [1, null, 39.5], Second: [1, null, 79.5], Third: [1, null, 119.5], Fourth: [1, null, 159.5], End: [2, 25, 25] },
   },

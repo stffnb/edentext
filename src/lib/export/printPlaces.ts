@@ -76,6 +76,11 @@ export function takePageFields(host: El): void {
 const FRAME = '.image-node, .textbox-node';
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 const isGroup = (el: Element) => el.classList.contains('frame-group');
+// Whether a picture has a look of its own past its size (`dressPictures`, pdf.ts).
+const dressed = (img: El): boolean => {
+  const { width, height, ...look } = JSON.parse(img.dataset.dress ?? '{}') as Record<string, unknown>;
+  return Object.values(look).some(Boolean) || !!img.dataset.rotation || !!img.style.filter;
+};
 const inMembers = (el: Element) => !!el.parentElement?.closest('.frame-members');
 
 // The live frames in the order the static page writes them: a group out of the flow only as
@@ -95,8 +100,9 @@ const SLACK = 6;
 
 /** Puts every frame the text runs round, over or under and every text box where the page shows it; false
  *  where there is none, or the page's frames are not the document's. `edge`: how far right
- *  (px from the sheet's left) a page prints; what reaches further would shrink every page. */
-export function placeFrames(host: El, edge?: (page: number) => number): boolean {
+ *  (px from the sheet's left) a page prints; what reaches further would shrink every page.
+ *  `art` takes the pictures in the first page's top or bottom margin, for its corner box. */
+export function placeFrames(host: El, edge?: (page: number) => number, art: string[] = []): boolean {
   const live = livePage();
   const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
   const spots = boxSpots(host, boxes);
@@ -129,6 +135,24 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2);
     const lo = Math.round(grid.contentTopOf(page) - y), hi = Math.round(grid.contentBottomOf(page) - y - h);
     return lo > hi ? 0 : Math.max(lo, hi < 0 ? hi - SLACK : 0);
+  };
+  // Whether a frame lies in the top or bottom margin, less than a line in the text's area.
+  const inMargin = (el: El): boolean => {
+    const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2);
+    return h > 0 && (y >= grid.contentBottomOf(page) - SLACK || y + h <= grid.contentTopOf(page) + SLACK);
+  };
+  // The first page's own margin picture, drawn as its zones are: the engine cuts it out of the text's area.
+  const marginArt = (el: El, mark: El): string | null => {
+    const y = topOf(el), sheet = live.closest('.paper')?.querySelector('.page-sheet')?.getBoundingClientRect();
+    const src = mark.getAttribute('src') ?? '';
+    // A picture inside a picture loads nothing from outside.
+    if (!sheet || !mark.matches('img') || !/^data:/.test(src) || inMembers(el) || el.closest('table, .textbox-node') || !inMargin(el)
+      || grid.pageAt(y + el.offsetHeight / 2) !== 1 || dressed(mark)) return null;
+    // A band's node is as wide as the text; the picture in it stands where it is seen.
+    const shown = el.querySelector('img');
+    if (!shown || mark.dataset.crop) return null;
+    const r = shown.getBoundingClientRect(), n = (v: number) => (v / k).toFixed(2);
+    return `<image x="${n(r.left - sheet.left)}" y="${n(r.top - sheet.top)}" width="${n(r.width)}" height="${n(r.height)}" preserveAspectRatio="none" opacity="${mark.style.opacity || 1}" href="${src.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"/>`;
   };
   // How far a box draws past its wrapper (turned, a callout's tail, a shadow): the engine cuts
   // an object at its edge, whatever its overflow, so that grows by it, its margins shrinking.
@@ -173,7 +197,12 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     s.height = px(high);
     s.zIndex = el.style.zIndex;
     // A box's wrapper is a block, whose place out of the flow is the line's start, not the text's end.
-    if (cs.position === 'absolute') { s.position = 'absolute'; if (el.matches('div')) s.display = 'block'; }
+    if (cs.position === 'absolute' || (cs.float !== 'none' && inMargin(el))) {
+      s.position = 'absolute';
+      if (el.matches('div')) s.display = 'block';
+      // Moved into the text's area, which it stands beside on the page, it runs under the text.
+      if (cs.position !== 'absolute') s.zIndex = '-1';
+    }
     else if (cs.float !== 'none') { s.cssFloat = cs.float; s.clear = cs.clear; }
     else { s.display = 'inline-block'; s.verticalAlign = cs.verticalAlign; }
     s.margin = [parseFloat(cs.marginTop) + move, ...[cs.marginRight, cs.marginBottom, cs.marginLeft].map(parseFloat)].map(px).join(' ');
@@ -244,6 +273,7 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
   from.forEach((el, i) => {
     const mark = to[i], spot = spots.get(mark) ?? mark, line = spot.parentElement!;
     const group = isGroup(el) ? el : inMembers(el) ? el.parentElement!.closest<El>('.frame-group')! : null;
+    let drawn: string | null;
     if (group) {
       if (el !== group && !el.parentElement!.classList.contains('frame-members')) return;
       if (!groups.has(group)) {
@@ -263,6 +293,12 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
     } else if (mark.matches('div') && !el.dataset.wrap && el.offsetHeight > pageText) {
       // One in the line, higher than a page's text, goes on across the pages as a block.
       dropSpot(spot, mark);
+      return;
+    } else if (el.dataset.wrap && (drawn = marginArt(el, mark))) {
+      art.push(drawn);
+      placed = true;
+      spot.remove();
+      if (!line.firstChild) line.appendChild(document.createElement('br'));
       return;
     } else if (el.dataset.wrap || el.dataset.anchorPage || el.dataset.frameCut !== undefined || mark.matches('div, [data-rotation]')) {
       // A turned picture in the line takes the turned size too, which its own copy does not hold.
@@ -287,8 +323,9 @@ export function placeFrames(host: El, edge?: (page: number) => number): boolean 
       return;
     }
     placed = true;
-    const band = el.parentElement!.closest<El>(BLOCK)?.dataset.wrapBand;
-    if (band) line.dataset.wrapBand = band;
+    const { wrapBand, bandOver } = el.parentElement!.closest<El>(BLOCK)?.dataset ?? {};
+    if (wrapBand) line.dataset.wrapBand = wrapBand;
+    if (bandOver != null) line.dataset.bandOver = '';
     // A paragraph of nothing but frames keeps its line, a hair wide to stand beside a band.
     if (Array.from(line.childNodes).every((n) => n instanceof HTMLElement && n.matches('.print-frame') && n.style.display !== 'inline-block')) {
       line.appendChild(document.createElement('span')).style.cssText = 'display:inline-block;width:0.1px';
