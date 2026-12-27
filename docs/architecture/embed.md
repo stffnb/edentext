@@ -40,6 +40,7 @@ A failure is answered with `error: message`.
 - **`export`** builds the same bytes as Save (`buildBytes`), encrypted when the document
   has a password. The PDF is the raster PDF (`exportPdf` with `toBytes`).
 - **Clean state.** Exporting does not make the document clean; the host calls `markSaved` once it has stored the file, and `dirty` then compares with the state that export was written from (`markStored`, `App.svelte`), so typing during the upload stays unsaved. `revision` names the export. Without it the latest `odt`/`docx` export of the open document is meant, so an extra PDF does not count; the latest `pdf` where there is no other; the current state for a host that never exported. A host whose saves overlap passes it, as the bare call cannot tell two exports apart. An export of a document replaced since, or older than the last 20, changes nothing. A failed upload needs no call.
+- **`dirty`** goes out with the change that makes the document differ, and always before a `saveRequest`; the way back to clean (an undo) follows within 0.3 s.
 - **`name`** in `init`/`configure` is the host's file name. It does not count as an edit.
 - **`accent`** is one of the presets in Settings ▸ General (`ACCENTS` in `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme`, `chrome` and `ruler` it holds for the page and is not stored, so the host sends it with every `init`.
 - **`ai: false`** switches the assistant off above the user's own setting: every AI

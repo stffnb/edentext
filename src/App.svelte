@@ -351,6 +351,7 @@
     clean = fileState();
     written = [];
     dirty = false;
+    tellDirty();
   }
 
   // `state` is stored in a file; what changed since is not. One of a document replaced
@@ -359,6 +360,13 @@
     if (!state || !written.includes(state)) return;
     clean = state;
     dirty = differs();
+    tellDirty();
+  }
+
+  // The host hears of a change before anything that follows from it, such as a saveRequest.
+  let toldDirty = false;
+  function tellDirty(): void {
+    if (embedded && dirty !== toldDirty && notify('dirty', { dirty })) toldDirty = dirty;
   }
 
   // What the editor writes itself and keeps out of undo (the columns flow splitting at a
@@ -386,10 +394,19 @@
       markOpened();
       return;
     }
+    // The first change shows at once: past it, only the way back to clean is left to find.
+    if (!untrack(() => dirty) && !editor.state.doc.eq(clean.doc)) dirty = true;
     sumTimer ??= setTimeout(() => {
       sumTimer = undefined;
       dirty = differs();
     }, 300);
+  });
+  // The same for what the file holds beside the text; apart, as it costs a sum over all of it
+  // and the effect above runs with every caret move.
+  $effect(() => {
+    exportArgs();
+    void documentName;
+    untrack(() => { if (!dirty && clean && editor) dirty = differs(); });
   });
 
   $effect(() => {
@@ -2201,7 +2218,13 @@
     exportMenuOpen = false;
     // Embedded, the host application saves: it is asked to, and fetches the bytes itself,
     // once the reader has agreed to lose the signatures.
-    if (embedded) return dropSignatureAsked() ? notify('saveRequest') : undefined;
+    if (embedded) {
+      if (!dropSignatureAsked()) return;
+      dirty = differs();
+      tellDirty();
+      notify('saveRequest');
+      return;
+    }
     // A reload's bound file comes back with the rest of start-up.
     await startup;
     // A document with no file behind it has no format yet: ask, the way saving an
@@ -2654,6 +2677,7 @@
       documentName = s.name;
       for (const state of [clean, ...written]) if (state) state.name = s.name;
     }
+    tellDirty();
   }
 
   // The host's defaults reach what was read once at start, where the reader has chosen nothing
@@ -2755,9 +2779,7 @@
       markSaved: markStored,
     });
   });
-  $effect(() => {
-    if (embedded) notify('dirty', { dirty });
-  });
+  $effect(() => { void dirty; tellDirty(); });
 
   // A shared session (`collab/appSession.svelte.ts`); here only what the reader sees of it.
   let collabOpen = $state(false);

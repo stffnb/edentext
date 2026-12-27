@@ -521,8 +521,14 @@ try {
   await host.waitForFunction(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty === false, null, { timeout: 5_000 });
   check(true, 'embed: markSaved clears dirty');
   // What a host is told as it saves while the reader types on: the last `dirty`, once the answer is in.
-  const dirtyAfter = (fn) => host.evaluate(fn).then(() => host.waitForTimeout(500)).then(() => host.evaluate(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty));
+  const dirtyAfter = (fn) => host.evaluate(fn).then(() => host.evaluate(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty));
   await frame.click('.tiptap p');
+  await host.evaluate(() => { events.length = 0; });
+  await host.keyboard.type('Q');
+  await host.keyboard.press(`${MOD}+s`);
+  await host.waitForFunction(() => events.some((m) => m.type === 'saveRequest'), null, { timeout: 5_000 });
+  const order = await host.evaluate(() => events.map((m) => `${m.type}${m.dirty ?? ''}`).join());
+  check(order === 'dirtytrue,saveRequest', `embed: dirty goes out before the saveRequest of the same moment (${order})`);
   const saves = [];
   await host.evaluate(async () => { window.first = await ed.export('docx'); });
   await host.keyboard.type('R');

@@ -57,10 +57,11 @@ async function configuredHosts(): Promise<string[] | undefined> {
   return origins.map((o) => (o === 'self' ? location.origin : String(o)));
 }
 
-/** Tell the host something; dropped until it has introduced itself. */
-export function notify(type: string, data: Record<string, unknown> = {}, transfer: Transferable[] = []): void {
-  if (hostOrigin === null) return;
+/** Tell the host something; dropped, and false, until it has introduced itself. */
+export function notify(type: string, data: Record<string, unknown> = {}, transfer: Transferable[] = []): boolean {
+  if (hostOrigin === null) return false;
   window.parent.postMessage({ edentext: PROTOCOL, type, ...data }, hostOrigin === 'null' ? '*' : hostOrigin, transfer);
+  return true;
 }
 
 export async function startBridge(api: EmbedApi): Promise<void> {

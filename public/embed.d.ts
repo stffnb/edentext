@@ -133,6 +133,7 @@ export interface EdenTextOptions extends EdenTextSettings {
 }
 
 export interface EdenTextEvents {
+  /** Sent with the first unsaved change, and before a `saveRequest`. */
   dirty: { type: 'dirty'; dirty: boolean };
   /** The reader pressed Save or Ctrl+S. */
   saveRequest: { type: 'saveRequest' };
