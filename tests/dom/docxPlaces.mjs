@@ -21,7 +21,7 @@ const section = (type, cols = '') => p('', `${sect(`<w:type w:val="${type}"/>`)}
 
 export const docx = ({ body, styles = '', numbering = '', footnotes = '', picture }) => {
   const parts = { document: `<w:body>${body}${sect('<w:type w:val="continuous"/>')}</w:sectPr></w:body>`, numbering, footnotes,
-    styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>'
+    styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>'
       + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${styles}`,
     settings: '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' };
   const names = Object.keys(parts).filter((k) => parts[k]);

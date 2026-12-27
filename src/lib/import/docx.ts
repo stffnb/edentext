@@ -2669,8 +2669,14 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const markLangs = paragraphMarkLanguage(ppr, ctx, baseRun);
   const blockLang = markLangs.lang ?? defaults.lang;
   const blockLangAsian = markLangs.langEastAsia ?? defaults.langAsian;
+  // Likewise its style's fonts where the default style has others.
+  const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor'), styleAsian = baseRun.fontEastAsia;
+  const ownFont = !!styleFont && !defaults.statesLook && !defaults.fonts.has(styleFont.toLowerCase());
+  const ownAsian = !!styleAsian && !defaults.statesLook && !defaults.asianFonts.has(styleAsian.toLowerCase());
   const runDefaults = {
     ...(Math.abs(ownSizePt - defaults.fontSizePt) > 0.05 ? { ...defaults, fontSizePt: ownSizePt } : defaults),
+    ...(ownFont ? { fonts: new Set([styleFont!.toLowerCase()]) } : {}),
+    ...(ownAsian ? { asianFonts: new Set([styleAsian!.toLowerCase()]) } : {}),
     lang: blockLang,
     langAsian: blockLangAsian,
   };
@@ -2714,10 +2720,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (fs && Math.abs(parseFloat(fs) - runDefaults.fontSizePt) > 0.05) keepRunDefault(content, 'fontSize', `${runDefaults.fontSizePt}pt`);
   const ff = paragraphMarkFont(ppr, ctx, baseRun, defaults);
   if (ff.west) attrs.fontFamily = ff.west;
-  const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor');
-  if (ff.west && styleFont) keepRunDefault(content, 'fontFamily', styleFont, baseRun.wordRaw);
+  if ((ff.west || ownFont) && styleFont) keepRunDefault(content, 'fontFamily', styleFont, baseRun.wordRaw);
   if (ff.asian) attrs.fontFamilyAsian = ff.asian;
-  if (ff.asian && baseRun.fontEastAsia) keepRunDefault(content, 'fontFamilyAsian', baseRun.fontEastAsia);
+  if ((ff.asian || ownAsian) && styleAsian) keepRunDefault(content, 'fontFamilyAsian', styleAsian);
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);

@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
-import { docxOf, blocksOf } from '../docxFixture';
+import { docxOf, blocksOf, roundTrips } from '../docxFixture';
 
 type N = any;
 
@@ -261,6 +261,20 @@ describe('a table style’s text formatting', () => {
 });
 
 // A block in a cell carries no style name: what its paragraph style draws rides on it.
+// The document's font is the default style's, so it is no formatting there, but it is under a style with another.
+it('keeps a run in the document’s font under a cell’s style of another, and one that says none', async () => {
+  const F = (f: string) => `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}"/>`, r = (f: string) => `<w:r><w:rPr>${f && F(f)}</w:rPr><w:t>${f || 'none'}字 </w:t></w:r>`;
+  const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${F('Arial')}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="N"><w:name w:val="Normal"/></w:style>`
+    + `<w:style w:type="paragraph" w:styleId="W"><w:name w:val="Normal (Web)"/><w:basedOn w:val="N"/><w:rPr>${F('Georgia')}</w:rPr></w:style>`;
+  const p = (mark: string) => `<w:p><w:pPr><w:pStyle w:val="W"/><w:rPr>${mark && F(mark)}</w:rPr></w:pPr>${r('Arial')}${r('Georgia')}${r('')}</w:p>`;
+  const read = importDocx(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${p('')}${p('Arial')}</w:tc></w:tr></w:tbl><w:p/>`, { styles }));
+  const fonts = (doc: N) => doc.content[0].content[0].content[0].content.map((b: N) => b.content.map((n: N) => [n.text.replace('字 none', ''), ...['fontFamily', 'fontFamilyAsian']
+    .map((k) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs?.[k] ?? b.attrs?.[k] ?? 'Arial')].join()).join(''));
+  const want = Array(2).fill('Arial字 ,Arial,ArialGeorgia字 ,Georgia,Georgia');
+  expect(fonts(read.content)).toEqual(want);
+  for (const back of await roundTrips(read.content as N, read.styles)) expect(fonts(back)).toEqual(want);
+});
+
 it('keeps the indents, rule lines and shading a paragraph style gives a cell’s paragraph', () => {
   const style = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:color="FF0000"/><w:bottom w:val="single" w:sz="8" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:fill="00FF00"/><w:ind w:left="567" w:firstLine="567"/></w:pPr></w:style>';
   const cell = (pPr: string) => cellsOf(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="P"/>${pPr}</w:pPr></w:p></w:tc></w:tr></w:tbl><w:p/>`, { styles: style }))[0][0].content[0].attrs;
