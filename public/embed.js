@@ -14,6 +14,8 @@ export class EdenTextFrame {
   #pending = new Map();
   #listeners = new Map();
   #dispose;
+  // Which state of the document each exported file holds.
+  #revisions = new WeakMap();
 
   /**
    * @param {HTMLElement} container where the iframe goes
@@ -108,18 +110,26 @@ export class EdenTextFrame {
   }
 
   /**
-   * The document as a file to store. It stays "changed" until `markSaved()`.
+   * The document as a file to store. It stays "changed" until `markSaved(file)`.
    * @param {'odt' | 'docx' | 'pdf'} format
    * @returns {Promise<File>}
    */
   async export(format) {
     const r = await this.#send('export', { format });
-    return new File([r.bytes], r.name, { type: r.mime });
+    const file = new File([r.bytes], r.name, { type: r.mime });
+    this.#revisions.set(file, r.revision);
+    return file;
   }
 
-  /** The exported file has been stored: the document counts as unchanged from here. */
-  async markSaved() {
-    await this.#send('markSaved');
+  /**
+   * The exported file has been stored: the document counts as unchanged as that file holds it,
+   * and what the reader changed since the export stays reported as `dirty`.
+   * @param {File} [file] the one `export` returned; without it, the latest export
+   */
+  async markSaved(file) {
+    if (file instanceof Blob && !this.#revisions.has(file)) throw new TypeError('markSaved takes the file export() returned');
+    const revision = file instanceof Blob ? this.#revisions.get(file) : undefined;
+    await this.#send('markSaved', revision === undefined ? {} : { revision });
   }
 
   /**

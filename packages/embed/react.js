@@ -57,7 +57,7 @@ export const EdenText = forwardRef(function EdenText(props, ref) {
       load: (data, name) => need().load(data, name),
       newDocument: (name) => need().newDocument(name),
       export: (format) => need().export(format),
-      markSaved: () => need().markSaved(),
+      markSaved: (file) => need().markSaved(file),
     };
   }, []);
 

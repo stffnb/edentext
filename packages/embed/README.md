@@ -16,10 +16,14 @@ const ed = new EdenTextFrame(document.getElementById('editor'), { user: 'Jane Do
 await ed.ready;
 await ed.load(await (await fetch('/files/42')).blob(), 'letter.docx');
 ed.on('saveRequest', async () => {
-  await fetch('/files/42', { method: 'PUT', body: await ed.export('docx') });
-  await ed.markSaved();
+  const file = await ed.export('docx');
+  const stored = await fetch('/files/42', { method: 'PUT', body: file });
+  if (stored.ok) await ed.markSaved(file);
 });
 ```
+
+`markSaved(file)` says which export is stored: what the reader typed since then stays unsaved, and
+`dirty` stays true. Do not call it when storing failed.
 
 The container needs a height. `url` points at the editor, `/edentext/` by default; the
 other options are `user`, `locale`, `theme`, `chrome`, `ruler` (`false` hides both rulers), `name`, `accent`, `ai`
@@ -58,7 +62,11 @@ import { EdenText } from '@edentext/embed/react';
 
 const ref = useRef(null);
 <EdenText ref={ref} user="Jane Doe" ai={false} style={{ height: '80vh' }}
-  onSaveRequest={async () => { await upload(await ref.current.export('docx')); await ref.current.markSaved(); }} />
+  onSaveRequest={async () => {
+    const file = await ref.current.export('docx');
+    await upload(file);
+    await ref.current.markSaved(file);
+  }} />
 ```
 
 ## License

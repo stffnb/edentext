@@ -15,7 +15,7 @@ export class EdenTextElement extends HTMLElement {
   load(data: Blob | ArrayBuffer | Uint8Array, name?: string): Promise<boolean>;
   newDocument(name?: string): Promise<void>;
   export(format: 'odt' | 'docx' | 'pdf'): Promise<File>;
-  markSaved(): Promise<void>;
+  markSaved(file?: File): Promise<void>;
 }
 
 export interface EdenTextElementEventMap extends HTMLElementEventMap {

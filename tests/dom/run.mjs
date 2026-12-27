@@ -418,6 +418,25 @@ try {
     check(german === 'de' && Object.values(bare.margins).every((v) => v === 2) && bare.lang !== 'de',
       `a file without page setup or language opens at the defaults (${german} → ${JSON.stringify(bare)})`);
 
+    // What is typed while the file is still being written is not in it: the dot stays.
+    await page.evaluate(() => {
+      const stored = new Promise((r) => { window.__store = r; });
+      const createWritable = async () => { window.__writing = true; return { write: () => stored, close: async () => {} }; };
+      const handle = { kind: 'file', name: 'slow.odt', createWritable, getFile: async () => new File([], 'slow.odt'), isSameEntry: async () => false };
+      window.showSaveFilePicker = async () => handle;
+    });
+    await caretTo('end');
+    await page.keyboard.press(`${MOD}+s`);
+    await page.waitForFunction(() => window.__writing, null, { timeout: 15_000 }).catch(() => {});
+    await page.keyboard.type('spaeter');
+    await page.evaluate(() => window.__store());
+    await page.waitForFunction(() => document.querySelector('.doc-name-input').value === 'slow', null, { timeout: 10_000 }).catch(() => {});
+    await page.waitForTimeout(500); // past the beat the way back to clean takes
+    const typedLate = await dot(true);
+    await page.keyboard.press(`${MOD}+z`);
+    const asWritten = await dot(false);
+    check(typedLate && !asWritten, `typing during a save stays unsaved, and undone it is the file again (${typedLate}, ${asWritten})`);
+
     // And so does the name the file is saved under. The file comes back in first, so the
     // rename is the only thing standing between the document and its clean state.
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));

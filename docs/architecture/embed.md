@@ -29,8 +29,8 @@ name and meaning. A change that breaks this raises the protocol number in `ready
 | `configure` | the same, at any later time | `ok` |
 | `load` | `bytes` (ArrayBuffer), `name` | `ok: false` if the reader backed out (password) |
 | `new` | `name?` | `ok` |
-| `export` | `format`: `odt`, `docx` or `pdf` | `bytes` (transferred), `mime`, `name` |
-| `markSaved` | – | `ok` |
+| `export` | `format`: `odt`, `docx` or `pdf` | `bytes` (transferred), `mime`, `name`, `revision` |
+| `markSaved` | `revision?` | `ok` |
 
 A failure is answered with `error: message`.
 
@@ -39,7 +39,7 @@ A failure is answered with `error: message`.
   throws instead of alerting. The name's extension picks the reader, as a file's does.
 - **`export`** builds the same bytes as Save (`buildBytes`), encrypted when the document
   has a password. The PDF is the raster PDF (`exportPdf` with `toBytes`).
-- **Clean state.** Exporting does not make the document clean; the host calls `markSaved` once it has stored the file, so `dirty` follows what the host holds.
+- **Clean state.** Exporting does not make the document clean; the host calls `markSaved` once it has stored the file, and `dirty` then compares with the state that export was written from (`markStored`, `App.svelte`), so typing during the upload stays unsaved. `revision` names the export. Without it the latest `odt`/`docx` export of the open document is meant, so an extra PDF does not count; the latest `pdf` where there is no other; the current state for a host that never exported. A host whose saves overlap passes it, as the bare call cannot tell two exports apart. An export of a document replaced since, or older than the last 20, changes nothing. A failed upload needs no call.
 - **`name`** in `init`/`configure` is the host's file name. It does not count as an edit.
 - **`accent`** is one of the presets in Settings ▸ General (`ACCENTS` in `storage/theme.ts`) or a `#rrggbb` colour. Like `user`, `locale`, `theme`, `chrome` and `ruler` it holds for the page and is not stored, so the host sends it with every `init`.
 - **`ai: false`** switches the assistant off above the user's own setting: every AI
@@ -82,8 +82,8 @@ Every instance serves the helper next to the app:
   await ed.load(await (await fetch('/files/42')).blob(), 'letter.docx');
   ed.on('saveRequest', async () => {
     const file = await ed.export('docx'); // a File with name and type
-    await fetch('/files/42', { method: 'PUT', body: file });
-    await ed.markSaved();
+    const stored = await fetch('/files/42', { method: 'PUT', body: file });
+    if (stored.ok) await ed.markSaved(file); // what was typed meanwhile stays unsaved
   });
 </script>
 ```
@@ -117,7 +117,7 @@ An unknown value is ignored, so the setting keeps what it had.
 | `load(data, name?)` | opens a `Blob`, `ArrayBuffer` or `Uint8Array`; the name's extension (`.odt`, `.ott`, `.docx`, `.dotx`) picks the reader. Resolves `false` if the reader cancelled a password prompt |
 | `newDocument(name?)` | starts an empty document |
 | `export(format)` | the document as a `File`: `odt`, `docx` or `pdf` |
-| `markSaved()` | tells the editor the exported file is stored, which clears `dirty` |
+| `markSaved(file?)` | tells the editor that this exported file is stored, which clears `dirty` unless the reader changed something since the export; without `file`, the latest export |
 | `on(event, fn)` | `dirty` (`{ dirty }`), `saveRequest` (the reader pressed Save or Ctrl+S), `warning` (`{ warnings }`, what an import could not keep), `template` (`{ template, name }`); returns an unsubscribe function |
 | `destroy()` | removes the iframe |
 

@@ -151,9 +151,14 @@ export class EdenTextFrame {
   /** Resolves false when the reader backed out, e.g. at a password prompt. */
   load(data: Blob | ArrayBuffer | Uint8Array, name?: string): Promise<boolean>;
   newDocument(name?: string): Promise<void>;
-  /** The document stays changed until `markSaved()`. */
+  /** The document stays changed until `markSaved(file)`. */
   export(format: 'odt' | 'docx' | 'pdf'): Promise<File>;
-  markSaved(): Promise<void>;
+  /**
+   * The file is stored: what the reader changed after its export still counts as unsaved.
+   * Pass the `File` that `export` returned. Without it, the latest `odt` or `docx` export
+   * of this document is meant (a `pdf` only where there is no other).
+   */
+  markSaved(file?: File): Promise<void>;
   on<K extends keyof EdenTextEvents>(type: K, fn: (message: EdenTextEvents[K]) => void): () => void;
   destroy(): void;
 }

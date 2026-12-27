@@ -59,7 +59,7 @@ export class EdenTextElement extends Base {
   load(data, name) { return this.#need().load(data, name); }
   newDocument(name) { return this.#need().newDocument(name); }
   export(format) { return this.#need().export(format); }
-  markSaved() { return this.#need().markSaved(); }
+  markSaved(file) { return this.#need().markSaved(file); }
 }
 
 if (globalThis.customElements && !customElements.get('eden-text')) customElements.define('eden-text', EdenTextElement);

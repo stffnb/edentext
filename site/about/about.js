@@ -75,7 +75,7 @@ async function save(editor) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    await editor.markSaved();
+    await editor.markSaved(file);
   } catch {}
 }
 

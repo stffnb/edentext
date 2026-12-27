@@ -303,12 +303,15 @@
 
   // Changed since the last save into a file — the dot both word processors show.
   // Everything the file holds counts: the text, and the page setup, styles and zones
-  // beside it, which is what the exporter is handed. Same beat as the word count.
+  // beside it, which is what the exporter is handed.
   let dirty = $state(false);
-  // The text as saved, compared as a tree: every unchanged node is the very object the
-  // saved tree holds, so the comparison is cheap however many pictures ride along.
-  let cleanDoc: PmNode | null = null;
-  let cleanRest = 0;
+  // What a file holds. The text is compared as a tree: every unchanged node is the very object
+  // the saved tree holds, so the comparison is cheap however many pictures ride along.
+  type FileState = { id: number; doc: PmNode; rest: number; name: string; handed?: ExportFormat };
+  let clean: FileState | null = null;
+  // The states files were lately written from, newest last; `handed`: to the embedding host.
+  let written: FileState[] = [];
+  let stateId = 0;
   let sumTimer: ReturnType<typeof setTimeout> | undefined;
   // Whether there is a file to lose those changes from — a saved file makes the dot,
   // and the unload warning, follow the changes rather than the document's existence.
@@ -325,16 +328,37 @@
     const [margins, orientation, hf, ...rest] = exportArgs(embeddedFonts().map((f) => ({ ...f, data: fontSum(f) })) as unknown as EmbeddedFont[]);
     const { pageCount: _pages, ...zones } = hf;
     // Pictures count by their content key, so a zone's picture back from the image store is no edit.
-    const keyed = mapSrcs([documentName, margins, orientation, zones, ...rest], (src) => { const key = imageKey(src); return key ? IDB_SRC + key : src; });
+    const keyed = mapSrcs([margins, orientation, zones, ...rest], (src) => { const key = imageKey(src); return key ? IDB_SRC + key : src; });
     return fnv1a(JSON.stringify(keyed));
   }
 
-  function markSaved(): void {
-    // A document just put in front of the reader brings its page setup; that is no edit.
+  const fileState = (): FileState | null => (editor ? { id: ++stateId, doc: editor.state.doc, rest: restSum(), name: documentName } : null);
+  // The state a file is being written from: taken as its bytes are built, since the reader
+  // may type on before the file is stored.
+  type FileWrite = { state?: FileState };
+  function writeState(): FileState | undefined {
+    const state = fileState() ?? undefined;
+    if (state) written = [...written.slice(-19), state];
+    return state;
+  }
+
+  const differs = () => !editor || !clean || !editor.state.doc.eq(clean.doc) || documentName !== clean.name || restSum() !== clean.rest;
+
+  // A document put in front of the reader as its file holds it.
+  function markOpened(): void {
+    // It brings its page setup; that is no edit.
     rebaseStates();
-    cleanDoc = editor?.state.doc ?? null;
-    cleanRest = restSum();
+    clean = fileState();
+    written = [];
     dirty = false;
+  }
+
+  // `state` is stored in a file; what changed since is not. One of a document replaced
+  // meanwhile says nothing about this one.
+  function markSaved(state: FileState | undefined): void {
+    if (!state || !written.includes(state)) return;
+    clean = state;
+    dirty = differs();
   }
 
   // What the editor writes itself and keeps out of undo (the columns flow splitting at a
@@ -344,7 +368,8 @@
     const ed = editor;
     if (!ed || collabKey) return;
     const follow = ({ transaction: tr }: { transaction: Transaction }) => {
-      if (tr.docChanged && tr.before === cleanDoc && tr.getMeta('addToHistory') === false) cleanDoc = ed.state.doc;
+      if (!tr.docChanged || tr.getMeta('addToHistory') !== false) return;
+      for (const state of new Set([clean, ...written])) if (state && state.doc === tr.before) state.doc = ed.state.doc;
     };
     ed.on('transaction', follow);
     return () => { ed.off('transaction', follow); };
@@ -357,13 +382,13 @@
     // The document the editor comes up with is the file's, taken here and not in the
     // timer: under a repagination the timer can be pushed out past the first edit,
     // which would make that edit the baseline.
-    if (cleanDoc === null) {
-      markSaved();
+    if (clean === null) {
+      markOpened();
       return;
     }
     sumTimer ??= setTimeout(() => {
       sumTimer = undefined;
-      dirty = !editor || !cleanDoc || !editor.state.doc.eq(cleanDoc) || restSum() !== cleanRest;
+      dirty = differs();
     }, 300);
   });
 
@@ -1385,7 +1410,7 @@
     resetHistory();
     resetDocumentState();
     layout.pageRtl = defaultPageRtl(documentLanguage);
-    markSaved();
+    markOpened();
   }
 
   // Changes no file has yet: any content where there is no file (or only a session's copy).
@@ -1393,7 +1418,7 @@
   function hasUnsavedWork(): boolean {
     if (!editor) return false;
     if (!cleanFromFile || collabKey) return isDocNonEmpty();
-    return !cleanDoc || !editor.state.doc.eq(cleanDoc) || restSum() !== cleanRest;
+    return differs();
   }
 
   // Before New, a template or another file replaces unsaved work: Save (and go on only once
@@ -1461,7 +1486,7 @@
     layout.foldMarks = data.foldMarks === true;
     documentName = entry.name();
     cleanFromFile = true;
-    markSaved();
+    markOpened();
     editor.commands.focus();
   }
 
@@ -1690,7 +1715,7 @@
     layout.pageRtl = defaultPageRtl(documentLanguage);
     documentName = docNameOfFile(sourceName);
     cleanFromFile = true;
-    markSaved();
+    markOpened();
     return true;
   }
 
@@ -1850,7 +1875,7 @@
       // document's own, which is nowhere yet.
       documentHasFile = !unbound;
       cleanFromFile = true;
-      markSaved();
+      markOpened();
       if (sourceName) recentFiles = await rememberRecentFile(sourceName, unbound ? null : handle);
       await bindFile();
 
@@ -2132,9 +2157,9 @@
   const squareless = <T,>(v: T): T => (editor ? withoutPictureSquares(v, editor.schema) : v);
   // The file for `kind`: a template is relabelled, and the document's macros go where the
   // kind holds them (.odt/.ott for ODF ones, .docm/.dotm for VBA), nowhere else.
-  async function fileBytes(kind: SaveKind, json: TiptapNode): Promise<Uint8Array> {
+  async function fileBytes(kind: SaveKind, json: TiptapNode, write?: FileWrite): Promise<Uint8Array> {
     const odf = kind === 'odt' || kind === 'ott';
-    let bytes = await buildBytes(odf ? 'odt' : 'docx', json);
+    let bytes = await buildBytes(odf ? 'odt' : 'docx', json, write);
     if (kind === 'ott' || kind === 'dotx' || kind === 'dotm') {
       const { odtToOtt, docxToDotx } = await import('./lib/export/template');
       bytes = odf ? odtToOtt(bytes) : docxToDotx(bytes);
@@ -2150,16 +2175,25 @@
     return !!docMacros && !(await import('./lib/export/macros')).keepsMacros(kind, docMacros);
   }
 
-  async function buildBytes(kind: DocumentFormat, json: TiptapNode): Promise<Uint8Array> {
+  // `write` takes the state in the task that reads the document, after the exporter has loaded.
+  async function buildBytes(kind: DocumentFormat, json: TiptapNode, write?: FileWrite): Promise<Uint8Array> {
     if (kind === 'docx') {
       const { buildDocx } = await import('./lib/export/docx');
+      if (write) write.state = writeState();
       // Word anchors a page's frames in a paragraph on that page, which only the layout knows.
       const [margins, orientation, hf, ...rest] = squareless(exportArgs());
       const pages = editor && viewMode === 'print' ? blockPages(editor.view) : undefined;
       return buildDocx(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), margins, orientation, pages ? { ...hf, blockPages: pages } : hf, ...rest);
     }
     const { buildOdt } = await import('./lib/export/odt');
+    if (write) write.state = writeState();
     return buildOdt(squareless(withPictures(editor ? withFloatOffsets(editor.view, withRenderedBoxHeights(editor.view) as TiptapNode) : json)), ...squareless(exportArgs()));
+  }
+
+  // The file chosen in a save dialog names the document and the state written into it.
+  function nameWritten(state: FileState | undefined, name: string): void {
+    documentName = name;
+    if (state) state.name = name;
   }
 
   async function handleSave() {
@@ -2190,14 +2224,15 @@
       const kind = ownKind();
       const name = fileNameFor(kind, json);
       const picked = !fileHandle;
-      fileHandle = await saveDocument(await fileBytes(kind, json), name, kind, fileHandle, docPassword);
+      const write: FileWrite = {};
+      fileHandle = await saveDocument(await fileBytes(kind, json, write), name, kind, fileHandle, docPassword);
       docSignatures = [];
       // A file chosen in the save dialog names the document, as opening it would.
-      if (picked && fileHandle) documentName = docNameOfFile(fileHandle.name);
+      if (picked && fileHandle) nameWritten(write.state, docNameOfFile(fileHandle.name));
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
       await bindFile();
       documentHasFile = cleanFromFile = true;
-      markSaved();
+      markSaved(write.state);
       noticeLosses(kind, json);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
@@ -2280,16 +2315,17 @@
     try {
       json = await picturesHere(json);
       const dropped = await dropsMacros(kind);
-      fileHandle = await saveDocument(await fileBytes(kind, json), name, kind, null, docPassword);
+      const write: FileWrite = {};
+      fileHandle = await saveDocument(await fileBytes(kind, json, write), name, kind, null, docPassword);
       docSignatures = [];
       documentFormat = kind === 'odt' ? 'odt' : 'docx';
       // The saved file is the document now: macros it cannot hold are gone from it.
       if (dropped) setMacros(null);
-      if (fileHandle) documentName = docNameOfFile(fileHandle.name);
+      if (fileHandle) nameWritten(write.state, docNameOfFile(fileHandle.name));
       recentFiles = await rememberRecentFile(fileHandle?.name ?? name, fileHandle);
       await bindFile();
       documentHasFile = cleanFromFile = true;
-      markSaved();
+      markSaved(write.state);
       noticeLosses(kind, json, dropped);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
@@ -2615,9 +2651,8 @@
     embedHostSettled();
     if (typeof s.name === 'string') {
       // The file's name as the host keeps it, which is no edit of the document.
-      const clean = !dirty;
       documentName = s.name;
-      if (clean) markSaved();
+      for (const state of [clean, ...written]) if (state) state.name = s.name;
     }
   }
 
@@ -2642,18 +2677,37 @@
     void spellController.spellingChanged();
   });
 
-  async function exportForHost(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string }> {
+  // Once a host saves by exporting, a bare markSaved means an export, never what is on screen.
+  let hostExported = false;
+  async function exportForHost(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string; revision?: number }> {
     if (!editor) throw new Error('editor not ready');
     await restored();
     const json = editor.getJSON() as TiptapNode;
     if (format === 'pdf') {
+      const state = writeState();
       const pdf = await rasterPdf(true);
-      if (!pdf) throw new Error('nothing to export');
-      return { bytes: new Uint8Array(pdf), mime: mimeOf('pdf'), name: `${stripOdtExtension(suggestedFilename(json))}.pdf` };
+      if (!pdf || !state) throw new Error('nothing to export');
+      state.handed = format;
+      hostExported = true;
+      return { bytes: new Uint8Array(pdf), mime: mimeOf('pdf'), name: `${stripOdtExtension(suggestedFilename(json))}.pdf`, revision: state.id };
     }
     // The host's own format keeps the macros as Save would (a .docm); the other one drops them.
     const kind = format === documentFormat ? ownKind() : format;
-    return { bytes: await protect(await fileBytes(kind, json), docPassword), mime: mimeOf(kind), name: fileNameFor(kind, json) };
+    const write: FileWrite = {};
+    const bytes = await protect(await fileBytes(kind, json, write), docPassword);
+    if (write.state) write.state.handed = format;
+    hostExported = true;
+    return { bytes, mime: mimeOf(kind), name: fileNameFor(kind, json), revision: write.state?.id };
+  }
+
+  // The host has stored an export of this document: the one it names, else the last ODT or
+  // DOCX, else the last PDF. A host that never exported saves another way: what is shown now.
+  function markStored(revision?: number): void {
+    const state = revision !== undefined ? written.find((s) => s.id === revision)
+      : written.findLast((s) => s.handed && s.handed !== 'pdf') ?? written.findLast((s) => s.handed) ?? (hostExported ? undefined : writeState());
+    if (!state) return;
+    documentHasFile = cleanFromFile = true;
+    markSaved(state);
   }
 
   // A host that announced its first document (`awaitLoad`) keeps the start screen up until that
@@ -2694,12 +2748,11 @@
       },
       newDocument: (name) => {
         startBlank();
-        if (name !== undefined) { documentName = name; markSaved(); }
+        if (name !== undefined) { documentName = name; markOpened(); }
         void firstDocumentShown();
       },
       exportAs: exportForHost,
-      // The host has stored what it exported: the document now has a file behind it.
-      markSaved: () => { documentHasFile = cleanFromFile = true; markSaved(); },
+      markSaved: markStored,
     });
   });
   $effect(() => {

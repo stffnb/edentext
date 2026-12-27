@@ -520,6 +520,28 @@ try {
   await host.evaluate(() => ed.markSaved());
   await host.waitForFunction(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty === false, null, { timeout: 5_000 });
   check(true, 'embed: markSaved clears dirty');
+  // What a host is told as it saves while the reader types on: the last `dirty`, once the answer is in.
+  const dirtyAfter = (fn) => host.evaluate(fn).then(() => host.waitForTimeout(500)).then(() => host.evaluate(() => events.filter((m) => m.type === 'dirty').at(-1)?.dirty));
+  await frame.click('.tiptap p');
+  const saves = [];
+  await host.evaluate(async () => { window.first = await ed.export('docx'); });
+  await host.keyboard.type('R');
+  saves.push(await dirtyAfter(() => ed.markSaved()));
+  await host.evaluate(async () => { window.second = await ed.export('odt'); });
+  await host.keyboard.type('S');
+  await host.evaluate(() => ed.export('pdf'));
+  saves.push(await dirtyAfter(() => ed.markSaved()));
+  await host.evaluate(async () => { window.third = await ed.export('docx'); });
+  saves.push(await dirtyAfter(() => ed.markSaved(second)), await dirtyAfter(() => ed.markSaved(third)), await dirtyAfter(() => ed.markSaved(first)));
+  saves.push(await dirtyAfter(() => ed.markSaved()));
+  check(saves.join() === 'true,true,true,false,true,false', `embed: markSaved holds for the stored export, not for what was typed since (${saves})`);
+  // An upload of the document before, done once the next one is open and changed.
+  await host.evaluate(async () => { window.first = await ed.export('docx'); await ed.load(await (await fetch('/table.odt')).blob(), 'table.odt'); });
+  const reopened = await dirtyAfter(() => {});
+  await frame.click('.tiptap p');
+  await host.keyboard.type('T');
+  const late = [reopened, await dirtyAfter(() => ed.markSaved()), await dirtyAfter(() => ed.markSaved(first)), await dirtyAfter(() => ed.configure({ name: 'other.odt' }))];
+  check(late.join() === 'false,true,true,true', `embed: a late markSaved for the document before leaves this one's changes unsaved (${late})`);
   // The host's own template, handed over as bytes: New from Template comes back, Save As (and its templates) stays away.
   await host.evaluate(async () => ed.configure({ templates: { items: [{ id: 'own', name: 'Host letter', fileName: 'own.ott', bytes: await (await fetch('/table.odt')).arrayBuffer() }] } }));
   await frame.click('.ribbon-tab-file');

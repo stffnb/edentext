@@ -41,7 +41,7 @@ el.setAttribute('user', 'Host');
 el.setAttribute('ruler', 'false');
 el.style.height = '100%';
 document.getElementById('c').append(el);
-window.ed = { get ready() { return el.ready; }, load: (...a) => el.load(...a), export: (f) => el.export(f), markSaved: () => el.markSaved(),
+window.ed = { get ready() { return el.ready; }, load: (...a) => el.load(...a), export: (f) => el.export(f), markSaved: (f) => el.markSaved(f),
   on: (t, fn) => el.addEventListener(t, (e) => fn(e.detail)) };`));
 writeFileSync(join(project, 'react.html'), page(`import { createElement, createRef, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -53,7 +53,7 @@ createRoot(document.getElementById('c')).render(createElement(StrictMode, null, 
   onDirty: (dirty) => emit('dirty', { type: 'dirty', dirty }), onSaveRequest: () => emit('saveRequest', { type: 'saveRequest' }),
   onWarning: (warnings) => emit('warning', { type: 'warning', warnings }), onReady: () => emit('ready') })));
 const ready = new Promise((r) => handlers.set('ready', r));
-window.ed = { ready, load: (...a) => ref.current.load(...a), export: (f) => ref.current.export(f), markSaved: () => ref.current.markSaved(),
+window.ed = { ready, load: (...a) => ref.current.load(...a), export: (f) => ref.current.export(f), markSaved: (f) => ref.current.markSaved(f),
   on: (t, fn) => handlers.set(t, fn) };`));
 run(`npm install --no-audit --no-fund --loglevel=error ${tarballs.join(' ')} vite@${vite} react@19 react-dom@19`, project);
 // The English-only copy, made the way a prebuild script makes it.
@@ -123,11 +123,12 @@ try {
     const docx = await host.evaluate(async () => {
       const f = await ed.export('docx');
       const head = String.fromCharCode(...new Uint8Array(await f.slice(0, 2).arrayBuffer()));
-      return [head, f.name, await ed.load(f)];
+      await ed.markSaved(f);
+      return [head, f.name, await ed.load(f), events.filter((m) => m.type === 'dirty').at(-1).dirty, await ed.markSaved(new Blob()).catch((e) => e.name)];
     });
     await frame.waitForFunction(() => document.querySelector('.tiptap')?.textContent.includes('Packaged'), null, { timeout: 30_000 }).catch(() => {});
-    check(docx.join() === 'PK,table.docx,true' && await frame.evaluate(() => document.querySelector('.tiptap').textContent.includes('Packaged')),
-      `${which}: export gives a .docx that loads back with the edit (${docx})`);
+    check(docx.join() === 'PK,table.docx,true,false,TypeError' && await frame.evaluate(() => document.querySelector('.tiptap').textContent.includes('Packaged')),
+      `${which}: export gives a .docx that markSaved takes and that loads back with the edit (${docx})`);
     const csp = await host.evaluate(() => window.cspViolation) ?? await frame.evaluate(() => window.cspViolation);
     check(!csp, `${which}: no Content-Security-Policy violation${csp ? ` (${csp})` : ''}`);
     if (i) await host.close();

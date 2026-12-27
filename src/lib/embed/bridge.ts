@@ -30,8 +30,9 @@ export interface EmbedApi {
   /** False when the reader backed out (a password not given). */
   load(bytes: Uint8Array, name: string): Promise<boolean>;
   newDocument(name?: string): void;
-  exportAs(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string }>;
-  markSaved(): void;
+  exportAs(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string; revision?: number }>;
+  /** `revision` names the export that is stored; without it, the latest. */
+  markSaved(revision?: number): void;
 }
 
 // Pinned by the first `init`: nothing about the document goes anywhere before it. An
@@ -94,10 +95,10 @@ export async function startBridge(api: EmbedApi): Promise<void> {
           if (m.format !== 'odt' && m.format !== 'docx' && m.format !== 'pdf') throw new Error('export needs format odt, docx or pdf');
           const out = await api.exportAs(m.format);
           const buffer = out.bytes.buffer.slice(out.bytes.byteOffset, out.bytes.byteOffset + out.bytes.byteLength) as ArrayBuffer;
-          return reply({ ok: true, bytes: buffer, mime: out.mime, name: out.name }, [buffer]);
+          return reply({ ok: true, bytes: buffer, mime: out.mime, name: out.name, revision: out.revision }, [buffer]);
         }
         case 'markSaved':
-          api.markSaved();
+          api.markSaved(typeof m.revision === 'number' ? m.revision : undefined);
           return reply({ ok: true });
         default:
           throw new Error(`unknown message ${msg.type}`);
