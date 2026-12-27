@@ -586,8 +586,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       }
       const stop: TabStop | null = own ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
       if (!stop) { pen = null; continue; }
-      let width = (stop.pos - from) * PX_PER_CM
-        - tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
+      const glyph = tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
+      let width = (stop.pos - from) * PX_PER_CM - glyph;
 
       const segEnd = t + 1 < tabs.length ? tabs[t + 1] : blockEnd;
       const segCm = segEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, segEnd) / scale / PX_PER_CM : 0;
@@ -597,7 +597,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       // Only an aligned segment ends at its stop; a start stop's may wrap on.
       const over = stops === clamped || stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
       out.push({
-        pos: tabPos, width: Math.max(0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
+        // A gap narrower than the glyph pulls the tab back over it.
+        pos: tabPos, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
         ...(origin.rtl ? { rtl: true } : {}), ...(over > 0 ? { over, end: segEnd } : {}),
       });
     }
