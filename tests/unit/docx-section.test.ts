@@ -345,3 +345,18 @@ describe('the look of each section', () => {
     expect(shown(await files(merged.sections, 2))).toEqual([blue, 'C00000 | -']);
   });
 });
+
+describe('a section that does not state its page', () => {
+  const read = (sect: string) => { const r = importDocx(docxOf(`<w:p><w:r><w:t>x</w:t></w:r></w:p>${sect}`)) as N; return [r.format, r.orientation, r.margins]; };
+  const inch = { top: 2.54, bottom: 2.54, left: 2.54, right: 2.54 };
+
+  it('is Letter with inch margins, stated or not', () => {
+    expect(read('')).toEqual(['letter', 'portrait', inch]);
+    expect(read('<w:sectPr/>')).toEqual(['letter', 'portrait', inch]);
+    expect(read('<w:sectPr><w:pgMar w:left="1440" w:top="1440"/></w:sectPr>')).toEqual(['letter', 'portrait', inch]);
+  });
+
+  it('keeps the size and the margins it states', () => {
+    expect(read(`<w:sectPr>${PAGE}</w:sectPr>`)).toEqual(['A4', 'portrait', { top: 2, bottom: 2, left: 2, right: 2 }]);
+  });
+});

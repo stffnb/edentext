@@ -6571,9 +6571,13 @@ function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>, f
 }
 
 // ---- section: page geometry + headers/footers ------------------------------
-// Text width of a section (A4 with Word's 2.54cm margins when it declares none).
+// Without a w:pgSz Word sets a section on Letter, whatever the locale, and without a w:pgMar
+// an inch from every edge (read from its PDFs).
+const paperTw = (sect: Element | null, side: 'w' | 'h'): number => intAttr(fc(sect, 'pgSz'), W, side) ?? (side === 'w' ? 12240 : 15840);
+
+// Text width of a section.
 function sectionContentWidthCm(sect: Element | null): number {
-  const w = intAttr(fc(sect, 'pgSz'), W, 'w') ?? 11906;
+  const w = paperTw(sect, 'w');
   const { left, right } = sideMarginsTw(sect);
   return Math.max(1, twipToCm(w - left - right));
 }
@@ -6594,7 +6598,7 @@ function sideMarginsTw(sect: Element | null): { left: number; right: number } {
 }
 
 function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number; bottomMarginCm: number } {
-  const h = intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838;
+  const h = paperTw(sect, 'h');
   const pgMar = fc(sect, 'pgMar');
   const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440) + (gutterTop ? Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0) : 0);
   const bottom = Math.abs(intAttr(pgMar, W, 'bottom') ?? 1440);
@@ -7257,8 +7261,7 @@ function docxCustomProperties(bytes: Uint8Array | undefined): CustomProperty[] {
 // producer left the attribute off, which is how LibreOffice's own DOCX reads.
 function sectPaper(sect: Element | null): { orientation: Orientation; format: PageFormat | null } {
   const pgSz = sect ? fc(sect, 'pgSz') : null;
-  const w = intAttr(pgSz, W, 'w');
-  const h = intAttr(pgSz, W, 'h');
+  const w = paperTw(sect, 'w'), h = paperTw(sect, 'h');
   return {
     orientation: pgSz?.getAttributeNS(W, 'orient') === 'landscape' || (w && h && w > h) ? 'landscape' : 'portrait',
     format: w && h ? pageFormatOf(twipToCm(w), twipToCm(h)) : null,
@@ -7272,12 +7275,12 @@ function parseSectPr(sect: Element | null, ctx: Ctx, oddEven = false): {
   headerDistCm: number | null; footerDistCm: number | null;
 } {
   const empty = { margins: null, orientation: null, format: null, header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, headerEven: null, footerEven: null, differentOddEven: false, headerDistCm: null, footerDistCm: null };
-  if (!sect) return empty;
+  if (!sect) return { ...empty, ...sectPaper(null), margins: sectMargins(null) };
 
   const { orientation, format } = sectPaper(sect);
 
   const pgMar = fc(sect, 'pgMar');
-  const pageHighCm = (intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838) / 1440 * 2.54 - 1;
+  const pageHighCm = paperTw(sect, 'h') / 1440 * 2.54 - 1;
   const clampCm = (tw: number | null) => (tw == null ? null : Math.min(pageHighCm, Math.max(0, round2(twipToCm(tw)))));
   const margins = sectMargins(sect);
 
@@ -7312,17 +7315,11 @@ const SAME_SIDE_TWIPS = 11;
 const withMirror = (m: PageMargins | null, mirrored: boolean): PageMargins | null =>
   m && mirrored ? { ...m, mirrored: true } : m;
 
-function sectMargins(sect: Element | null): PageMargins | null {
+function sectMargins(sect: Element | null): PageMargins {
   const pgMar = sect ? fc(sect, 'pgMar') : null;
-  if (!pgMar) return null;
   const cm = (a: string, fallback: number) => {
     const tw = intAttr(pgMar, W, a);
     return tw == null ? fallback : Math.max(0, twipCm(tw));
-  };
-  const pgSz = sect ? fc(sect, 'pgSz') : null;
-  const dim = (a: string, fallback: number) => {
-    const tw = intAttr(pgSz, W, a);
-    return tw == null ? fallback : twipToCm(tw);
   };
   // The gutter widens the left (inner) margin, or the top one under w:gutterAtTop;
   // w:rtlGutter puts it on the right, which the model has no field for, so there it only
@@ -7332,8 +7329,8 @@ function sectMargins(sect: Element | null): PageMargins | null {
   const onRight = !gutterTop && !!rtlGutterEl && onOff(rtlGutterEl);
   const onLeft = !gutterTop && !onRight;
   const fitted = fitMargins(
-    { top: cm('top', 2.54) + (gutterTop ? gutter : 0), bottom: cm('bottom', 2.54), left: cm('left', 2.12) + (onLeft ? gutter : 0), right: cm('right', 2.12) + (onRight ? gutter : 0) },
-    dim('w', 21), dim('h', 29.7));
+    { top: cm('top', 2.54) + (gutterTop ? gutter : 0), bottom: cm('bottom', 2.54), left: cm('left', 2.54) + (onLeft ? gutter : 0), right: cm('right', 2.54) + (onRight ? gutter : 0) },
+    twipToCm(paperTw(sect, 'w')), twipToCm(paperTw(sect, 'h')));
   if (!(gutter > 0) || onRight) return fitted;
   return gutterTop ? { ...fitted, gutter: Math.min(gutter, fitted.top), gutterTop: true } : { ...fitted, gutter: Math.min(gutter, fitted.left) };
 }
