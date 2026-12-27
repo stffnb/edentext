@@ -96,10 +96,19 @@ describe('font pair rendering', () => {
   it('leaves a western face named as the asian font out of the text of a missing western one', () => {
     const attrs = { fontFamily: 'Zqx Grotesk', fontFamilyAsian: 'Liberation Serif' };
     const family = (decls: string[]) => decls.find((d) => d.startsWith('font-family:'));
-    expect(family(textDeclarations(attrs))).toBe('font-family: var(--font-space,) "Zqx Grotesk", var(--font-serif)');
+    expect(family(textDeclarations(attrs))).toBe(`font-family: var(--font-space,) "Zqx Grotesk", 'EdenText Latin Serif', var(--font-serif)`);
     expect(textDeclarations({ fontFamilyAsian: 'Liberation Serif' })).toContain('--font-asian: initial');
     expect(textDeclarations({ ...attrs, fontFamilyAsian: 'Malgun Gothic' })).toContain('--font-asian: "Malgun Gothic"');
     expect(makeEditor(makeEditor(doc(run('x', attrs))).getHTML()).getJSON().content![0].content![0].marks![0].attrs).toMatchObject(attrs);
+  });
+
+  it('sets a missing western font\'s letters in its stand-in, not in the asian font', () => {
+    const family = (fontFamily: string) => textDeclarations({ fontFamily, fontFamilyAsian: 'SimSun' }).find((d) => d.startsWith('font-family:'));
+    expect(family('Aptos')).toContain(`"Aptos", 'EdenText Latin Sans', "SimSun"`);
+    expect(family('Garamond')).toContain(`"Garamond", 'EdenText Latin Serif', "SimSun"`);
+    expect(family('Consolas')).toContain(`"Consolas", 'EdenText Latin Mono', "SimSun"`);
+    // Bundled ones are never missing; an asian face sets its own letters.
+    for (const f of ['Arial', 'Calibri', 'Georgia', 'SimHei', 'Malgun Gothic']) expect(family(f), f).not.toContain('EdenText Latin');
   });
 
   it('gives a fixed-pitch family a fixed-pitch tail', () => {

@@ -536,12 +536,23 @@ function westernFace(name: string): boolean {
   return !!p && !(p.asian || p.noBold || p.wideQuotes);
 }
 
-function westNames(name: string): string {
-  const p = fontProfile(name);
-  return (p.stack ?? `"${cssString(name)}"`) + (p.wideQuotes ? ", 'EdenText Quotes'" : '');
+// Families global.css has a face for, so never missing.
+const BUNDLED = new Set(['Calibri', 'Calibri Light', 'Cambria', 'Courier New', 'Georgia', 'Times New Roman']);
+
+// The letters of the face a missing western font falls back to (global.css). An asian face
+// as the western font keeps its own way: its text is as wide as the asian font's.
+function latinStandIn(name: string, p: FontProfile): string {
+  if (p.stack || BUNDLED.has(name) || p.asian || p.noBold || p.wideQuotes) return '';
+  const c = fontClass(name);
+  return `, 'EdenText Latin ${c === 'mono' ? 'Mono' : c === 'sans' ? 'Sans' : 'Serif'}'`;
 }
 
-// Text takes the western font, then the asian one, then the western family's generic tail
+function westNames(name: string): string {
+  const p = fontProfile(name);
+  return (p.stack ?? `"${cssString(name)}"`) + (p.wideQuotes ? ", 'EdenText Quotes'" : '') + latinStandIn(name, p);
+}
+
+// Text takes the western font (or the letters of its stand-in), then the asian one, then the western family's generic tail
 // (last, so `serif` cannot catch Han text first), each a variable inheriting on its own, and
 // a balanced document's --font-space before all three. Named halves are spelled out too.
 export function fontPairDeclarations(west?: string | null, asian?: string | null): string[] {

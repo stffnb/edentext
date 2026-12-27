@@ -39,6 +39,7 @@ import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { zoneHoles } from './zoneHoles.mjs';
 import { zoneTabs } from './zoneTabs.mjs';
+import { fontPair } from './fontPair.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
 import { spellingButton } from './spellingButton.mjs';
@@ -4646,6 +4647,8 @@ try {
     await zoneHoles(browser, PORT, check, pageErrors).catch((err) => check(false, `header holes threw: ${err.message ?? err}`));
     // A shown header's tabs stand as the opened one's (zoneTabs.mjs).
     await zoneTabs(browser, PORT, check, pageErrors).catch((err) => check(false, `header tabs threw: ${err.message ?? err}`));
+    // A missing western font's text beside an installed asian font (fontPair.mjs).
+    await fontPair(browser, PORT, check, pageErrors).catch((err) => check(false, `font pair threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).

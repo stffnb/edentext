@@ -157,6 +157,130 @@ math * {
   unicode-range: U+2018-2019, U+201C-201D;
 }
 
+/* The Latin, Greek and Cyrillic letters of a missing western font's stand-in, ahead of the
+   run's asian font: that one holds letters too, and would set the western text in them.
+   Its symbols stay the asian font's. One family per generic tail (latinStandIn). */
+@font-face {
+  font-family: 'EdenText Latin Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 93.3594%;
+  descent-override: 21.6309%;
+  line-gap-override: 0%;
+  src: url('../assets/fonts/LiberationSerif-Regular.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Serif';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  ascent-override: 93.3594%;
+  descent-override: 21.6309%;
+  line-gap-override: 0%;
+  src: url('../assets/fonts/LiberationSerif-Bold.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 93.3594%;
+  descent-override: 21.6309%;
+  line-gap-override: 0%;
+  src: url('../assets/fonts/LiberationSerif-Italic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Serif';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  ascent-override: 93.3594%;
+  descent-override: 21.6309%;
+  line-gap-override: 0%;
+  src: url('../assets/fonts/LiberationSerif-BoldItalic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 93.7988%;
+  descent-override: 21.1914%;
+  line-gap-override: 0%;
+  src: local('Arial'), local('Liberation Sans'), url('../assets/fonts/LiberationSans-Regular.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  ascent-override: 93.7988%;
+  descent-override: 21.1914%;
+  line-gap-override: 0%;
+  src: local('Arial Bold'), local('Liberation Sans Bold'), url('../assets/fonts/LiberationSans-Bold.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Sans';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  ascent-override: 93.7988%;
+  descent-override: 21.1914%;
+  line-gap-override: 0%;
+  src: local('Arial Italic'), local('Liberation Sans Italic'), url('../assets/fonts/LiberationSans-Italic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Sans';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  ascent-override: 93.7988%;
+  descent-override: 21.1914%;
+  line-gap-override: 0%;
+  src: local('Arial Bold Italic'), local('Liberation Sans Bold Italic'), url('../assets/fonts/LiberationSans-BoldItalic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Courier New'), local('Liberation Mono'), url('../assets/fonts/LiberationMono-Regular.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Courier New Bold'), local('Liberation Mono Bold'), url('../assets/fonts/LiberationMono-Bold.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Mono';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: local('Courier New Italic'), local('Liberation Mono Italic'), url('../assets/fonts/LiberationMono-Italic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+@font-face {
+  font-family: 'EdenText Latin Mono';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: local('Courier New Bold Italic'), local('Liberation Mono Bold Italic'), url('../assets/fonts/LiberationMono-BoldItalic.ttf') format('truetype');
+  unicode-range: U+0-52F, U+1E00-1FFF, U+2010-2027, U+2030-203A, U+20A0-20CF, U+2122;
+}
+
 /* Noto Naskh Arabic — the Liberation faces hold no Arabic, so a device would set it in
    whatever it has and break every line elsewhere. Last before the generic in the document
    stacks: a font that has Arabic of its own keeps it. (OFL — see
