@@ -2,35 +2,28 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { codeForTag, documentLangs, NO_LANGUAGE, westernCode, type DocumentLanguage } from '../storage/documentLanguage';
-  import { grammarEnabled, grammarEngine, grammarServerHost, setGrammarEnabled, grammarLoading } from '../spell/grammar.svelte';
+  import type { DocumentLanguage } from '../storage/documentLanguage';
+  import { grammarLoading } from '../spell/grammar.svelte';
   import { t } from '../i18n/i18n.svelte';
-  import { uniformLanguage } from '../utils/selectionFormat';
+  import { grammarChoice } from './spellLanguage.svelte';
 
   let { value, other = null, editor = null, tick = -1 }: { value: DocumentLanguage; other?: string | null; editor?: Editor | null; tick?: number } = $props();
 
-  let language = $derived.by(() => {
-    if (tick < 0 || !editor) return westernCode(value, other);
-    const tag = uniformLanguage(editor.state, documentLangs(value, other));
-    if (tag === null) return westernCode(value, other);
-    return tag === '' ? NO_LANGUAGE : codeForTag(tag) ?? NO_LANGUAGE;
-  });
-  let engine = $derived(grammarEngine(language));
-  let available = $derived(engine !== null);
+  let choice = $derived(grammarChoice({ value, other, editor, tick }));
 </script>
 
 <!-- Beside the control that decides whether it is available: pick German and it
      greys out, with the reason in its tooltip. -->
 <label
   class="gr-toggle"
-  class:off={!available}
-  title={!available ? t().grammar.unavailable : engine === 'harper' ? t().grammar.hint : t().grammar.hintServer(grammarServerHost())}
+  class:off={!choice.available}
+  title={choice.title}
 >
   <input
     type="checkbox"
-    checked={available && grammarEnabled()}
-    disabled={!available}
-    onchange={(e) => setGrammarEnabled((e.currentTarget as HTMLInputElement).checked)}
+    checked={choice.on}
+    disabled={!choice.available}
+    onchange={(e) => choice.set((e.currentTarget as HTMLInputElement).checked)}
   />
   <span>{grammarLoading() ? t().grammar.loadingLabel : t().grammar.label}</span>
 </label>
