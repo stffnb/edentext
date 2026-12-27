@@ -370,6 +370,11 @@ const withHoles = (el: El): El => {
   return el;
 };
 
+// Takes the space below the last block above a place, in a list the one of its last paragraph.
+function dropSpaceBelow(before: El): void {
+  for (let el = withHoles(before).previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+}
+
 // How far below its page's text area a table goes on under a header's frame, which no float clears for rows.
 function rowGaps(live: El): number[] {
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live);
@@ -390,7 +395,7 @@ function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repe
       if (el.matches(BLOCK)) el.style.paddingTop = '0';
     }
     // No space below the last block, which could push an empty foot over the page's end.
-    if (!foot.childElementCount) for (let el = withHoles(before).previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+    if (!foot.childElementCount) dropSpaceBelow(before);
     withHoles(before).before(foot);
     return;
   }
@@ -592,7 +597,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       const fits = (s: Spot | null, limit = bottom): s is Spot => {
         if (!s) return false;
         const { end: e, bottom: text } = at(s), room = roomOf(due(s));
-        return e > begin + 1 && (room ? e + room <= Math.min(limit, begin + clear + over - 0.25) : text <= Math.max(limit, begin + height));
+        return e > begin + 1 && (room ? (s.before === section ? text : e) + room <= Math.min(limit, begin + clear + over - 0.25) : text <= Math.max(limit, begin + height));
       };
       const stop = stops.find((s) => at(s).start > begin + 1) ?? end, until = at(stop).start;
       const mine = own < 0 ? null : pages[own].spot;
@@ -631,6 +636,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       // The engine takes a frame that hangs below its paragraph on past a break, unless the foot stands below it.
       const notes = due(spot), least = notes.length ? bottom - roomOf(notes) : begin + height + over, between = !spot.text && spot.before !== section;
+      // The space below the text's last block gives way to the notes, as in the editor.
+      if (spot.before === section && notes.length && at(spot).end > least) dropSpaceBelow(section);
       const under = at(spot).end;
       // The space below such a frame falls away at the page's end.
       if (between && at(spot).start > least) for (const frame of Array.from(withHoles(spot.before).previousElementSibling?.querySelectorAll<El>('.print-frame, img') ?? [])) {
