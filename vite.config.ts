@@ -4,7 +4,9 @@
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { dirname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import pkg from './package.json' with { type: 'json' };
 
@@ -166,11 +168,27 @@ function html2canvasNegativeZ(): Plugin {
   };
 }
 
+// EDENTEXT_MODULE names the entry of a module to compile in.
+// It may stand outside this checkout: its packages are this one's, `$editor/…` is src/lib.
+const root = dirname(fileURLToPath(import.meta.url));
+const moduleEntry = process.env.EDENTEXT_MODULE ? resolve(process.env.EDENTEXT_MODULE) : null;
+function compiledInModule(): Plugin {
+  return {
+    name: 'compiled-in-module',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      const outside = importer && !importer.startsWith(root + sep) && !importer.startsWith('\0');
+      if (!moduleEntry || !outside || !/^(?:@[\w-]|[a-z])/.test(source)) return null;
+      return this.resolve(source, resolve(root, 'src/main.ts'), { skipSelf: true });
+    },
+  };
+}
+
 export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), attributionLanding(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [compiledInModule(), svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), attributionLanding(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },
@@ -182,6 +200,8 @@ export default defineConfig({
   // nanoid → CANNOT_CALL_NAMESPACE). The CJS builds' require-interop fixes both.
   resolve: {
     alias: {
+      '#module': moduleEntry ?? resolve(root, 'src/lib/modules/none.ts'),
+      ...(moduleEntry ? { $editor: resolve(root, 'src/lib') } : {}),
       'hunspell-asm': 'hunspell-asm/dist/cjs/index.js',
       'emscripten-wasm-loader': 'emscripten-wasm-loader/dist/cjs/index.js',
       // Its ES build: unbundled in the dev server (html2canvasNegativeZ), the browser field's UMD has no default export.
@@ -198,6 +218,7 @@ export default defineConfig({
   // flatpak-builder output is a whole rootfs with symlink loops (var/run → /run).
   server: {
     watch: { ignored: ['**/desktop/flatpak/**'] },
+    ...(moduleEntry ? { fs: { allow: [root, searchForWorkspaceRoot(dirname(moduleEntry))] } } : {}),
     // A leg's pages never take a hot update: a source edited mid-run would remount the
     // editor away from what the test bound to it (a collab leg's Yjs doc).
     ...(process.env.EDENTEXT_VITE_CACHE ? { hmr: false } : {}),

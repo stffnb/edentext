@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { ROOT, MOD, checker, openApp } from '../browser.mjs';
 
-const PORT = 5480;
+const PORT = +(process.env.NPM_TEST_PORT ?? 5480);
 const { check, failures } = checker();
 const run = (cmd, cwd = ROOT) => execSync(cmd, { cwd, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, GOATCOUNTER: '', ATTRIBUTION_LANDING: '' } }).toString();
 

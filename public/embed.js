@@ -134,8 +134,20 @@ export class EdenTextFrame {
   }
 
   /**
+   * A message of a type this helper has no method for, which a module compiled into the
+   * instance answers; an instance without it rejects.
+   * @param {string} type
+   * @param {Record<string, unknown>} [data]
+   * @returns {Promise<unknown>} what the module answered
+   */
+  async send(type, data = {}) {
+    return (await this.#send(type, data)).result;
+  }
+
+  /**
    * 'dirty' ({dirty}), 'saveRequest' (the reader pressed Save or Ctrl+S), 'warning' ({warnings}),
-   * 'template' ({template, name}: the reader started a new document from a template).
+   * 'template' ({template, name}: the reader started a new document from a template), and
+   * what a module compiled into the instance sends, under its own type.
    * @returns {() => void} unsubscribe
    */
   on(type, fn) {

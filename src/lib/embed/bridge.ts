@@ -34,6 +34,8 @@ export interface EmbedApi {
   exportAs(format: ExportFormat): Promise<{ bytes: Uint8Array; mime: string; name: string; revision?: number }>;
   /** `revision` names the export that is stored; without it, the latest. */
   markSaved(revision?: number): void;
+  /** Messages beyond the protocol's own, by type (`modules/slot.ts`). */
+  messages?: Record<string, (message: Record<string, unknown>) => unknown>;
 }
 
 // Pinned by the first `init`: nothing about the document goes anywhere before it. An
@@ -102,8 +104,11 @@ export async function startBridge(api: EmbedApi): Promise<void> {
         case 'markSaved':
           api.markSaved(typeof m.revision === 'number' ? m.revision : undefined);
           return reply({ ok: true });
-        default:
-          throw new Error(`unknown message ${msg.type}`);
+        default: {
+          const own = api.messages && Object.hasOwn(api.messages, String(msg.type)) ? api.messages[String(msg.type)] : null;
+          if (!own) throw new Error(`unknown message ${msg.type}`);
+          return reply({ ok: true, result: await own(m) });
+        }
       }
     } catch (err) {
       reply({ ok: false, error: err instanceof Error ? err.message : String(err) });

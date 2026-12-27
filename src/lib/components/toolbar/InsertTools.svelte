@@ -24,7 +24,7 @@
   import { DOC_INFO_KINDS, openDocProperties } from '../../editor/extensions/docInfoField';
   import { docInfoLabel, insertDocInfo, insertPlaceholder } from './docInfoLabel';
   import { openUserFieldDialog } from '../../editor/extensions/userFields';
-  import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
+  import { CONTROL_KINDS, controlFixed, insertFormControl, openControlProperties, selectedControl } from '../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../storage/pageFormat';
   import { type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
@@ -65,7 +65,7 @@
   } = $props();
 
   let rubyOpen = $state(false);
-  let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
+  let controlAt = $derived.by(() => { const c = tick >= 0 ? selectedControl(editor) : null; return c && !controlFixed(c.node) ? c.pos : null; });
   let hasDropCap = $derived(tick >= 0 && !!editor?.state.selection.$from.parent.attrs.dropCap);
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let canBox = $derived(tick >= 0 && !!editor?.can().insertTextBox());

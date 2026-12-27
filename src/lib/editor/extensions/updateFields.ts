@@ -7,6 +7,7 @@ import { refreshDocInfo } from './docInfoField';
 import { refreshUserFields } from './userFields';
 import { renumberCaptions } from './caption';
 import { dateTimeFieldText, type DateTimeFieldAttrs } from './dateTimeField';
+import { editorModule } from '../../modules';
 
 // Update Fields (F9, References ▸ Update all fields): every index regenerates, every
 // cross-reference resolves again, every automatic date/time shows the moment now and
@@ -53,6 +54,7 @@ export const UpdateFields = Extension.create({
             renewDateTimes(editor.view);
             refreshDocInfo(editor);
             refreshUserFields(editor);
+            editorModule?.updateFields?.();
           });
           return true;
         },

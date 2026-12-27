@@ -84,6 +84,8 @@
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
   import { uiScale } from './lib/storage/uiScale.svelte';
   import { embedded, collabKey, hostStart } from './lib/embed/mode';
+  import { editorModule, type ModuleHost } from './lib/modules';
+  import { modulePaneOpen, setModulePaneOpen } from './lib/modules/pane.svelte';
   import CollabDialog, { type CollabNotice } from './lib/components/CollabDialog.svelte';
   import CollabPeople from './lib/components/CollabPeople.svelte';
   import CollabNews from './lib/components/CollabNews.svelte';
@@ -356,7 +358,44 @@
     written = [];
     dirty = false;
     tellDirty();
+    editorModule?.opened?.();
   }
+
+  // A module's change that is none of the reader's (`modules/slot.ts`): a clean document
+  // stays clean, and the host hears nothing of the steps in between.
+  let settling = false;
+  function unedited(change: () => void): void {
+    flushPending();
+    const wasClean = !differs();
+    settling = true;
+    try {
+      change();
+      flushSync();
+    } finally {
+      if (wasClean) { clean = fileState(); dirty = false; }
+      flushSync();
+      settling = false;
+    }
+    tellDirty();
+  }
+  const moduleHost: ModuleHost = {
+    body: () => editor,
+    active: () => activeEditor,
+    language: () => documentLanguageTag ?? tagForLanguage(documentLanguage) ?? null,
+    readOnly: reading,
+    notify,
+    unedited,
+  };
+  let moduleStarted = false;
+  $effect(() => {
+    if (!editor || moduleStarted) return;
+    moduleStarted = true;
+    untrack(() => editorModule?.start?.(moduleHost));
+  });
+  $effect(() => {
+    const on = printingLayout();
+    untrack(() => editorModule?.printing?.(on));
+  });
 
   // `state` is stored in a file; what changed since is not. One of a document replaced
   // meanwhile says nothing about this one.
@@ -370,7 +409,7 @@
   // The host hears of a change before anything that follows from it, such as a saveRequest.
   let toldDirty = false;
   function tellDirty(): void {
-    if (embedded && dirty !== toldDirty && notify('dirty', { dirty })) toldDirty = dirty;
+    if (embedded && !settling && dirty !== toldDirty && notify('dirty', { dirty })) toldDirty = dirty;
   }
 
   // What the editor writes itself and keeps out of undo (the columns flow splitting at a
@@ -1281,7 +1320,7 @@
   // and the page shows the markup the print does (`printView`).
   async function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
     const marks = showFormattingMarks, mode = viewMode, printing = printingLayout();
-    if ((marks === marksOn && mode === 'print' && (printing || printMarkup())) || !editor) return run();
+    if ((marks === marksOn && mode === 'print' && (printing || printMarkup()) && !editorModule?.screenOnly?.()) || !editor) return run();
     showFormattingMarks = marksOn;
     viewMode = 'print';
     setPrintingLayout(true);
@@ -2837,6 +2876,7 @@
       },
       exportAs: exportForHost,
       markSaved: markStored,
+      messages: editorModule?.messages,
     });
   });
   $effect(() => { void dirty; tellDirty(); });
@@ -3866,6 +3906,9 @@
     <TextLibraryPane editor={activeEditor} tick={activeTick} bar={chromeMode === 'ribbon'}
       onPick={applyTemplate} onPickHost={applyHostTemplate} onPickOwn={applyOwnTemplate} onSaveTemplate={handleSaveMyTemplate}
       onManage={() => (autoTextOpen = true)} onClose={() => setTextLibraryOpen(false)} />
+  {/if}
+  {#if editorModule?.pane && modulePaneOpen()}
+    <editorModule.pane host={moduleHost} tick={activeTick} onClose={() => setModulePaneOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
     <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />

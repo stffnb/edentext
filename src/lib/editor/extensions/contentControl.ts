@@ -4,6 +4,7 @@ import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { atomAttrTr } from './image';
+import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { zoomOf } from '../../storage/uiScale.svelte';
 import { locale, t } from '../../i18n/i18n.svelte';
 import {
@@ -83,6 +84,19 @@ declare module '@tiptap/core' {
       updateContentControl: (attrs: Partial<ContentControlAttrs>, pos?: number) => ReturnType;
     };
   }
+}
+
+/** What a module compiled into the build says of a control:
+ *  `fixed`, its value is not typed here; `shows`, drawn in place of its text; `mark`, a class. */
+export type ControlLook = { fixed?: boolean; shows?: string; mark?: string };
+let lookOf: (a: ContentControlAttrs) => ControlLook | null = () => null;
+export function setControlLook(fn: typeof lookOf): void { lookOf = fn; }
+export const controlFixed = (node: PMNode): boolean => lookOf(node.attrs as ContentControlAttrs)?.fixed === true;
+
+/** Draws every control again after its look changed, and lays the pages out anew. */
+export function repaintControls(editor: Editor | null): void {
+  for (const el of document.querySelectorAll('.pm-content-control')) el.dispatchEvent(new CustomEvent(REPAINT));
+  if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
 }
 
 // The selected control, if the selection is one.
@@ -185,19 +199,19 @@ export const ContentControl = Node.create({
       // Space ticks a selected checkbox; Enter opens a selected control's value editor.
       Space: () => {
         const c = selectedControl(this.editor);
-        if (!c || c.node.attrs.kind !== 'checkbox' || !this.editor.isEditable) return false;
+        if (!c || c.node.attrs.kind !== 'checkbox' || controlFixed(c.node) || !this.editor.isEditable) return false;
         return this.editor.commands.updateContentControl({ checked: !c.node.attrs.checked }, c.pos);
       },
       Enter: () => {
         const c = selectedControl(this.editor);
-        if (!c || c.node.attrs.kind === 'checkbox' || !this.editor.isEditable) return false;
+        if (!c || c.node.attrs.kind === 'checkbox' || controlFixed(c.node) || !this.editor.isEditable) return false;
         this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
         return true;
       },
       // Word's key for a selected list or date control: open its choices.
       'Alt-ArrowDown': () => {
         const c = selectedControl(this.editor);
-        if (!c || !hasChoices(c.node.attrs.kind) || !this.editor.isEditable) return false;
+        if (!c || !hasChoices(c.node.attrs.kind) || controlFixed(c.node) || !this.editor.isEditable) return false;
         this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
         return true;
       },
@@ -210,6 +224,7 @@ export const ContentControl = Node.create({
 });
 
 const OPEN_EDITOR = 'cc-open';
+const REPAINT = 'cc-repaint';
 
 // The kinds that get a drop-down button: lists and the date picker.
 function hasChoices(kind: unknown): boolean {
@@ -246,6 +261,7 @@ class ContentControlView {
   dom: HTMLElement;
   private node: PMNode;
   private popover: HTMLElement | null = null;
+  private mark = '';
   private closeOnOutside = (e: Event) => {
     if (this.popover && !this.popover.contains(e.target as globalThis.Node) && !this.dom.contains(e.target as globalThis.Node)) this.close();
   };
@@ -259,16 +275,17 @@ class ContentControlView {
       if (e.button !== 0 || !this.editor.isEditable) return;
       const pos = this.getPos();
       if (pos === undefined) return;
-      if (this.node.attrs.kind === 'checkbox') {
+      if (this.node.attrs.kind === 'checkbox' && !controlFixed(this.node)) {
         e.preventDefault();
         this.editor.chain().setNodeSelection(pos).updateContentControl({ checked: !this.node.attrs.checked }, pos).run();
         return;
       }
       e.preventDefault();
       this.editor.chain().focus().setNodeSelection(pos).run();
-      this.toggle();
+      if (!controlFixed(this.node)) this.toggle();
     });
     this.dom.addEventListener(OPEN_EDITOR, () => this.open());
+    this.dom.addEventListener(REPAINT, () => this.paint());
   }
 
   private paint(): void {
@@ -280,8 +297,11 @@ class ContentControlView {
     }
     for (const [k, v] of Object.entries(shown)) this.dom.setAttribute(k, v);
     this.dom.classList.add('pm-content-control');
-    this.dom.textContent = controlText(a);
-    if (hasChoices(a.kind)) this.dom.append(arrowButton(a.kind));
+    const look = lookOf(a);
+    if (this.mark) this.dom.classList.remove(this.mark);
+    if ((this.mark = look?.mark ?? '')) this.dom.classList.add(this.mark);
+    this.dom.textContent = look?.shows ?? controlText(a);
+    if (hasChoices(a.kind) && !look?.fixed) this.dom.append(arrowButton(a.kind));
   }
 
   update(node: PMNode): boolean {

@@ -9,3 +9,9 @@ interface ImportMetaEnv {
   readonly VITE_EMBED_ORIGINS?: string;
   readonly VITE_COLLAB_RELAY?: string;
 }
+
+// The module a build was given, else src/lib/modules/none.ts (vite.config.ts).
+declare module '#module' {
+  const module: import('./lib/modules/slot').EditorModule | null;
+  export default module;
+}

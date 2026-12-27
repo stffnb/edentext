@@ -166,6 +166,13 @@ export class EdenTextFrame {
    * of this document is meant (a `pdf` only where there is no other).
    */
   markSaved(file?: File): Promise<void>;
+  /**
+   * A message of a type this helper has no method for, which a module compiled into the
+   * instance answers; an instance without it rejects.
+   */
+  send(type: string, data?: Record<string, unknown>): Promise<unknown>;
   on<K extends keyof EdenTextEvents>(type: K, fn: (message: EdenTextEvents[K]) => void): () => void;
+  /** An event of a module compiled into the instance. */
+  on(type: string, fn: (message: Record<string, unknown>) => void): () => void;
   destroy(): void;
 }

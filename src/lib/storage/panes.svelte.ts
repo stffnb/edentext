@@ -12,7 +12,7 @@ export type PaneSize = 'small' | 'medium' | 'large';
 /** `side` is a physical side once chosen; unset, the pane follows the interface (`dockSide`). */
 export type PaneLayout = { side?: PaneSide; size: PaneSize; width: number };
 export type ReviewPane = 'comments' | 'revisions';
-export type DockedPane = ReviewPane | 'chat' | 'accessibility' | 'altText' | 'clipboard' | 'textLibrary';
+export type DockedPane = ReviewPane | 'chat' | 'accessibility' | 'altText' | 'clipboard' | 'textLibrary' | 'module';
 
 export const PANE_SIZES: PaneSize[] = ['small', 'medium', 'large'];
 export const REVIEW_PANE_WIDTH = 260;
@@ -45,6 +45,7 @@ function load(): Record<DockedPane, PaneLayout> {
     altText: validLayout(raw.altText, REVIEW_PANE_WIDTH),
     clipboard: validLayout(raw.clipboard, REVIEW_PANE_WIDTH),
     textLibrary: validLayout(raw.textLibrary, REVIEW_PANE_WIDTH),
+    module: validLayout(raw.module, REVIEW_PANE_WIDTH),
   };
 }
 

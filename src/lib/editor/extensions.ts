@@ -154,6 +154,7 @@ import { markupFilterKey, markupView, revisionShown } from '../storage/markup.sv
 import { authorName } from '../storage/userName.svelte';
 import { Insertion, Deletion, FormatChange, REBUILDING, TrackChanges } from './extensions/trackChanges';
 import { ClipboardHistory } from './clipboardHistory.svelte';
+import { editorModule } from '../modules';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -307,6 +308,7 @@ export const extensions = [
   // A form control (checkbox, list, date, text); round-trips to a DOCX w:sdt and an
   // ODF loext:content-control.
   ContentControl,
+  ...(editorModule?.extensions ?? []),
   // Paragraphs opening with a checkbox control: toggle, and Enter carries the box on (checklist.ts).
   Checklist,
   // A caption's running number, one counter per category in document order. Round-trips

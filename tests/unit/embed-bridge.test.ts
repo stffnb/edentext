@@ -24,6 +24,21 @@ async function bridge(origins?: string, config?: string) {
 
 afterEach(() => vi.unstubAllEnvs());
 
+it('hands a type of its own to the module and answers an unknown one with an error', async () => {
+  vi.resetModules();
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+  const post = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  const api = { configure: vi.fn(), messages: { 'x:add': async (m: Record<string, unknown>) => Number(m.a) + 1 } } as unknown as EmbedApi;
+  await (await import('../../src/lib/embed/bridge')).startBridge(api);
+  const send = (id: number, type: string) => window.dispatchEvent(new MessageEvent('message', { data: { edentext: 1, type, id, a: 1 }, origin: 'https://a.example', source: window }));
+  send(1, 'init'); send(2, 'x:add'); send(3, 'x:other'); send(4, 'toString');
+  await new Promise((r) => setTimeout(r));
+  const answers = post.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((m) => m.type === 'response');
+  post.mockRestore();
+  expect(answers).toContainEqual(expect.objectContaining({ id: 2, ok: true, result: 2 }));
+  for (const id of [3, 4]) expect(answers).toContainEqual(expect.objectContaining({ id, ok: false, error: expect.stringContaining('unknown message') }));
+});
+
 describe('embed bridge origins', () => {
   it.each([
     ['any host by default', undefined, ['https://a.example', 'https://b.example'], 1],

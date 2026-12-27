@@ -32,7 +32,9 @@
   import { DOC_INFO_KINDS, openDocProperties } from '../../../editor/extensions/docInfoField';
   import { docInfoLabel, insertDocInfo, insertPlaceholder } from '../../toolbar/docInfoLabel';
   import { openUserFieldDialog } from '../../../editor/extensions/userFields';
-  import { CONTROL_KINDS, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
+  import { editorModule } from '../../../modules';
+  import { modulePaneOpen, setModulePaneOpen } from '../../../modules/pane.svelte';
+  import { CONTROL_KINDS, controlFixed, insertFormControl, openControlProperties, selectedControl } from '../../../editor/extensions/contentControl';
   import { pageDimsCm, type PageFormat } from '../../../storage/pageFormat';
   import { type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -73,7 +75,7 @@
 
   let rubyOpen = $state(false);
   let hasDropCap = $derived(tick >= 0 && !!editor?.state.selection.$from.parent.attrs.dropCap);
-  let controlAt = $derived(tick >= 0 ? selectedControl(editor)?.pos ?? null : null);
+  let controlAt = $derived.by(() => { const c = tick >= 0 ? selectedControl(editor) : null; return c && !controlFixed(c.node) ? c.pos : null; });
 
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   let lastShape = $state<ShapeKind>('ellipse');
@@ -403,6 +405,13 @@
   </div>
   <RibbonButton variant="big" content={equationIcon} cmd="equation" label={t().ribbon.equation} title={t().formula.insert} disabled={!editor} onclick={open(EDIT_FORMULA_EVENT)} />
 </RibbonGroup>
+{#if editorModule?.button}
+  {@const button = editorModule.button}
+  <div class="ribbon-sep"></div>
+  <RibbonGroup label={button.group()} reads>
+    <RibbonButton variant="big" icon={button.icon} cmd="modulePane" label={button.label()} title={button.title()} active={modulePaneOpen()} pressed={modulePaneOpen()} onclick={() => setModulePaneOpen(!modulePaneOpen())} />
+  </RibbonGroup>
+{/if}
 
 <input
   bind:this={imageInput}
