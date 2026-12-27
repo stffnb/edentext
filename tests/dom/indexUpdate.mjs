@@ -27,7 +27,7 @@ export const numberedContentsDocx = () => {
       + ['document.main', 'styles', 'numbering'].map((t) => `<Override PartName="/word/${t.split('.')[0]}.xml" ContentType="${CT}.${t}+xml"/>`).join('') + '</Types>',
     '_rels/.rels': rels(rel('officeDocument', 'word/document.xml')),
     'word/_rels/document.xml.rels': rels(rel('styles', 'styles.xml'), rel('numbering', 'numbering.xml')),
-    'word/styles.xml': `<w:styles ${W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
+    'word/styles.xml': `<w:styles ${W}><w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
       + [1, 2].map((l) => `<w:style w:type="paragraph" w:styleId="Heading${l}"><w:name w:val="heading ${l}"/><w:basedOn w:val="Normal"/>`
         + `<w:pPr><w:numPr><w:ilvl w:val="${l - 1}"/><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="${l - 1}"/></w:pPr></w:style>`).join('') + '</w:styles>',
     'word/numbering.xml': `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>`

@@ -94,7 +94,7 @@ const CASES = [
   ...[['', ''], [' with a page number', '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>']]
     .map(([name, field]) => [`a box under a header line with a tab${name}`, body(3), [['header', 'default', para('L').repeat(4)
       + para('A</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>' + '0'.repeat(90), '<w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs>').replace('</w:p>', `${field}</w:p>`)
-      + box([2, 0.6, 6, 2], undefined, 0, 'margin')]],
+      + box([2, 0.6, 6, 2], undefined, 0, 'margin').replace(/<\/w:p>$/, '<w:r><w:t>E</w:t></w:r></w:p>')]],
     (r) => near(r.lines[0][0][0], 2) && near(r.lines[0][0][1], 3.45) && r.lines[0].slice(1, 4).every((l) => near(l[0], 8.32))]),
   ['a box at the right', body(3), [['header', 'default', box([14, 2, 5, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => l[2] < 13.75) && r.lines[0].some((l) => l[2] > 17)],
   ['a paragraph frame', body(3), [['header', 'default', para('F', frame) + para('')]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.25)) && near(r.lines[0][5][0], 2)],
