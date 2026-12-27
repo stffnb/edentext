@@ -154,8 +154,15 @@ describe('DocxStyles.paragraphRun', () => {
   it('falls back to docDefaults when there is no default paragraph style', () => {
     expect(new DocxStyles(parse(TNR), null).paragraphRun(null).font).toBe('Times New Roman');
   });
-  it('has empty spacing when no layer sets it', () => {
-    expect(styles.paragraphSpacing(null)).toEqual({});
+  it('has the format’s defaults where docDefaults are empty, Word’s own where they are left out', () => {
+    const of = (inner: string, theme: Document | null = null) => { const s = new DocxStyles(parse(inner), null, theme); return [s.paragraphRun(null), s.paragraphSpacing(null)]; };
+    const word = [{ font: 'Aptos', sizeHalfPt: 24 }, { after: 160, line: 278, lineRule: 'auto' }];
+    expect(of('<w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults>')).toEqual([{ sizeHalfPt: 20 }, {}]);
+    expect(of('')).toEqual(word);
+    const none = new DocxStyles(null, null);
+    expect([none.paragraphRun(null), none.paragraphSpacing(null)]).toEqual(word);
+    expect(styles.paragraphSpacing(null)).toEqual(word[1]); // only w:pPrDefault is missing
+    expect(of('<w:docDefaults><w:pPrDefault/></w:docDefaults>')).toEqual([word[0], {}]);
   });
   it("reads docDefaults spacing and a style's override of it", () => {
     const s = new DocxStyles(parse('<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'

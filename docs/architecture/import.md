@@ -89,7 +89,11 @@ kept against the text column, which is how both exporters write it back.
 ## DOCX compatibility
 
 Use the default paragraph style and named style chain as the DOCX yardstick. Word's `Normal`
-maps to the registry default even if its display name differs. A heading can be identified by
+maps to the registry default even if its display name differs. A file without `w:rPrDefault`
+or `w:pPrDefault` (or without styles) gets the defaults Word lays it out with, 12pt Aptos (the
+theme's font where there is one), 8pt after a paragraph and lines of 278/240; present but empty
+they are the format's, 10pt and no spacing. Measured in Word's PDFs of files from four
+generators: lines of 11pt Calibri 17.0pt apart instead of 14.65, paragraphs 8pt more. A heading can be identified by
 outline level as well as style name. WPS repeats the chapter numbering's `w:numPr` on every
 heading paragraph; that stays chapter numbering, and where the heading style carries none, the
 first heading of a level supplies it. Chapter numbering takes every list format, the CJK ones

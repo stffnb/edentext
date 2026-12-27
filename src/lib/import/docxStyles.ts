@@ -414,6 +414,11 @@ class OverlayMap<V> extends Map<string, V> {
 // The properties that toggle: each style level whose value differs from docDefaults flips it.
 const TOGGLES = ['bold', 'boldCs', 'italic', 'italicCs', 'strike', 'outline', 'shadow', 'hidden'] as const;
 
+// What Word sets a file by whose styles leave out w:rPrDefault or w:pPrDefault (measured in its
+// PDFs): 12pt Aptos, 8pt after a paragraph, lines at 278/240.
+const WORD_RUN: RunProps = { font: 'Aptos', sizeHalfPt: 24 };
+const WORD_SPACING: ParaSpacing = { after: 160, line: 278, lineRule: 'auto' };
+
 export class DocxStyles {
   base: DocxStyles = this; // the file's styles as they stand, where this is a table's view of them
   ownStarts = false; // whether a replaced level's own start counts (ownFile)
@@ -482,8 +487,9 @@ export class DocxStyles {
 
   constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined) {
     this.colorOf = colorOf;
-    if (stylesDoc) this.parseStyles(stylesDoc);
+    this.parseStyles(stylesDoc ?? new DOMParser().parseFromString(`<w:styles xmlns:w="${W}"/>`, 'application/xml'));
     if (themeDoc) this.parseTheme(themeDoc);
+    if (this.minorFont && this.defaultsRun.font === WORD_RUN.font) delete this.defaultsRun.font;
     if (numberingDoc) this.parseNumbering(numberingDoc);
   }
 
@@ -503,17 +509,20 @@ export class DocxStyles {
 
   private parseStyles(doc: Document): void {
     const defs = doc.getElementsByTagNameNS(W, 'docDefaults')[0];
-    if (defs) {
-      const rPr = defs.getElementsByTagNameNS(W, 'rPrDefault')[0]?.getElementsByTagNameNS(W, 'rPr')[0];
-      this.defaultsRun = { sizeHalfPt: 20, ...parseRunProps(rPr, this.colorOf) };
-      const pPr = defs.getElementsByTagNameNS(W, 'pPrDefault')[0]?.getElementsByTagNameNS(W, 'pPr')[0];
-      const ddJc = pPr ? firstChild(pPr, 'jc') : null;
+    const own = (name: string) => defs?.getElementsByTagNameNS(W, name)[0];
+    const rDef = own('rPrDefault'), pDef = own('pPrDefault');
+    // Where a file leaves one out Word lays it out with its own; one present but empty is the format's.
+    this.defaultsRun = rDef ? { sizeHalfPt: 20, ...parseRunProps(rDef.getElementsByTagNameNS(W, 'rPr')[0], this.colorOf) } : { ...WORD_RUN };
+    const pPr = pDef ? pDef.getElementsByTagNameNS(W, 'pPr')[0] : null;
+    if (!pDef) this.defaultsSpacing = { ...WORD_SPACING };
+    else if (pPr) {
+      const ddJc = firstChild(pPr, 'jc');
       if (ddJc) this.defaultsAlign = wVal(ddJc);
-      const ddBidi = pPr?.getElementsByTagNameNS(W, 'bidi')[0];
+      const ddBidi = pPr.getElementsByTagNameNS(W, 'bidi')[0];
       if (ddBidi) this.defaultsBidi = toggle(ddBidi);
-      const ddSp = pPr ? firstChild(pPr, 'spacing') : null;
+      const ddSp = firstChild(pPr, 'spacing');
       if (ddSp) this.defaultsSpacing = readSpacing(ddSp);
-      const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
+      const ddWc = firstChild(pPr, 'widowControl');
       if (ddWc) this.defaultsWidow = toggle(ddWc);
       this.defaultsParaRaw = readParaRaw(pPr);
     }
@@ -521,7 +530,7 @@ export class DocxStyles {
     // A file flagging no default style means the one Word names "Normal".
     if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
     // docDefaults hold for a paragraph of no style too: an empty default style carries them.
-    if (!this.defaultParaStyle && defs) {
+    if (!this.defaultParaStyle) {
       const normal = doc.createElementNS(W, 'w:style'), name = doc.createElementNS(W, 'w:name');
       for (const [k, v] of [['type', 'paragraph'], ['default', '1'], ['styleId', 'Normal']]) normal.setAttributeNS(W, `w:${k}`, v);
       name.setAttributeNS(W, 'w:val', 'Normal');
