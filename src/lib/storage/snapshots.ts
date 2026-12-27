@@ -80,11 +80,19 @@ export const keepUnstored = (next: Partial<Unstored>): Promise<unknown> => queue
   await idbWrite(db, STORE, (s) => s.put(record, UNSTORED));
 });
 export const readUnstored = (): Promise<Unstored | null> => queued(unstored).then((r) => (r ? { ...r, parts: r.parts ?? [] } : null));
-/** Drops that text, or with `keep` puts it among the versions. */
-export const dropUnstored = (keep?: Unstored | null): Promise<unknown> => queued((db) => idbWrite(db, STORE, (s) => {
-  if (keep?.doc) s.put({ ...keep.doc, parts: keep.parts }, keep.at);
-  s.delete(UNSTORED);
-}));
+/** Drops that text, once the storage holds it or a newer one. */
+export const dropUnstored = (): Promise<unknown> => queued((db) => idbWrite(db, STORE, (s) => { s.delete(UNSTORED); }));
+/** Puts it among the versions, read here: an earlier read without an answer looks like there is
+ *  none. Parts kept without a text go with `stored`, the one they belong to. */
+export const shelveUnstored = (stored?: () => Promise<object | null>): Promise<unknown> => queued(async (db) => {
+  const kept = await unstored(db);
+  if (!kept) return;
+  const doc = kept.doc ?? await stored?.();
+  await idbWrite(db, STORE, (s) => {
+    if (doc) s.put({ ...doc, parts: kept.parts ?? [] }, kept.at);
+    s.delete(UNSTORED);
+  });
+});
 
 /**
  * Take one, at most every EVERY_MS unless `now` asks for it, and thin the older ones

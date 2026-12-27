@@ -5,6 +5,20 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fakeIndexedDb } from '../fakeIdb';
 
+// A tab that ended takes its debounced write along: left running, it would store its older
+// document over the next one's. IndexedDB's own timers run on, as in the browser.
+let writes: ReturnType<typeof setTimeout>[] = [];
+const closeEditors = () => { writes.forEach(clearTimeout); writes = []; };
+beforeEach(() => {
+  const start = setTimeout;
+  vi.stubGlobal('setTimeout', (fn: () => void, ms?: number) => {
+    const id = start(fn, ms);
+    if (ms === 1000) writes.push(id);
+    return id;
+  });
+});
+afterEach(() => { closeEditors(); vi.unstubAllGlobals(); });
+
 describe('a full storage', () => {
   it('warns once, naming the other documents when the browser keeps some', async () => {
     localStorage.clear();
@@ -32,6 +46,7 @@ describe('a storage that refuses every write', () => {
   const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
   let room: () => void;
   const load = async () => {
+    closeEditors();
     vi.resetModules();
     return { save: await import('../../src/lib/storage/autosave'), scope: await import('../../src/lib/storage/docScope') };
   };
@@ -51,7 +66,7 @@ describe('a storage that refuses every write', () => {
     vi.stubGlobal('confirm', vi.fn(() => false));
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
-  afterEach(() => { room(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  afterEach(() => { room(); vi.restoreAllMocks(); });
 
   it('hands the stored document over at the start', async () => {
     localStorage.setItem('edentext-doc', JSON.stringify(doc('kept')));
@@ -195,6 +210,34 @@ describe('a storage that refuses every write', () => {
     (await import('../../src/lib/storage/autosave')).flushDocument();
     expect((await inNewTab(false)).header).toBe('"newest"');
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('makes what it could not read at the start a version instead of dropping it (text refused: %s)', async (text) => {
+    const idb = fakeIndexedDb();
+    vi.stubGlobal('indexedDB', { open: idb.open });
+    localStorage.setItem('edentext-doc', JSON.stringify(doc('older')));
+    const { save, scope } = await load();
+    fill(true, text ? '' : HEADER);
+    scope.docStore.setItem(HEADER, '"newer"');
+    if (text) save.saveDocument(() => doc('newer'));
+    save.flushDocument();
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
+    // The next start gets no answer the first time it asks.
+    await (await import('../../src/lib/storage/snapshots')).readUnstored();
+    let asked = 0;
+    vi.stubGlobal('indexedDB', { open: () => {
+      if (asked++) return idb.open();
+      const req: { error: Error; onerror?: () => void } = { error: new Error('no answer') };
+      queueMicrotask(() => req.onerror?.());
+      return req;
+    } });
+    sessionStorage.clear();
+    sessionStorage.setItem('edentext-tab-doc', '');
+    expect(await restart(false)).toEqual(doc('older'));
+    const { listSnapshots, readSnapshot, readUnstored } = await import('../../src/lib/storage/snapshots');
+    expect(await readUnstored()).toBeNull();
+    const kept = await Promise.all((await listSnapshots()).map(readSnapshot));
+    expect(kept).toEqual([{ ...doc(text ? 'newer' : 'older'), parts: [[HEADER, '"newer"']] }]);
   });
 
   it('asks nothing once the text was stored after all', async () => {

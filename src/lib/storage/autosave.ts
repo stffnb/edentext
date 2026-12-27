@@ -3,7 +3,7 @@
 import { t } from '../i18n/i18n.svelte';
 import { formatMoment } from './dateFormat.svelte';
 import { IDB_SRC, stashImages, putImages, restoreImages, isStored, withHeldImages } from './imageStore';
-import { dropUnstored, keepSnapshot, keepUnstored, listSnapshots, readSnapshot, readUnstored, type Parts, type Unstored } from './snapshots';
+import { dropUnstored, keepSnapshot, keepUnstored, listSnapshots, readSnapshot, readUnstored, shelveUnstored, type Parts, type Unstored } from './snapshots';
 import { BEHIND, docDisk, docKey, docStore, documentReplaced, onPartsChanged, onRefused, otherDocumentsStored, partsUnkept, retryUnkept, storeDocKey, takeParts, unkeptParts, volatile } from './docScope';
 import { onNotKept, storageBlocked, tabPrefs } from './prefs';
 import { collabKey, embedded } from '../embed/mode';
@@ -307,6 +307,15 @@ async function keepStored(raw: string, kept: Unstored): Promise<void> {
   } catch { /* unreadable: nothing to come back to */ }
 }
 
+// The stored text with its pictures, null where it is unreadable.
+async function wholeStored(raw: string | null): Promise<object | null> {
+  try {
+    const doc = raw && JSON.parse(raw) as object;
+    if (doc) await restoreImages(doc);
+    return doc || null;
+  } catch { return null; }
+}
+
 // What a full storage left behind is offered in place of the older document that is stored;
 // declined, it is a version like any other. Where none could be kept, the user is told.
 async function newerText(raw: string | null): Promise<object | null> {
@@ -316,15 +325,16 @@ async function newerText(raw: string | null): Promise<object | null> {
   const answered = tabPrefs.getItem(TAKEN_KEY) === String(kept?.at);
   tabPrefs.removeItem(TAKEN_KEY);
   if (!kept) {
+    if (was === '') void dropUnstored();
+    else void shelveUnstored(() => wholeStored(raw));
     if (was === null) return null;
-    void dropUnstored();
     behind.clear();
     // Parts a reload carried over (`docScope.ts`) are none the user misses.
     if (was === 'text' || (was && !partsUnkept())) requestAnimationFrame(() => alert(t().dialogs.olderDocumentShown));
     return null;
   }
   if (!answered && kept.doc && raw && !confirm(t().dialogs.openNewerText(formatMoment(kept.at), featureOn('versionHistory')))) {
-    await dropUnstored(kept);
+    await shelveUnstored();
     behind.clear();
     if (partsUnkept()) await reloadWith([], kept.at);
     return null;
@@ -365,7 +375,7 @@ export async function loadDocument(onLost?: () => void): Promise<object | null> 
     // and the versions the autosave kept aside are offered in its place.
     if (!raw || !confirm(t().dialogs.documentNotLoaded)) {
       if (raw) park(raw);
-      await dropUnstored(await readUnstored());
+      await shelveUnstored();
       behind.clear();
       const rescued = await offerSnapshot();
       if (!rescued) {
