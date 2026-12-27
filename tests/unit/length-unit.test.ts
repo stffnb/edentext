@@ -3,11 +3,11 @@
 // The measurement unit: one module converts, parses and formats every length field, and no
 // field shows centimetres of its own (a raw cm label, or a unit-labelled catalog text read
 // without `withUnit`).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import en from '../../src/lib/i18n/locales/en';
-import { LOCALES } from '../../src/lib/i18n/config';
+import { LOCALES, regionTag, type Locale } from '../../src/lib/i18n/config';
 import { defaultLengthUnit, formatLength, lengthAttrs, lengthUnit, parseLength, setLengthUnit } from '../../src/lib/i18n/lengthUnit.svelte';
 import { scaleMarks } from '../../src/lib/components/rulerScale';
 
@@ -16,6 +16,36 @@ describe('length unit', () => {
     expect(defaultLengthUnit('en-US')).toBe('in');
     expect(defaultLengthUnit('en-GB')).toBe('cm');
     expect(defaultLengthUnit('de-DE')).toBe('cm');
+  });
+
+  it('follows the language of the interface, not the browser alone', () => {
+    const langs = vi.spyOn(navigator, 'languages', 'get'), lang = vi.spyOn(navigator, 'language', 'get');
+    const unit = (browser: string[], ui: Locale) => {
+      lang.mockReturnValue(browser[0]);
+      langs.mockReturnValue(browser);
+      return defaultLengthUnit(regionTag(ui));
+    };
+    // What the browser says, the interface's language, the unit.
+    for (const [browser, ui, want] of [
+      [['en-US'], 'en', 'in'], [['en-US', 'en', 'de'], 'de', 'cm'], [['en-US'], 'de', 'cm'], [['en-US', 'es-US'], 'es', 'in'],
+      [['es-US'], 'es', 'in'], [['en-GB'], 'en', 'cm'], [['de-DE', 'de', 'en-US', 'en'], 'en', 'cm'], [['en'], 'en', 'cm'], [['fi-FI'], 'en', 'cm'],
+    ] as [string[], Locale, string][]) expect([browser, ui, unit(browser, ui)]).toEqual([browser, ui, want]);
+    vi.restoreAllMocks();
+  });
+
+  it('is cm once the interface is switched to German in an en-US browser, until a unit is picked', async () => {
+    expect(navigator.language).toBe('en-US');
+    localStorage.clear();
+    vi.resetModules();
+    const { setLocale } = await import('../../src/lib/i18n/i18n.svelte');
+    const m = await import('../../src/lib/i18n/lengthUnit.svelte');
+    expect(m.lengthUnit()).toBe('in');
+    await setLocale('de', false);
+    expect(m.lengthUnit()).toBe('cm');
+    m.setLengthUnit('in');
+    expect(m.lengthUnit()).toBe('in');
+    await setLocale('en', false);
+    vi.resetModules();
   });
 
   it('reads a typed suffix over the chosen unit, either decimal separator', () => {

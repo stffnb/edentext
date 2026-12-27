@@ -51,9 +51,20 @@ export function isLocale(value: string | null): value is Locale {
 const ZH_TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/;
 
 // navigator.language ('de-AT', 'en-GB', 'zh-TW', …) → a supported locale, default 'en'.
-export function resolveBrowserLocale(): Locale {
-  const tag = (navigator.language || 'en').toLowerCase();
+export const resolveBrowserLocale = (): Locale => localeOfTag(navigator.language || 'en');
+
+function localeOfTag(lang: string): Locale {
+  const tag = lang.toLowerCase();
   if (tag === 'zh' || tag.startsWith('zh-')) return ZH_TRADITIONAL.test(tag) ? 'zh-Hant' : 'zh-Hans';
   const base = tag.slice(0, 2);
   return isLocale(base) ? base : 'en';
+}
+
+/** The tag that says which region the interface's reader is in: the browser's own where the
+ *  interface is in its language, else one it lists for that language in the same region (a
+ *  German's list ends in en-US without a US reader behind it), else the bare language. */
+export function regionTag(ui: Locale): string {
+  if (typeof navigator === 'undefined') return ui;
+  const { language = '', languages = [] } = navigator, region = (tag: string) => /-([a-z]{2})$/i.exec(tag)?.[1];
+  return [language, ...languages.filter((tag) => region(tag) === region(language))].find((tag) => tag && localeOfTag(tag) === ui) ?? ui;
 }

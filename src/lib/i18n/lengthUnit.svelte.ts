@@ -2,7 +2,8 @@
 
 // The unit every length field and the rulers show: conversion, parsing and formatting
 // in one place. The model stays in cm (pt where it already was); only the display moves.
-import { t } from './i18n.svelte';
+import { locale, t } from './i18n.svelte';
+import { regionTag } from './config';
 import { formatDecimal, parseDecimal } from './number';
 import { prefs } from '../storage/prefs';
 import { hostDefaults } from '../storage/hostConfig.svelte';
@@ -22,8 +23,9 @@ const SUFFIX: Record<string, LengthUnit> = {
 
 const isUnit = (v: unknown): v is LengthUnit => LENGTH_UNITS.includes(v as LengthUnit);
 
-// Unset, the United States get inches and everyone else centimetres, as both products do.
-export function defaultLengthUnit(lang = typeof navigator === 'undefined' ? '' : navigator.language): LengthUnit {
+// Unset, the United States get inches and everyone else centimetres, as both products do;
+// an interface in another language than the browser's (a host's `locale`) has no such region.
+export function defaultLengthUnit(lang = regionTag(locale())): LengthUnit {
   return /-US$/i.test(lang) ? 'in' : 'cm';
 }
 
