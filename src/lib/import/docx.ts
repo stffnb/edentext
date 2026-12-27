@@ -6123,6 +6123,41 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
   return twip > 0 ? twipToCm(twip) : null;
 }
 
+// The grid's column widths in twips, null without a grid. A column it gives none (w:w is 0
+// then, ECMA-376 17.4.16) takes the widest w:tcW in it, as a fixed layout does
+// (17.18.87); what no cell states either shares the rest of the table.
+function gridWeights(tbl: Element, contentCm: number): number[] | null {
+  const cols = fcAll(fc(tbl, 'tblGrid') ?? tbl, 'gridCol').map((g) => Math.max(0, intAttr(g, W, 'w') ?? 0));
+  if (cols.length && cols.every(Boolean)) return cols;
+  const tblW = fc(fc(tbl, 'tblPr'), 'tblW'), content = cmToTwips(contentCm), pct = tblWidthFraction(tblW);
+  const declared = tblW && (tblW.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(tblW, W, 'w') ?? 0 : 0;
+  const total = pct != null ? content * pct : declared > 0 ? declared : content;
+  const stated: { col: number; span: number; w: number }[] = [];
+  let count = cols.length;
+  for (const tr of fcAll(tbl, 'tr')) {
+    let col = intAttr(fc(fc(tr, 'trPr'), 'gridBefore'), W, 'val') ?? 0;
+    for (const tc of fcAll(tr, 'tc')) {
+      const tcPr = fc(tc, 'tcPr'), tcW = fc(tcPr, 'tcW'), span = intAttr(fc(tcPr, 'gridSpan'), W, 'val') ?? 1;
+      const share = tblWidthFraction(tcW);
+      const w = share != null ? share * total : tcW && (tcW.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(tcW, W, 'w') ?? 0 : 0;
+      if (w > 0) stated.push({ col, span, w });
+      col += span;
+    }
+    if (!cols.length) count = Math.max(count, col + (intAttr(fc(fc(tr, 'trPr'), 'gridAfter'), W, 'val') ?? 0));
+  }
+  if (!stated.length) return cols.length ? cols.map((w) => w || 1) : null;
+  const out = Array.from({ length: count }, (_, i) => cols[i] ?? 0);
+  const open = new Set(out.flatMap((w, i) => (w ? [] : [i])));
+  for (const { col, span, w } of stated) if (span === 1 && open.has(col)) out[col] = Math.max(out[col], w);
+  const fill = (at: number[], w: number) => {
+    const free = at.filter((i) => out[i] === 0), rest = w - at.reduce((a, i) => a + (out[i] ?? 0), 0);
+    if (rest > 0) for (const i of free) out[i] = rest / free.length;
+  };
+  for (const { col, span, w } of stated) if (span > 1) fill(Array.from({ length: span }, (_, i) => col + i), w);
+  fill(out.map((_, i) => i), total);
+  return out.map((w) => Math.round(w || total / count));
+}
+
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
   // A nested table is no part of the outer one's style.
   const outer = ctx.cellLists;
@@ -6189,9 +6224,7 @@ function docxCellPadding(tbl: Element, styleId: string | null, ctx: Ctx): CellPa
 }
 
 function buildTable(tbl: Element, ctx: Ctx): Node | null {
-  const grid = fc(tbl, 'tblGrid');
-  const weights = grid ? fcAll(grid, 'gridCol').map((g) => Math.max(1, intAttr(g, W, 'w') ?? 1)) : null;
-  const useWeights = weights && weights.length ? weights : null;
+  const useWeights = gridWeights(tbl, ctx.cellWidthCm ?? columnWidthCm(ctx));
 
   const styleEl = fc(fc(tbl, 'tblPr'), 'tblStyle');
   const styleId = styleEl ? wVal(styleEl) : null;

@@ -34,6 +34,22 @@ describe('the table grid', () => {
     expect(rows[0].content[1].attrs.borderRight).toBeUndefined();
   });
 
+  it('gives a grid column without a width the one its cells prefer', () => {
+    const grid = (cols: string, rows: string, tblW = '<w:tblW w:w="8000" w:type="dxa"/>') => tables(docxOf(
+      `<w:tbl><w:tblPr>${tblW}</w:tblPr>${cols}${rows}</w:tbl><w:p/>`))[0].content.at(-1).content.flatMap((c: N) => c.attrs.colwidth);
+    const w = (v: number, type = 'dxa') => `<w:tcW w:w="${v}" w:type="${type}"/>`, tr = (inner: string) => `<w:tr>${inner}</w:tr>`;
+    const bare = (n: number) => `<w:tblGrid>${'<w:gridCol/>'.repeat(n)}</w:tblGrid>`;
+    const shares = (got: number[]) => got.map((v) => Math.round((v / got.reduce((a, b) => a + b, 0)) * 100));
+    // A quarter for the first, the rest for the one that states nothing; a spanning row says no more.
+    expect(shares(grid(bare(2), tr(tc('t', '<w:gridSpan w:val="2"/>')) + tr(tc('a', w(1250, 'pct')) + tc('b'))))).toEqual([25, 75]);
+    expect(shares(grid(bare(3), tr(tc('t', `${w(6000)}<w:gridSpan w:val="2"/>`) + tc('c')) + tr(tc('a', w(1000)) + tc('b') + tc('c'))))).toEqual([13, 63, 25]);
+    expect(shares(grid('', tr(tc('a', w(2000)) + tc('b', w(6000)))))).toEqual([25, 75]);
+    expect(shares(grid('<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="0"/></w:tblGrid>', tr(tc('a', w(5000)) + tc('b', w(6000)))))).toEqual([25, 75]);
+    // A grid that states its widths stands.
+    expect(shares(grid('<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>', tr(tc('a', w(2000)) + tc('b', w(6000)))))).toEqual([50, 50]);
+    expect(shares(grid(bare(2), tr(tc('a') + tc('b'))))).toEqual([50, 50]);
+  });
+
   it('keeps the cells a content control wraps, around a cell or a whole row', () => {
     const sdt = (inner: string) => `<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
     const [table] = tables(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
