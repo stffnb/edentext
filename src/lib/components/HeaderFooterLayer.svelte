@@ -10,6 +10,7 @@
   import { setChapterStarts, setPageLabels, pageFieldText, zoneOpened } from '../editor/extensions/pageField';
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
+  import { RESTRICTION_BYPASS } from '../editor/extensions/editRestriction';
   import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
   import { RECORDING } from '../editor/extensions/trackChanges';
   import { ZONE_SETTLED, connectZones } from '../editor/zoneReview';
@@ -355,7 +356,7 @@
     bump();
     return {
       update([, next]: [string, HfDoc]) {
-        if (next !== doc) ed.commands.setContent((doc = next) as Content, { emitUpdate: false });
+        if (next !== doc) ed.chain().setMeta(RESTRICTION_BYPASS, true).setContent((doc = next) as Content, { emitUpdate: false }).run();
       },
       destroy() {
         mo.disconnect();

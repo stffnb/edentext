@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { ROOT, MOD, collectErrors } from '../browser.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
@@ -156,6 +156,17 @@ export async function checkReadOnly(browser, { port, check, pageErrors, log = ()
     const after = differing(before, await read('odt'));
     const last = await page.evaluate(() => events.filter((e) => e.startsWith('dirty')).at(-1));
     check(/LATE/.test(before['styles.xml']) && !after.length && last === 'dirty true', `embed readOnly: switched on, a header being typed is kept and still unsaved, and nothing follows (${after}; ${last})`);
+    // A closed header follows the host's next document too: the same file, its header reworded.
+    const files = unzipSync(new Uint8Array(Buffer.from(docx, 'base64')));
+    for (const n of Object.keys(files)) if (/header\d*\.xml$/.test(n)) files[n] = strToU8(strFromU8(files[n]).replace('Header text', 'LATER text'));
+    await page.evaluate((b) => window.open_(b, 'all.docx'), docx);
+    await page.evaluate(() => ed.configure({ readOnly: true }));
+    await settle(frame);
+    await page.evaluate((b) => window.open_(b, 'later.docx'), Buffer.from(zipSync(files)).toString('base64'));
+    await settle(frame);
+    check(await frame.evaluate(() => document.querySelector('.paper').textContent.includes('LATER')), 'embed readOnly: the next file shows its own header');
+    await page.evaluate(() => ed.configure({ readOnly: false }));
+
     await page.evaluate(() => ed.newDocument('new.odt'));
     check(await frame.evaluate(() => document.querySelector('.tiptap').textContent.trim() === ''), 'embed readOnly: the host starts an empty document');
   } finally {
