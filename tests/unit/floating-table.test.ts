@@ -226,6 +226,22 @@ describe("a floating table's place across the page", () => {
     }
   });
 
+  // One of more rows than a few that leaves no text beside it goes on over the pages in Word.
+  it('a long one over the whole line lies in the flow and saves as it was read', async () => {
+    const long = (n: number, place: string, w: number) => docxOf(`<w:p><w:r><w:t>Above</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" ${place}/><w:tblW w:w="${w}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${w}"/></w:tblGrid>`
+      + `<w:tr><w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>r</w:t></w:r></w:p></w:tc></w:tr>`.repeat(n) + '</w:tbl><w:p><w:r><w:t>Below</w:t></w:r></w:p>');
+    const at = 'w:vertAnchor="text" w:tblpX="-72" w:tblpY="1"';
+    const kinds = (bytes: Uint8Array) => (importDocx(bytes).content as N).content.map((b: N) => (find(b, 'textBox') ? 'frame' : b.type));
+    const wide = long(12, at, 9000);
+    expect(kinds(wide)).toEqual(['paragraph', 'table', 'paragraph']);
+    const saved = await buildDocx(importDocx(wide).content as N);
+    expect(strFromU8(unzipSync(saved)['word/document.xml'])).toMatch(/<w:tblpPr(?=[^>]*w:vertAnchor="text")(?=[^>]*w:tblpX="-72")(?=[^>]*w:tblpY="1")/);
+    expect(kinds(saved)).toEqual(['paragraph', 'table', 'paragraph']);
+    for (const [n, place, w] of [[3, at, 9000], [12, at, 5000], [12, 'w:vertAnchor="page" w:tblpY="1"', 9000], [12, 'w:vertAnchor="text" w:tblpY="600"', 9000]] as const) {
+      expect(kinds(long(n, place, w))).toContain('frame');
+    }
+  });
+
   it('keeps its name on a save from the running editor, which notes the line it stands at', async () => {
     const { Editor } = await import('@tiptap/core');
     const { extensions } = await import('../../src/lib/editor/extensions');

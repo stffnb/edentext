@@ -22,6 +22,10 @@ CSS queues floats of one side behind each other: a later frame whose line an ear
 
 ## A floating table
 
+A long one (over ten rows) that starts at its paragraph and leaves no inch beside it lies in the
+flow instead (`fillsLine`, `import/docx.ts`): it goes on over the pages as in Word, which a frame
+cannot, and keeps its `w:tblpPr` for the save.
+
 A table Word takes out of the flow (`w:tblpPr` — every cover-page layout has one) is a **frame
 holding nothing but that table**, as LibreOffice keeps one: the blocks after it start where the
 table does, and text wraps beside it. A table beside a float narrows to the space left

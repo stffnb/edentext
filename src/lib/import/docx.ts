@@ -1478,7 +1478,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       breakPending = false;
       flush();
       if (kind === 'body' || kind === 'zone') {
-        const floated = floatingTableBox(el, ctx);
+        const floated = kind === 'body' && fillsLine(el, ctx) ? null : floatingTableBox(el, ctx);
         if (floated) { floatBoxes.push({ box: floated, at: out.length }); continue; }
         // A table in a columns section fills its column, so it is measured against one.
         const outerCm = ctx.contentWidthCm;
@@ -6052,6 +6052,19 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   const raw = table.attrs?.docxRaw as TableRawEl[] | undefined;
   if (raw) table.attrs!.docxRaw = keyTableRaw(raw, tableRawKeys(table, attrs));
   return { type: 'textBox', attrs, content: [table] };
+}
+
+// Whether a long floating table starts at its paragraph and leaves no text the inch Word wants
+// beside it: it lies as one in the flow, which goes on over the pages, as Word's floating one.
+// A short one stays a frame, whose wrap can be set.
+function fillsLine(tbl: Element, ctx: Ctx): boolean {
+  const pos = fc(fc(tbl, 'tblPr'), 'tblpPr');
+  if (!pos || fcAll(tbl, 'tr').length <= 10 || pos.getAttributeNS(W, 'vertAnchor') !== 'text' || pos.getAttributeNS(W, 'tblpYSpec')) return false;
+  const y = intAttr(pos, W, 'tblpY') ?? 0, textCm = columnWidthCm(ctx), widthCm = floatTableWidthCm(tbl, textCm);
+  if (y < 0 || y > 20 || !widthCm) return false;
+  const { side, xCm } = floatTableX(pos, widthCm, textCm, ctx);
+  const left = side === 'left' ? xCm ?? 0 : textCm - widthCm - (xCm ?? 0);
+  return Math.max(left, textCm - left - widthCm) < 2.54;
 }
 
 // Where a floating table stands across the page: its left edge from the text column's, null
