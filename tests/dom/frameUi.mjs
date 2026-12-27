@@ -18,6 +18,21 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   const undoAll = async (steps) => { for (let i = 0; i < steps; i++) { await page.keyboard.press(`${MOD}+z`); await quiet(120); } await quiet(); };
   const near = (a, b) => Math.abs(parseFloat(a) - parseFloat(b)) < 0.06;
 
+  // A block of side-wrapped frames alone is one line high, as an empty one; behind text they add none.
+  {
+    const frames = ['left', 'right'].flatMap((wrap) => [{ type: 'image', attrs: { src: PNG, width: 40, height: 60, wrap } }, { type: 'textBox', attrs: { width: 40, height: 60, wrap }, content: [para('B')] }]);
+    const block = (...content) => ({ type: 'paragraph', attrs: { textAlign: 'left' }, content });
+    // Text that all but fills the line, too.
+    const texts = [5, 60, 76, 80, 84, 88].map((n) => ({ type: 'text', text: 'a'.repeat(n) }));
+    const heights = async (blocks) => { await load({ type: 'doc', content: blocks.flatMap((b) => [b, para('x'), para('x'), para('x'), para('x')]) });
+      return ed(`return [...ed.view.dom.children].filter((_, i) => i % 5 === 0).map((e) => Math.round(e.getBoundingClientRect().height));`); };
+    const alone = await heights([block(), ...frames.map((f) => block(f)), block(...frames)]);
+    const bare = await heights(texts.map((t) => block(t))), beside = [];
+    for (const f of frames) beside.push(await heights(texts.map((t) => block(t, f))));
+    const oneLine = beside.every((h) => h.every((v, i) => v === bare[i]));
+    check(alone.every((h) => h === alone[0]) && oneLine, `a paragraph of side-wrapped frames alone is a line high (${alone.join(' ')}), and behind text they add none (${bare.join(' ')} | ${beside.map((h) => h.join(' ')).join(' | ')})`);
+  }
+
   // The floating picture toolbar: every field of its menus, a wrap and a stacking choice.
   {
     const pic = (alt, attrs) => ({ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt, ...attrs } });

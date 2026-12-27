@@ -2588,6 +2588,13 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap :not(br):not([data-pdf-marker]):not(:has(br:last-child)) + br.ProseMirror-trailingBreak {
   display: none;
 }
+/* A block of side-wrapped frames alone has its paragraph mark's line; Firefox opens it for
+   the BR only. Behind text the BR stands at the end of a line there is. */
+@supports (-moz-appearance: none) {
+  .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-band-lineless]) > :is(.image-node, .textbox-node):is([data-wrap='left'], [data-wrap='right']) + br.ProseMirror-trailingBreak {
+    display: inline;
+  }
+}
 
 /* A block ProseMirror ends with a shown trailing-break BR — an empty one, or one ending
    in a hard break, bare or in its run's marks — has its last line before that BR, not after
