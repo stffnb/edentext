@@ -64,7 +64,7 @@ function placeIn(block: El, copy: El): void {
     const span = wrapped(spot.node, spot.at, spot.at + 1);
     for (const a of LOOK) if (tab.hasAttribute(a)) span.setAttribute(a, tab.getAttribute(a)!);
     // A segment reaching past the line's end is laid out short of it and drawn further on.
-    const over = tab.style.marginRight.startsWith('-') ? tab.style.marginRight.slice(1) : '';
+    const over = tab.style.left;
     if (!over) continue;
     const into = textNodes(copy);
     for (const n of into.slice(into.indexOf(span.firstChild as Text) + 1)) {

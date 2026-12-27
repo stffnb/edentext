@@ -31,7 +31,7 @@ const noted = (i) => body(1).replace('</w:p>', `<w:r><w:footnoteReference w:id="
 const frame = '<w:framePr w:w="3402" w:h="1701" w:hRule="exact" w:hSpace="142" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1134" w:y="1134"/>';
 
 // A4, 3 cm above and below the text, 2 cm beside it; `zones` as [kind, type, xml].
-function docx(content, zones, mirror = false) {
+export function docx(content, zones, mirror = false) {
   const part = (i) => `${zones[i][0]}${i}.xml`;
   const files = {
     // Its own paragraph defaults, or Word's spacing would stand in for the ones left out.
