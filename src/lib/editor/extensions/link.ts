@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { getMarkRange } from '@tiptap/core';
 import LinkBase from '@tiptap/extension-link';
+import type { Mark } from '@tiptap/pm/model';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform';
 import { changedRanges } from './spellCheck';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { shortcutKeymap } from '../shortcutKeymap';
+import { isLinkStyle } from '../../styles/productStyles';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 
 // Event the toolbar listens for to open the link dialog (Ctrl/Cmd+K). The extension
@@ -28,6 +31,24 @@ function tracedLinks(tr: Transaction, trs: readonly Transaction[], state: Editor
   };
   const out = state.tr;
   for (const step of tr.steps) if (!(step instanceof AddMarkStep && !isNew(step.from, step.to))) out.step(step);
+  return out;
+}
+
+// The linked runs of the selection, or of the link at the caret, that look like a link by
+// their character style. Struck text keeps its link while recording, so its look too.
+function styledLinks({ doc, selection, schema }: EditorState): { from: number; to: number; mark: Mark }[] {
+  const { link } = schema.marks, out: { from: number; to: number; mark: Mark }[] = [];
+  const at = selection.empty ? getMarkRange(selection.$from, link) : undefined;
+  for (const [from, to] of at ? [[at.from, at.to]] : selection.ranges.map((r) => [r.$from.pos, r.$to.pos])) {
+    doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isInline || !link.isInSet(node.marks)) return true;
+      const mark = node.marks.find((m) => m.type.name === 'charStyle' && isLinkStyle(m.attrs.name));
+      if (mark && !(recordChanges() && node.marks.some((m) => m.type.name === 'deletion'))) {
+        out.push({ from: Math.max(pos, from), to: Math.min(pos + node.nodeSize, to), mark });
+      }
+      return true;
+    });
+  }
   return out;
 }
 
@@ -60,6 +81,20 @@ export const Link = LinkBase.configure({
         parseHTML: (el: HTMLElement) => el.getAttribute(`data-link-${name}`),
         renderHTML: (attrs: Record<string, unknown>) => (attrs[name] ? { [`data-link-${name}`]: String(attrs[name]) } : {}),
       }])),
+    };
+  },
+  // A link's look in a file is a character style beside it, which goes with the link; it
+  // goes second, so that a recorded change strikes the text with both.
+  addCommands() {
+    const base = this.parent?.() ?? {};
+    return {
+      ...base,
+      unsetLink: () => (props) => {
+        const styled = styledLinks(props.state);
+        if (!base.unsetLink?.()(props)) return false;
+        if (props.dispatch) for (const { from, to, mark } of styled) props.tr.removeMark(from, to, mark);
+        return true;
+      },
     };
   },
   // Autolinking reads only typed or pasted text, and its changed-range walk is quadratic

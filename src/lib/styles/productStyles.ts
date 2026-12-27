@@ -59,5 +59,11 @@ export function isProductStyle(family: 'paragraph' | 'character' | 'list', name:
   return isWordStyle(family, name) || (family === 'paragraph' ? ODF_PARAGRAPH : family === 'character' ? ODF_CHARACTER : LIST).test(name);
 }
 
+// Beside both products' own: an exporter's numbered copies ("Hyperlink.0").
+const LINK = re('(followed ?)?hyperlink(\\.\\d+)?|smart (hyperlink|link)( ?\\d+)?|(visited )?internet link');
+
+/** Whether a character style is the look of a link, which goes with the link. */
+export const isLinkStyle = (name: unknown): boolean => typeof name === 'string' && LINK.test(name.replace(/ \(WW\)$/, ''));
+
 /** The registry's built-ins that inherit from Heading, and Heading itself. */
 export const inHeadingFamily = (name: string): boolean => /^(Heading( \d+)?|Title|Subtitle)$/.test(name);

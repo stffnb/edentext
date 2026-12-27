@@ -2,12 +2,14 @@
 
 // Hyperlinks through import and export: which ones survive, and as what.
 import { describe, it, expect } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { docWith, openAndSave } from '../docxAudit';
-import { docxOf } from '../docxFixture';
+import { docxOf, roundTrips } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 
 // Word paints a hyperlink through its Hyperlink character style, so a run carrying none
@@ -99,5 +101,33 @@ describe('what a link says beside its address', () => {
     all(importDocx((await openAndSave(odt.bytes)).bytes), null);
     if (hasXmllint) expect(validateDocx(docx.files).join('\n')).toBe('');
     expect(new TextDecoder().decode(odt.files['content.xml'])).not.toMatch(/[\uE046\uE047]/);
+  });
+});
+
+// A file's blue underlined link is a character style beside the link: Word names it in
+// English whatever the ids, other programs have names of their own.
+describe('removing a link', () => {
+  const style = (id: string, name: string) => `<w:style w:type="character" w:styleId="${id}"><w:name w:val="${name}"/><w:rPr><w:color w:val="0000FF"/><w:u w:val="single"/></w:rPr></w:style>`;
+  const styles = style('Lienhypertexte', 'Hyperlink') + style('BesuchterLink', 'FollowedHyperlink') + style('InternetLink', 'Internet Link') + style('Mine', 'Mine');
+  const run = (id: string, own = '') => `<w:r><w:rPr><w:rStyle w:val="${id}"/>${own}</w:rPr><w:t>${id}</w:t></w:r>`;
+  const linked = (id: string, own = '') => `<w:hyperlink w:anchor="a">${run(id, own)}</w:hyperlink><w:r><w:t xml:space="preserve"> and </w:t></w:r>`;
+  const file = importDocx(docxOf(`<w:p>${linked('Lienhypertexte')}${linked('BesuchterLink', '<w:b/>')}${linked('InternetLink', '<w:color w:val="FF0000"/>')}${linked('Mine')}${run('Lienhypertexte')}</w:p>`, { styles }));
+  const looks = (d: any) => texts(d).filter((n) => n.marks?.length).map((n) => [n.text, n.marks!.map((m) => m.attrs?.name ?? m.attrs?.color ?? m.type).sort().join()]);
+
+  it.each([['the text', extensions], ['a header', zoneExtensions()]] as const)('takes the look of the link along in %s, in one step, and leaves what is set on the text', async (_where, exts) => {
+    const e = new Editor({ element: document.createElement('div'), extensions: [...exts], content: file.content as any });
+    const before = e.getJSON();
+    e.chain().selectAll().unsetLink().run();
+    const after = [['BesuchterLink', 'bold'], ['InternetLink', '#FF0000'], ['Mine', 'Mine'], ['Lienhypertexte', 'Hyperlink']];
+    expect(looks(e.getJSON())).toEqual(after);
+    for (const back of await roundTrips(e.getJSON(), file.styles)) expect(looks(back)).toEqual(after);
+    // A header's steps are undone by the body's stack.
+    if (e.commands.undo) { e.commands.undo(); expect(e.getJSON()).toEqual(before); }
+    else e.commands.setContent(before);
+    // At a caret in it, the whole of the link and only that one; what is typed there is plain.
+    e.chain().setTextSelection(4).unsetLink().run();
+    e.commands.insertContent('x');
+    expect(looks(e.getJSON())[0]).toEqual(['BesuchterLink', 'FollowedHyperlink,bold,link']);
+    e.destroy();
   });
 });

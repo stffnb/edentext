@@ -254,6 +254,7 @@ const replaceAll = (term: string, by: string, useRegex = false): Act[] => [
 const REPLACED = '<p>foo one foo</p><ul><li><p>two foo</p></li></ul><table><tbody><tr><td><p>foo</p></td></tr></tbody></table><p>foo</p>';
 
 const LINKED = '<p>one <a href="https://a.example/">two <strong>three</strong></a> four</p><p>five</p>';
+const STYLED_LINK = '<p>one <a data-plain href="https://a.example/"><span data-char-style="Hyperlink">two <strong>three</strong></span></a> four</p>';
 const linkOn = (from: number, to: number, href: string): Act[] => [(e) => select(e, from, to), (e) => e.commands.setLink({ href })];
 
 export const CASES: [string, string, Act[]][] = [
@@ -261,6 +262,8 @@ export const CASES: [string, string, Act[]][] = [
   ['another address on a link', LINKED, linkOn(5, 14, 'https://b.example/')],
   ['a link over text and a link in it', LINKED, linkOn(3, 17, 'https://b.example/')],
   ['a link taken off', LINKED, [(e) => select(e, 7), (e) => e.chain().extendMarkRange('link').unsetLink().run()]],
+  ['a link with a style of its own taken off', STYLED_LINK, [(e) => select(e, 7), (e) => e.chain().extendMarkRange('link').unsetLink().run()]],
+  ['part of a link with a style of its own taken off', STYLED_LINK, [(e) => select(e, 6, 11), (e) => e.commands.unsetLink()]],
   ['a link taken off, then set again', LINKED, [(e) => select(e, 5, 14), (e) => e.commands.unsetLink(), ...linkOn(5, 14, 'https://b.example/').slice(1)]],
   ['pictures alone in cells cleared', grid([IMG, IMG], ['c', 'd']), [cells(0, 1), (e) => deleteCellSelection(e.state, e.view.dispatch)]],
   ['a cell of one picture cleared', grid([IMG, 'b'], ['', 'd']), [cells(0, 0), (e) => e.commands.deleteSelection()]],
