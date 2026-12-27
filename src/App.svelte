@@ -2877,6 +2877,8 @@
       const mod = e.ctrlKey || e.metaKey;
       const edits = mod ? /^[vxzy]$/i.test(e.key) : !e.altKey && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete');
       if (!edits) return;
+      // WebKit goes back a page on Backspace outside a field, an embedding host's page included.
+      if (e.key === 'Backspace') e.preventDefault();
       readerNudge = true;
       clearTimeout(timer);
       timer = setTimeout(() => (readerNudge = false), 3000);
