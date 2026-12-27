@@ -511,7 +511,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const defaultStyleId = styles.defaultParagraphStyle();
   const paragraphStyles = [...styles.namedParagraphStyles()];
   const twoQuotes = paragraphStyles.some(([id]) => /^Quotations?$/i.test(id));
-  for (const [id, def] of paragraphStyles) styleNames.set(id, twoQuotes && /^Quote$/i.test(id) ? def.name || id : registryName(id, def.name, id === defaultStyleId));
+  for (const [id, def] of paragraphStyles) styleNames.set(id, twoQuotes && /^Quote$/i.test(id) ? def.name || id : registryName(id, def.name, id === defaultStyleId, styles.headingStyleLevel(id)));
   const charStyleNames = styles.namedCharacterStyles();
   const body = docDoc.getElementsByTagNameNS(W, 'body')[0];
   if (!body) throw new Error(en.importError.docxNoBody);
@@ -1632,7 +1632,7 @@ function paragraphNum(el: Element, ctx: Ctx): { numId: number; ilvl: number } | 
   // its chapter numbering's item; only a list the paragraph names itself counts.
   const sid = ps ? wVal(ps) : null;
   const styleOl = sid ? ctx.styles.styleOutlineLvl(sid) : null;
-  if (!(sid && (/^Heading\s?(10|[1-9])$/i.test(sid) || (styleOl != null && styleOl >= 0 && styleOl <= 8)))) np ??= styleNp;
+  if (!(sid && (ctx.styles.headingStyleLevel(sid) || (styleOl != null && styleOl >= 0 && styleOl <= 8)))) np ??= styleNp;
   return np && np.numId !== 0 ? np : null; // numId 0 = "no list"
 }
 
@@ -2040,10 +2040,9 @@ function styleIdOf(ppr: Element | null, ctx: Ctx): string | null {
 // Word's own names for the standard styles map onto the editor's registry names.
 // `isDefault` marks the document's default paragraph style (Word calls it Normal,
 // LibreOffice writes styleId "Standard" with the name "Normal").
-function registryName(id: string, wordName: string, isDefault: boolean): string {
+function registryName(id: string, wordName: string, isDefault: boolean, heading: number | null): string {
   if (isDefault || id === 'Normal' || /^normal$/i.test(wordName)) return DEFAULT_STYLE;
-  const heading = /^Heading\s?(10|[1-9])$/i.exec(id) ?? /^heading\s?(10|[1-9])$/i.exec(wordName);
-  if (heading) return `Heading ${heading[1]}`;
+  if (heading) return `Heading ${heading}`;
   if (/^Title$/i.test(id)) return 'Title';
   if (/^Subtitle$/i.test(id)) return 'Subtitle';
   if (/^Quote$/i.test(id) || /^Quotations?$/i.test(id)) return 'Quotations';
@@ -2242,12 +2241,11 @@ const W14_OFFS = ['textOutline', 'textShadow', 'textGlow'] as const;
 // Word keeps chapter numbering as one multilevel numbering the heading styles point at
 // (w:numPr on the style, w:pStyle in the level). Level N is whatever "Heading N" uses.
 function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
-  const byName = new Map<string, string>();
-  for (const [id, def] of ctx.styles.namedParagraphStyles()) byName.set(def.name.toLowerCase().replace(/\s+/g, ''), id);
+  const styleOf = new Map([...ctx.styles.namedParagraphStyles().keys()].map((id) => [ctx.styles.headingStyleLevel(id), id]));
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
-    const styleId = byName.get(`heading${level}`) ?? `Heading${level}`;
+    const styleId = styleOf.get(level) ?? `Heading${level}`;
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
     // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
@@ -3055,11 +3053,11 @@ function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
   if (Number.isFinite(n) && n >= 0 && n <= 8) return clamp(n + 1);
   const ps = fc(ppr, 'pStyle');
   // Earlier exports wrote level 10's heading with a 9 beside its Heading10 style.
-  if (n === 9 && !/^Heading\s?10$/i.test((ps && wVal(ps)) ?? '')) return null;
+  if (n === 9 && ctx.styles.headingStyleLevel(ps && wVal(ps)) !== 10) return null;
   const id = ps ? wVal(ps) : null;
   if (id) {
-    const m = /^Heading\s?(10|[1-9])$/i.exec(id);
-    if (m) return clamp(parseInt(m[1], 10));
+    const own = ctx.styles.headingStyleLevel(id);
+    if (own) return own;
     const ol = ctx.styles.styleOutlineLvl(id);
     if (ol != null && ol >= 0 && ol <= 8) return clamp(ol + 1);
   }
@@ -4043,8 +4041,7 @@ function styleRefLevel(name: string, ctx: Ctx): number | null | undefined {
   const [level] = levels;
   if (levels.size === 1 && level !== undefined) return Number(level) + 1;
   // A heading style without an outline level of its own still means its level.
-  const heading = /^heading\s*(\d)$/i.exec(name.trim()) ?? /^heading(\d)$/i.exec(id);
-  return heading ? Number(heading[1]) : null;
+  return ctx.styles.headingStyleLevel(id);
 }
 
 // A numbered or short-name citation's brackets are its style's in Word, so they come back

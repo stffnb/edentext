@@ -851,10 +851,27 @@ export class DocxStyles {
     return this.styleOutlineLvl(this.basedOn.get(styleId) ?? null, seen);
   }
 
+  // The level of a built-in heading style. Its w:name says which, the id is a mere handle: beside
+  // somebody's own "Heading1" Word gives "heading 1" the id Heading10. The id counts, or a name
+  // without the space, only where no style has the level's name.
+  headingStyleLevel(styleId: string | null | undefined): number | null {
+    if (!styleId) return null;
+    const names = this.base.paraStyleNames, name = names.get(styleId) ?? '';
+    const own = /^heading (10|[1-9])$/i.exec(name);
+    if (own) return Number(own[1]);
+    const loose = /^Heading\s?(10|[1-9])$/i.exec(styleId) ?? /^heading(10|[1-9])$/i.exec(name);
+    if (!loose) return null;
+    this.base.headingNames ??= new Set([...names.values()].map((n) => n.toLowerCase()));
+    return this.base.headingNames.has(`heading ${loose[1]}`) ? null : Number(loose[1]);
+  }
+  private headingNames: Set<string> | null = null;
+
   // The id of the paragraph style a field names by w:name or id, else null.
   namedStyleId(name: string): string | null {
     const want = name.trim().toLowerCase();
-    for (const [id, n] of this.paraStyleNames) if (n.toLowerCase() === want || id.toLowerCase() === want) return id;
+    const all = [...this.paraStyleNames];
+    const found = all.find(([, n]) => n.toLowerCase() === want) ?? all.find(([id]) => id.toLowerCase() === want);
+    if (found) return found[0];
     return null;
   }
 
