@@ -96,7 +96,7 @@ export const CASES = {
   'a heading of a level HTML has no tag for starts a page and stays with the next block': {
     docx: { styles: [6, 7, 10].map((n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:keepNext/><w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`).join(''),
       body: p(run('ONE')) + p(run('SEVEN'), '<w:pStyle w:val="Heading7"/><w:pageBreakBefore/>') + p(run('TEN'), '<w:pStyle w:val="Heading10"/><w:pageBreakBefore/>')
-        + [6, 7, 10].map((n) => p(run(`F${n}`), `<w:pageBreakBefore/><w:spacing w:before="13400"/>`) + p(run(`K${n}`), `<w:pStyle w:val="Heading${n}"/>`)
+        + [6, 7, 10].map((n) => p(run(`F${n}`), `<w:pageBreakBefore/><w:spacing w:after="13150"/>`) + p(run(`K${n}`), `<w:pStyle w:val="Heading${n}"/>`)
           + p(run(`N${n}`), '<w:spacing w:before="200"/>')).join('') },
     at: { ONE: [1, 25, null], SEVEN: [2, 25, 24.7], TEN: [3, 25, 24.7], K6: [5, 25, 24.7], K7: [7, 25, 24.7], K10: [9, 25, 24.7] },
   },
