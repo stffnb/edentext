@@ -303,6 +303,10 @@ export const STROKED = {
   formControl: ['M2 4.5h5v5H2z', 'M3.2 7 4.3 8.1 6 5.6', 'M9 7h5', 'M2 12.5h12'],
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
+  // A folder with lines of text: an AutoText category.
+  autoTextCategory: ['M1.75 3.25h4.5l1.5 1.75h6.5v8.25H1.75z', 'M4.25 7.75h7.5M4.25 10.25h5'],
+  // A docked pane with a tree of entries: AutoText and templates.
+  textLibrary: ['M1.75 2.5h12.5v11H1.75z', 'M8.25 2.5v11', 'M3.5 5h1.25M4.75 7.5h2M4.75 10h2M3.5 5v5h1.25M3.5 7.5h1.25'],
   // A shaded slot in a line of text, braces round it: a field the document fills in.
   dataSource: ['M3 4c0-1.1 2.2-2 5-2s5 .9 5 2-2.2 2-5 2-5-.9-5-2z', 'M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4', 'M3 8c0 1.1 2.2 2 5 2s5-.9 5-2'],
   mergeField: ['M2 4.5h12v8H2z', 'M2 4.5 8 9l6-4.5'],
@@ -432,7 +436,7 @@ export function pinnedStroke(size: number): number {
 export const MIRRORED: ReadonlySet<IconName> = new Set<IconName>([
   'chevronRight', 'chevronLeft', 'undo', 'redo', 'bulletList', 'orderedList', 'checklist', 'indentMore', 'indentLess',
   'lineSpacing', 'toc', 'tocLevels', 'headingNumbering', 'crossRef', 'trackChanges', 'wordCount',
-  'hyphenation', 'quickParts', 'caption', 'footnote', 'endnote', 'header', 'footer', 'recordFirst', 'recordLast',
+  'hyphenation', 'quickParts', 'textLibrary', 'autoTextCategory', 'caption', 'footnote', 'endnote', 'header', 'footer', 'recordFirst', 'recordLast',
 ]);
 
 // Paths of a mirrored glyph that keep their own handedness, as digits must.

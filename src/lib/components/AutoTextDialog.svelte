@@ -5,6 +5,7 @@
   import { tick, untrack } from 'svelte';
   import { autoTextPreview, categoryNamed, groupEntries, searchEntries } from '../storage/autoText';
   import { addAutoText, autoTextEntries, autoTextLimited, autoTextLoaded, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
+  import { moveCategory } from '../storage/autoTextCategories';
   import { AUTOTEXT_FILE_MAX } from '../storage/autoTextLimits';
   import { autoTextFile, readAutoTextFile } from '../storage/autoTextFile';
   import { autoTextFromSelection, insertAutoTextEntry } from '../editor/autoTextContent';
@@ -174,11 +175,8 @@
     reveal(entry.id);
   }
 
-  // A category is what its entries say: renaming or deleting it changes each of them, those
-  // the search leaves out too.
-  const idsIn = (category: string) => autoTextEntries().filter((e) => e.category === category).map((e) => e.id);
   async function moveAll(from: string, to: string) {
-    if (await stored(updateAutoText(idsIn(from), { category: to })) && picked) reveal(picked);
+    if (await stored(moveCategory(from, to)) && picked) reveal(picked);
     await tick();
     if (!dialogEl?.contains(document.activeElement)) searchEl?.focus();
   }

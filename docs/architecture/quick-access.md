@@ -35,11 +35,16 @@ once a frame at most.
 - A press on the bar leaves the focus where it is, so the panel must close on Escape anywhere
   (`popover`). By keyboard the focus goes into the panel and back to the button.
 
+- An **AutoText category** (`autoTextIn-<name>`, `storage/autoTextCategories.ts`) has no control: its
+  button, with icon and name, opens `AutoTextCategoryMenu.svelte`. It is on offer while an entry names
+  the category; a new name or a deletion goes into both lists. The command search leaves it out.
+
 ## Pieces
 
 | File | Role |
 | --- | --- |
 | `ribbon/commandLists.ts` | What a button can stand for (`canPin`, no fields and no switches inside a menu), and the steps on a list: add, remove, move, at most 60; the same for groups |
+| `ribbon/pinEntries.ts` | The menu entry putting a command on the bar or taking it off, for the ribbon and the AutoText pane |
 | `ribbon/commandStates.svelte.ts` | A command's state, read from its control |
 | `ribbon/commandIcons.ts`, `CommandFace.svelte` | Its icon or letter where the control is not there to look at; without one, its name |
 | `ribbon/CommandButton.svelte` | One button standing in for a command, on any surface |

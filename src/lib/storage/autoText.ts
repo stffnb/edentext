@@ -186,7 +186,11 @@ export type AutoTextGroup = { category: string; entries: AutoTextEntry[] };
 /** The entries by category, in the order of its names; those without one last. */
 export function groupEntries(list: AutoTextEntry[]): AutoTextGroup[] {
   const groups = new Map<string, AutoTextEntry[]>();
-  for (const e of list) groups.set(e.category, [...(groups.get(e.category) ?? []), e]);
+  for (const e of list) {
+    const group = groups.get(e.category);
+    if (group) group.push(e);
+    else groups.set(e.category, [e]);
+  }
   return [...groups].map(([category, entries]) => ({ category, entries }))
     .sort((a, b) => Number(!a.category) - Number(!b.category) || collator.compare(a.category, b.category));
 }
