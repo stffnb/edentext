@@ -77,7 +77,8 @@ try {
   check(true, 'the resume card reopens the document the closed tab held');
 
   // A header's picture and a picture watermark load as image-store keys and come back
-  // after start-up (slowed here); a save started at once still writes their bytes.
+  // after start-up (slowed here, their store alone: the editor itself waits for the versions'
+  // store); a save started at once still writes their bytes.
   await ctx.addInitScript(() => {
     const slow = +(localStorage.getItem('test-slow-idb') ?? 0);
     if (!slow) return;
@@ -85,6 +86,7 @@ try {
     const get = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function (key) {
       const req = get.call(this, key);
+      if (this.name !== 'images') return req;
       return new Proxy(req, {
         set(t, p, v) { t[p] = p === 'onsuccess' ? (e) => setTimeout(() => v.call(t, e), ms) : v; return true; },
         get(t, p) { const v = t[p]; return typeof v === 'function' ? v.bind(t) : v; },
@@ -94,10 +96,10 @@ try {
   const picKeys = await c.evaluate(async () => {
     const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
     const keyOf = (s) => { const x = s.length <= 8192 ? s : s.slice(0, 4096) + s.slice(-4096); return fnv(x).toString(36) + s.length.toString(36); };
-    // Noise does not compress, so each PNG is well past the 4 kB that goes to the store.
+    // Noise does not compress, so each PNG is well past the 4 kB that goes to the store in every engine.
     const png = (seed) => {
-      const cv = Object.assign(document.createElement('canvas'), { width: 48, height: 48 });
-      const g = cv.getContext('2d'), img = g.createImageData(48, 48);
+      const cv = Object.assign(document.createElement('canvas'), { width: 96, height: 96 });
+      const g = cv.getContext('2d'), img = g.createImageData(96, 96);
       for (let i = 0; i < img.data.length; i++) img.data[i] = (i * seed * 2654435761) >>> 24;
       g.putImageData(img, 0, 0);
       return cv.toDataURL('image/png');
