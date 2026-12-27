@@ -1278,6 +1278,12 @@ export function isSplitPane(view: EditorView): boolean {
   return !!view.dom.closest('[data-split-pane]');
 }
 
+// A header or footer zone's source (HeaderFooterLayer.svelte marks its host), cloned per
+// page: the clones lay themselves out. A body that takes no input is none.
+export function isZoneSource(view: EditorView): boolean {
+  return !!view.dom.closest('[data-zone-source]');
+}
+
 // A view mode without pages (web, draft; Editor.svelte marks the sheet): no pass places
 // anything, so the text flows as one block, and no field reads a page meanwhile.
 export function isPageless(view: EditorView): boolean {

@@ -4,7 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, pageBreakKey } from './pageBreaks';
+import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
 // line may take the next words by shrinking its spaces to 75%, when that deviates less than
@@ -300,7 +300,7 @@ export const JustifyShrink = Extension.create({
           decorations: (state) => undrawn(justifyShrinkKey.getState(state)),
         },
         view(view) {
-          if (isSplitPane(view) || !view.editable) return {};
+          if (isSplitPane(view) || isZoneSource(view)) return {};
           const calculate = () => {
             rafId = null;
             const paper = view.dom.closest('.paper');

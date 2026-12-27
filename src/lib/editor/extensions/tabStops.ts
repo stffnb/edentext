@@ -5,7 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, pageBreakKey } from './pageBreaks';
+import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
@@ -930,9 +930,9 @@ export const TabStops = Extension.create({
           },
         },
         view(view) {
-          // A read-only zone source is cloned per page, and its clones lay out their own
-          // tabs (layOutZoneTabs) with the page's field values.
-          if (isSplitPane(view) || !view.editable) return {};
+          // A zone source's clones lay out their own tabs (layOutZoneTabs) with the page's
+          // field values.
+          if (isSplitPane(view) || isZoneSource(view)) return {};
           // The first pass always dispatches, so a page recalc follows the load: without
           // it WebKit took ~9s over a long document's first spell highlights (cause unknown).
           let applied = false;

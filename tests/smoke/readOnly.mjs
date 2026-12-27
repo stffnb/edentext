@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { ROOT, MOD, collectErrors } from '../browser.mjs';
+import { ROOT, MOD, collectErrors, extractLayout, settle as settled } from '../browser.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
 const t = (text, ...marks) => ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
@@ -30,6 +30,26 @@ const DOC = { type: 'doc', content: [
   p(t('Last paragraph.'), { type: 'noteRef', attrs: { id: 'f1', kind: 'footnote', text: '1' } }),
   { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' }, content: [t('Note text')] }] },
 ] };
+
+// What has its place measured rather than flowed: tabs, justified lines, a table over a page end, notes, frames.
+const tabbed = (tabStops, ...content) => ({ type: 'paragraph', attrs: { tabStops }, content });
+const just = (...content) => ({ type: 'paragraph', attrs: { textAlign: 'justify' }, content });
+const PLACED = { type: 'doc', content: [
+  { type: 'heading', attrs: { level: 1 }, content: [t('Placed')] },
+  tabbed('17r', t('Our reference AB 12\t27 December 2026')),
+  tabbed('8c;12d;17r', t('one\tcentred\t1234.56\tright')),
+  tabbed('17r.', t('Form\t'), control({ kind: 'text', text: 'a value of words' })),
+  just(t('A justified line before a break'), { type: 'hardBreak' }, t('and what follows it.')),
+  just(t('Justified text fills its lines from margin to margin, some with their spaces shrunk. '.repeat(9))),
+  { type: 'orderedList', content: ['First', 'Second'].map((x) => ({ type: 'listItem', content: [tabbed('10r', t(`${x}\titem`))] })) },
+  p(t('Beside a box '), { type: 'textBox', attrs: { width: 200, height: 60, wrap: 'right' }, content: [tabbed('4r', t('in\tbox'))] }, t('text runs on. '.repeat(20))),
+  p({ type: 'image', attrs: { src: PNG, width: 120, height: 120 } }, t(' a picture'), { type: 'noteRef', attrs: { id: 'f1', kind: 'footnote', text: '1' } }),
+  { type: 'table', content: Array.from({ length: 30 }, (_, i) => ({ type: 'tableRow', content: [cell(`Row ${i + 1}`),
+    { type: 'tableCell', content: [tabbed('5r', t(`left\t${i * 111}`))] }] })) },
+  just(t('The text after the table goes on for a while. '.repeat(12))),
+  { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' }, content: [t('A note of its own')] }] },
+] };
+const zoneDoc = (name) => ({ type: 'doc', content: [tabbed('8.5c;17r', t(`${name}\tmiddle\tpage `), { type: 'pageNumber' })] });
 
 // What an exported file says, without the moments and the statistics it was written with.
 const parts = (bytes) => Object.fromEntries(Object.entries(unzipSync(bytes)).filter(([n]) => /\.(xml|rels)$/.test(n) && !/^(meta|docProps\/(core|app))\.xml$/.test(n))
@@ -76,7 +96,48 @@ export async function checkReadOnly(browser, { port, check, pageErrors, log = ()
   const read = async (format) => parts(Buffer.from(await page.evaluate((f) => window.file(f), format), 'base64'));
   const quiet = () => page.evaluate(() => events.filter((e) => e !== 'dirty false' && e !== 'warning').join());
 
+  // Opened locked, a document stands where it does opened for editing, and still does unlocked.
+  const layouts = async () => {
+    let frame = await open('/');
+    await frame.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc, { emitUpdate: true }), PLACED);
+    await settle(frame);
+    for (const zone of ['header', 'footer']) {
+      await frame.locator(`.hf-zone.hf-${zone}`).first().dispatchEvent('dblclick');
+      await frame.waitForSelector('.hf-active .tiptap', { timeout: 5_000 });
+      await frame.evaluate((doc) => document.querySelector('.hf-active .tiptap').editor.commands.setContent(doc, { emitUpdate: true }), zoneDoc(zone));
+      await page.keyboard.press('Escape');
+      await settle(frame);
+    }
+    const files = [['odt', await page.evaluate(() => window.file('odt'))], ['docx', await page.evaluate(() => window.file('docx'))]];
+    const shown = async (f) => { await settled(f, true, 30_000, 1000); return f.evaluate(extractLayout); };
+    const drift = (a, b) => {
+      const flat = (l) => [...l.pages.flatMap((q, i) => q.words.map((w) => ({ ...w, page: i }))), ...l.images.map((i) => ({ ...i, text: 'picture' }))];
+      const [x, y] = [flat(a), flat(b)];
+      const moved = x.filter((w, i) => w.text !== y[i]?.text || w.page !== y[i].page || Math.hypot(w.x - y[i].x, w.y - y[i].y) > 0.27);
+      return a.pages.length === b.pages.length && x.length === y.length && !moved.length ? '' : `${a.pages.length}/${b.pages.length} pages, ${x.length}/${y.length} words, off: ${moved.slice(0, 6).map((w) => w.text)} (${moved.length})`;
+    };
+    const free = [];
+    for (const [name, file] of files) {
+      await page.evaluate(([b, n]) => window.open_(b, n), [file, `placed.${name}`]);
+      free.push(await shown(frame));
+    }
+    const words = free[0].pages.map((q) => q.words.map((w) => w.text).join(' ')), all = words.join(' ');
+    check(words.length > 1 && words.every((w) => /header middle page \d/.test(w) && /footer middle page \d/.test(w)) && /note of its own/.test(all) && /in box/.test(all) && free[0].images.length === 1 && /Row 1 /.test(words[0]) && /Row 30 /.test(words.at(-1)),
+      `embed readOnly: the document compared holds pages with tabs in both zones, a table over a page end, a note, a box and a picture (${words.length} pages, ${free[0].images.length} pictures)`);
+    frame = await open('/locked');
+    for (const [i, [name, file]] of files.entries()) {
+      await page.evaluate(([b, n]) => window.open_(b, n), [file, `placed.${name}`]);
+      const locked = drift(free[i], await shown(frame));
+      await page.evaluate(() => ed.configure({ readOnly: false }));
+      const unlocked = drift(free[i], await shown(frame));
+      await page.evaluate(() => ed.configure({ readOnly: true }));
+      const again = drift(free[i], await shown(frame));
+      check(!locked && !unlocked && !again, `embed readOnly: ${name} loaded locked, unlocked and locked again stands as in the editor, each word within 1px (${[locked, unlocked, again].map((d) => d || 'same').join('; ')})`);
+    }
+  };
+
   try {
+    await layouts();
     // The document is made in the unlocked editor, its header typed, and taken as a file.
     let frame = await open('/');
     await frame.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc, { emitUpdate: true }), DOC);

@@ -1137,7 +1137,7 @@
     {#each HF_ZONE_KEYS as key}
       <div class="hf-zone hf-measure-box" data-zone="{i}:{key}" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
-          <div use:staticZone={[`${i}:${key}`, set[key]]}></div>
+          <div data-zone-source use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}
       </div>
     {/each}
