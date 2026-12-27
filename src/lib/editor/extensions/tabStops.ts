@@ -139,6 +139,19 @@ function tabPositions(node: PmNode, blockPos: number): number[] {
   return out;
 }
 
+// Where the text behind a tab, or behind a label, ends for its stop: at the next tab, a
+// manual line break or the block's end.
+function segmentEnd(node: PmNode, blockPos: number, from: number): number {
+  let end = blockPos + node.nodeSize - 1;
+  node.forEach((child, offset) => {
+    const at = blockPos + 1 + offset;
+    const tab = child.isText ? (child.text ?? '').indexOf('\t', Math.max(0, from - at)) : -1;
+    if (tab >= 0) end = Math.min(end, at + tab);
+    else if (child.type.name === 'hardBreak' && at >= from) end = Math.min(end, at);
+  });
+  return end;
+}
+
 // `over`: px the segment behind the tab runs past the line end, at `end` (tabsOverMargin).
 type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boolean; over?: number; end?: number };
 // The way (px) from the label of the block at `pos` to its text, where that is not the
@@ -463,13 +476,32 @@ function labelGap(view: EditorView, node: PmNode, pos: number, el: HTMLElement, 
   const inLine = right || next < text - 0.01;
   const float = !inLine && !aligned && (floated || el.dataset.labelGap === 'in-line');
   const stop = own.find((s) => s.align !== 'left' && Math.abs(s.pos - next) < 0.01);
-  const back = stop ? Math.min(alignedBack(view, node, pos, stop, pos + 1, tabPositions(node, pos)[0] ?? pos + node.nodeSize - 1, origin, scale), (next - end) * PX_PER_CM) : 0;
+  const back = stop ? Math.min(alignedSegment(view, node, pos, stop, pos + 1, segmentEnd(node, pos, pos + 1), origin, scale).back, (next - end) * PX_PER_CM) : 0;
   const gap = (next - boxEnd) * PX_PER_CM - back - (float ? indentPx : 0);
   return { pos, end: pos + node.nodeSize, gap: Math.round(gap * 100) / 100, inLine };
 }
 
 // How far (px) the text from `from` to `end` reaches back over the stop it is centred on,
-// ends at or has its decimal separator at.
+// ends at or has its decimal separator at, and its width. Both as on one line: wrapped, it
+// lacks the space at the wrap, and an advance that much too wide would keep it wrapped.
+type Segment = { back: number; width: number };
+function alignedSegment(view: EditorView, node: PmNode, pos: number, stop: TabStop, from: number, end: number, origin: Origin, scale: number): Segment {
+  if (end <= from) return { back: 0, width: 0 };
+  const read = (): Segment => ({ back: alignedBack(view, node, pos, stop, from, end, origin, scale), width: rangeWidth(view, from, end) / scale });
+  const el = view.nodeDOM(pos);
+  if (!(el instanceof HTMLElement) || linesOf(view, from, end).length < 2) return read();
+  // The height stays, or a view scrolled to the end would move.
+  const { minHeight } = el.style, height = `${el.offsetHeight}px`;
+  return unobserved(view, () => {
+    el.toggleAttribute('data-one-line', true);
+    el.style.minHeight = height;
+    try { return read(); } finally {
+      el.removeAttribute('data-one-line');
+      el.style.minHeight = minHeight;
+    }
+  });
+}
+
 function alignedBack(view: EditorView, node: PmNode, pos: number, stop: TabStop, from: number, end: number, origin: Origin, scale: number): number {
   const alignEnd = stop.align === 'decimal' ? decimalPos(node, pos, from, end) ?? end : end;
   // A number reads left to right in either direction, so what lies before its
@@ -556,7 +588,6 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     const grid = overMargin && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
     const near = overMargin && !grid && !origin.rtl && blockEl instanceof HTMLElement ? (parseFloat(getComputedStyle(blockEl).tabSize) || 0) / PX_PER_CM : 0;
     if (!stops.length && !grid && !near) return true;
-    const blockEnd = pos + node.nodeSize - 1;
 
     // Where the pen stands (cm from the text margin) after the tab before this one.
     // Carrying it along the line is what makes one pass self-consistent: read from the DOM
@@ -595,13 +626,17 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       const glyph = tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
       let width = (stop.pos - from) * PX_PER_CM - glyph;
 
-      const segEnd = t + 1 < tabs.length ? tabs[t + 1] : blockEnd;
-      const segCm = segEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, segEnd) / scale / PX_PER_CM : 0;
-      if (stop.align !== 'left') width -= alignedBack(view, node, pos, stop, tabPos + 1, segEnd, origin, scale);
-      // The segment sits behind a start stop, astride a centred one and ahead of the rest.
-      pen = stop.align === 'left' ? stop.pos + segCm : stop.align === 'center' ? stop.pos + segCm / 2 : stop.pos;
-      // Only an aligned segment ends at its stop; a start stop's may wrap on.
-      const over = stops === clamped || stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
+      const segEnd = segmentEnd(node, pos, tabPos + 1);
+      const seg = stop.align !== 'left' ? alignedSegment(view, node, pos, stop, tabPos + 1, segEnd, origin, scale)
+        : { back: 0, width: segEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, segEnd) / scale : 0 };
+      width -= seg.back;
+      pen = stop.pos + (seg.width - seg.back) / PX_PER_CM;
+      // Only an aligned segment is held on its line; a start stop's may wrap on.
+      const past = stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
+      // Past the line end it moves back to it, as LibreOffice has it: in a Word document only
+      // the digits behind a separator, all else is drawn past it.
+      const over = stops === clamped || (stop.align === 'decimal' && stop.pos <= lineEnd + 0.03) ? 0 : past;
+      if (past && !over) { width -= past; pen = lineEnd; }
       out.push({
         // A gap narrower than the glyph pulls the tab back over it.
         pos: tabPos, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
@@ -636,22 +671,29 @@ function pushedWord(view: EditorView, tabPos: number, from: number, start: Exten
 // was the advance that pushed it down, which would otherwise keep it there for good.
 function withoutAdvance(view: EditorView, tabPos: number, origin: Origin, scale: number): { at: Extent; pen: number } {
   const el = view.nodeDOM(tabPos)!.parentElement!, side = advanceSide(origin.rtl), own = el.style[side];
-  // A mark for the measuring, no change of the text: the view must not read it as one.
-  const { domObserver } = view as unknown as { domObserver: { stop(): void; start(): void } };
-  domObserver.stop();
-  try {
+  return unobserved(view, () => {
     el.style[side] = '0';
-    return { at: coordsAt(view, tabPos, -1), pen: tabPenCm(view, tabPos, origin, scale) };
-  } finally {
-    el.style[side] = own;
-    domObserver.start();
-  }
+    try { return { at: coordsAt(view, tabPos, -1), pen: tabPenCm(view, tabPos, origin, scale) }; }
+    finally { el.style[side] = own; }
+  });
 }
 
-// Natural width of a doc range: the extent of each line it covers, added up — so a segment
-// pushed onto the next line still reads its own width. Not the sum of the rects: one comes
-// from an inline element's box and one from the text in it, counting that text twice.
+// A style set for the measuring is no change of the text: the view must not read it as one.
+function unobserved<T>(view: EditorView, read: () => T): T {
+  const { domObserver } = view as unknown as { domObserver: { stop(): void; start(): void } };
+  domObserver.stop();
+  try { return read(); } finally { domObserver.start(); }
+}
+
+// Width of a doc range: the extent of each line it covers, added up. Not the sum of the
+// rects: one comes from an inline element's box and one from the text in it, counting that
+// text twice.
 function rangeWidth(view: EditorView, from: number, to: number): number {
+  return linesOf(view, from, to).reduce((sum, row) => sum + row.right - row.left, 0);
+}
+
+// The left and right end of each line a doc range covers.
+function linesOf(view: EditorView, from: number, to: number): { left: number; right: number }[] {
   // Biased outwards, or the range swallows the tab's own span at either end.
   const a = view.domAtPos(from, 1);
   const b = view.domAtPos(to, -1);
@@ -667,9 +709,7 @@ function rangeWidth(view: EditorView, from: number, to: number): number {
     row.right = Math.max(row.right, rect.right);
     if (rect.height > row.line.height) row.line = rect;
   }
-  let width = 0;
-  for (const row of rows) width += row.right - row.left;
-  return width;
+  return rows;
 }
 
 // How far the separator at `sep` lies from the start (right) edge of its segment's line.

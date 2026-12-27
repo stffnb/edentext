@@ -1418,6 +1418,9 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   position: relative;
   --leader-fill: '..................................................................................................................................................................................................................';
 }
+/* A block being measured without its wraps (tabStops.ts): an inline atom has a white-space
+   of its own, which only a rule for everything inside reaches. */
+.paper .tiptap [data-one-line], .paper .tiptap [data-one-line] * { text-wrap: nowrap !important; }
 .paper .tab-leader::before {
   position: absolute;
   inset-inline-end: 0;

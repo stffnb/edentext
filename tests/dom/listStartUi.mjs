@@ -96,6 +96,51 @@ async function tabLines(page, check) {
   await settle(page, true);
   const back = await read();
   check(!wrapped.high && back.high && near(back.end, 12.44), `a line with tabs that wrapped is one line again once it fits (${JSON.stringify([wrapped, back])})`);
+
+  // A value growing behind a stop near the line end stays on the line: it ends at its stop, or at
+  // the line end where centred or decimal digits would pass it; a manual break ends the segment.
+  const field = { type: 'contentControl', attrs: { kind: 'text', text: 'Ada' } }, grown = '27. December 2026 at noon';
+  const cases = [['17r', field], ['17r', run('Ada')], ['15.8c', field], ['15.8c', run('Ada')], ['16d', run('1.5')], ['17r', run('Ada'), { type: 'hardBreak' }, run('below')]];
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: [
+    ...cases.map(([stop, ...content]) => lined(stop, run('Our reference\t'), ...content)),
+    { type: 'paragraph', attrs: { textAlign: 'justify' }, content: [run('A spread line'), { type: 'hardBreak' }, run('the last')] }] });
+  await settle(page, true);
+  await page.evaluate((grown) => {
+    const { view } = document.querySelector('.tiptap').editor;
+    for (let i = 0; i < 6; i++) {
+      let at = 1 + 'Our reference\t'.length;
+      for (let k = 0; k < i; k++) at += view.state.doc.child(k).nodeSize;
+      const node = view.state.doc.nodeAt(at);
+      view.dispatch(node.isText ? view.state.tr.insertText(grown, at, at + 3) : view.state.tr.setNodeMarkup(at, undefined, { ...node.attrs, text: grown }));
+    }
+  }, grown);
+  await settle(page, true);
+  const ends = () => page.evaluate(() => {
+    const body = document.querySelector('.tiptap-host .tiptap'), cs = getComputedStyle(body), box = body.getBoundingClientRect(), right = box.right - parseFloat(cs.paddingRight);
+    const rows = [...body.querySelectorAll('p[data-tab-stops]')].map((p) => {
+      const tab = p.querySelector('.tab-set'), br = p.querySelector('br:not(.ProseMirror-trailingBreak)'), range = document.createRange();
+      if (!tab) return 'no advance';
+      range.setStartAfter(tab);
+      if (br) range.setEndBefore(br); else range.setEnd(p, p.childNodes.length);
+      const rects = [...range.getClientRects()].filter((r) => r.width);
+      return Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) > 25 ? 'wrapped' : Math.round(right - Math.max(...rects.map((r) => r.right)));
+    });
+    return { rows, spread: body.querySelectorAll('[style*="word-spacing"]').length };
+  });
+  const held = (e) => e.spread === 1 && e.rows.length === 6 && e.rows.every((r) => Math.abs(r) <= 2);
+  const open = await ends();
+  check(held(open), `a value that grew behind a right, centred or decimal stop stays on its line (${JSON.stringify(open)})`);
+  // Opened where nothing may be changed, the same document stands the same.
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: 'readOnly' })));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await settle(page, true);
+  const shut = await ends(), locked = await page.evaluate(() => !document.querySelector('.tiptap-host .tiptap').isContentEditable);
+  check(locked && held(shut), `a document opened read-only has its tabs and justified lines laid out (${JSON.stringify(shut)})`);
+  await page.evaluate(() => localStorage.removeItem('edentext-edit-restriction'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
 }
 
 // The sort button orders selected paragraphs, a list or a table's rows, each in one undo step.
