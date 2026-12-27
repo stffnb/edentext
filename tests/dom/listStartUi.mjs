@@ -3,7 +3,7 @@
 // A list style starting at 3: a list without a start of its own shows 3, Set Numbering Value
 // offers 3, the context menu's Restart Numbering makes it start at 1 on the page, and that
 // explicit 1 outlives a reload. A centred or far-aligned item takes its label along, at the
-// distance a left one has it (listLabels). The Home tab's sort menu (sortMenu). run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
+// distance a left one has it (listLabels). Tabs between text of several sizes (tabLines). The Home tab's sort menu (sortMenu). run.mjs calls it; `node tests/dom/listStartUi.mjs` runs it alone.
 import { MOD, checker, openApp, previewServer, settle } from '../browser.mjs';
 
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -53,6 +53,49 @@ export async function listStartUi(page, check) {
   check(JSON.stringify(await starts()) === '["1","1"]', `list start: the restart outlives a reload (${JSON.stringify(await starts())})`);
   await listLabels(page, check);
   await sortMenu(page, check);
+  await tabLines(page, check);
+}
+
+// Text of two sizes on one line has its boxes at two heights, which is no new line: each tab
+// still ends at its stop, in the body and in a header. A line that wrapped goes back to one.
+async function tabLines(page, check) {
+  const run = (text, fontSize) => ({ type: 'text', text, ...(fontSize ? { marks: [{ type: 'textStyle', attrs: { fontSize } }] } : {}) });
+  const lined = (tabStops, ...content) => ({ type: 'paragraph', attrs: { tabStops }, content });
+  const right = lined('14r', run('\taa '), run('Bbbb', '24pt'), run(' cc'));
+  const doc = { type: 'doc', content: [lined('9.8l;12.44l', run('Chamber', '16pt'), run('\tOur reference\tEnd', '9.5pt')), right, para('after')] };
+  await page.evaluate((header) => localStorage.setItem('edentext-header', JSON.stringify(header)), { type: 'doc', content: [right] });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('.tiptap');
+  await page.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), doc);
+  await settle(page, true);
+  // In cm from the text margin: where the first line's "End" starts, where the right-aligned
+  // texts end; and the first paragraph's height in lines of its larger text.
+  const read = () => page.evaluate(() => {
+    const body = document.querySelector('.tiptap-host .tiptap'), margin = body.getBoundingClientRect().left + parseFloat(getComputedStyle(body).paddingLeft);
+    const cm = (x) => Math.round((x - margin) / 96 * 2.54 * 100) / 100;
+    const edge = (p, side, from = 0) => {
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), range = document.createRange();
+      let last = null;
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.trim()) last = n;
+      range.selectNodeContents(last);
+      if (from) range.setStart(last, last.length - from);
+      return cm(range.getBoundingClientRect()[side]);
+    };
+    const [first, second] = body.querySelectorAll('p'), zone = document.querySelector('.hf-zone.hf-header p[data-tab-stops]');
+    return { end: edge(first, 'left', 3), high: first.offsetHeight < 35, body: edge(second, 'right'), header: zone && edge(zone, 'right') };
+  });
+  const near = (a, b) => a !== null && Math.abs(a - b) < 0.12;
+  const at = await read();
+  check(near(at.end, 12.44) && at.high, `tabs between text of two sizes end at their stops, on one line (${JSON.stringify(at)})`);
+  check(near(at.body, 14) && near(at.header, 14), `a right tab stop takes text of two sizes whole, in the body and a header (${JSON.stringify(at)})`);
+  const pos = 1 + 'Chamber\tOur '.length, long = 'some longer words '.repeat(3);
+  await page.evaluate(([pos, text]) => { const { view } = document.querySelector('.tiptap').editor; view.dispatch(view.state.tr.insertText(text, pos)); }, [pos, long]);
+  await settle(page, true);
+  const wrapped = await read();
+  await page.evaluate(([from, to]) => { const { view } = document.querySelector('.tiptap').editor; view.dispatch(view.state.tr.delete(from, to)); }, [pos, pos + long.length]);
+  await settle(page, true);
+  const back = await read();
+  check(!wrapped.high && back.high && near(back.end, 12.44), `a line with tabs that wrapped is one line again once it fits (${JSON.stringify([wrapped, back])})`);
 }
 
 // The sort button orders selected paragraphs, a list or a table's rows, each in one undo step.

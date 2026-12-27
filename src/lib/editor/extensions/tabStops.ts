@@ -498,14 +498,19 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     // Carrying it along the line is what makes one pass self-consistent: read from the DOM
     // instead and each tab measures the advance the previous pass gave the one before it.
     let pen: number | null = null;
-    let lineTop = NaN;
+    let line: Extent | null = null;
     for (let t = 0; t < tabs.length; t++) {
       const tabPos = tabs[t];
       // Side -1 measures at the end of the content BEFORE the tab. A new line — a hard
       // break, or a wrap — starts the pen over at what the DOM shows there.
       const start = coordsAt(view, tabPos, -1);
-      if (pen == null || Math.abs(start.top - lineTop) > 1) pen = tabPenCm(view, tabPos, origin, scale);
-      lineTop = start.top;
+      if (pen == null || !line || !onOneLine(start, line)) {
+        const bare = pushedWord(view, tabPos, pos + 1, start) ? withoutAdvance(view, tabPos, origin, scale) : null;
+        const up: number | null = bare && !onOneLine(bare.at, start) ? (pen != null && line && onOneLine(bare.at, line) ? pen : bare.pen) : null;
+        const fits = up != null && !((stops.find((s) => s.pos > up + 0.01)?.pos ?? 0) > lineEnd + 0.03);
+        pen = fits ? up : tabPenCm(view, tabPos, origin, scale);
+      }
+      line = start;
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
       // has to be read off the DOM again at the next one.
@@ -534,6 +539,41 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
   return { widths: out, breaks, labels, pass };
 }
 
+// Whether two boxes stand on one line: text of another size, raised or lowered has its top
+// elsewhere on it, but their middles stay within half the taller one.
+type Extent = { top: number; bottom: number };
+function onOneLine(a: Extent, b: Extent): boolean {
+  return Math.abs(a.top + a.bottom - b.top - b.bottom) < Math.max(a.bottom - a.top, b.bottom - b.top, 2);
+}
+
+// A word goes down a line with the tab behind it once the two outgrow the line, the advance
+// of the last pass included: whether the tab at `tabPos` follows a line's first word.
+function pushedWord(view: EditorView, tabPos: number, from: number, start: Extent): boolean {
+  const el = view.nodeDOM(tabPos)?.parentElement;
+  if (!el || el.style.tabSize !== '0') return false;
+  const { doc } = view.state, charAt = (p: number) => doc.textBetween(p, p + 1, '', '\ufffc');
+  let at = tabPos;
+  while (at > from && /[^\s\ufffc]/.test(charAt(at - 1))) at--;
+  if (at === tabPos || at === from || !/\s/.test(charAt(at - 1))) return false;
+  return onOneLine(coordsAt(view, at, 1), start) && !onOneLine(coordsAt(view, at, -1), start);
+}
+
+// Where that word ends, and the pen there, without the advance: on the line before where it
+// was the advance that pushed it down, which would otherwise keep it there for good.
+function withoutAdvance(view: EditorView, tabPos: number, origin: Origin, scale: number): { at: Extent; pen: number } {
+  const el = view.nodeDOM(tabPos)!.parentElement!, side = advanceSide(origin.rtl), own = el.style[side];
+  // A mark for the measuring, no change of the text: the view must not read it as one.
+  const { domObserver } = view as unknown as { domObserver: { stop(): void; start(): void } };
+  domObserver.stop();
+  try {
+    el.style[side] = '0';
+    return { at: coordsAt(view, tabPos, -1), pen: tabPenCm(view, tabPos, origin, scale) };
+  } finally {
+    el.style[side] = own;
+    domObserver.start();
+  }
+}
+
 // Natural width of a doc range: the extent of each line it covers, added up — so a segment
 // pushed onto the next line still reads its own width. Not the sum of the rects: one comes
 // from an inline element's box and one from the text in it, counting that text twice.
@@ -544,16 +584,17 @@ function rangeWidth(view: EditorView, from: number, to: number): number {
   const range = document.createRange();
   range.setStart(a.node, a.offset);
   range.setEnd(b.node, b.offset);
-  const rows = new Map<number, { left: number; right: number }>();
+  const rows: { left: number; right: number; line: DOMRect }[] = [];
   for (const rect of Array.from(range.getClientRects())) {
     if (!rect.width) continue;
-    const key = Math.round(rect.top);
-    const row = rows.get(key);
-    if (row) { row.left = Math.min(row.left, rect.left); row.right = Math.max(row.right, rect.right); }
-    else rows.set(key, { left: rect.left, right: rect.right });
+    const row = rows.find((l) => onOneLine(l.line, rect));
+    if (!row) { rows.push({ left: rect.left, right: rect.right, line: rect }); continue; }
+    row.left = Math.min(row.left, rect.left);
+    row.right = Math.max(row.right, rect.right);
+    if (rect.height > row.line.height) row.line = rect;
   }
   let width = 0;
-  for (const row of rows.values()) width += row.right - row.left;
+  for (const row of rows) width += row.right - row.left;
   return width;
 }
 
@@ -569,7 +610,7 @@ function rtlSeparatorInset(view: EditorView, from: number, sep: number, to: numb
   };
   const mark = rectsOf(sep, sep + 1)[0];
   if (!mark) return 0;
-  const row = rectsOf(from, to).filter((r) => r.width && Math.abs(r.top - mark.top) < 1);
+  const row = rectsOf(from, to).filter((r) => r.width && onOneLine(r, mark));
   return row.length ? Math.max(0, Math.max(...row.map((r) => r.right)) - mark.right) : 0;
 }
 
@@ -712,8 +753,7 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     const segment = () => {
       const rects = Array.from(range.getClientRects()).filter((r) => r.width);
       if (!rects.length) return 0;
-      const top = Math.min(...rects.map((r) => r.top));
-      const own = rects.filter((r) => r.top < top + 1);
+      const own = rects.filter((r) => onOneLine(r, rects[0]));
       return Math.max(...own.map((r) => r.right)) - Math.min(...own.map((r) => r.left));
     };
     const take = (seg: number) => (stop.align === 'center' ? seg / 2 : seg) / scale;
