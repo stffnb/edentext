@@ -511,7 +511,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const defaultStyleId = styles.defaultParagraphStyle();
   const paragraphStyles = [...styles.namedParagraphStyles()];
   const twoQuotes = paragraphStyles.some(([id]) => /^Quotations?$/i.test(id));
-  for (const [id, def] of paragraphStyles) styleNames.set(id, twoQuotes && /^Quote$/i.test(id) ? def.name || id : registryName(id, def.name, id === defaultStyleId));
+  for (const [id, def] of paragraphStyles) styleNames.set(id, twoQuotes && /^Quote$/i.test(id) ? def.name || id : registryName(id, def.name, id === defaultStyleId, styles.headingStyleLevel(id)));
   const charStyleNames = styles.namedCharacterStyles();
   const body = docDoc.getElementsByTagNameNS(W, 'body')[0];
   if (!body) throw new Error(en.importError.docxNoBody);
@@ -673,7 +673,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     // Word 2013's layout keeps the space above a block the document breaks to a page only at
     // a section start, an older one everywhere (probed in LibreOffice), its own flag nowhere.
     spacingAtPageStart: docSetting(files, 'suppressSpBfAfterPgBrk') ? false : ctx.compatMode >= 15 ? 'sections' : true,
-    balanceSpaces: docSetting(files, 'balanceSingleByteDoubleByteWidth'),
+    // Word's switch leaves a space its font's own width, so it is only carried (docxCompat).
+    balanceSpaces: false,
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     rulesOutside: true,
@@ -1017,7 +1018,7 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean,
     : { nums: tail.trim() ? [pagePrint(tail)] : [], see: '' };
   if (!body) return null;
   // A style the file names but does not define still says its level in its id (TOC2).
-  const id = styleIdOf(fc(p, 'pPr'), ctx) ?? '';
+  const named = fc(fc(p, 'pPr'), 'pStyle'), id = (named && wVal(named)) ?? styleIdOf(null, ctx) ?? '';
   const name = ctx.styleNames.get(id);
   const levelMatch = name ? INDEX_LEVEL_STYLES[kind]?.exec(name) : /(\d+)$/.exec(id);
   const level = Number(levelMatch?.[1]) || 1;
@@ -1477,7 +1478,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       breakPending = false;
       flush();
       if (kind === 'body' || kind === 'zone') {
-        const floated = floatingTableBox(el, ctx);
+        const floated = kind === 'body' && fillsLine(el, ctx) ? null : floatingTableBox(el, ctx);
         if (floated) { floatBoxes.push({ box: floated, at: out.length }); continue; }
         // A table in a columns section fills its column, so it is measured against one.
         const outerCm = ctx.contentWidthCm;
@@ -1631,7 +1632,7 @@ function paragraphNum(el: Element, ctx: Ctx): { numId: number; ilvl: number } | 
   // its chapter numbering's item; only a list the paragraph names itself counts.
   const sid = ps ? wVal(ps) : null;
   const styleOl = sid ? ctx.styles.styleOutlineLvl(sid) : null;
-  if (!(sid && (/^Heading\s?(10|[1-9])$/i.test(sid) || (styleOl != null && styleOl >= 0 && styleOl <= 8)))) np ??= styleNp;
+  if (!(sid && (ctx.styles.headingStyleLevel(sid) || (styleOl != null && styleOl >= 0 && styleOl <= 8)))) np ??= styleNp;
   return np && np.numId !== 0 ? np : null; // numId 0 = "no list"
 }
 
@@ -1783,8 +1784,9 @@ function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = E
       const t = l === ilvl ? ownLeft : aboveTwip ?? ctx.styles.level(numId, l).leftTwip;
       return t != null ? twipToCm(t) : (l + 1) * LIST_LEFT_STEP_CM;
     };
-    const above = ilvl === 0 ? 0 : leftCm(ilvl - 1);
-    const extra = round2(Math.max(-LIST_LEFT_STEP_CM - above, leftCm(ilvl) - above - LIST_LEFT_STEP_CM));
+    const above = ilvl === 0 ? 0 : round2(leftCm(ilvl - 1));
+    // Each indent is rounded whole, so the steps' roundings do not add up over the levels.
+    const extra = round2(Math.max(-LIST_LEFT_STEP_CM - above, round2(leftCm(ilvl)) - above - LIST_LEFT_STEP_CM));
     if (extra !== 0) attrs.indent = extra;
   }
   if (def.rightAligned) attrs.markerAlign = 'right';
@@ -2029,19 +2031,20 @@ function layerEastAsian(base: EastAsianState, style: RunProps): EastAsianState {
 }
 const animationOf = (run: RunProps): TextAnimation | null => (run.animation && run.animation !== 'none' ? run.animation : null);
 
-// The style a paragraph names, else Word's default paragraph style.
-function styleIdOf(ppr: Element | null, ctx: Ctx): string | null {
-  const ps = fc(ppr, 'pStyle');
-  return (ps ? wVal(ps) : null) ?? ctx.styles.defaultParagraphStyle();
+// The style a paragraph names, null without one. A w:pStyle no style answers to is ignored
+// (ECMA-376 17.3.1.27); a heading's id still says its level.
+function namedStyleOf(ppr: Element | null, ctx: Ctx): string | null {
+  const ps = fc(ppr, 'pStyle'), id = ps && wVal(ps);
+  return id && (ctx.styles.definesParagraphStyle(id) || ctx.styles.headingStyleLevel(id)) ? id : null;
 }
+const styleIdOf = (ppr: Element | null, ctx: Ctx): string | null => namedStyleOf(ppr, ctx) ?? ctx.styles.defaultParagraphStyle();
 
 // Word's own names for the standard styles map onto the editor's registry names.
 // `isDefault` marks the document's default paragraph style (Word calls it Normal,
 // LibreOffice writes styleId "Standard" with the name "Normal").
-function registryName(id: string, wordName: string, isDefault: boolean): string {
+function registryName(id: string, wordName: string, isDefault: boolean, heading: number | null): string {
   if (isDefault || id === 'Normal' || /^normal$/i.test(wordName)) return DEFAULT_STYLE;
-  const heading = /^Heading\s?(10|[1-9])$/i.exec(id) ?? /^heading\s?(10|[1-9])$/i.exec(wordName);
-  if (heading) return `Heading ${heading[1]}`;
+  if (heading) return `Heading ${heading}`;
   if (/^Title$/i.test(id)) return 'Title';
   if (/^Subtitle$/i.test(id)) return 'Subtitle';
   if (/^Quote$/i.test(id) || /^Quotations?$/i.test(id)) return 'Quotations';
@@ -2240,12 +2243,11 @@ const W14_OFFS = ['textOutline', 'textShadow', 'textGlow'] as const;
 // Word keeps chapter numbering as one multilevel numbering the heading styles point at
 // (w:numPr on the style, w:pStyle in the level). Level N is whatever "Heading N" uses.
 function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
-  const byName = new Map<string, string>();
-  for (const [id, def] of ctx.styles.namedParagraphStyles()) byName.set(def.name.toLowerCase().replace(/\s+/g, ''), id);
+  const styleOf = new Map([...ctx.styles.namedParagraphStyles().keys()].map((id) => [ctx.styles.headingStyleLevel(id), id]));
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
-    const styleId = byName.get(`heading${level}`) ?? `Heading${level}`;
+    const styleId = styleOf.get(level) ?? `Heading${level}`;
     const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
     const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
     // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
@@ -2348,8 +2350,12 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     if (style.text.color === AUTO_COLOR && !above.color) delete style.text.color;
     if (!parentId && style.para.tabStops === 'none') delete style.para.tabStops;
     if (style.para.backgroundColor === 'transparent' && !shadingFill(ctx.styles.paragraphShading(parentId))) delete style.para.backgroundColor;
-    // One without a parent in the file is not bold for the editor's Heading above it.
-    if (!parentId && style.parent === HEADING_PARENT) style.text.bold ??= false;
+    // One without a parent in the file has neither the bold nor the spacing of the editor's Heading above it.
+    if (!parentId && style.parent === HEADING_PARENT) {
+      style.text.bold ??= false;
+      style.para.spaceBefore ??= 0;
+      style.para.spaceAfter ??= 0;
+    }
     // A paragraph frame (w:framePr) is the style's own, as the file states it; its children
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
@@ -2423,7 +2429,7 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
     const fixed = fixedLabel(def);
     const bullet = fixed == null && (!def.numFmt || def.numFmt === 'bullet' || def.numFmt === 'none');
     const level: ListLevelStyle = { kind: bullet ? 'bullet' : 'number' };
-    const leftCm = def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM;
+    const leftCm = round2(def.leftTwip != null ? twipToCm(def.leftTwip) : prevLeftCm + LIST_LEFT_STEP_CM);
     const extra = round2(leftCm - prevLeftCm - LIST_LEFT_STEP_CM);
     if (extra) level.indentCm = extra;
     prevLeftCm = leftCm;
@@ -2464,12 +2470,11 @@ function listStyleFromDocx(name: string, ctx: Ctx, numId: number, builtin?: bool
 // `around`: what a list item's list stands in.
 function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault: boolean, around: BlockKind = kind): Node {
   const ppr = fc(el, 'pPr');
-  const pStyle = fc(ppr, 'pStyle');
   const level = headingLevelOf(ppr, ctx);
   // Alignment: direct w:pPr/w:jc wins, else resolve it from the style chain (the default
   // paragraph style commonly carries justify), so style-level alignment isn't lost.
   const directJc = fc(ppr, 'jc');
-  const styleJc = ctx.styles.paragraphAlign(pStyle ? wVal(pStyle) : null);
+  const styleJc = ctx.styles.paragraphAlign(namedStyleOf(ppr, ctx));
   const mathJc = mathParaAlign(el, ctx);
   const jcVal = mathJc ?? (directJc ? wVal(directJc) : styleJc);
   const styleId = styleIdOf(ppr, ctx);
@@ -2663,8 +2668,14 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const markLangs = paragraphMarkLanguage(ppr, ctx, baseRun);
   const blockLang = markLangs.lang ?? defaults.lang;
   const blockLangAsian = markLangs.langEastAsia ?? defaults.langAsian;
+  // Likewise its style's fonts where the default style has others.
+  const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor'), styleAsian = baseRun.fontEastAsia;
+  const ownFont = !!styleFont && !defaults.statesLook && !defaults.fonts.has(styleFont.toLowerCase());
+  const ownAsian = !!styleAsian && !defaults.statesLook && !defaults.asianFonts.has(styleAsian.toLowerCase());
   const runDefaults = {
     ...(Math.abs(ownSizePt - defaults.fontSizePt) > 0.05 ? { ...defaults, fontSizePt: ownSizePt } : defaults),
+    ...(ownFont ? { fonts: new Set([styleFont!.toLowerCase()]) } : {}),
+    ...(ownAsian ? { asianFonts: new Set([styleAsian!.toLowerCase()]) } : {}),
     lang: blockLang,
     langAsian: blockLangAsian,
   };
@@ -2708,10 +2719,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (fs && Math.abs(parseFloat(fs) - runDefaults.fontSizePt) > 0.05) keepRunDefault(content, 'fontSize', `${runDefaults.fontSizePt}pt`);
   const ff = paragraphMarkFont(ppr, ctx, baseRun, defaults);
   if (ff.west) attrs.fontFamily = ff.west;
-  const styleFont = baseRun.font ?? ctx.styles.themeFont(baseRun.fontTheme ?? 'minor');
-  if (ff.west && styleFont) keepRunDefault(content, 'fontFamily', styleFont, baseRun.wordRaw);
+  if ((ff.west || ownFont) && styleFont) keepRunDefault(content, 'fontFamily', styleFont, baseRun.wordRaw);
   if (ff.asian) attrs.fontFamilyAsian = ff.asian;
-  if (ff.asian && baseRun.fontEastAsia) keepRunDefault(content, 'fontFamilyAsian', baseRun.fontEastAsia);
+  if ((ff.asian || ownAsian) && styleAsian) keepRunDefault(content, 'fontFamilyAsian', styleAsian);
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
   applyUniformRunFont(attrs, content);
@@ -3044,11 +3054,11 @@ function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
   if (Number.isFinite(n) && n >= 0 && n <= 8) return clamp(n + 1);
   const ps = fc(ppr, 'pStyle');
   // Earlier exports wrote level 10's heading with a 9 beside its Heading10 style.
-  if (n === 9 && !/^Heading\s?10$/i.test((ps && wVal(ps)) ?? '')) return null;
+  if (n === 9 && ctx.styles.headingStyleLevel(ps && wVal(ps)) !== 10) return null;
   const id = ps ? wVal(ps) : null;
   if (id) {
-    const m = /^Heading\s?(10|[1-9])$/i.exec(id);
-    if (m) return clamp(parseInt(m[1], 10));
+    const own = ctx.styles.headingStyleLevel(id);
+    if (own) return own;
     const ol = ctx.styles.styleOutlineLvl(id);
     if (ol != null && ol >= 0 && ol <= 8) return clamp(ol + 1);
   }
@@ -3345,9 +3355,8 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
   // only re-states the stock look equals a styleName-less note and is suppressed like
   // any default-equal value.
   const styleOf = (para: Element): string | null => {
-    const pStyle = fc(fc(para, 'pPr'), 'pStyle');
     // A note paragraph naming no style is in the default one, as anywhere else (probed).
-    const styleId = pStyle ? wVal(pStyle) : ctx.styles.defaultParagraphStyle();
+    const styleId = styleIdOf(fc(para, 'pPr'), ctx);
     const styleName = styleId && !isStockNoteStyle(ctx, styleId) ? ctx.styleNames.get(styleId) ?? null : null;
     if (styleId && styleName) ctx.usedStyles.add(styleId);
     return styleName;
@@ -4032,8 +4041,7 @@ function styleRefLevel(name: string, ctx: Ctx): number | null | undefined {
   const [level] = levels;
   if (levels.size === 1 && level !== undefined) return Number(level) + 1;
   // A heading style without an outline level of its own still means its level.
-  const heading = /^heading\s*(\d)$/i.exec(name.trim()) ?? /^heading(\d)$/i.exec(id);
-  return heading ? Number(heading[1]) : null;
+  return ctx.styles.headingStyleLevel(id);
 }
 
 // A numbered or short-name citation's brackets are its style's in Word, so they come back
@@ -5083,14 +5091,17 @@ function frameNode(src: string, box: { w: number; h: number }, label: string, an
   return { type: 'image', attrs };
 }
 
+const inCell = (anchor: Element, ctx: Ctx): boolean => ctx.cellWidthCm != null && /^(1|true|on)$/.test(anchor.getAttribute('layoutInCell') ?? '');
+
 // How far below its anchor paragraph the frame sits, or below the top of its page (the
 // top margin's strip starts there too) or of the page's body text (`margin`). The strip
 // below the body starts at the bottom margin, a place on the page. In a footer that is the
 // footer's own top, so the offset counts from its first paragraph (probed; `atFooterTop`).
+// Laid out in a table cell (`layoutInCell`) the page and its text area are the cell.
 function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage: boolean; fromBody: boolean } {
   const posV = anchor.getElementsByTagNameNS(WP, 'positionV')[0];
   const rel = posV?.getAttribute('relativeFrom');
-  const from = rel === 'bottomMargin' && ctx.footer ? 'paragraph' : rel;
+  const from = (rel === 'bottomMargin' && ctx.footer) || (inCell(anchor, ctx) && /^(page|margin|topMargin)$/.test(rel ?? '')) ? 'paragraph' : rel;
   const fromBody = from === 'margin';
   // A page-relative offset counts from the top of the page the anchor lands on, which
   // is where a cover page's own blocks are placed; the node view resolves the page.
@@ -5128,7 +5139,7 @@ function anchorOffsetX(anchor: Element, ctx: Ctx): number | null {
   const from = posH?.getAttribute('relativeFrom');
   // At its anchor character is where a frame without an x of its own sits.
   if (from === 'character' && off === 0) return null;
-  const base = from === 'page' || from === 'leftMargin' ? -cmToEmu(ctx.leftMarginCm)
+  const base = inCell(anchor, ctx) ? 0 : from === 'page' || from === 'leftMargin' ? -cmToEmu(ctx.leftMarginCm)
     : from === 'rightMargin' ? cmToEmu(ctx.contentWidthCm) : 0;
   return round2((off + base) / 360000);
 }
@@ -6048,6 +6059,19 @@ function floatingTableBox(tbl: Element, ctx: Ctx): Node | null {
   return { type: 'textBox', attrs, content: [table] };
 }
 
+// Whether a floating table starts at its paragraph (Word writes no offset as 1) and leaves no
+// text the inch Word wants beside it: it lies as one in the flow, which goes on over the pages,
+// as Word's floating one.
+function fillsLine(tbl: Element, ctx: Ctx): boolean {
+  const pos = fc(fc(tbl, 'tblPr'), 'tblpPr');
+  if (!pos || pos.getAttributeNS(W, 'vertAnchor') !== 'text' || pos.getAttributeNS(W, 'tblpYSpec')) return false;
+  const y = intAttr(pos, W, 'tblpY') ?? 0, textCm = columnWidthCm(ctx), widthCm = floatTableWidthCm(tbl, textCm);
+  if (y < 0 || y > 1 || !widthCm) return false;
+  const { side, xCm } = floatTableX(pos, widthCm, textCm, ctx);
+  const left = side === 'left' ? xCm ?? 0 : textCm - widthCm - (xCm ?? 0);
+  return Math.max(left, textCm - left - widthCm) < 2.54;
+}
+
 // Where a floating table stands across the page: its left edge from the text column's, null
 // flush with `side`. A w:tblpXSpec wins over w:tblpX; inside and outside are read as on an
 // odd page, and a file naming no w:horzAnchor means the column.
@@ -6097,6 +6121,41 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
   const gridTwip = grid ? fcAll(grid, 'gridCol').reduce((a, g) => a + (intAttr(g, W, 'w') ?? 0), 0) : 0;
   const twip = declared && declared > 0 ? declared : gridTwip;
   return twip > 0 ? twipToCm(twip) : null;
+}
+
+// The grid's column widths in twips, null without a grid. A column it gives none (w:w is 0
+// then, ECMA-376 17.4.16) takes the widest w:tcW in it, as a fixed layout does
+// (17.18.87); what no cell states either shares the rest of the table.
+function gridWeights(tbl: Element, contentCm: number): number[] | null {
+  const cols = fcAll(fc(tbl, 'tblGrid') ?? tbl, 'gridCol').map((g) => Math.max(0, intAttr(g, W, 'w') ?? 0));
+  if (cols.length && cols.every(Boolean)) return cols;
+  const tblW = fc(fc(tbl, 'tblPr'), 'tblW'), content = cmToTwips(contentCm), pct = tblWidthFraction(tblW);
+  const declared = tblW && (tblW.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(tblW, W, 'w') ?? 0 : 0;
+  const total = pct != null ? content * pct : declared > 0 ? declared : content;
+  const stated: { col: number; span: number; w: number }[] = [];
+  let count = cols.length;
+  for (const tr of fcAll(tbl, 'tr')) {
+    let col = intAttr(fc(fc(tr, 'trPr'), 'gridBefore'), W, 'val') ?? 0;
+    for (const tc of fcAll(tr, 'tc')) {
+      const tcPr = fc(tc, 'tcPr'), tcW = fc(tcPr, 'tcW'), span = intAttr(fc(tcPr, 'gridSpan'), W, 'val') ?? 1;
+      const share = tblWidthFraction(tcW);
+      const w = share != null ? share * total : tcW && (tcW.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(tcW, W, 'w') ?? 0 : 0;
+      if (w > 0) stated.push({ col, span, w });
+      col += span;
+    }
+    if (!cols.length) count = Math.max(count, col + (intAttr(fc(fc(tr, 'trPr'), 'gridAfter'), W, 'val') ?? 0));
+  }
+  if (!stated.length) return cols.length ? cols.map((w) => w || 1) : null;
+  const out = Array.from({ length: count }, (_, i) => cols[i] ?? 0);
+  const open = new Set(out.flatMap((w, i) => (w ? [] : [i])));
+  for (const { col, span, w } of stated) if (span === 1 && open.has(col)) out[col] = Math.max(out[col], w);
+  const fill = (at: number[], w: number) => {
+    const free = at.filter((i) => out[i] === 0), rest = w - at.reduce((a, i) => a + (out[i] ?? 0), 0);
+    if (rest > 0) for (const i of free) out[i] = rest / free.length;
+  };
+  for (const { col, span, w } of stated) if (span > 1) fill(Array.from({ length: span }, (_, i) => col + i), w);
+  fill(out.map((_, i) => i), total);
+  return out.map((w) => Math.round(w || total / count));
 }
 
 function convertTable(tbl: Element, ctx: Ctx): Node | null {
@@ -6165,9 +6224,7 @@ function docxCellPadding(tbl: Element, styleId: string | null, ctx: Ctx): CellPa
 }
 
 function buildTable(tbl: Element, ctx: Ctx): Node | null {
-  const grid = fc(tbl, 'tblGrid');
-  const weights = grid ? fcAll(grid, 'gridCol').map((g) => Math.max(1, intAttr(g, W, 'w') ?? 1)) : null;
-  const useWeights = weights && weights.length ? weights : null;
+  const useWeights = gridWeights(tbl, ctx.cellWidthCm ?? columnWidthCm(ctx));
 
   const styleEl = fc(fc(tbl, 'tblPr'), 'tblStyle');
   const styleId = styleEl ? wVal(styleEl) : null;
@@ -6465,7 +6522,9 @@ function tableMargins(tbl: Element, weights: number[] | null, ctx: Ctx, leftPadC
   let holder = float ? tbl.parentElement : null;
   while (holder && /^sdt(?:Content)?$/.test(holder.localName)) holder = holder.parentElement;
   const at = spec || holder?.localName === 'txbxContent' || float?.getAttributeNS(W, 'horzAnchor') === 'page' ? 0 : intAttr(float, W, 'tblpX');
-  const indent = float ? twipToCm(at ?? 0) : twipToCm(dxa(tblInd) ?? 0) - (ctx.compatMode < 15 && tblInd ? leftPadCm : 0);
+  // One floating in the body starts where one in the flow does (measured), a place on the page aside.
+  const toText = ctx.compatMode < 15 && !!tblInd && (!float || (ctx.cellWidthCm == null && float.getAttributeNS(W, 'horzAnchor') !== 'page'));
+  const indent = twipToCm((float ? at : dxa(tblInd)) ?? 0) - (toText ? leftPadCm : 0);
   const jcEl = fc(tblPr, 'jc') ?? ctx.styles.tableJc(fc(tblPr, 'tblStyle') && wVal(fc(tblPr, 'tblStyle')!));
   const jc = float ? (spec === 'outside' ? 'right' : spec || null) : jcEl ? wVal(jcEl) : null;
   const declared = dxa(fc(tblPr, 'tblW'));
@@ -6512,9 +6571,13 @@ function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>, f
 }
 
 // ---- section: page geometry + headers/footers ------------------------------
-// Text width of a section (A4 with Word's 2.54cm margins when it declares none).
+// Without a w:pgSz Word sets a section on Letter, whatever the locale, and without a w:pgMar
+// an inch from every edge (read from its PDFs).
+const paperTw = (sect: Element | null, side: 'w' | 'h'): number => intAttr(fc(sect, 'pgSz'), W, side) ?? (side === 'w' ? 12240 : 15840);
+
+// Text width of a section.
 function sectionContentWidthCm(sect: Element | null): number {
-  const w = intAttr(fc(sect, 'pgSz'), W, 'w') ?? 11906;
+  const w = paperTw(sect, 'w');
   const { left, right } = sideMarginsTw(sect);
   return Math.max(1, twipToCm(w - left - right));
 }
@@ -6535,7 +6598,7 @@ function sideMarginsTw(sect: Element | null): { left: number; right: number } {
 }
 
 function sectionHeightsCm(sect: Element | null): { pageHeightCm: number; textHeightCm: number; bottomMarginCm: number } {
-  const h = intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838;
+  const h = paperTw(sect, 'h');
   const pgMar = fc(sect, 'pgMar');
   const top = Math.abs(intAttr(pgMar, W, 'top') ?? 1440) + (gutterTop ? Math.max(0, intAttr(pgMar, W, 'gutter') ?? 0) : 0);
   const bottom = Math.abs(intAttr(pgMar, W, 'bottom') ?? 1440);
@@ -7198,8 +7261,7 @@ function docxCustomProperties(bytes: Uint8Array | undefined): CustomProperty[] {
 // producer left the attribute off, which is how LibreOffice's own DOCX reads.
 function sectPaper(sect: Element | null): { orientation: Orientation; format: PageFormat | null } {
   const pgSz = sect ? fc(sect, 'pgSz') : null;
-  const w = intAttr(pgSz, W, 'w');
-  const h = intAttr(pgSz, W, 'h');
+  const w = paperTw(sect, 'w'), h = paperTw(sect, 'h');
   return {
     orientation: pgSz?.getAttributeNS(W, 'orient') === 'landscape' || (w && h && w > h) ? 'landscape' : 'portrait',
     format: w && h ? pageFormatOf(twipToCm(w), twipToCm(h)) : null,
@@ -7213,12 +7275,12 @@ function parseSectPr(sect: Element | null, ctx: Ctx, oddEven = false): {
   headerDistCm: number | null; footerDistCm: number | null;
 } {
   const empty = { margins: null, orientation: null, format: null, header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, headerEven: null, footerEven: null, differentOddEven: false, headerDistCm: null, footerDistCm: null };
-  if (!sect) return empty;
+  if (!sect) return { ...empty, ...sectPaper(null), margins: sectMargins(null) };
 
   const { orientation, format } = sectPaper(sect);
 
   const pgMar = fc(sect, 'pgMar');
-  const pageHighCm = (intAttr(fc(sect, 'pgSz'), W, 'h') ?? 16838) / 1440 * 2.54 - 1;
+  const pageHighCm = paperTw(sect, 'h') / 1440 * 2.54 - 1;
   const clampCm = (tw: number | null) => (tw == null ? null : Math.min(pageHighCm, Math.max(0, round2(twipToCm(tw)))));
   const margins = sectMargins(sect);
 
@@ -7253,17 +7315,11 @@ const SAME_SIDE_TWIPS = 11;
 const withMirror = (m: PageMargins | null, mirrored: boolean): PageMargins | null =>
   m && mirrored ? { ...m, mirrored: true } : m;
 
-function sectMargins(sect: Element | null): PageMargins | null {
+function sectMargins(sect: Element | null): PageMargins {
   const pgMar = sect ? fc(sect, 'pgMar') : null;
-  if (!pgMar) return null;
   const cm = (a: string, fallback: number) => {
     const tw = intAttr(pgMar, W, a);
     return tw == null ? fallback : Math.max(0, twipCm(tw));
-  };
-  const pgSz = sect ? fc(sect, 'pgSz') : null;
-  const dim = (a: string, fallback: number) => {
-    const tw = intAttr(pgSz, W, a);
-    return tw == null ? fallback : twipToCm(tw);
   };
   // The gutter widens the left (inner) margin, or the top one under w:gutterAtTop;
   // w:rtlGutter puts it on the right, which the model has no field for, so there it only
@@ -7273,8 +7329,8 @@ function sectMargins(sect: Element | null): PageMargins | null {
   const onRight = !gutterTop && !!rtlGutterEl && onOff(rtlGutterEl);
   const onLeft = !gutterTop && !onRight;
   const fitted = fitMargins(
-    { top: cm('top', 2.54) + (gutterTop ? gutter : 0), bottom: cm('bottom', 2.54), left: cm('left', 2.12) + (onLeft ? gutter : 0), right: cm('right', 2.12) + (onRight ? gutter : 0) },
-    dim('w', 21), dim('h', 29.7));
+    { top: cm('top', 2.54) + (gutterTop ? gutter : 0), bottom: cm('bottom', 2.54), left: cm('left', 2.54) + (onLeft ? gutter : 0), right: cm('right', 2.54) + (onRight ? gutter : 0) },
+    twipToCm(paperTw(sect, 'w')), twipToCm(paperTw(sect, 'h')));
   if (!(gutter > 0) || onRight) return fitted;
   return gutterTop ? { ...fitted, gutter: Math.min(gutter, fitted.top), gutterTop: true } : { ...fitted, gutter: Math.min(gutter, fitted.left) };
 }

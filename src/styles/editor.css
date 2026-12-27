@@ -263,8 +263,14 @@
   clear: both;
 }
 
+/* The floats that keep the text clear of a header's or footer's frame (zoneHoles.ts): between
+   blocks in a box of no height, inside a block in its line. */
+.paper .tiptap [data-page-hole] { pointer-events: none; user-select: none; }
+.paper .tiptap :not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) > [data-page-hole],
+.paper .tiptap > [data-page-hole] { display: block; height: 0; }
+
 /* Inside a paragraph it stands beside a float: a box of its own context would drop below. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6) div[data-page-break-spacer] {
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) div[data-page-break-spacer] {
   overflow: visible;
 }
 
@@ -1703,14 +1709,31 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   text-indent: 0;
   --line-run: initial;
 }
-/* Beside a frame with text on both sides the label stands in the line (its float would queue
-   behind the frame), without height so the line keeps its own. */
-.paper .tiptap li:not(.marker-sized, .marker-font, .marker-inline) > [data-wrap-item]::before {
+/* Beside a frame with text on both sides, and in the lists after a band sunk below its line, the
+   label stands in the line (its float would queue behind the frame, a band's at the far edge),
+   without height so the line keeps its own. */
+.paper .tiptap li:not(.marker-sized, .marker-font, .marker-inline) > [data-wrap-item]::before,
+.paper .tiptap [data-band-over] ~ :is(ol, ul) li:not(.marker-sized, .marker-font, .marker-inline) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-band-led])::before {
   float: none !important;
   display: inline-block;
   height: 0;
   vertical-align: top;
   text-indent: 0;
+}
+/* Ahead of a leading band the label would take a line of its own, or hold the band below it.
+   Out of the flow it stands beside the first line (tabStops.ts measures where), its end at
+   the text: one wider than its hang grows into the margin. A label in the line does so beside
+   a side-wrapped frame too: Chromium starts the text behind it under the frame. */
+.paper .tiptap li > :is([data-band-led=""][data-band-led], :is(.marker-sized, .marker-font, .marker-inline) > [data-band-led])[data-band-led]::before {
+  position: absolute;
+  top: var(--label-drop, auto);
+  float: none;
+  line-height: 1;
+}
+.paper .tiptap :is(ol, ul):not([data-marker-align="right"], [data-marker-align="center"]) > li > :is([data-band-led=""], :is(.marker-sized, .marker-font, .marker-inline) > *)[data-band-led]::before {
+  margin-inline: 0;
+  text-indent: 0;
+  inset-inline-end: calc(100% - (var(--pad-start) - var(--box-hang) - var(--box-out, 0px)));
 }
 /* A label in its own font adds that font's ascent and descent to the line (a Symbol bullet
    under Arial: +0.23mm in LibreOffice), which its normal line height gives; a fixed line
@@ -3051,6 +3074,11 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 /* A recorded paragraph mark; it takes no width, or it could wrap the line it ends. */
 .tiptap .pm-para-mark { display: inline-block; width: 0; text-decoration: none; }
 .tiptap .pm-para-mark::after { content: '¶'; }
+/* Behind text or a picture it is out of flow, with the empty image ProseMirror puts after it:
+   past the spaces hanging at a full line's end either would take a line of its own. In columns
+   both stay in flow, as the paragraph's own ¶ does. */
+.tiptap .pm-para-mark.line-held:not(.columns-node *),
+.tiptap .pm-para-mark.line-held:not(.columns-node *) + img.ProseMirror-separator { position: absolute; }
 .tiptap .pm-para-mark.pm-rev-del::after { text-decoration: line-through; }
 .tiptap .pm-para-mark.pm-rev-ins::after { text-decoration: underline; }
 

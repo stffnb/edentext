@@ -23,8 +23,9 @@ export type ZoneSection = {
 type Looks = [text: CSSStyleDeclaration, field: CSSStyleDeclaration];
 type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; room: number; look: string; mixed: Looks | null };
 /** `x` of the boxes and the picture count from the text's left edge; `reach` is in cm; `fonts` are
- *  the print page's own rules: a box's faces and counter styles. */
-export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[]; fonts: string[]; reach: number };
+ *  the print page's own rules: a box's faces and counter styles. `turned` is the zone of a left
+ *  page of mirrored margins, where a frame counted from the sheet stands elsewhere beside the text. */
+export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[]; fonts: string[]; reach: number; turned?: DrawnZone };
 
 const BLOCK = /^(P|H\d+)$/;
 
@@ -205,7 +206,7 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: bo
   };
 }
 
-async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (root: El) => void, bare: Document, known: Map<string, Map<string, string>>): Promise<DrawnZone | null> {
+async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (root: El) => void, bare: Document, known: Map<string, Map<string, string>>, turned = false): Promise<DrawnZone | null> {
   if (!source.querySelector('.tiptap')) return null;
   const width = cmToPx(s.size.w - s.margins.left - s.margins.right);
   // What the screen alone shows; the styles are all read before the first wait.
@@ -217,6 +218,10 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
   const zone = holder.appendChild(source.cloneNode(true) as El);
   zone.classList.remove('hf-has-bg', 'hf-measure-box');
   Object.assign(zone.style, { position: 'relative', left: '0', top: '0', width: `${width}px` });
+  if (s.margins.mirrored) {
+    zone.style.setProperty('--hf-page-x', `${cmToPx(turned ? s.margins.right : s.margins.left)}px`);
+    zone.style.setProperty('--hf-mirror', `${turned ? cmToPx(s.margins.right) - cmToPx(s.margins.left) : 0}px`);
+  }
   try {
     const k = drawnZoom(zone) || 1;
     const clipped = zone.classList.contains('hf-clipped');
@@ -230,7 +235,7 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     const blank = Array.from(zone.querySelectorAll('[data-page-field="chapter"]')).filter((f) => !f.textContent?.trim());
     for (const f of blank) f.textContent = shownPageNumbers().labels.map((_, i) => chapterText(f, i + 1, footer)).find((t) => t) ?? '';
     if (blank.length) layOutZoneTabs([zone]);
-    const id = source.dataset.zone!.replace(':', '-'), styles: string[] = [], done = new Set<Element>();
+    const id = source.dataset.zone!.replace(':', '-') + (turned ? '-turned' : ''), styles: string[] = [], done = new Set<Element>();
     const boxes: FieldBox[] = [], hidden = new Map<Text, Set<number>>();
     const lines = Array.from(zone.querySelectorAll<El>('*')).filter((e) => BLOCK.test(e.tagName))
       .flatMap((block) => fieldRuns(block).map((run) => ({ block, run })));
@@ -329,7 +334,12 @@ export async function drawZones(sections: ZoneSection[], labels: (root: El) => v
         const id = `${i}:${key}`;
         const source = document.querySelector<El>(`.hf-layer [data-zone="${id}"]`) ?? document.querySelector<El>(`.hf-measure [data-zone="${id}"]`);
         const zone = source && await drawZone(source, key.startsWith('footer'), s, labels, bare, known);
-        if (zone) out.set(id, zone);
+        if (!zone) continue;
+        if (s.margins.mirrored && source!.querySelector('[data-sheet-x], [data-frame-pr]')) {
+          zone.turned = await drawZone(source!, key.startsWith('footer'), s, labels, bare, known, true) ?? undefined;
+          zone.fonts.push(...zone.turned?.fonts ?? []);
+        }
+        out.set(id, zone);
       }
     }
   } finally {

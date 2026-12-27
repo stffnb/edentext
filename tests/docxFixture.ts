@@ -24,7 +24,8 @@ const NS = `xmlns:w="${W_NS}"`
   + ' xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
 
 export interface DocxParts {
-  /** Inner XML of w:styles, w:numbering and w:settings. */
+  /** Inner XML of w:styles, w:numbering and w:settings. Styles without w:docDefaults get
+   *  empty ones, the format's defaults: left out, Word's own would stand in. */
   styles?: string;
   numbering?: string;
   settings?: string;
@@ -38,7 +39,8 @@ export function docxOf(body: string, parts: DocxParts = {}): Uint8Array {
     '[Content_Types].xml': strToU8('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
     'word/document.xml': xml('document', `<w:body>${body}</w:body>`),
   };
-  if (parts.styles !== undefined) entries['word/styles.xml'] = xml('styles', parts.styles);
+  const styles = parts.styles ?? '';
+  entries['word/styles.xml'] = xml('styles', (styles.includes('w:docDefaults') ? '' : '<w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults>') + styles);
   if (parts.numbering !== undefined) entries['word/numbering.xml'] = xml('numbering', parts.numbering);
   if (parts.settings !== undefined) entries['word/settings.xml'] = xml('settings', parts.settings);
   for (const [path, data] of Object.entries(parts.files ?? {})) entries[path] = typeof data === 'string' ? strToU8(data) : data;

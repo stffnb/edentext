@@ -1422,6 +1422,7 @@ class TextBoxView {
     d.style.margin = '';
     d.style.shapeOutside = '';
     delete d.dataset.sinkGap;
+    delete d.dataset.sinkY;
     delete d.dataset.gapTop;
     this.rotor.style.left = '';
     clearPagePlace(d);

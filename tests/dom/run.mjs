@@ -36,13 +36,14 @@ import { readGate } from './readGate.mjs';
 import { docxPlaces } from './docxPlaces.mjs';
 import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
+import { zoneHoles } from './zoneHoles.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
 import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -3463,7 +3464,33 @@ try {
     await page.evaluate(() => document.querySelector('.paper').setAttribute('data-hide-deletions', ''));
     const left = await page.evaluate(() => Array.from(document.querySelectorAll('.tiptap-host .tiptap p, .tiptap-host .tiptap li')).filter((el) => el.offsetParent).map((el) => el.textContent));
     check(left.length === 1 && left[0] === 'stays', `the blocks a hidden deletion empties go, list items too (${left.length} left)`);
+    await page.evaluate(() => document.querySelector('.paper').removeAttribute('data-hide-deletions'));
+    const lines = await page.evaluate(async () => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      const rev = { id: 'r1', author: 'A', date: '2026-01-01T00:00:00Z' };
+      const block = (text, on) => ({ type: 'paragraph', content: text ? [{ ...(text === 'pic' ? { type: 'image', attrs: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC', width: 800, height: 60, wrap: 'inline' } } : { type: 'text', text }), marks: on ? [{ type: 'deletion', attrs: rev }] : [] }] : [], attrs: on ? { revMark: { deletion: rev } } : {} });
+      editor.commands.setContent({ type: 'doc', content: [true, false].flatMap((on) => [block('gone' + ' '.repeat(300), on), block('pic', on), block('', on)]) });
+      await new Promise((r) => setTimeout(r, 1500));
+      return Array.from(document.querySelectorAll('.tiptap-host .tiptap p')).map((p) => Math.round(p.getBoundingClientRect().height));
+    });
+    check(lines.length === 6 && lines.slice(0, 3).join() === lines.slice(3).join() && lines[2] > 0, `a recorded paragraph mark takes no line behind spaces or a picture filling one, and holds an empty paragraph's (${lines})`);
     await page.evaluate(() => { const p = document.querySelector('.paper'); p.removeAttribute('data-hide-deletions'); document.querySelector('.tiptap-host .tiptap').editor.commands.setContent('<p>aa</p><p>bbbb</p><p>cc</p>'); });
+
+    const near = await page.evaluate(async () => {
+      const editor = document.querySelector('.tiptap-host .tiptap').editor;
+      const paper = document.querySelector('.paper'), model = paper.closest('[data-spacing-model]') ?? paper, had = model.getAttribute('data-spacing-model');
+      model.setAttribute('data-spacing-model', 'max');
+      const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+      const pic = (width) => ({ type: 'image', attrs: { src, width, height: 10, wrap: 'inline' } }), t = (text) => ({ type: 'text', text });
+      const show = async (...content) => { editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', attrs: { textAlign: 'justify' }, content }] }); await new Promise((r) => setTimeout(r, 1500)); return document.querySelector('.tiptap-host .tiptap p'); };
+      const first = await show(t('a b '), pic(20)), left = first.getBoundingClientRect().left, room = first.getBoundingClientRect().width;
+      const text = first.querySelector('img').getBoundingClientRect().left - left, step = parseFloat(getComputedStyle(first).tabSize);
+      const p = await show(t('a b '), pic(4 * step - 1 - text), t('\t'), pic(room - 4 * step - 20));
+      const [one, two] = [...p.querySelectorAll('img:not(.ProseMirror-separator)')].map((i) => i.getBoundingClientRect());
+      if (had == null) model.removeAttribute('data-spacing-model'); else model.setAttribute('data-spacing-model', had);
+      return { at: Math.round(two.left - left), want: Math.round(4 * step), sameLine: Math.abs(one.top - two.top) < 2 };
+    });
+    check(near.sameLine && Math.abs(near.at - near.want) <= 1, `a tab right before a default stop goes to that stop (${JSON.stringify(near)})`);
 
     // A header's and a footer's changes are the document's: listed, jumped to, settled at once.
     const rev = (id, author) => ({ id, author, date: '2026-01-01T00:00:00Z' });
@@ -4610,6 +4637,8 @@ try {
     await paragraphFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph frames threw: ${err.message ?? err}`));
     // Frames that follow each other in a header stand side by side, one height each, and end with the sheet.
     await framesInARow(browser, PORT, check, pageErrors).catch((err) => check(false, `frames in a row threw: ${err.message ?? err}`));
+    // The page's text keeps clear of the frames of its header and footer (zoneHoles.mjs).
+    await zoneHoles(browser, PORT, check, pageErrors).catch((err) => check(false, `header holes threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).
     await paragraphMark(browser, PORT, check, pageErrors).catch((err) => check(false, `paragraph mark threw: ${err.message ?? err}`));
     // The spelling language menu: all text, its submenu the paragraph or selection, undo, headers (languageMenu.mjs).
@@ -4632,6 +4661,8 @@ try {
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));
     await longBlocks(browser, PORT, check, pageErrors).catch((err) => check(false, `long blocks threw: ${err.message ?? err}`));
     await belowFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `below frames threw: ${err.message ?? err}`));
+    await leadingFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `leading frames threw: ${err.message ?? err}`));
+    await runningTitles(browser, PORT, check, pageErrors).catch((err) => check(false, `running titles threw: ${err.message ?? err}`));
     await hiddenBoxText(browser, PORT, check, pageErrors).catch((err) => check(false, `hidden box text threw: ${err.message ?? err}`));
     await emptyPaper(browser, PORT, check, pageErrors).catch((err) => check(false, `empty paper threw: ${err.message ?? err}`));
     await tallRowInColumns(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row in columns threw: ${err.message ?? err}`));

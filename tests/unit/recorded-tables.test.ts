@@ -205,7 +205,7 @@ describe('the former format of a table in a DOCX', () => {
   it.each<[string, Uint8Array, [string, object][]]>([
     ['a cell', file('', '', `${shd('FF0000')}<w:tcPrChange ${by}><w:tcPr><w:tcW w:w="1500" w:type="dxa"/>${shd('00FF00')}</w:tcPr></w:tcPrChange>`), [['tableCell', { backgroundColor: '#00FF00' }]]],
     ['a row', file('', `<w:trPr><w:cantSplit/><w:trPrChange ${by}><w:trPr/></w:trPrChange></w:trPr>`, ''), [['tableRow', { cantSplit: null }]]],
-    ['a table', file(`<w:jc w:val="center"/><w:tblPrChange ${by}><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr></w:tblPrChange>`, '', ''), [['table', { align: null, marginLeft: null, marginRight: 8.87 }]]],
+    ['a table', file(`<w:jc w:val="center"/><w:tblPrChange ${by}><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr></w:tblPrChange>`, '', ''), [['table', { align: null, marginLeft: null, marginRight: 9.45 }]]],
     ['a cell whose width alone changed', file('', '', `<w:tcPrChange ${by}><w:tcPr><w:tcW w:w="1500" w:type="dxa"/></w:tcPr></w:tcPrChange>`), []],
   ])('is read: %s', (_name, bytes, want) => {
     const e = open(importDocx(bytes).content as never);

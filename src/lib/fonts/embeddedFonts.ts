@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { fontFileHas } from './fontFeatureSupport';
+
 // Fonts embedded in an opened .odt/.docx, registered via the browser FontFace API so
 // text renders in its original face even when the font isn't installed locally.
 export interface EmbeddedFont {
@@ -45,6 +47,13 @@ let current: EmbeddedFont[] = [];
 // browser refused: a word processor may still read it.
 export function embeddedFonts(): EmbeddedFont[] {
   return current;
+}
+
+/** Whether the open document embeds the family without a glyph for the character: another font
+ *  draws it then, and the embedded one's height is not in its line. */
+export function embeddedFontLacks(family: string, char: string): boolean {
+  const faces = current.filter((f) => f.family.toLowerCase() === family.toLowerCase());
+  return faces.length > 0 && faces.every((f) => fontFileHas(f.data, char) === false);
 }
 
 export function clearEmbeddedFonts(): void {

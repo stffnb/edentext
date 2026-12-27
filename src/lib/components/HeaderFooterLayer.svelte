@@ -25,6 +25,8 @@
   import { revealCaretAfterLayout } from '../editor/revealCaret';
   import { hfIsEmpty, linkZones, zoneSource, DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, type HfSetFrames, type HfFrame, type HfDoc, type HfZone, type HfVariant, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
+  import { holesOf, writeZoneHoles, type ZoneHole } from '../editor/extensions/zoneHoles';
+  import { opensSection } from '../utils/sectionOpener';
   import { type Orientation } from '../storage/pageOrientation';
   import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
   import { DEFAULT_PAGE_NUMBERING, isLeftPage, printedPageNumber, sectionAtTop, type PageNumbering } from '../storage/pageNumbering';
@@ -71,6 +73,7 @@
     pageNumbering = DEFAULT_PAGE_NUMBERING,
     zoneHeights = $bindable([]),
     zoneIntrusions = $bindable([]),
+    zoneHoles = $bindable(''),
     pageZones = $bindable([]),
     interactive = true,
     onlyPage = 0,
@@ -115,6 +118,8 @@
      *  (px, same layout) — a letterhead block the body wraps below; for a footer, how far
      *  its frames' gaps reach above its text. */
     zoneIntrusions?: number[][];
+    /** The places the body text keeps clear of the zones' frames (zoneHoles.ts). */
+    zoneHoles?: string;
     /** The pages a field's text makes a zone taller or shorter on than `zoneHeights` says. */
     pageZones?: PageZones[];
     /** False in a split view's second pane: it draws the zones, it does not edit them. */
@@ -291,6 +296,7 @@
   let sources = $state<Record<string, HTMLElement>>({});
   let sourceVersion = $state(0);
   const stored = new Set<Editor>();
+  const staticEditors: Record<string, Editor> = {};
   // Authors share one colour table: a new one in any part repaints the stored zones.
   let palette = '';
   function repaint() {
@@ -349,6 +355,7 @@
   function staticZone(node: HTMLElement, [id, doc]: [string, HfDoc]) {
     const ed = new Editor({ element: { mount: scrollFree(node) }, editable: false, extensions: renderExts(Number(id.split(':')[0]) || 0), content: doc as Content });
     stored.add(ed);
+    staticEditors[id] = ed;
     // NodeViews settle after the first render (an image's size, a box's layout).
     const mo = new MutationObserver(bump);
     mo.observe(ed.view.dom, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -361,6 +368,7 @@
       destroy() {
         mo.disconnect();
         delete sources[id];
+        delete staticEditors[id];
         stored.delete(ed);
         ed.destroy();
       },
@@ -377,11 +385,15 @@
   // clear is the height the zone renders at: counting paragraphs sees neither a line
   // that wraps, nor a taller run, nor the paragraph's own padding.
   let measureRoot = $state<HTMLDivElement | null>(null);
+  // Where the zones stand on their pages: it moves their frames without resizing a box.
+  let placeKey = $derived(JSON.stringify([pageMargins, hfDistances, sets.map((s, i) => [s.margins, s.marginsFirst, s.distances, s.distancesFirst, s.differentFirstPage, s.differentOddEven, boxOf(zoneFirstPage(i)).height])]));
   $effect(() => {
     const root = measureRoot;
     if (!root) return;
     void sourceVersion; // a frame past the zone changes no box size
     void filledKeys;
+    void columnSections;
+    void placeKey;
     const version = `${sourceVersion}:${fontVersion}`;
     const boxes = Array.from(root.querySelectorAll<HTMLElement>('.hf-measure-box:not([data-filled])'));
     const filled = Array.from(root.querySelectorAll<HTMLElement>('.hf-measure-box[data-filled]'));
@@ -403,8 +415,16 @@
       filledVersion = version;
       for (const el of filled) if (el.offsetHeight) own[el.dataset.filled!] = heightOf(el);
       if (JSON.stringify(own) !== JSON.stringify(untrack(() => filledHeights))) filledHeights = own;
+      // The holes stand on the pages, whose zones are as tall as with their fields filled in.
+      const tall = untrack(() => renderedHeights);
       const past = setSig.map((_, i) => HF_ZONE_KEYS.map((key, k) => (key.startsWith('header') ? intrusion(boxes[i * n + k]) : rise(boxes[i * n + k]))));
+      const holes = writeZoneHoles(setSig.map((_, i) => ({
+        first: !!sets[i].differentFirstPage, even: !!sets[i].differentOddEven,
+        zones: HF_ZONE_KEYS.map((key, k) => holesIn(i, key, boxes[i * n + k], tall[i])),
+      })));
+      if (columnSections.size) for (const i of columnSections) past[i] = past[i].map((px, k) => Math.max(px, clearPx(i, HF_ZONE_KEYS[k], boxes[i * n + k], tall[i])));
       if (String(past) !== String(untrack(() => zoneIntrusions))) zoneIntrusions = past;
+      if (holes !== untrack(() => zoneHoles)) zoneHoles = holes;
     };
     // A web font arriving late (an embedded one lands after the import) reflows the zone,
     // so the height is observed rather than read once. The first report comes after the
@@ -417,7 +437,8 @@
   // A zone with page fields is as tall as their text makes it on each page: a longer
   // number wraps a line, and the body has to clear the zone the page really shows. Pages
   // whose fields are equally wide share one filled copy, so a long document measures few.
-  const FIELD_NODES = ['"pageNumber"', '"pageCount"', '"chapterField"'];
+  // A tab too is laid out in the copy alone, and a line its text would else run past is no line.
+  const FILLED = ['"pageNumber"', '"pageCount"', '"chapterField"', '\\t'];
   type Filled = { key: string; id: string; index: number; zoneKey: HfZoneKey; zone: HfZone; page: number; pages: number };
   let fontVersion = $state(0);
   $effect(() => {
@@ -465,7 +486,7 @@
       const variant = variantFor(page, index);
       const keys = (['header', 'footer'] as const).map((zone) => {
         const zk = zoneKey(zone, variant), id = `${index}:${zk}`, sig = setSig[index][zk];
-        const src = sig && FIELD_NODES.some((f) => sig.includes(f)) ? sources[id] : undefined;
+        const src = sig && FILLED.some((f) => sig.includes(f)) ? sources[id] : undefined;
         if (!src) return '';
         let els = fields.get(id);
         if (!els) fields.set(id, els = Array.from(src.querySelectorAll('[data-page-field]'), fieldFont));
@@ -550,6 +571,53 @@
     const { raw, fitted } = bandOf(zone, page);
     return fitted < raw ? fitted : null;
   }
+
+  // Where a set's zone stands on its section's first page, `heights` its zones' in HF_ZONE_KEYS
+  // order: the zone's top, where the body begins there and ends.
+  function zonePlace(i: number, key: HfZoneKey, heights: number[]) {
+    const s = sets[i], first = key.endsWith('First'), k = HF_ZONE_KEYS.indexOf(key);
+    const restM = s.margins ?? pageMargins, m = first ? s.marginsFirst ?? restM : restM;
+    const d = (first ? s.distancesFirst ?? s.distances : s.distances) ?? hfDistances;
+    const page = boxOf(zoneFirstPage(i)).height, [head, foot] = fit(i, first, heights[k & ~1], heights[k | 1]);
+    return {
+      page, zoneTop: k & 1 ? page - cmToPx(d.footer) - foot : cmToPx(d.header),
+      bodyTop: Math.max(cmToPx(m.top), head ? cmToPx(d.header) + head : 0),
+      footTop: foot ? cmToPx(d.footer) + foot : 0, bodyBottom: page - Math.max(cmToPx(m.bottom), foot ? cmToPx(d.footer) + foot : 0),
+    };
+  }
+  // The holes a zone's frames leave in the body text. A frame `intrusion` pushes the text below
+  // has none: its section's reach clears it.
+  function holesIn(i: number, key: HfZoneKey, box: HTMLElement | undefined, heights: number[], all = false): ZoneHole[] {
+    const ed = staticEditors[`${i}:${key}`];
+    if (!box || !ed || ed.isDestroyed || !setSig[i][key] || (!all && columnSections.has(i))) return [];
+    const at = zonePlace(i, key, heights), pushed = key.startsWith('header') ? at.bodyTop + intrusion(box) : 0;
+    // Counted for a right page: on a left one of mirrored margins the pass moves them.
+    const first = zoneFirstPage(i), mirror = frameGeoOf(first).left - cmToPx(marginsOf(first).left);
+    return holesOf(ed.view, box, at.zoneTop, key.startsWith('header') ? at.zoneTop : 0, at.bodyTop)
+      .map((h) => (h.sheet && mirror ? { ...h, at: h.at + mirror } : h)).filter((h) => h.bottom > Math.max(at.bodyTop, pushed) + 1 && h.top < at.bodyBottom - 1);
+  }
+  // How much further a zone's frames push the text of a section with columns, whose flow has no
+  // float beside it: below the ones at its top, above the others.
+  function clearPx(i: number, key: HfZoneKey, box: HTMLElement | undefined, heights: number[]): number {
+    const holes = holesIn(i, key, box, heights, true), at = zonePlace(i, key, heights);
+    let [top, bottom] = [at.bodyTop, at.bodyBottom];
+    const half = (top + bottom) / 2;
+    for (const h of holes) if ((h.top + h.bottom) / 2 < half) top = Math.max(top, h.bottom); else bottom = Math.min(bottom, h.top);
+    if (bottom - top < cmToPx(2)) return 0;
+    return key.startsWith('header') ? top - at.bodyTop : Math.max(0, at.page - bottom - at.footTop);
+  }
+  // The sections whose text runs in columns, looked at only where a zone holds a frame.
+  let columnSections = $state.raw(new Set<number>());
+  $effect(() => {
+    void pageBoxes;
+    void sourceVersion;
+    const body = bodyEditor?.state.doc, found = new Set<number>();
+    if (body && measureRoot?.querySelector('[data-wrap], [data-frame-place]')) {
+      let section = 0;
+      body.forEach((node) => { if (opensSection(node)) section++; if (node.type.name === 'columns') found.add(section); });
+    }
+    if ([...found].join() !== [...untrack(() => columnSections)].join()) columnSections = found;
+  });
 
   // The body text a header's frames set against it keep clear: down to the frame's
   // bottom, unless LibreOffice would wrap the text beside it — it leaves a gap under
@@ -1217,7 +1285,7 @@
      the text column, which is the zone's, and its y from the page top, which the zone
      sits --hf-page-y below. Out of the flow, it leaves the zone's height alone. */
   .hf-zone :global(.tiptap),
-  .hf-zone :global(:is(p, h1, h2, h3, h4, h5, h6):has(> [data-page-y])) {
+  .hf-zone :global(:is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> [data-page-y])) {
     position: static !important;
   }
   .hf-zone :global([data-page-y]) {
@@ -1246,8 +1314,9 @@
     visibility: hidden;
     pointer-events: none;
   }
+  /* Its frames count from it, as they do from the zone on the page. */
   .hf-measure .hf-zone {
-    position: static;
+    position: relative;
     height: auto;
   }
   /* The space above a footer's first block carries the zone's own gap to the body

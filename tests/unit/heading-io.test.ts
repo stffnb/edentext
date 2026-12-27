@@ -143,10 +143,13 @@ describe('heading bold', () => {
     expect(marks(importDocx(docx(HEADING_BASED)))).toContain('bold');
   });
 
-  it('takes no bold from the built-in for a style without a parent (DOCX)', () => {
+  it('takes no bold and no spacing from the built-in for a style without a parent', async () => {
     const res: N = importDocx(docx(HEADING_ROOT));
     expect(marks(res)).toContain('bold');
     expect(resolveStyle(res.styles, 'Heading 1').text.bold).toBe(false);
+    const odt = odtOf(`<style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph"/>`,
+      '<office:body><office:text><text:h text:style-name="Heading_20_1" text:outline-level="1">Title</text:h></office:text></office:body>');
+    for (const r of [res, importOdt(odt)] as N[]) expect(resolveStyle(r.styles, 'Heading 1').para).toMatchObject({ spaceBefore: 0, spaceAfter: 0 });
   });
 
   // Where the block carries no style name the level's style draws it: what a reader sees
@@ -381,5 +384,24 @@ describe('outline level apart from the style', () => {
     const quote = /<w:p\b(?:(?!<\/w:p>).)*Quote with level/s.exec(xml)![0];
     expect(quote).toMatch(/<w:numPr><w:ilvl w:val="1"\/>/);
     expect(/<w:p\b(?:(?!<\/w:p>).)*Heading style, body text/s.exec(xml)![0]).toMatch(/<w:outlineLvl w:val="9"\/>/);
+  });
+});
+
+describe('which style of a DOCX is a heading', () => {
+  const style = (id: string, name: string, ppr = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:pPr>${ppr}</w:pPr></w:style>`;
+  const read = (styles: string, ids: string[]) => {
+    const { content } = importDocx(docxOf(ids.map((id) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`).join(''), { styles: NORMAL + styles }));
+    return (content as N).content.map((n: N) => [n.type, n.attrs?.level ?? null, n.attrs?.styleName ?? null]);
+  };
+
+  it('goes by the name, as Word renames the id where somebody took it', () => {
+    const blocks = read(style('Heading1', 'Heading1') + style('Heading10', 'heading 1', '<w:keepNext/><w:outlineLvl w:val="0"/>') + style('Heading20', 'heading 2'), ['Heading1', 'Heading10', 'Heading20']);
+    expect(blocks[0]).toEqual(['paragraph', null, 'Heading1']);
+    expect(blocks.slice(1).map((b: N) => b.slice(0, 2))).toEqual([['heading', 1], ['heading', 2]]);
+  });
+
+  it('goes by the id where no style has the name', () => {
+    expect(read(style('Heading2', 'Kapitel') + style('Heading10', 'heading 10'), ['Heading2', 'Heading10', 'Heading3']).map((b: N) => b.slice(0, 2)))
+      .toEqual([['heading', 2], ['heading', 10], ['heading', 3]]);
   });
 });

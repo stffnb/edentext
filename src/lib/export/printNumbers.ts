@@ -68,6 +68,22 @@ export function takeNeighbourLooks(host: El): void {
   }
 }
 
+/** How a picture stands in its line on the page: alone there, no descent hangs below it. */
+export function alignPictures(host: El): void {
+  const live = livePage();
+  if (!live?.querySelector('.image-node') || !host.querySelector('img')) return;
+  for (const [block, copy] of pairAll(live, host)) {
+    const shown = Array.from(block.querySelectorAll<El>('.image-node:not(.frame-group)')).filter((f) => !f.closest('.textbox-node, .ProseMirror-widget'));
+    if (!shown.length || !copy) continue;
+    const copies = Array.from(copy.querySelectorAll<El>('img')).filter((f) => !f.closest('[data-textbox]'));
+    if (copies.length !== shown.length) continue;
+    shown.forEach((f, i) => {
+      const { display, verticalAlign, marginTop, marginBottom } = getComputedStyle(f);
+      if (display === 'inline-block') Object.assign(copies[i].style, { verticalAlign, marginTop, marginBottom });
+    });
+  }
+}
+
 /** The space above a block a manual page break moves, which the page's rules may drop or
  *  shorten there and a columns section takes on itself (pageBreaks.ts). */
 export function takeBreakSpaces(host: El): void {
@@ -82,9 +98,14 @@ export function takeBreakSpaces(host: El): void {
     if (!from || from === live.firstElementChild) return;
     let above = from.previousElementSibling as El | null;
     while (above?.dataset.pageBreakSpacer) above = above.previousElementSibling as El | null;
+    // A list's last paragraph has the space below it.
+    let below = 0;
+    for (let el = above; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) below = Math.max(below, px(getComputedStyle(el).marginBottom));
     const cs = getComputedStyle(from), to = (section ?? copies[i]).style;
     to.setProperty('padding-top', cs.paddingTop, section ? '' : 'important');
-    if (!section) to.setProperty('margin-top', `${Math.max(0, px(cs.marginTop) - (above ? px(getComputedStyle(above).marginBottom) : 0))}px`, 'important');
+    // An index opens its page with its title, whose space falls away above it.
+    if (block.matches('.toc')) (copies[i].firstElementChild as El | null)?.style.setProperty('margin-top', '0');
+    if (!section) to.setProperty('margin-top', `${Math.max(0, px(cs.marginTop) - below)}px`, 'important');
   });
 }
 
@@ -95,38 +116,6 @@ export function keepShortBlocks(host: El): void {
   if (!live) return;
   for (const [block, copy] of pairBlocks(live, host)) {
     if (copy && block.offsetHeight < 200 && block.dataset.widowControl !== 'false' && !block.closest('td, th') && textLines(block).length === 3) copy.style.breakInside = 'avoid';
-  }
-}
-
-/** Breaks a paragraph where the editor takes a floated frame on to the next page with its line:
- *  the engine would move the frame alone and run the text on above it. */
-export function breakBeforeFrames(host: El): void {
-  const live = livePage();
-  if (!live?.querySelector('[data-page-break-spacer]')) return;
-  for (const [block, copy] of pairBlocks(live, host)) {
-    if (!copy || block.closest('td, th, .columns-node')) continue;
-    const spacers = Array.from(block.querySelectorAll<El>(':scope > [data-page-break-spacer]')), opens = block.previousElementSibling?.matches('[data-page-break-spacer]');
-    if (!spacers.length && !opens) continue;
-    const nodes = textNodes(block), text = textOf(nodes);
-    const frames = Array.from(block.querySelectorAll<El>('.image-node, .textbox-node')).filter((f) => f.style.float && f.dataset.pageFloat == null);
-    // The whole paragraph, where its first lines have the frame.
-    const near = (parseFloat(getComputedStyle(block).lineHeight) || 24) * 1.5 * drawnZoom(block), top = block.getBoundingClientRect().top;
-    if (opens && frames.some((f) => f.getBoundingClientRect().top - top < near)) copy.style.breakBefore = 'page';
-    const broken: El[] = [];
-    for (const spacer of spacers) {
-      const end = spacer.getBoundingClientRect().bottom, line = 24 * drawnZoom(block);
-      if (!frames.some((f) => Math.abs(f.getBoundingClientRect().top - end) < line && spacer.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      const before = textOf(nodes.filter((n) => n.compareDocumentPosition(spacer) & Node.DOCUMENT_POSITION_FOLLOWING)).length;
-      const last = before ? spotIn(copy!, text, before - 1) : null;
-      if (!last) continue;
-      const stop = document.createElement('span');
-      stop.style.cssText = 'display: block; break-before: page';
-      const rest = last.at + 1 < last.node.length ? last.node.splitText(last.at + 1) : last.node.nextSibling;
-      last.node.parentNode!.insertBefore(stop, rest);
-      // A word broken there has its hyphen from the editor: the forced break draws none.
-      if (spacer.previousElementSibling?.matches('.pb-hyphen')) broken.push(stop);
-    }
-    for (const stop of broken) stop.before('-');
   }
 }
 

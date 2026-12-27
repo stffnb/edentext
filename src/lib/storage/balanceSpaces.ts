@@ -2,9 +2,9 @@
 
 import { docKey, docStore } from './docScope';
 
-// Word's compatibility option "balance SBCS characters and DBCS characters", which
-// LibreOffice keeps as BalanceSpacesAndIdeographicSpaces in settings.xml: every space is
-// then set at half the font size (probed in LibreOffice). Off in both, so off here.
+// ODF's BalanceSpacesAndIdeographicSpaces (settings.xml): every space is set at half the
+// font size (probed in LibreOffice). The DOCX switch it is saved as,
+// w:balanceSingleByteDoubleByteWidth, changes no space in Word: carried, never drawn.
 
 const KEY = docKey('edentext-balance-spaces');
 

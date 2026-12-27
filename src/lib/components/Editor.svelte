@@ -242,6 +242,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // How far a header's frames set against the body push its text down, and how far a
   // footer's frames reach above its text (HeaderFooterLayer).
   let hfZoneIntrusions = $state<number[][]>([]);
+  // Where the text keeps clear of the zones' frames (extensions/zoneHoles.ts).
+  let hfZoneHoles = $state('');
   // The pages whose zones are another height than their set's once their fields are filled.
   let hfPageZones = $state<PageZones[]>([]);
   // A reach in hundredths of a px: rounded to whole ones, a zone reserved up to half a
@@ -619,6 +621,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     s.setProperty('--pb-content-bottom-rest', `${effBottomRest}px`);
     s.setProperty('--pb-content-bottom-first', `${effBottomFirst}px`);
     s.setProperty('--pb-section-reach', sectionReach);
+    s.setProperty('--pb-zone-holes', hfZoneHoles);
     s.setProperty('--pb-page-reach', pageReach);
   });
 
@@ -650,6 +653,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // …and the header/footer-driven effective margins, so growing a zone re-paginates.
     void (effTopRest + effTopFirst + effBottomRest + effBottomFirst);
     void sectionReach;
+    void hfZoneHoles;
     void sectionReaches;
     void sectionInset;
     void sectionVAligns;
@@ -2569,6 +2573,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         bind:this={hfLayers[i]}
         bind:zoneHeights={hfZoneHeights}
         bind:zoneIntrusions={hfZoneIntrusions}
+        bind:zoneHoles={hfZoneHoles}
         bind:pageZones={hfPageZones}
         interactive={i === 0}
         onlyPage={multiPage ? pageOfPane(i) : 0}

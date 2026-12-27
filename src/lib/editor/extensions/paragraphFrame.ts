@@ -48,8 +48,9 @@ const px = (n: number) => `${Math.round(n * 100) / 100}px`;
 // frame of the paragraph before (the same attributes), `lead` when no text precedes it
 // in the zone, so a frame placed from the page or margin can still float from there. `over`
 // lays a frame that would float over the text instead, at the same place (frameDecorations).
+// Null for a drop cap and a frame in line with the text: both are drawn as paragraphs.
 export function framePlacement(f: FramePr, at: { cont: boolean; lead: boolean; geo: FrameGeometry; over?: boolean }): FramePlacement | null {
-  if (f.dropCap && f.dropCap !== 'none') return null;
+  if ((f.dropCap && f.dropCap !== 'none') || f.yAlign === 'inline') return null;
   const { geo } = at;
   const colW = Math.max(0, geo.pageW - geo.left - geo.right);
   const page = f.hAnchor === 'page';

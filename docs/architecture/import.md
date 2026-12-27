@@ -88,18 +88,20 @@ kept against the text column, which is how both exporters write it back.
 
 ## DOCX compatibility
 
-Use the default paragraph style and named style chain as the DOCX yardstick. Word's `Normal`
-maps to the registry default even if its display name differs. A heading can be identified by
-outline level as well as style name. WPS repeats the chapter numbering's `w:numPr` on every
-heading paragraph; that stays chapter numbering, and where the heading style carries none, the
-first heading of a level supplies it. Chapter numbering takes every list format, the CJK ones
-included. A heading becomes a list item only when the list is its own: a `w:numPr` naming
-another numbering than its style's, or, where the style has none, a bullet, a list level a body
-paragraph also uses (`bodyNumLevels`) or a plain list (`hybridMultilevel`/`singleLevel`, its level
-naming no `w:pStyle`; chapter numbering is `multilevel`), its heading style's spacing unrestated. In ODF, a `text:list`
-around headings is chapter numbering when it is the outline style, the list the heading's named
-style carries, or unnamed (`isChapterList`). LibreOffice's bullet on a heading puts the list on
-the automatic style alone, and that heading stays a heading in the item.
+Use the default paragraph style and named style chain as the DOCX yardstick. Word's `Normal` maps
+to the registry default even if its display name differs. A file without `w:rPrDefault` or
+`w:pPrDefault` gets Word's: 12pt Aptos (or the theme's font), 8pt after and lines of 278/240;
+empty ones are the format's, 10pt and no spacing. A section without `w:pgSz` or `w:pgMar` is Letter with inch margins, as Word sets it.
+A `w:pStyle` the file does not define counts as none (`namedStyleOf`). A heading is known by its style's `w:name` before its id (`headingStyleLevel`), or by its outline level. WPS repeats the chapter numbering's `w:numPr` on every heading paragraph; that
+stays chapter numbering, and where the heading style carries none, the first heading of a level
+supplies it. Chapter numbering takes every list format, the CJK ones included. A heading becomes a
+list item only when the list is its own: a `w:numPr` naming another numbering than its style's,
+or, where the style has none, a bullet, a list level a body paragraph also uses (`bodyNumLevels`)
+or a plain list (`hybridMultilevel`/`singleLevel`, its level naming no `w:pStyle`; chapter
+numbering is `multilevel`), its heading style's spacing unrestated. In ODF, a `text:list` around
+headings is chapter numbering when it is the outline style, the list the heading's named style
+carries, or unnamed (`isChapterList`). LibreOffice's bullet on a heading puts the list on the
+automatic style alone, and that heading stays a heading in the item.
 
 DOCX has no further paragraph of a list item. LibreOffice and this editor write one with
 `w:numId="0"`, indented to the item's text; other producers indent it alone. A paragraph whose
@@ -127,7 +129,7 @@ Resolve table borders, conditional table-style areas, cell margins and `w:vAlign
 the editor registry does not retain file table styles. Honor compatibility mode when interpreting
 table indentation and page-top spacing (probed): a `w:br` page break drops the next block's space
 above; `pageBreakBefore` drops it from compatibility mode 15 on, but never for the document's first
-block or a section opener. The first becomes an explicit 0, the second `spacingAtPageStart: 'sections'`. Grid columns a row leaves without a cell (`w:gridBefore`/`w:gridAfter`) become an empty borderless
+block or a section opener. A grid column without a width takes its cells' `w:tcW` (`gridWeights`). The first becomes an explicit 0, the second `spacingAtPageStart: 'sections'`. Grid columns a row leaves without a cell (`w:gridBefore`/`w:gridAfter`) become an empty borderless
 cell. A floating table becomes the text-box representation the schema supports.
 Resolve theme colours and the theme minor body font before falling back to editor defaults.
 

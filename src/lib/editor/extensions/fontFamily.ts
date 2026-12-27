@@ -59,7 +59,7 @@ export const FontFamily = FontFamilyBase.extend({
         },
         fontFamilyAsian: {
           default: null,
-          parseHTML: (el: HTMLElement) => firstFontFamily(declared(el, '--font-asian')),
+          parseHTML: (el: HTMLElement) => firstFontFamily(declared(el, '--asian-name') ?? declared(el, '--font-asian')),
           renderHTML: (attrs: Record<string, unknown>) =>
             css(attrs.fontFamily ? [] : fontPairDeclarations(null, attrs.fontFamilyAsian as string | null)),
         },

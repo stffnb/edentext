@@ -5510,10 +5510,10 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
     });
   });
 
-  // In a cell or a box a floating table has no frame here: it keeps the place it was read with,
+  // In a cell, a box or over the whole line a floating table has no frame here: it keeps the place it was read with,
   // beside which the file's own w:tblInd and w:jc stand, not what the editor shows for the place.
   const tableRaw = currentTableRaw('table', node.attrs?.docxRaw, tableRawKeys(node, frame?.box.attrs))
-    .filter((e) => (e.n !== 'tblpPr' || float || nested) && (e.n !== BY_STYLE || exportCarriedStyles.has(String(styleName))));
+    .filter((e) => (e.n !== 'tblpPr' || float || nested || e.a?.vertAnchor === 'text') && (e.n !== BY_STYLE || exportCarriedStyles.has(String(styleName))));
   const placed = !float && !rtl && tableRaw.some((e) => e.n === 'tblpPr');
 
   // Word mirrors a table by w:bidiVisual alone, LibreOffice also by the section and the
@@ -7044,7 +7044,7 @@ export async function buildDocx(
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.
   const spaced = applyCompatDocx(foldMarked, [
     ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f) && !controlPartEntry(f)),
-    ...(balanceSpaces ? ['balanceSingleByteDoubleByteWidth'] : []),
+    ...(balanceSpaces && !docxCompat.includes('balanceSingleByteDoubleByteWidth') ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
   ]);

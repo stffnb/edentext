@@ -39,9 +39,11 @@ function rasterDocx() {
   ].join('');
   const files = {
     '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
-      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/h1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>',
+      + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/h1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>',
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
-    'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h1" Type="${REL}/header" Target="h1.xml"/></Relationships>`,
+    'word/_rels/document.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h1" Type="${REL}/header" Target="h1.xml"/><Relationship Id="st" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
+    // Its own empty defaults, or Word's spacing would stand in for them.
+    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><w:styles ${W}><w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults></w:styles>`,
     'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}</w:body></w:document>`,
     'word/h1.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W}>${para(run('Raster header') + mark)}</w:hdr>`,
   };
@@ -568,6 +570,22 @@ export async function checkVectorNotes({ page: tab, check }) {
   }, html);
   check(got.feet === pages && got.heads && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
     `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
+  // The space below the text's last block gives way to the notes: lines that nearly fill the page, that space over the rest.
+  const fill = (lines) => tab.evaluate((lines) => {
+    const para = (attrs, ...more) => ({ type: 'paragraph', attrs: { spaceBefore: 0, spaceAfter: 0, ...attrs }, content: [{ type: 'text', text: 'Line' }, ...more] });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      para({}, { type: 'noteRef', attrs: { id: 'last', kind: 'footnote' } }), ...Array.from({ length: lines }, () => para({})), para({ spaceAfter: 40 }),
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'last', kind: 'footnote' }, content: [{ type: 'text', text: 'Note' }] }] },
+    ] });
+  }, lines).then(() => settle(tab, true)).then(() => tab.evaluate(() => document.querySelectorAll('.page-sheet').length));
+  let lines = 10, over = 90;
+  while (over - lines > 1) { const mid = (lines + over) >> 1; if (await fill(mid) === 1) lines = mid; else over = mid; }
+  // One line fewer: the last page of the print keeps a few px free, the space of 40 pt still reaches past its end.
+  const single = await fill(--lines), foot = await tab.evaluate((html) => {
+    const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
+    return [root.querySelectorAll('.print-foot .note').length, root.querySelectorAll('.print-foot-breaks').length, root.querySelectorAll('.note-section .note').length, parseFloat(root.querySelector('.print-foot')?.style.height) < 200].join();
+  }, await vectorHtml(tab));
+  check(single === 1 && lines > 10 && lines < 89 && foot === '1,0,0,true', `a footnote stands at the foot of a page whose last space is all the room left (${lines} lines; notes in the foot, further pages, loose notes, foot within the page: ${foot})`);
 
   // Far down a long document the foot still has the whole note's room.
   await tab.evaluate(() => {
@@ -609,7 +627,9 @@ export async function checkVectorNotes({ page: tab, check }) {
     doc.open(); doc.write(html); doc.close();
     await doc.fonts.ready;
     const paper = doc.querySelector('.paper'), sheet = 29.7 / 2.54 * 96 - 4 / 2.54 * 96;
-    paper.style.setProperty('width', `${width}px`, 'important');
+    // The print page is a fraction of a px wider than its text, whose own margin takes that back.
+    const spare = parseFloat(frame.contentWindow.getComputedStyle(doc.querySelector('.tiptap > p')).getPropertyValue('--sec-inset-right')) || 0;
+    paper.style.setProperty('width', `${width + spare}px`, 'important');
     // How many words a line's end parts.
     const parted = (root) => {
       const range = root.ownerDocument.createRange();
@@ -696,7 +716,9 @@ export async function checkVectorFill({ page: tab, check }) {
       doc.open(); doc.write(html); doc.close();
       await doc.fonts.ready;
       const paper = doc.querySelector('.paper');
-      paper.style.setProperty('width', `${document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().width}px`, 'important');
+      // The print page is a fraction of a px wider than its text, whose own margin takes that back.
+      const spare = parseFloat(frame.contentWindow.getComputedStyle(doc.querySelector('.tiptap > p')).getPropertyValue('--sec-inset-right')) || 0;
+      paper.style.setProperty('width', `${document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().width + spare}px`, 'important');
       const [, top, , bottom] = html.match(/@page [^{]*\{ margin: ([\d.]+)cm ([\d.]+)cm ([\d.]+)cm/).map(Number);
       const area = (29.7 - top - bottom) / 2.54 * 96, starts = [], out = [];
       let from = paper.getBoundingClientRect().top;
@@ -762,6 +784,18 @@ export async function checkVectorRows({ page: tab, check }) {
     'none, a section going on the page with side margins of its own': { 'edentext-hf-sections': [2, 0].map((more) => ({ header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, margins: { top: 2, bottom: 2, left: 2 + more, right: 2 + more } })),
       make: () => [...paras(5), para(60, { sectionBreak: true }), ...paras(20), para(60, { sectionBreak: true, breakBefore: 'page' }), ...paras(12)] },
     'none, a footer whose line keeps a gap to the text': { 'edentext-footer': { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'image', attrs: { src: dot, width: 900, height: 5, wrap: 'left', wrapDist: { top: 1.2, right: 0, bottom: 0, left: 0 } } }, { type: 'text', text: 'Foot' }] }] }, make: () => paras(40) },
+    'none, side margins that are no whole px': { 'edentext-hf-sections': [{ left: 2.11, right: 1.97 }, { left: 0.54, right: 0.53 }].map((m) => ({ header: null, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false, margins: { top: 2, bottom: 2, ...m } })),
+      make: () => [...paras(5), para(60, { sectionBreak: true, breakBefore: 'page' }), ...Array.from({ length: 14 }, (_, i) => para(900 + i * 37))] },
+    'none, pictures alone in their lines': () => Array.from({ length: 130 }, (_, i) => [framed('image', { src: dot, width: 300, height: 30 + (i * 37) % 50 }), ...(i % 3 ? [] : [para(4)])]).flat().concat(para(9)),
+    'none, pages ending between the pictures of a paragraph': () => [para(40), ...[0, 1].map((boxes) => ({ type: 'paragraph', content: Array.from({ length: 30 }, (_, i) => [{ type: 'image', attrs: { src: dot, width: 500, height: 130 + i } }, ...(boxes ? [text(3)] : [])]).flat() })), para(9)],
+    'none, frames above nothing but a blank line': () => Array.from({ length: 150 }, (_, i) => [para(8 + (i * 13) % 50), framed('textBox', { width: 400, height: 60 + (i * 37) % 170, wrap: 'topBottom' })]).flat().concat(para(9)),
+    'none, frames hanging below their list items': () => [{ type: 'orderedList', content: Array.from({ length: 40 }, (_, i) => ({ type: 'listItem', content: [framed('image', { src: dot, width: 300, height: 90 + (i * 37) % 200, wrap: 'topBottom' }, 6 + (i * 5) % 9)] })) }, para(9)],
+    'none, indexes over one page and several': () => [para(9), ...Array.from({ length: 14 }, (_, k) => ({ type: 'tableOfContents', attrs: { title: 'Contents', breakBefore: 'page', entries: Array.from({ length: k ? 28 + k * 2 : 150 }, (_, i) => ({ text: words(2), level: 1 + (i % 3), page: i })) } })), para(9, { breakBefore: 'page' })],
+    'none, a heading with a space above opening a page after a list': { 'edentext-spacing-model': 'max', make: () => Array.from({ length: 20 }, (_, i) => [{ type: 'heading', attrs: { level: 1, breakBefore: 'page', spaceBefore: 24 }, content: [text(3)] },
+      ...Array.from({ length: 30 + i }, () => para(4)), { type: 'bulletList', content: [{ type: 'listItem', content: [para(4, { spaceAfter: 24 })] }] }]).flat() },
+    'none, sections of other heights opening with a space above within a page': { 'edentext-spacing-model': 'max',
+      'edentext-hf-sections': Array.from({ length: 30 }, (_, i) => ({ margins: { top: 2, bottom: 2 + (i % 2) * 0.1, left: 2, right: 2 } })), 'edentext-margins': { top: 2, bottom: 2, left: 2, right: 2 },
+      make: () => Array.from({ length: 31 }, (_, i) => [para(6, { spaceBefore: 24, ...(i ? { sectionBreak: true } : {}) }), ...Array.from({ length: 6 + (i % 5) }, () => para(30)), para(4, { spaceAfter: 24 })]).flat() },
     'none, repeated text beside a hidden deletion': { 'edentext-markup-mode': 'none', make: () => [...Array.from({ length: 40 }, (_, i) => {
       const [first, ...rest] = para(20 + (i * 5) % 9, {}, `r${i}`).content, gone = { type: 'text', text: 'gone away ', marks: [{ type: 'deletion', attrs: { id: `d${i}`, author: 'A', date: '2026-01-01T00:00:00Z' } }] };
       return { type: 'paragraph', content: [gone, ...rest, { type: 'text', text: first.text.replaceAll(' ', ' la la la la la la la la la la la la la la la la ') }] };

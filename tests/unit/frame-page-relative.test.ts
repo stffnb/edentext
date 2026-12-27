@@ -114,6 +114,22 @@ it('places a frame from the bottom margin, and keeps a cell\'s frame in its cell
   expect([await flows(at({})), await flows(inCell(at({}))), await flows(inCell(at({ wrapFromPage: false })))]).toEqual([false, true, false]);
 });
 
+it('counts a frame laid out in its table cell from there, in the body and in a header', () => {
+  const p = (on: string) => `<w:p><w:r><w:drawing><wp:anchor layoutInCell="${on}" allowOverlap="1" behindDoc="0" relativeHeight="1"><wp:positionH relativeFrom="page"><wp:posOffset>720000</wp:posOffset></wp:positionH>`
+    + '<wp:positionV relativeFrom="margin"><wp:posOffset>36000</wp:posOffset></wp:positionV><wp:extent cx="720000" cy="720000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="B"/>'
+    + '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr/><wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+  const cell = (on: string) => `<w:tbl><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc>${p(on)}</w:tc></w:tr></w:tbl><w:p/>`;
+  const place = (body: string) => { const a = find(importDocx(docxOf(body)).content, 'textBox').attrs; return [!!a.wrapFromBody, a.wrapOffset, a.wrapOffsetY]; };
+  expect(place(cell('1'))).toEqual([false, 2, 0.1]);
+  expect(place(cell('0'))[0]).toBe(true);
+  expect(place(p('1'))[0]).toBe(true);
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const files = { 'word/header1.xml': strFromU8(unzipSync(docxOf(cell('1')))['word/document.xml']).replace(/w:document/g, 'w:hdr').replace(/<\/?w:body>/g, ''),
+    'word/_rels/document.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h" Type="${rel}/header" Target="header1.xml"/></Relationships>` };
+  const read = importDocx(docxOf('<w:p/><w:sectPr><w:headerReference w:type="default" r:id="h"/></w:sectPr>', { files }));
+  expect(find((read as N).hfSections[0].header, 'textBox').attrs.wrapFromBody).toBeFalsy();
+});
+
 // A box its text decides the height of has none of its own once read: the place its file worked
 // out for the written height still counts as that alignment, which every save says again.
 it('keeps a growing box at the bottom of the page through both formats', async () => {

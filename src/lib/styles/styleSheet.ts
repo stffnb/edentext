@@ -432,7 +432,7 @@ export function nameFontClass(name: string): FontClass | undefined {
   return p.mono ? 'mono' : p.sans ? 'sans' : p.stack ? 'serif' : undefined;
 }
 export function fontClass(name: string, classes = declaredClasses): FontClass {
-  return nameFontClass(name) ?? classes[name] ?? 'serif';
+  return nameFontClass(name) ?? classes[name] ?? (FONT_PROFILES[name]?.drawnSans ? 'sans' : 'serif');
 }
 
 // What a family's substitute does differently, one row per family. `stack`: the names it
@@ -450,6 +450,10 @@ interface FontProfile {
   lo?: readonly [number, number, number, number];
   noBold?: boolean;
   wideQuotes?: boolean;
+  /** An East Asian face, which has a line height here but no `noBold` or `wideQuotes`. */
+  asian?: boolean;
+  /** A sans serif face, where the file does not say so itself. */
+  drawnSans?: boolean;
 }
 const SANS = { stack: "'Arial', 'Liberation Sans'", sans: true, lo: [2048, 1854, 434, 67] as const };
 const CARLITO = { singleLine: 1.2208, lo: [2048, 1950, 550, 0] as const };
@@ -457,8 +461,9 @@ const CARLITO = { singleLine: 1.2208, lo: [2048, 1950, 550, 0] as const };
 // SimSun where the font is missing, and LibreOffice's fallback measures 1.34.
 const SONG = { singleLine: 1.3, noBold: true, wideQuotes: true };
 const CJK_NO_BOLD = { noBold: true, wideQuotes: true };
-const SEGOE = { singleLine: 1.33 };
 const line = (singleLine: number) => ({ singleLine });
+const sansLine = (singleLine: number) => ({ singleLine, drawnSans: true });
+const SEGOE = sansLine(1.33);
 const FONT_PROFILES: Record<string, FontProfile> = {
   'Liberation Serif': { stack: "'Liberation Serif', 'Times New Roman'", lo: [2048, 1825, 443, 87] },
   'Liberation Sans': SANS,
@@ -470,13 +475,21 @@ const FONT_PROFILES: Record<string, FontProfile> = {
   'Segoe UI': SEGOE, 'Segoe UI Semibold': SEGOE, 'Segoe UI Semilight': SEGOE, 'Segoe UI Light': SEGOE,
   'Segoe UI Black': SEGOE, Selawik: SEGOE,
   // Office faces often missing where the file is opened, as Word sets them: win ascent +
-  // descent + the hhea gap they leave out, read from the fonts Word ships.
-  Cambria: line(1.1724), Caladea: line(1.1724), Aptos: line(1.2847), Consolas: { singleLine: 1.1709, mono: true },
-  Candara: line(1.2207), Constantia: line(1.2207), Corbel: line(1.2207), Tahoma: line(1.207),
-  Verdana: line(1.2153), Georgia: line(1.1362), 'Trebuchet MS': line(1.1611),
-  'Century Gothic': line(1.2261), Garamond: line(1.125), 'Book Antiqua': line(1.2427),
-  'Palatino Linotype': line(1.3491), 'Lucida Sans Unicode': line(1.5366),
-  'Microsoft YaHei': line(1.3198), 'Malgun Gothic': line(1.3301),
+  // descent + the hhea gap they leave out, read from the fonts Word ships; the typographic
+  // metrics where the font asks for them (USE_TYPO_METRICS, Aptos).
+  Cambria: line(1.1724), Caladea: line(1.1724), Consolas: { singleLine: 1.1709, mono: true },
+  Aptos: sansLine(1.2207), 'Aptos Display': sansLine(1.2207), 'Aptos Narrow': sansLine(1.2207), 'Aptos Light': sansLine(1.2207),
+  'Aptos SemiBold': sansLine(1.2207), 'Aptos ExtraBold': sansLine(1.2207), 'Aptos Black': sansLine(1.2207),
+  Candara: sansLine(1.2207), Constantia: line(1.2207), Corbel: sansLine(1.2207), Tahoma: sansLine(1.207),
+  Verdana: sansLine(1.2153), Georgia: line(1.1362), 'Trebuchet MS': sansLine(1.1611),
+  // Book Antiqua's regular face alone names a taller win ascent; Word's PDF has the hhea line.
+  'Century Gothic': sansLine(1.2261), Garamond: line(1.125), 'Book Antiqua': line(1.2056),
+  'Palatino Linotype': line(1.3491), 'Lucida Sans Unicode': sansLine(1.5366), 'Lucida Sans': sansLine(1.1777),
+  'Gill Sans MT': sansLine(1.1597), Century: line(1.2021), 'Century Schoolbook': line(1.2021),
+  'Bookman Old Style': line(1.1738), Rockwell: line(1.1743), 'News Gothic MT': sansLine(1.209),
+  'Franklin Gothic Book': sansLine(1.1338), 'Franklin Gothic Medium': sansLine(1.1338), 'Franklin Gothic Demi': sansLine(1.1338),
+  'Goudy Old Style': line(1.2002), 'Tw Cen MT': sansLine(1.0889), 'Arial Black': sansLine(1.4102),
+  'Microsoft YaHei': { singleLine: 1.3198, asian: true }, 'Malgun Gothic': { singleLine: 1.3301, asian: true },
   'Courier New': { singleLine: 1.1333, mono: true },
   'Liberation Mono': { stack: "'Liberation Mono', 'Courier New'", singleLine: 1.1333, mono: true },
   SimSun: SONG, 宋体: SONG, NSimSun: SONG, 新宋体: SONG, FangSong: SONG, 仿宋: SONG, 仿宋_GB2312: SONG,
@@ -516,6 +529,13 @@ export function fauxBold(asian: string): boolean {
   return !!fontProfile(asian).noBold;
 }
 
+// Word's files name Times New Roman or the like as the asian font where nobody chose one: it
+// has no Han glyphs, and ahead of the tail it would take the text of a missing western face.
+function westernFace(name: string): boolean {
+  const p = FONT_PROFILES[name];
+  return !!p && !(p.asian || p.noBold || p.wideQuotes);
+}
+
 function westNames(name: string): string {
   const p = fontProfile(name);
   return (p.stack ?? `"${cssString(name)}"`) + (p.wideQuotes ? ", 'EdenText Quotes'" : '');
@@ -527,17 +547,17 @@ function westNames(name: string): string {
 export function fontPairDeclarations(west?: string | null, asian?: string | null): string[] {
   if (!west && !asian) return [];
   const out: string[] = [];
-  const tail = west ? genericTail(west) : 'var(--font-serif)';
+  const tail = west ? genericTail(west) : 'var(--font-serif)', western = !!asian && westernFace(asian);
   if (west) out.push(`--font-west: ${westNames(west)}`, `--font-tail: ${tail}`);
   if (asian) {
-    out.push(`--font-asian: "${cssString(asian)}"`);
+    out.push(...(western ? ['--font-asian: initial', `--asian-name: "${cssString(asian)}"`] : [`--font-asian: "${cssString(asian)}"`]));
     out.push(...(fauxBold(asian) ? ['--bold-weight: 400', '--bold-stroke: 0.025em'] : ['--bold-weight: 700', '--bold-stroke: 0']));
   }
   out.push(`font-family: var(--font-space,) ${[
     west ? westNames(west) : 'var(--font-west)',
-    asian ? `"${cssString(asian)}"` : 'var(--font-asian, var(--font-tail))',
+    asian ? !western && `"${cssString(asian)}"` : 'var(--font-asian, var(--font-tail))',
     west ? tail : 'var(--font-tail)',
-  ].join(', ')}`);
+  ].filter(Boolean).join(', ')}`);
   return out;
 }
 

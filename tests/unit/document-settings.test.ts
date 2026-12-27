@@ -79,10 +79,11 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
     it('keeps the flow settings', async () => {
       const r = await roundTrip();
       expect(r.tabIntervalCm).toBe(1.11);
-      expect([r.spacingModel, r.spacingAtPageStart, r.balanceSpaces, r.justifyShrink]).toEqual(['max', false, true, true]);
+      // Word sets no space wider for its switch, so a DOCX carries it undrawn.
+      expect([r.spacingModel, r.spacingAtPageStart, r.balanceSpaces, r.justifyShrink]).toEqual(['max', false, name === 'ODT', true]);
       expect(r.justifyBeforeBreak).toBe(false);
       // Word's own switches go back into a DOCX alone, in the schema's order.
-      expect((r.docxCompat ?? []).filter(noTheme)).toEqual(name === 'DOCX' ? ['spaceForUL', 'adjustLineHeightInTable'] : []);
+      expect((r.docxCompat ?? []).filter(noTheme)).toEqual(name === 'DOCX' ? ['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'adjustLineHeightInTable'] : []);
       expect([r.hyphenate, r.recordChanges, r.foldMarks]).toEqual([true, true, true]);
       expect(r.pageNumbering).toEqual({ format: 'i', start: 7 });
       expect(r.lineNumbering).toEqual(lineNumbering);
@@ -169,10 +170,10 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
   if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');
   expect(compat).toContain('w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="11"');
   expect(out).toContain('<w:themeFontLang w:val="de-DE" w:eastAsia="zh-CN"/>');
-  // Read back, the save carries exactly what the file brought, and once.
+  // Read back, the save carries exactly what it holds, and once.
   const again = importDocx(bytes) as N;
-  expect(again.docxCompat.filter(noTheme)).toEqual(carried);
-  expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, true]);
+  expect(again.docxCompat.filter(noTheme)).toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', ...carried.slice(1)]);
+  expect([again.justifyBeforeBreak, again.balanceSpaces]).toEqual([false, false]);
 });
 
 // Settings nobody here draws ride along as XML built anew from the listed names, on opening

@@ -154,8 +154,15 @@ describe('DocxStyles.paragraphRun', () => {
   it('falls back to docDefaults when there is no default paragraph style', () => {
     expect(new DocxStyles(parse(TNR), null).paragraphRun(null).font).toBe('Times New Roman');
   });
-  it('has empty spacing when no layer sets it', () => {
-    expect(styles.paragraphSpacing(null)).toEqual({});
+  it('has the format’s defaults where docDefaults are empty, Word’s own where they are left out', () => {
+    const of = (inner: string, theme: Document | null = null) => { const s = new DocxStyles(parse(inner), null, theme); return [s.paragraphRun(null), s.paragraphSpacing(null)]; };
+    const word = [{ font: 'Aptos', sizeHalfPt: 24 }, { after: 160, line: 278, lineRule: 'auto' }];
+    expect(of('<w:docDefaults><w:rPrDefault/><w:pPrDefault/></w:docDefaults>')).toEqual([{ sizeHalfPt: 20 }, {}]);
+    expect(of('')).toEqual(word);
+    const none = new DocxStyles(null, null);
+    expect([none.paragraphRun(null), none.paragraphSpacing(null)]).toEqual(word);
+    expect(styles.paragraphSpacing(null)).toEqual(word[1]); // only w:pPrDefault is missing
+    expect(of('<w:docDefaults><w:pPrDefault/></w:docDefaults>')).toEqual([word[0], {}]);
   });
   it("reads docDefaults spacing and a style's override of it", () => {
     const s = new DocxStyles(parse('<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
@@ -171,7 +178,7 @@ describe('DocxStyles.paragraphRun', () => {
 // off), and a direct w:ind w:left="0" that beats the style's indent.
 describe('the paragraph style chain', () => {
   const NORMAL = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>';
-  const style = (id: string, base: string, pPr = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="${base}"/>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}</w:style>`;
+  const style = (id: string, base: string, pPr = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${base && `<w:basedOn w:val="${base}"/>`}${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}</w:style>`;
   const styled = (id: string, pPr = '') => para('x', `<w:pStyle w:val="${id}"/>${pPr}`);
   const attr = (key: string) => (r: N) => r.content.content.map((b: N) => b.attrs?.[key] ?? null);
   it.each([
@@ -193,8 +200,16 @@ describe('the paragraph style chain', () => {
       styled('Least') + styled('Least', '<w:spacing w:line="312" w:lineRule="auto"/>') + para('x', '<w:spacing w:line="280" w:lineRule="exact"/>')
         + para('x', '<w:spacing w:line="300" w:lineRule="atLeast"/>'),
       (r: N) => [r.styles.paragraph.Least?.para?.lineHeight, ...attr('lineHeight')(r)], ['min:16pt', null, '1.3', '14pt', 'min:15pt']],
+    // Which hold for a paragraph of no style, and below what a style without a parent states.
+    ['the document defaults of a file with no default style',
+      `<w:docDefaults><w:pPrDefault><w:pPr><w:widowControl w:val="0"/><w:spacing w:before="60" w:after="160" w:line="300" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults>${
+        style('Own', '', '<w:spacing w:after="40"/>')}`,
+      para('x') + styled('Own'),
+      (r: N) => ['Standard', 'Own'].map((n) => ['spaceBefore', 'spaceAfter', 'lineHeight', 'textAlign', 'widowControl']
+        .map((k) => r.styles.paragraph[n]?.para?.[k] ?? r.styles.paragraph.Standard?.para?.[k])),
+      [[3, 8, '1.25', 'justify', false], [3, 2, '1.25', 'justify', false]]],
   ])('%s', async (_name, styles, body, pick, want) => {
-    const imported = importDocx(docxOf(body, { styles: NORMAL + styles }));
+    const imported = importDocx(docxOf(body, { styles: (styles.includes('docDefaults') ? '' : NORMAL) + styles }));
     expect(pick(imported)).toEqual(want);
     const docx = await buildDocx(imported.content as N, undefined, 'portrait', undefined, null, 'A4', imported.styles);
     const odt = await buildOdt(imported.content as N, undefined, 'portrait', undefined, null, 'A4', imported.styles);

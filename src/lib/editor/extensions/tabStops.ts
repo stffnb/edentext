@@ -144,7 +144,8 @@ type TabWidth = { pos: number; width: number; leader: string | null; rtl?: boole
 // The way (px) from the label of the block at `pos` to its text, where that is not the
 // room its indent leaves it (labelGap).
 // `inLine`: the text stands left of its indent, where no float can put it.
-type LabelGap = { pos: number; end: number; gap: number; inLine: boolean };
+// `drop`: how far below its block's top the label of a leading band's text stands.
+type LabelGap = { pos: number; end: number; gap: number; inLine: boolean; drop?: number };
 // `breaks`: doc positions where a run of tabs has to start a new line.
 export type TabLayout = { widths: TabWidth[]; breaks: number[]; labels: LabelGap[] };
 
@@ -159,7 +160,8 @@ export function sameLayout({ widths, breaks, labels }: TabLayout, live: Decorati
   const at = [...breaks].sort((a, b) => a - b);
   const gaps = live.filter((d) => d.spec.gap !== undefined).sort((a, b) => a.from - b.from);
   return gaps.length === labels.length
-    && labels.every((l, i) => gaps[i].from === l.pos && gaps[i].spec.inLine === l.inLine && Math.abs(gaps[i].spec.gap - l.gap) < SAME_WIDTH_PX)
+    && labels.every((l, i) => gaps[i].from === l.pos && gaps[i].spec.inLine === l.inLine
+      && (gaps[i].spec.drop == null) === (l.drop == null) && Math.abs((gaps[i].spec.drop ?? 0) - (l.drop ?? 0)) < SAME_WIDTH_PX && Math.abs(gaps[i].spec.gap - l.gap) < SAME_WIDTH_PX)
     && tabs.length === sorted.length && wraps.length === at.length
     && sorted.every((w, i) => tabs[i].from === w.pos && (tabs[i].spec.leader ?? null) === (w.leader ?? null)
       && !tabs[i].spec.rtl === !w.rtl
@@ -296,6 +298,41 @@ function gridShift(el: HTMLElement, origin: Origin, scale: number): number {
   return origin.rtl || Math.abs(from - Math.round(from / interval) * interval) > 0.02 ? interval : 0;
 }
 
+// What justifying the tab's line adds to the spaces before it (cm): the pen without it is
+// where the tab starts once the line no longer wraps, so a pass does not undo the last.
+function stretchBeforeCm(blockEl: HTMLElement, tab: Text, offset: number, scale: number): number {
+  if (getComputedStyle(blockEl).textAlign !== 'justify') return 0;
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    texts.push(n as Text);
+    if (n === tab) break;
+  }
+  const range = document.createRange();
+  let left = Infinity, extra = 0;
+  for (const text of texts.reverse()) {
+    const cs = text.parentElement ? getComputedStyle(text.parentElement) : null;
+    const natural = cs ? spacePx(cs) + (parseFloat(cs.letterSpacing) || 0) + (parseFloat(cs.wordSpacing) || 0) : 0;
+    for (let i = (text === tab ? offset : text.length) - 1; i >= 0; i--) {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const rect = range.getBoundingClientRect();
+      if (!rect.width) continue;
+      if (rect.left > left + 0.5) return extra / PX_PER_CM; // the line above
+      left = rect.left;
+      if (text.data[i] === ' ') extra += Math.max(0, rect.width / scale - natural);
+    }
+  }
+  return extra / PX_PER_CM;
+}
+
+// The default stop right of the pen where CSS passes over it: one nearer than 0.5ch. Half
+// the font size covers that. Behind another tab the pen stands on a stop, read with a slack.
+export function passedStopCm(pen: number, interval: number, fontCm: number, behindTab: boolean): number {
+  const next = interval > 0 ? nextStopCm(pen + (behindTab ? 0.01 : 0.001), [], interval) : NaN;
+  return next - pen < fontCm / 2 ? next : NaN;
+}
+
 // In a cell or a text box the stops count from where its text begins.
 function holderOrigin(el: HTMLElement, rtl: boolean, scale: number): Origin {
   const cs = getComputedStyle(el), rect = el.getBoundingClientRect(), side = rtl ? 'Right' : 'Left';
@@ -354,6 +391,29 @@ function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: 
   const own = outlineLevelAt(styleSheet().outline, node.attrs.level);
   if (own?.tabCm == null) return null;
   return { level: own.tabCm === (own.indentCm ?? 0) ? [] : [own.tabCm], heading: true, space: /^$|\s$/.test(own.suffix) };
+}
+
+// A glyph's baseline below the middle of its line, in em: what every text font comes to.
+const BASELINE_EM = 0.34;
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+
+// Where the label of an item opening with a frame stands (editor.css, [data-band-led]): on
+// the baseline of the first line, which runs above the band or below it, or on the next page.
+function labelDrop(el: HTMLElement, scale: number): number {
+  const top = el.getBoundingClientRect().top, em = (e: Element, pseudo?: string) => parseFloat(getComputedStyle(e, pseudo).fontSize) || 0;
+  let base: number | null = null;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n = walker.nextNode(); n && base == null; n = walker.nextNode()) {
+    const on = n.parentElement!;
+    if (!n.nodeValue?.trim() || on.closest(BLOCKS) !== el || on.closest('[data-page-break-spacer]')) continue;
+    range.selectNodeContents(n);
+    const r = Array.from(range.getClientRects()).find((b) => b.width > 0);
+    if (r) base = ((r.top + r.bottom) / 2 - top) / scale + BASELINE_EM * em(on);
+  }
+  const cs = getComputedStyle(el), own = em(el);
+  // Nothing but the band: the one line is the block's last.
+  base ??= el.offsetHeight - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.lineHeight) || own * 1.15) / 2 + BASELINE_EM * own;
+  return Math.round((base - (0.5 + BASELINE_EM) * em(el, '::before')) * 100) / 100;
 }
 
 // A label is followed by a tab: to the next of the block's own stops, its level's, its
@@ -472,7 +532,10 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     if (parent?.type.name === 'listItem' ? parent.firstChild === node : labelled && node.type.name === 'heading') {
       const old = known?.[pass.read.length];
       let gap: LabelGap | null = null;
-      if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
+      const led = parent?.type.name === 'listItem' && node.firstChild?.attrs.wrap && view.nodeDOM(pos);
+      if (led instanceof HTMLElement && led.hasAttribute('data-band-led') && getComputedStyle(led, '::before').position === 'absolute') {
+        gap = { pos, end: pos + node.nodeSize, gap: 0, inLine: false, drop: labelDrop(led, scale) };
+      } else if (old?.node === node) gap = old.gap && { ...old.gap, pos, end: pos + node.nodeSize };
       else {
         const el = view.nodeDOM(pos);
         if (el instanceof HTMLElement) gap = labelGap(view, node, pos, el, sectionOrigin(dom, el, mixed && isRtl(el) ? rtl : ltr, scale), scale, overMargin);
@@ -491,7 +554,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     // A stop at the line end (within the clamp's slack) stays clamped; only one past it holds.
     const stops = overMargin && !origin.rtl && blockRect ? stopsOf(node).map((s, i) => (s.pos > lineEnd + 0.03 ? s : clamped[i])) : clamped;
     const grid = overMargin && blockEl instanceof HTMLElement ? gridShift(blockEl, origin, scale) : 0;
-    if (!stops.length && !grid) return true;
+    const near = overMargin && !grid && !origin.rtl && blockEl instanceof HTMLElement ? (parseFloat(getComputedStyle(blockEl).tabSize) || 0) / PX_PER_CM : 0;
+    if (!stops.length && !grid && !near) return true;
     const blockEnd = pos + node.nodeSize - 1;
 
     // Where the pen stands (cm from the text margin) after the tab before this one.
@@ -504,23 +568,32 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       // Side -1 measures at the end of the content BEFORE the tab. A new line — a hard
       // break, or a wrap — starts the pen over at what the DOM shows there.
       const start = coordsAt(view, tabPos, -1);
+      let read = false; // off the DOM as it stands
       if (pen == null || !line || !onOneLine(start, line)) {
         const bare = pushedWord(view, tabPos, pos + 1, start) ? withoutAdvance(view, tabPos, origin, scale) : null;
         const up: number | null = bare && !onOneLine(bare.at, start) ? (pen != null && line && onOneLine(bare.at, line) ? pen : bare.pen) : null;
         const fits = up != null && !((stops.find((s) => s.pos > up + 0.01)?.pos ?? 0) > lineEnd + 0.03);
+        read = !fits;
         pen = fits ? up : tabPenCm(view, tabPos, origin, scale);
       }
+      let from: number = pen as number;
       line = start;
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
       // has to be read off the DOM again at the next one.
-      const own = stops.find((s) => s.pos > (pen as number) + 0.01);
-      const next: number = own || !grid ? NaN : nextStopCm(pen, [], grid);
+      const own = stops.find((s) => s.pos > from + 0.01);
+      const tabDom = view.nodeDOM(tabPos);
+      let next: number = own || !grid ? NaN : nextStopCm(from, [], grid);
+      const { node: text, offset } = view.domAtPos(tabPos, 1);
+      if (!own && near && text instanceof Text && text.parentElement) {
+        const natural = read ? from - stretchBeforeCm(blockEl as HTMLElement, text, offset, scale) : from;
+        next = passedStopCm(natural, near, parseFloat(getComputedStyle(text.parentElement).fontSize) / PX_PER_CM, tabs[t - 1] === tabPos - 1);
+        if (next < lineEnd) from = natural;
+      }
       const stop: TabStop | null = own ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
       if (!stop) { pen = null; continue; }
-      const tabDom = view.nodeDOM(tabPos);
-      let width = (stop.pos - pen) * PX_PER_CM
-        - tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
+      const glyph = tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
+      let width = (stop.pos - from) * PX_PER_CM - glyph;
 
       const segEnd = t + 1 < tabs.length ? tabs[t + 1] : blockEnd;
       const segCm = segEnd > tabPos + 1 ? rangeWidth(view, tabPos + 1, segEnd) / scale / PX_PER_CM : 0;
@@ -530,7 +603,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       // Only an aligned segment ends at its stop; a start stop's may wrap on.
       const over = stops === clamped || stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
       out.push({
-        pos: tabPos, width: Math.max(0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
+        // A gap narrower than the glyph pulls the tab back over it.
+        pos: tabPos, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
         ...(origin.rtl ? { rtl: true } : {}), ...(over > 0 ? { over, end: segEnd } : {}),
       });
     }
@@ -903,6 +977,10 @@ export const TabStops = Extension.create({
               decos.push(Decoration.widget(at, () => document.createElement('br'), { side: -1, key: 'tab-wrap' }));
             }
             for (const l of labels) {
+              if (l.drop != null) {
+                decos.push(Decoration.node(l.pos, l.end, { style: `--label-drop:${l.drop}px` }, { gap: 0, inLine: false, drop: l.drop }));
+                continue;
+              }
               decos.push(Decoration.node(l.pos, l.end, { 'data-label-gap': l.inLine ? 'in-line' : '', style: `--label-gap:${l.gap}px` }, { gap: l.gap, inLine: l.inLine }));
             }
             // The advances change line breaking, so pagination has to re-measure.

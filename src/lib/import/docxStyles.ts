@@ -414,6 +414,11 @@ class OverlayMap<V> extends Map<string, V> {
 // The properties that toggle: each style level whose value differs from docDefaults flips it.
 const TOGGLES = ['bold', 'boldCs', 'italic', 'italicCs', 'strike', 'outline', 'shadow', 'hidden'] as const;
 
+// What Word sets a file by whose styles leave out w:rPrDefault or w:pPrDefault (measured in its
+// PDFs): 12pt Aptos, 8pt after a paragraph, lines at 278/240.
+const WORD_RUN: RunProps = { font: 'Aptos', sizeHalfPt: 24 };
+const WORD_SPACING: ParaSpacing = { after: 160, line: 278, lineRule: 'auto' };
+
 export class DocxStyles {
   base: DocxStyles = this; // the file's styles as they stand, where this is a table's view of them
   ownStarts = false; // whether a replaced level's own start counts (ownFile)
@@ -482,8 +487,9 @@ export class DocxStyles {
 
   constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined) {
     this.colorOf = colorOf;
-    if (stylesDoc) this.parseStyles(stylesDoc);
+    this.parseStyles(stylesDoc ?? new DOMParser().parseFromString(`<w:styles xmlns:w="${W}"/>`, 'application/xml'));
     if (themeDoc) this.parseTheme(themeDoc);
+    if (this.minorFont && this.defaultsRun.font === WORD_RUN.font) delete this.defaultsRun.font;
     if (numberingDoc) this.parseNumbering(numberingDoc);
   }
 
@@ -503,23 +509,34 @@ export class DocxStyles {
 
   private parseStyles(doc: Document): void {
     const defs = doc.getElementsByTagNameNS(W, 'docDefaults')[0];
-    if (defs) {
-      const rPr = defs.getElementsByTagNameNS(W, 'rPrDefault')[0]?.getElementsByTagNameNS(W, 'rPr')[0];
-      this.defaultsRun = { sizeHalfPt: 20, ...parseRunProps(rPr, this.colorOf) };
-      const pPr = defs.getElementsByTagNameNS(W, 'pPrDefault')[0]?.getElementsByTagNameNS(W, 'pPr')[0];
-      const ddJc = pPr ? firstChild(pPr, 'jc') : null;
+    const own = (name: string) => defs?.getElementsByTagNameNS(W, name)[0];
+    const rDef = own('rPrDefault'), pDef = own('pPrDefault');
+    // Where a file leaves one out Word lays it out with its own; one present but empty is the format's.
+    this.defaultsRun = rDef ? { sizeHalfPt: 20, ...parseRunProps(rDef.getElementsByTagNameNS(W, 'rPr')[0], this.colorOf) } : { ...WORD_RUN };
+    const pPr = pDef ? pDef.getElementsByTagNameNS(W, 'pPr')[0] : null;
+    if (!pDef) this.defaultsSpacing = { ...WORD_SPACING };
+    else if (pPr) {
+      const ddJc = firstChild(pPr, 'jc');
       if (ddJc) this.defaultsAlign = wVal(ddJc);
-      const ddBidi = pPr?.getElementsByTagNameNS(W, 'bidi')[0];
+      const ddBidi = pPr.getElementsByTagNameNS(W, 'bidi')[0];
       if (ddBidi) this.defaultsBidi = toggle(ddBidi);
-      const ddSp = pPr ? firstChild(pPr, 'spacing') : null;
+      const ddSp = firstChild(pPr, 'spacing');
       if (ddSp) this.defaultsSpacing = readSpacing(ddSp);
-      const ddWc = pPr ? firstChild(pPr, 'widowControl') : null;
+      const ddWc = firstChild(pPr, 'widowControl');
       if (ddWc) this.defaultsWidow = toggle(ddWc);
       this.defaultsParaRaw = readParaRaw(pPr);
     }
     this.readStyles(Array.from(doc.getElementsByTagNameNS(W, 'style')));
     // A file flagging no default style means the one Word names "Normal".
     if (!this.defaultParaStyle && this.ownRun.has('Normal')) this.defaultParaStyle = 'Normal';
+    // docDefaults hold for a paragraph of no style too: an empty default style carries them.
+    if (!this.defaultParaStyle) {
+      const normal = doc.createElementNS(W, 'w:style'), name = doc.createElementNS(W, 'w:name');
+      for (const [k, v] of [['type', 'paragraph'], ['default', '1'], ['styleId', 'Normal']]) normal.setAttributeNS(W, `w:${k}`, v);
+      name.setAttributeNS(W, 'w:val', 'Normal');
+      normal.append(name);
+      this.readStyles([normal]);
+    }
   }
 
   // The w:style elements, or a table style's w:tblStylePr as a style of its own named `areaId`.
@@ -834,10 +851,27 @@ export class DocxStyles {
     return this.styleOutlineLvl(this.basedOn.get(styleId) ?? null, seen);
   }
 
+  // The level of a built-in heading style. Its w:name says which, the id is a mere handle: beside
+  // somebody's own "Heading1" Word gives "heading 1" the id Heading10. The id counts, or a name
+  // without the space, only where no style has the level's name.
+  headingStyleLevel(styleId: string | null | undefined): number | null {
+    if (!styleId) return null;
+    const names = this.base.paraStyleNames, name = names.get(styleId) ?? '';
+    const own = /^heading (10|[1-9])$/i.exec(name);
+    if (own) return Number(own[1]);
+    const loose = /^Heading\s?(10|[1-9])$/i.exec(styleId) ?? /^heading(10|[1-9])$/i.exec(name);
+    if (!loose) return null;
+    this.base.headingNames ??= new Set([...names.values()].map((n) => n.toLowerCase()));
+    return this.base.headingNames.has(`heading ${loose[1]}`) ? null : Number(loose[1]);
+  }
+  private headingNames: Set<string> | null = null;
+
   // The id of the paragraph style a field names by w:name or id, else null.
   namedStyleId(name: string): string | null {
     const want = name.trim().toLowerCase();
-    for (const [id, n] of this.paraStyleNames) if (n.toLowerCase() === want || id.toLowerCase() === want) return id;
+    const all = [...this.paraStyleNames];
+    const found = all.find(([, n]) => n.toLowerCase() === want) ?? all.find(([id]) => id.toLowerCase() === want);
+    if (found) return found[0];
     return null;
   }
 

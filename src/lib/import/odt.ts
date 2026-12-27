@@ -139,8 +139,7 @@ export interface OdtImportResult {
   decor: PageDecor;
   lineNumbering: LineNumbering;
   lineGrid: LineGrid;
-  // Every space at half the font size (settings.xml BalanceSpacesAndIdeographicSpaces,
-  // Word's w:balanceSingleByteDoubleByteWidth).
+  // Every space at half the font size (settings.xml BalanceSpacesAndIdeographicSpaces).
   balanceSpaces: boolean;
   // Justified lines may shrink their spaces (settings.xml JustifyLinesWithShrinking;
   // a DOCX in compatibilityMode 15).
@@ -705,8 +704,8 @@ export const fromLine = new WeakSet<object>();
 const textFrame = new WeakSet<object>();
 
 // A side or band frame counts from its paragraph's top wherever its anchor stands, the editor
-// sets a float no higher than its anchor's line: it leads, bands top to bottom, one placed from
-// its line too, as an edit leads it (leadBandsPlugin). `spaceCm` is the space above the text.
+// sets a float no higher than its anchor's line or an earlier float: they lead, side ones first, each
+// kind top to bottom, bands as an edit leads them (leadBandsPlugin). `spaceCm`: the space above the text.
 export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], spaceCm = 0): void {
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
@@ -723,10 +722,9 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
   }
   const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
     && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && (band(n) || !fromLine.has(n.attrs!));
-  const rank = (n: { type: string; attrs?: Record<string, unknown> }) => !placed(n) ? Infinity
-    : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? -Infinity
-    : band(n) ? (n.attrs!.wrapOffsetY as number | undefined) ?? 0 : Infinity;
-  if (content.some((n) => rank(n) < Infinity)) content.sort((a, b) => rank(a) - rank(b) || 0);
+  const kind = (n: { type: string; attrs?: Record<string, unknown> }) => (!placed(n) ? 2 : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? 0 : band(n) ? 1 : 2);
+  const down = (n: { attrs?: Record<string, unknown> }) => (n.attrs!.wrapOffsetY as number | undefined) ?? 0;
+  if (content.some((n) => kind(n) < 2)) content.sort((a, b) => kind(a) - kind(b) || (kind(a) < 2 ? down(a) - down(b) : 0));
 }
 
 // Two top-and-bottom pictures set against opposite ends of nearby paragraphs share one
@@ -3144,8 +3142,12 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     if (name === 'Heading') delete style.para.keepNext;
     // A heading style without the keep says so: a heading keeps by default.
     if (level && style.para.keepNext === undefined && resolver.paraProps(odfName)['fo:keep-with-next'] !== 'always') style.para.keepNext = false;
-    // One without a parent in the file is not bold for the editor's Heading above it.
-    if (!def.parent && style.parent === HEADING_PARENT) style.text.bold ??= false;
+    // One without a parent in the file has neither the bold nor the spacing of the editor's Heading above it.
+    if (!def.parent && style.parent === HEADING_PARENT) {
+      style.text.bold ??= false;
+      style.para.spaceBefore ??= 0;
+      style.para.spaceAfter ??= 0;
+    }
     if (name === DEFAULT_STYLE) {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }

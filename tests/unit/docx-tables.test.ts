@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
-import { docxOf, blocksOf } from '../docxFixture';
+import { docxOf, blocksOf, roundTrips } from '../docxFixture';
 
 type N = any;
 
@@ -32,6 +32,22 @@ describe('the table grid', () => {
       for (const side of ['borderTop', 'borderBottom', 'borderLeft', 'borderRight']) expect(c.attrs[side]).toBe('none');
     expect([rows[1].content[1].attrs.borderRight, rows[2].content[1].attrs.borderLeft]).toEqual(['none', 'none']);
     expect(rows[0].content[1].attrs.borderRight).toBeUndefined();
+  });
+
+  it('gives a grid column without a width the one its cells prefer', () => {
+    const grid = (cols: string, rows: string, tblW = '<w:tblW w:w="8000" w:type="dxa"/>') => tables(docxOf(
+      `<w:tbl><w:tblPr>${tblW}</w:tblPr>${cols}${rows}</w:tbl><w:p/>`))[0].content.at(-1).content.flatMap((c: N) => c.attrs.colwidth);
+    const w = (v: number, type = 'dxa') => `<w:tcW w:w="${v}" w:type="${type}"/>`, tr = (inner: string) => `<w:tr>${inner}</w:tr>`;
+    const bare = (n: number) => `<w:tblGrid>${'<w:gridCol/>'.repeat(n)}</w:tblGrid>`;
+    const shares = (got: number[]) => got.map((v) => Math.round((v / got.reduce((a, b) => a + b, 0)) * 100));
+    // A quarter for the first, the rest for the one that states nothing; a spanning row says no more.
+    expect(shares(grid(bare(2), tr(tc('t', '<w:gridSpan w:val="2"/>')) + tr(tc('a', w(1250, 'pct')) + tc('b'))))).toEqual([25, 75]);
+    expect(shares(grid(bare(3), tr(tc('t', `${w(6000)}<w:gridSpan w:val="2"/>`) + tc('c')) + tr(tc('a', w(1000)) + tc('b') + tc('c'))))).toEqual([13, 63, 25]);
+    expect(shares(grid('', tr(tc('a', w(2000)) + tc('b', w(6000)))))).toEqual([25, 75]);
+    expect(shares(grid('<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="0"/></w:tblGrid>', tr(tc('a', w(5000)) + tc('b', w(6000)))))).toEqual([25, 75]);
+    // A grid that states its widths stands.
+    expect(shares(grid('<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>', tr(tc('a', w(2000)) + tc('b', w(6000)))))).toEqual([50, 50]);
+    expect(shares(grid(bare(2), tr(tc('a') + tc('b'))))).toEqual([50, 50]);
   });
 
   it('keeps the cells a content control wraps, around a cell or a whole row', () => {
@@ -261,6 +277,20 @@ describe('a table style’s text formatting', () => {
 });
 
 // A block in a cell carries no style name: what its paragraph style draws rides on it.
+// The document's font is the default style's, so it is no formatting there, but it is under a style with another.
+it('keeps a run in the document’s font under a cell’s style of another, and one that says none', async () => {
+  const F = (f: string) => `<w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}"/>`, r = (f: string) => `<w:r><w:rPr>${f && F(f)}</w:rPr><w:t>${f || 'none'}字 </w:t></w:r>`;
+  const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${F('Arial')}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="N"><w:name w:val="Normal"/></w:style>`
+    + `<w:style w:type="paragraph" w:styleId="W"><w:name w:val="Normal (Web)"/><w:basedOn w:val="N"/><w:rPr>${F('Georgia')}</w:rPr></w:style>`;
+  const p = (mark: string) => `<w:p><w:pPr><w:pStyle w:val="W"/><w:rPr>${mark && F(mark)}</w:rPr></w:pPr>${r('Arial')}${r('Georgia')}${r('')}</w:p>`;
+  const read = importDocx(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>${p('')}${p('Arial')}</w:tc></w:tr></w:tbl><w:p/>`, { styles }));
+  const fonts = (doc: N) => doc.content[0].content[0].content[0].content.map((b: N) => b.content.map((n: N) => [n.text.replace('字 none', ''), ...['fontFamily', 'fontFamilyAsian']
+    .map((k) => n.marks?.find((m: N) => m.type === 'textStyle')?.attrs?.[k] ?? b.attrs?.[k] ?? 'Arial')].join()).join(''));
+  const want = Array(2).fill('Arial字 ,Arial,ArialGeorgia字 ,Georgia,Georgia');
+  expect(fonts(read.content)).toEqual(want);
+  for (const back of await roundTrips(read.content as N, read.styles)) expect(fonts(back)).toEqual(want);
+});
+
 it('keeps the indents, rule lines and shading a paragraph style gives a cell’s paragraph', () => {
   const style = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:color="FF0000"/><w:bottom w:val="single" w:sz="8" w:color="FF0000"/></w:pBdr><w:shd w:val="clear" w:fill="00FF00"/><w:ind w:left="567" w:firstLine="567"/></w:pPr></w:style>';
   const cell = (pPr: string) => cellsOf(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p><w:pPr><w:pStyle w:val="P"/>${pPr}</w:pPr></w:p></w:tc></w:tr></w:tbl><w:p/>`, { styles: style }))[0][0].content[0].attrs;
@@ -292,5 +322,20 @@ describe('table borders', () => {
     ['lets the table’s own w:tblBorders win over its style', 'Grid', '<w:tblBorders><w:top w:val="nil"/></w:tblBorders>', ['none', null, null, null]],
   ])('%s', (_name, style, own, want) => {
     expect(sides(style, own)).toEqual(want);
+  });
+});
+
+describe('a paragraph naming a style the file lacks', () => {
+  it('is in the default style, in a cell over the table style', () => {
+    const styles = '<w:docDefaults><w:rPrDefault/><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+      + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:i/></w:rPr></w:style>'
+      + '<w:style w:type="table" w:styleId="Tight"><w:name w:val="Tight"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:style>';
+    const para = (id: string) => `<w:p><w:pPr>${id && `<w:pStyle w:val="${id}"/>`}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const [cell, ...body] = blocksOf(`<w:tbl><w:tblPr><w:tblStyle w:val="Tight"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>
+      <w:tr><w:tc>${para('')}${para('ListParagraph')}</w:tc></w:tr></w:tbl>${para('')}${para('ListParagraph')}`, { styles });
+    const [plain, named] = cell.content[0].content[0].content;
+    expect(plain.attrs.lineHeight).toBe('1');
+    expect(named).toEqual(plain);
+    expect(body[1]).toEqual(body[0]);
   });
 });

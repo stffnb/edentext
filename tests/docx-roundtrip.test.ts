@@ -800,7 +800,8 @@ describe('DOCX import: empty line keeps its paragraph-mark font size', () => {
     <w:p><w:pPr><w:rPr><w:sz w:val="32"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>big </w:t></w:r><w:r><w:t>plain</w:t></w:r></w:p>
     <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>
   </w:body></w:document>`;
-  const bytes = zipSync({ 'word/document.xml': strToU8(documentXml) });
+  const stylesXml = `<?xml version="1.0"?><w:styles ${W}><w:docDefaults><w:rPrDefault/></w:docDefaults></w:styles>`;
+  const bytes = zipSync({ 'word/document.xml': strToU8(documentXml), 'word/styles.xml': strToU8(stylesXml) });
   const doc = importDocx(bytes).content as N;
 
   it('carries the 22pt paragraph-mark size onto the empty line', () => {
