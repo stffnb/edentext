@@ -1609,6 +1609,8 @@ const uk: Messages = {
     noSuggestions: 'Варіантів немає',
     addToDictionary: 'Додати до словника',
     ignoreAll: 'Пропустити все',
+    turnOff: 'Вимкнути перевірку правопису',
+    offAsk: 'Перевірку правопису вимкнено. Увімкнути?',
   },
   grammar: {
     label: 'Граматика',
@@ -2318,7 +2320,6 @@ const uk: Messages = {
       index: 'Покажчик',
       revisions: 'Відстеження',
       proofing: 'Правопис',
-      language: 'Мова',
       show: 'Показати',
       debug: 'Налагодження',
       tableDecor: 'Заливка й межі',

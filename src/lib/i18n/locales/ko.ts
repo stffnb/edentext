@@ -1598,6 +1598,8 @@ const ko: Messages = {
     noSuggestions: '제안 없음',
     addToDictionary: '사전에 추가',
     ignoreAll: '모두 무시',
+    turnOff: '맞춤법 검사 끄기',
+    offAsk: '맞춤법 검사가 꺼져 있습니다. 켜시겠습니까?',
   },
   grammar: {
     label: '문법',
@@ -2305,7 +2307,6 @@ const ko: Messages = {
       index: '색인',
       revisions: '추적',
       proofing: '언어 교정',
-      language: '언어',
       show: '표시',
       debug: '디버그',
       tableDecor: '음영 및 테두리',

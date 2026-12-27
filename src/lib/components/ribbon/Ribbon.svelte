@@ -82,6 +82,8 @@
     documentLanguageOther,
     documentLanguageTag = null,
     onLanguage,
+    checksSpelling,
+    onSpelling,
     zoom = 100,
     onZoom,
     zoomFit = 'none',
@@ -135,6 +137,8 @@
     /** The opened file's own tag, also of a language not on offer (Hebrew). */
     documentLanguageTag?: string | null;
     onLanguage: (code: DocumentLanguage) => void;
+    checksSpelling: boolean;
+    onSpelling: (on: boolean) => void;
     zoom?: number;
     onZoom?: (value: number) => void;
     zoomFit?: ZoomFit;
@@ -720,7 +724,7 @@
     {:else if id === 'references'}
       <ReferencesTab {editor} tick={now} {hfActive} {onNoteOptions} {onHeadingNumbering} />
     {:else if id === 'review'}
-      <ReviewTab {editor} tick={now} {documentLanguage} {documentLanguageOther} {onLanguage} {onAutoCorrect} {onNewComment} {onReviewSettings} />
+      <ReviewTab {editor} tick={now} {documentLanguage} {documentLanguageOther} {onLanguage} {checksSpelling} {onSpelling} {onAutoCorrect} {onNewComment} {onReviewSettings} />
     {:else if id === FAVORITES}
       <FavoritesTab groups={favored} stateOf={pinnedState} onRun={runPinned} />
     {:else if id === 'view'}

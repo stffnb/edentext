@@ -9,9 +9,11 @@
   import RibbonButton from '../RibbonButton.svelte';
   import ReadGate from '../../ReadGate.svelte';
   import Icon from '../Icon.svelte';
-  import LanguagePicker from '../../LanguagePicker.svelte';
-  import GrammarToggle from '../../GrammarToggle.svelte';
-  import { captionClicks, anchored, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
+  import RibbonSubmenu from '../RibbonSubmenu.svelte';
+  import { grammarChoice, languageChoice } from '../../spellLanguage.svelte';
+  import { autoLanguage } from '../../../spell/detect.svelte';
+  import { spellingHostOff } from '../../../spell/spelling.svelte';
+  import { anchored, clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../menu.svelte';
   import type { TextStats } from '../../../utils/wordCount';
   import type { DocumentLanguage } from '../../../storage/documentLanguage';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock } from '../../../storage/trackChanges.svelte';
@@ -31,16 +33,22 @@
   import { accessibilityOpen, setAccessibilityOpen } from '../../accessibilityCheck.svelte';
   import { readabilityRows } from '../../readabilityRows';
 
-  let { editor, tick, documentLanguage, documentLanguageOther, onLanguage, onAutoCorrect, onNewComment, onReviewSettings }: {
+  let { editor, tick, documentLanguage, documentLanguageOther, onLanguage, checksSpelling, onSpelling, onAutoCorrect, onNewComment, onReviewSettings }: {
     editor: Editor | null;
     tick: number;
     documentLanguage: DocumentLanguage;
     documentLanguageOther: string | null;
     onLanguage: (code: DocumentLanguage) => void;
+    /** Whether this document is checked, as Settings shows it, and its switch. */
+    checksSpelling: boolean;
+    onSpelling: (on: boolean) => void;
     onAutoCorrect?: () => void;
     onNewComment?: () => void;
     onReviewSettings?: () => void;
   } = $props();
+
+  let checking = $derived(checksSpelling && !spellingHostOff());
+  const language = languageChoice(() => ({ value: documentLanguage, other: documentLanguageOther, editor, tick, onChange: onLanguage }));
 
   // A selection, or a word at the caret, which is what a comment then covers.
   let canComment = $derived(tick >= 0 && !!editor?.schema.marks.comment && editor.can().startCommentDraft());
@@ -100,7 +108,56 @@
     onclick={() => window.dispatchEvent(new CustomEvent(OPEN_THESAURUS_EVENT))}
   />
   </ReadGate>
-  <ReadGate><RibbonButton variant="big" icon="spellCheck" cmd="nextSpellingError" label={t().keys.spelling} title={`${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})`} onclick={() => runShortcut('nextSpellingError')} /></ReadGate>
+  <ReadGate>
+  <div class="rb-menu-wrap" use:clickOutside={'spelling'}>
+    <!-- With checking off there is no error to go to: the button opens the menu that turns it on. -->
+    <RibbonButton
+      variant="big"
+      icon="spellCheck"
+      cmd="nextSpellingError"
+      label={t().keys.spelling}
+      title={spellingHostOff() ? t().settings.spellingHostOff : checking ? `${t().keys.nextSpellingError} (${shortcutHint('nextSpellingError')})` : t().spellPicker.noSpellCheck}
+      onclick={() => (checking ? runShortcut('nextSpellingError') : toggleMenu('spelling'))}
+      caret
+      caretPrimary
+      caretCmd="spellingMenu"
+      caretTitle={t().keys.spelling}
+      caretActive={isMenuOpen('spelling')}
+      onCaret={() => toggleMenu('spelling')}
+    />
+    {#if isMenuOpen('spelling')}
+      {@const grammar = grammarChoice({ value: documentLanguage, other: documentLanguageOther, editor, tick })}
+      {@const detected = language.applyDetected()}
+      {@const here = language.here()}
+      <div class="ribbon-menu spelling-menu" use:anchored role="menu">
+        <button role="menuitem" disabled={!checking} onclick={() => { closeMenu(); runShortcut('nextSpellingError'); }}>
+          <span class="menu-check"></span>{t().keys.nextSpellingError}<span class="menu-key">{shortcutHint('nextSpellingError')}</span>
+        </button>
+        {@render checkRow({ cmd: 'checkSpelling', label: t().settings.spelling, on: checking, off: spellingHostOff(), title: spellingHostOff() ? t().settings.spellingHostOff : t().settings.spellingHint, run: () => onSpelling(!checking) })}
+        {@render checkRow({ label: t().grammar.label, on: grammar.on, off: !grammar.available, title: grammar.title, run: () => grammar.set(!grammar.on) })}
+        <div class="rb-menu-label">{t().spellPicker.label}</div>
+        {#if detected}
+          <button role="menuitem" onclick={() => { closeMenu(); detected.run(); }}><span class="menu-check"></span>{detected.label}</button>
+        {/if}
+        <RibbonSubmenu key="spellLanguage" cmd="spellLanguage" label={t().spellPicker.forAllText}>
+          <div class="menu-scroll" role="none">
+            {@render languageRow(language.none())}
+            <hr />
+            {#each language.forDocument() as item (item.label)}{@render languageRow(item)}{/each}
+          </div>
+        </RibbonSubmenu>
+        {#if here}
+          <RibbonSubmenu key="spellLanguageHere" label={here.label}>
+            <div class="menu-scroll" role="none">
+              {#each here.items as item (item.label)}{@render languageRow(item)}{/each}
+            </div>
+          </RibbonSubmenu>
+        {/if}
+        {@render checkRow({ label: t().spellPicker.autoDetect, on: autoLanguage(), title: t().spellPicker.autoDetectHint, run: () => language.auto().run() })}
+      </div>
+    {/if}
+  </div>
+  </ReadGate>
   <div class="rb-menu-wrap" use:clickOutside={'wordCount'}>
     <RibbonButton
       variant="big"
@@ -412,25 +469,27 @@
 </RibbonGroup>
 {/if}
 
-<div class="ribbon-sep"></div>
+<!-- A greyed row's title says why, so it stays reachable. -->
+{#snippet checkRow({ label, on, title, run, off = false, cmd }: { label: string; on: boolean; title: string; run: () => void; off?: boolean; cmd?: string })}
+  <button role="menuitemcheckbox" aria-checked={on} aria-disabled={off || undefined} {title} data-cmd={cmd}
+    onclick={() => { if (off) return; closeMenu(); run(); }}>
+    <span class="menu-check">{on ? '✓' : ''}</span>{label}
+  </button>
+{/snippet}
 
-<RibbonGroup label={t().ribbon.groups.language}>
-  <div class="rb-captioned" data-cmd="spellLanguage" use:captionClicks>
-    <LanguagePicker value={documentLanguage} other={documentLanguageOther} onChange={onLanguage} {editor} {tick} />
-    <span class="rb-caption">{t().spellPicker.label}</span>
-  </div>
-  <!-- Beside the captioned picker, not under it: a third row pushes the group's own
-       label out of the band. -->
-  <div class="gr-slot"><GrammarToggle value={documentLanguage} other={documentLanguageOther} {editor} {tick} /></div>
-</RibbonGroup>
+{#snippet languageRow(item: { label: string; checked?: boolean; run: () => void })}
+  <button role="menuitemcheckbox" aria-checked={!!item.checked} onclick={() => { closeMenu(); item.run(); }}>
+    <span class="menu-check">{item.checked ? '✓' : ''}</span>{item.label}
+  </button>
+{/snippet}
 
 <style>
   .rb-menu-wrap { position: relative; }
   .stats-menu { min-width: 240px; }
+  /* In line with the rows that hold a tick's slot. */
+  .spelling-menu :global(.rb-sub-trigger) { padding-inline-start: 34px; }
 
   .rb-col { display: flex; flex-direction: column; gap: 2px; }
-
-  .gr-slot { display: flex; align-self: center; }
 
   .rb-col :global(.rb-small) { width: 100%; }
 

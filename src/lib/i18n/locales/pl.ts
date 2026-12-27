@@ -1614,6 +1614,8 @@ const pl: Messages = {
     noSuggestions: 'Brak sugestii',
     addToDictionary: 'Dodaj do słownika',
     ignoreAll: 'Ignoruj wszystko',
+    turnOff: 'Wyłącz sprawdzanie pisowni',
+    offAsk: 'Sprawdzanie pisowni jest wyłączone. Włączyć?',
   },
   grammar: {
     label: 'Gramatyka',
@@ -2324,7 +2326,6 @@ const pl: Messages = {
       index: 'Indeks',
       revisions: 'Śledzenie',
       proofing: 'Sprawdzanie',
-      language: 'Język',
       show: 'Pokazywanie',
       debug: 'Debugowanie',
       tableDecor: 'Cieniowanie i obramowanie',

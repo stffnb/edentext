@@ -1605,6 +1605,8 @@ const fr: Messages = {
     noSuggestions: 'Aucune suggestion',
     addToDictionary: 'Ajouter au dictionnaire',
     ignoreAll: 'Tout ignorer',
+    turnOff: 'Désactiver la vérification orthographique',
+    offAsk: 'La vérification orthographique est désactivée. L’activer ?',
   },
   grammar: {
     label: 'Grammaire',
@@ -2312,7 +2314,6 @@ const fr: Messages = {
       index: 'Index',
       revisions: 'Suivi',
       proofing: 'Vérification',
-      language: 'Langue',
       show: 'Afficher',
       debug: 'Débogage',
       tableDecor: 'Trame et bordures',

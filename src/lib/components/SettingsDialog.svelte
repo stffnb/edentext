@@ -9,7 +9,7 @@
   import { loadRetention, saveRetention, volatile, type Retention } from '../storage/docScope';
   import { embedded } from '../embed/mode';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
-  import { setSpellingOn, spellingChosen, spellingHostOff } from '../spell/spelling.svelte';
+  import { spellingChosen, spellingHostOff } from '../spell/spelling.svelte';
   import { grammarEnabled, grammarServer, grammarServerHost, grammarServerSettings, setGrammarEnabled, setGrammarServer } from '../spell/grammar.svelte';
   import { autoLanguage, setAutoLanguage } from '../spell/detect.svelte';
   import { numberRecognition, setNumberRecognition } from '../storage/tableOptions.svelte';
@@ -77,6 +77,8 @@
     onAutoCorrect,
     documentLanguage,
     onLanguage,
+    checksSpelling,
+    onSpelling,
     onCollabOff,
   }: {
     open?: boolean;
@@ -94,6 +96,9 @@
     onAutoCorrect: () => void;
     documentLanguage: DocumentLanguage;
     onLanguage: (code: DocumentLanguage) => void;
+    /** Whether this document is checked, and its switch. */
+    checksSpelling: boolean;
+    onSpelling: (on: boolean) => void;
     /** Collaboration switched off: a running session ends. */
     onCollabOff?: () => void;
   } = $props();
@@ -525,7 +530,7 @@
           {@const spellingOff = spellingHostOff()}
           <div class="row" data-setting="spelling">
             <div class="info"><div class="name">{t().settings.spelling}</div><div class="desc">{spellingOff ? t().settings.spellingHostOff : t().settings.spellingHint}</div></div>
-            <Toggle label={t().settings.spelling} checked={!spellingOff && spellingChosen()} disabled={spellingOff} onchange={setSpellingOn} />
+            <Toggle label={t().settings.spelling} checked={!spellingOff && checksSpelling} disabled={spellingOff} onchange={onSpelling} />
           </div>
           <!-- The grammar check goes by the language too. -->
           {@const checksOff = (spellingOff || !spellingChosen()) && !grammarEnabled()}

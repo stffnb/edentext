@@ -1609,6 +1609,8 @@ const en = {
     noSuggestions: 'No suggestions',
     addToDictionary: 'Add to Dictionary',
     ignoreAll: 'Ignore All',
+    turnOff: 'Turn Off Spell Check',
+    offAsk: 'Spell check is off. Turn it on?',
   },
   grammar: {
     label: 'Grammar',
@@ -2320,7 +2322,6 @@ const en = {
       index: 'Index',
       revisions: 'Tracking',
       proofing: 'Proofing',
-      language: 'Language',
       show: 'Show',
       debug: 'Debug',
       tableDecor: 'Shading & Borders',

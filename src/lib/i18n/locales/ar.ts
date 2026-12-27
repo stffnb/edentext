@@ -1614,6 +1614,8 @@ const ar: Messages = {
     noSuggestions: 'لا توجد اقتراحات',
     addToDictionary: 'إضافة إلى القاموس',
     ignoreAll: 'تجاهل الكل',
+    turnOff: 'إيقاف التدقيق الإملائي',
+    offAsk: 'التدقيق الإملائي متوقف. هل تريد تشغيله؟',
   },
   grammar: {
     label: 'التدقيق النحوي',
@@ -2321,7 +2323,6 @@ const ar: Messages = {
       index: 'فهرس',
       revisions: 'تعقّب',
       proofing: 'تدقيق',
-      language: 'اللغة',
       show: 'إظهار',
       debug: 'تصحيح الأخطاء',
       tableDecor: 'تظليل وحدود',

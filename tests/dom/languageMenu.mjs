@@ -45,14 +45,14 @@ export async function languageMenu(browser, port, check, pageErrors) {
     }, [BODY, content, from, to]);
     await landed();
   };
-  const picker = (where) => page.locator(where === 'ribbon' ? '[data-cmd="spellLanguage"]' : '.statusbar').locator('.lang-picker');
+  const picker = () => page.locator('.statusbar .lang-picker');
   const menu = page.locator('.menu-layer > .cm-menu');
   const sub = menu.locator('.cm-sub');
-  const open = async (where = 'status') => { await page.waitForTimeout(350); await picker(where).click(); await menu.waitFor(); };
+  const open = async () => { await page.waitForTimeout(350); await picker().click(); await menu.waitFor(); };
   const openSub = async () => { await menu.locator('.cm-subwrap > button').click(); await sub.waitFor(); };
   const entry = (list, name) => list.getByRole('menuitemcheckbox', { name, exact: true });
   const ticks = (list) => list.locator(':scope > [aria-checked="true"]').allTextContents().then((l) => l.map((s) => s.trim()).filter((s) => !/automatically/.test(s)).join('+') || 'none');
-  const forDocument = async (name, where) => { await open(where); await entry(menu.locator(':scope'), name).first().click(); await landed(); };
+  const forDocument = async (name) => { await open(); await entry(menu.locator(':scope'), name).first().click(); await landed(); };
   const forPlace = async (name) => { await open(); await openSub(); await entry(sub, name).click(); await landed(); };
   const key = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(200); };
   // The assistant's provider: calls set_language with `call`, then answers.
@@ -193,15 +193,24 @@ export async function languageMenu(browser, port, check, pageErrors) {
     await page.keyboard.type('Head');
     await landed();
     await page.click('.ribbon-tab:text-is("Review")');
+    // The Review tab's Spelling menu holds both lists as submenus.
+    const ribbon = page.locator('.spelling-menu');
+    const ribbonList = async (which) => {
+      await page.click('.ribbon-body [data-cmd="spellingMenu"]');
+      await ribbon.locator('.rb-sub-trigger').nth(which).click();
+      return ribbon.locator('.rb-submenu').nth(which).locator('.menu-scroll');
+    };
+    const places = {
+      status: { all: async () => { await open(); return menu; }, here: async () => { await open(); await openSub(); return sub; } },
+      ribbon: { all: () => ribbonList(0), here: () => ribbonList(1) },
+    };
     for (const [where, name, code] of [['status', 'Deutsch', 'de'], ['ribbon', 'Français', 'fr']]) {
-      await open(where);
-      await openSub();
-      await entry(sub, 'Italiano').click();
+      await entry(await places[where].here(), 'Italiano').click();
       await landed();
       same(`a header's paragraph (${where})`, `${await language()} ${await own()} ${await zone.locator('p').first().getAttribute('lang')}`, `en/- ${OWN} it-IT`);
-      await open(where);
-      same(`ticked in a header (${where})`, await ticks(menu), 'English (US)');
-      await entry(menu, name).click();
+      const list = await places[where].all();
+      same(`ticked in a header (${where})`, (await ticks(list)).replace(/^✓/, ''), 'English (US)');
+      await entry(list, name).click();
       await landed();
       same(`set from a header (${where})`, `${await language()} ${await own()} ${await zone.locator('p').first().getAttribute('lang')}`, `${code}/- -,-,-| null`);
       same(`the header stays open (${where})`, await page.evaluate(() => !!document.activeElement?.closest('.hf-zone')), true);

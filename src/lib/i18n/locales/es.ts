@@ -1597,6 +1597,8 @@ const es: Messages = {
     noSuggestions: 'Sin sugerencias',
     addToDictionary: 'Añadir al diccionario',
     ignoreAll: 'Ignorar todo',
+    turnOff: 'Desactivar la revisión ortográfica',
+    offAsk: 'La revisión ortográfica está desactivada. ¿Quiere activarla?',
   },
   grammar: {
     label: 'Gramática',
@@ -2304,7 +2306,6 @@ const es: Messages = {
       index: 'Índice',
       revisions: 'Seguimiento',
       proofing: 'Revisión',
-      language: 'Idioma',
       show: 'Mostrar',
       debug: 'Depuración',
       tableDecor: 'Sombreado y bordes',

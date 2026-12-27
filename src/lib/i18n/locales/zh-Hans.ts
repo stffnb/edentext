@@ -1596,6 +1596,8 @@ const zhHans: Messages = {
     noSuggestions: '没有建议',
     addToDictionary: '添加到词典',
     ignoreAll: '全部忽略',
+    turnOff: '关闭拼写检查',
+    offAsk: '拼写检查已关闭。要打开吗？',
   },
   grammar: {
     label: '语法',
@@ -2303,7 +2305,6 @@ const zhHans: Messages = {
       index: '索引',
       revisions: '修订',
       proofing: '校对',
-      language: '语言',
       show: '显示',
       debug: '调试',
       tableDecor: '底纹和边框',

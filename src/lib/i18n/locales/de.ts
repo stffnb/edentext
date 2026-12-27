@@ -1600,6 +1600,8 @@ const de: Messages = {
     noSuggestions: 'Keine Vorschläge',
     addToDictionary: 'Zum Wörterbuch hinzufügen',
     ignoreAll: 'Alle ignorieren',
+    turnOff: 'Rechtschreibprüfung ausschalten',
+    offAsk: 'Die Rechtschreibprüfung ist ausgeschaltet. Jetzt einschalten?',
   },
   grammar: {
     label: 'Grammatik',
@@ -2309,7 +2311,6 @@ const de: Messages = {
       index: 'Index',
       revisions: 'Nachverfolgung',
       proofing: 'Dokumentprüfung',
-      language: 'Sprache',
       show: 'Anzeigen',
       debug: 'Debug',
       tableDecor: 'Schattierung und Rahmen',

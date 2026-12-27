@@ -18,7 +18,7 @@
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
-  import { setViewOnly } from './lib/collab/reading.svelte';
+  import { reading, setViewOnly } from './lib/collab/reading.svelte';
   import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
@@ -95,7 +95,7 @@
   import { startBridge, notify, type EmbedSettings, type ExportFormat } from './lib/embed/bridge';
   import { printMarkup } from './lib/storage/printMarkup.svelte';
   import { commentsInPane, changesInPane, markupAttrs, markupView, printingLayout, printView, setPrintingLayout, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
-  import { defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, loadDocumentLanguageTag, saveDocumentLanguageTag, exportLanguageOf, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
+  import { NO_LANGUAGE, defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, loadDocumentLanguageTag, saveDocumentLanguageTag, exportLanguageOf, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
   import { setTableLanguage } from './lib/storage/tableOptions.svelte';
   import { spellController } from './lib/spell/controller';
   import { hostGrammarChanged, setGrammarLanguage } from './lib/spell/grammar.svelte';
@@ -143,7 +143,7 @@
   import AiPane, { askAi, resetAiChat } from './lib/components/AiPane.svelte';
   import { embedHostSettled, hostDefaults, pickText, setEmbedHostConfig, templateOffer, viewOnly, type HostTemplate } from './lib/storage/hostConfig.svelte';
   import { appLanguageStored } from './lib/storage/appLanguage';
-  import { spellingOn } from './lib/spell/spelling.svelte';
+  import { setSpellingOn, spellingChosen, spellingHostOff, spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
   import { firstPagePicture, isolated, keepAsOwnTemplate } from './lib/templates/own';
   import { ownTemplateOffer, ownTemplates, ownTemplatesLoaded } from './lib/storage/ownTemplates.svelte';
@@ -171,6 +171,7 @@
   import ExportDialog, { type ExportKind } from './lib/components/ExportDialog.svelte';
   import UnsavedDialog, { askUnsaved } from './lib/components/UnsavedDialog.svelte';
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
+  import { localeTag } from './lib/utils/dateTime';
   import { isLocale } from './lib/i18n/config';
   import { fnv1a } from './lib/utils/hash';
   import { ltrIsland } from './lib/i18n/shortcut';
@@ -473,12 +474,38 @@
   // document's own language, and rejecting would bring back only what paragraphs named.
   function setLanguageOfAllText(code: DocumentLanguage) {
     flushPending();
+    if (code === NO_LANGUAGE && documentLanguage !== NO_LANGUAGE) languageBefore = { main: documentLanguage, other: documentLanguageOther, tag: documentLanguageTag };
     ({ main: documentLanguage, other: documentLanguageOther } = pickDocumentLanguage(documentLanguage, documentLanguageOther, code));
     // The file's own tag stays where it is what was picked: nothing changed then.
     if (tagForLanguage(code) !== documentLanguageTag) documentLanguageTag = null;
     editor?.chain()
       .command(({ tr }) => { for (const step of takeStateSteps()) tr.step(step); clearZoneLanguages(tr); return true; })
       .selectAll().setBlockLanguage(null).setRunLanguage(null).setMeta(UNRECORDED, true).setTextSelection(editor.state.selection.from).run();
+  }
+
+  // "Check spelling" as Settings and the Review tab show it: the app's switch, and a document
+  // not set to "No spell check". Where that cannot be undone (a file in a language we do not
+  // know, a document nobody may edit here) the app's switch alone says it.
+  let languageBefore: { main: DocumentLanguage; other: string | null; tag: string | null } | null = null;
+  const languageOff = $derived(documentLanguage === NO_LANGUAGE && !documentLanguageTag && !reading() && !restrictionMode());
+  const checksSpelling = $derived(spellingChosen() && !languageOff);
+  // Switched on again, the document has the language it had before "No spell check".
+  function setSpelling(on: boolean) {
+    setSpellingOn(on);
+    if (!on || !languageOff) return;
+    ({ main: documentLanguage, other: documentLanguageOther, tag: documentLanguageTag } = languageBefore ?? { main: defaultDocumentLanguage(), other: null, tag: null });
+  }
+
+  // F7 and the Spelling button: the next misspelt word, or why there is none to go to.
+  function nextSpellingError() {
+    if (hfActive || readingAlong) return;
+    if (spellController.isEnabled()) editorView?.nextSpellingError();
+    else if (spellingHostOff()) alert(t().settings.spellingHostOff);
+    else if (!checksSpelling) { if (confirm(t().spell.offAsk)) setSpelling(true); }
+    else if (!spellController.isLoading()) {
+      const tag = documentLanguageTag ?? tagForLanguage(documentLanguage);
+      alert(tag ? `${new Intl.DisplayNames([localeTag(locale())], { type: 'language' }).of(tag)} ${t().spellPicker.noDictionary}` : t().spellPicker.noSpellCheck);
+    }
   }
 
   // The document name (without .odt). Source of truth for the save filename;
@@ -1374,6 +1401,7 @@
     headerEvenDoc = null;
     footerEvenDoc = null;
     resetLayout();
+    languageBefore = null;
     documentLanguage = defaultDocumentLanguage();
     documentLanguageOther = null;
     documentLanguageTag = null;
@@ -3196,7 +3224,7 @@
       ['newDocument', () => void handleNew()],
       ['saveAs', openSaveAs],
       ['goToPage', () => void goToPage()],
-      ['nextSpellingError', () => { if (!hfActive && !readingAlong) editorView?.nextSpellingError(); }],
+      ['nextSpellingError', nextSpellingError],
       ['shortcutsHelp', () => { settingsSection = 'shortcuts'; settingsOpen = true; }],
       ['characterDialog', () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
@@ -3359,6 +3387,8 @@
       {documentLanguageOther}
       {documentLanguageTag}
       onLanguage={setLanguageOfAllText}
+      {checksSpelling}
+      onSpelling={setSpelling}
       {zoom}
       onZoom={setZoom}
       {zoomFit}
@@ -3993,6 +4023,8 @@
     onAutoCorrect={() => (autoCorrectOpen = true)}
     {documentLanguage}
     onLanguage={setLanguageOfAllText}
+    {checksSpelling}
+    onSpelling={setSpelling}
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
   <PromptDialog />

@@ -14,6 +14,7 @@
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
+  import { setSpellingOn } from '../spell/spelling.svelte';
   import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { wholeState } from '../editor/extensions/tableParts';
   import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../editor/extensions/tableFormula';
@@ -961,6 +962,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         onReplace: replaceSpellWord,
         onAdd: personalDictionary ? addSpellWord : undefined,
         onIgnore: ignoreSpellWord,
+        onOff: turnSpellingOff,
       };
     }
 
@@ -1020,6 +1022,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           onAdd: personalDictionary ? () => { addSpellWord(); walkOn(); } : undefined,
           onIgnore: () => { ignoreSpellWord(); walkOn(); },
           onNext: () => { nextSpellingError(); },
+          onOff: turnSpellingOff,
         } }),
       };
     });
@@ -1035,6 +1038,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   function focusSpelled() {
     const ed = spellEditor();
     if (ed) focusInPlace(ed.view);
+  }
+
+  function turnSpellingOff() {
+    setSpellingOn(false);
+    focusSpelled();
   }
 
   function applyGrammarFix(index: number) {

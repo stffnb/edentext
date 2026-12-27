@@ -839,7 +839,7 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
    baseline and carry the descender gap with it. */
 .rb-captioned > * { display: flex; }
 
-.rb-captioned :is(.table-trigger, .char-trigger, .dt-trigger, .tsp-trigger, .bp-trigger, .lang-picker, .shape-btn) {
+.rb-captioned :is(.table-trigger, .char-trigger, .dt-trigger, .tsp-trigger, .bp-trigger, .shape-btn) {
   height: 32px;
   min-height: 32px;
   padding: 0;
@@ -866,21 +866,6 @@ fieldset.read-gate:disabled label { opacity: 0.4; cursor: default; }
 .rb-captioned > * > button > svg:first-child { width: 28px; height: 28px; }
 .rb-captioned > * > button > svg:first-child :is(path, rect, line, circle, polyline) { stroke-width: 0.86; }
 .rb-captioned .color-bar { width: 24px; }
-
-/* The spell-check picker is chromeless for the status bar; in a group it needs
-   the combo frame and the same box as the labelled buttons beside it. */
-.rb-captioned .lang-picker {
-  padding: 0 6px;
-  border: 1px solid var(--w-border-strong);
-  border-radius: 3px;
-  background: var(--w-surface);
-  color: var(--w-text);
-}
-
-.rb-captioned .lang-picker:is(:hover, :focus-visible, .open) {
-  border-color: var(--w-accent);
-  background: var(--w-surface);
-}
 
 .rb-caption {
   font-family: var(--w-font);

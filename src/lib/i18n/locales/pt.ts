@@ -1595,6 +1595,8 @@ const pt: Messages = {
     noSuggestions: 'Nenhuma sugestão',
     addToDictionary: 'Adicionar ao dicionário',
     ignoreAll: 'Ignorar tudo',
+    turnOff: 'Desativar a verificação ortográfica',
+    offAsk: 'A verificação ortográfica está desativada. Deseja ativá-la?',
   },
   grammar: {
     label: 'Gramática',
@@ -2302,7 +2304,6 @@ const pt: Messages = {
       index: 'Índice remissivo',
       revisions: 'Registo',
       proofing: 'Verificação',
-      language: 'Idioma',
       show: 'Mostrar',
       debug: 'Depuração',
       tableDecor: 'Sombreado e limites',

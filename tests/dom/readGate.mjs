@@ -57,7 +57,7 @@ export async function readGate(browser, port, check, pageErrors) {
       await page.click('[data-cmd="restrictEditing"]');
       await page.check('dialog[open] input[name="restrict-kind"][value="readOnly"]');
       await page.click('dialog[open] button[type="submit"]');
-      await page.waitForFunction(() => document.querySelector('#ribbon-panel fieldset.ribbon-group:disabled'), null, { timeout: 5000 });
+      await page.waitForFunction(() => document.querySelector('#ribbon-panel fieldset.read-gate:disabled'), null, { timeout: 5000 });
       const d0 = await doc();
       const seen = new Set(), faults = [];
       let closed = 0, open = 0, ref = null;

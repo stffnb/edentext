@@ -1609,6 +1609,8 @@ const nl: Messages = {
     noSuggestions: 'Geen suggesties',
     addToDictionary: 'Toevoegen aan woordenlijst',
     ignoreAll: 'Alles negeren',
+    turnOff: 'Spellingcontrole uitschakelen',
+    offAsk: 'De spellingcontrole is uitgeschakeld. Inschakelen?',
   },
   grammar: {
     label: 'Grammatica',
@@ -2320,7 +2322,6 @@ const nl: Messages = {
       index: 'Index',
       revisions: 'Bijhouden',
       proofing: 'Controle',
-      language: 'Taal',
       show: 'Weergeven',
       debug: 'Debug',
       tableDecor: 'Arcering en randen',

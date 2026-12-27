@@ -1609,6 +1609,8 @@ const ru: Messages = {
     noSuggestions: 'Вариантов нет',
     addToDictionary: 'Добавить в словарь',
     ignoreAll: 'Пропустить все',
+    turnOff: 'Отключить проверку орфографии',
+    offAsk: 'Проверка орфографии отключена. Включить?',
   },
   grammar: {
     label: 'Грамматика',
@@ -2318,7 +2320,6 @@ const ru: Messages = {
       index: 'Указатель',
       revisions: 'Запись исправлений',
       proofing: 'Правописание',
-      language: 'Язык',
       show: 'Показать',
       debug: 'Отладка',
       tableDecor: 'Заливка и границы',

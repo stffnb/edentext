@@ -144,6 +144,12 @@ Home's Text Direction button shows only where the interface, the document's lang
 block (`hasRtlBlock`, in a text box too) runs right to left. Elsewhere it is out of sight but still rendered, so the
 command search and pinned buttons work it; the Paragraph dialog and the keys set the direction too.
 
+**Review**'s Spelling button goes to the next error; its arrow opens the check's switch, the grammar
+switch and the languages (`components/spellLanguage.svelte.ts`, shared with the status bar's picker).
+With checking off the button opens that menu. `App.svelte`'s `checksSpelling`/`setSpelling` is the one
+switch it shares with Settings: off is the app's setting or the document's "No spell check", and on
+again restores the language the document had before.
+
 **Header & Footer** is the one that opens itself: a zone is entered to work on the zone, so
 `hfActive` both shows the tab and selects it. It carries what a zone can do — the jump between
 header and footer, the page-number/page-count/chapter/date fields, different first page / different odd & even as

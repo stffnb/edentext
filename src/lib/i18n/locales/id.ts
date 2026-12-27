@@ -1593,6 +1593,8 @@ const id: Messages = {
     noSuggestions: 'Tidak ada saran',
     addToDictionary: 'Tambahkan ke Kamus',
     ignoreAll: 'Abaikan Semua',
+    turnOff: 'Nonaktifkan Pemeriksaan Ejaan',
+    offAsk: 'Pemeriksaan ejaan sedang nonaktif. Aktifkan?',
   },
   grammar: {
     label: 'Tata bahasa',
@@ -2300,7 +2302,6 @@ const id: Messages = {
       index: 'Indeks',
       revisions: 'Pelacakan',
       proofing: 'Pemeriksaan',
-      language: 'Bahasa',
       show: 'Tampilkan',
       debug: 'Debug',
       tableDecor: 'Bayangan & Batas',

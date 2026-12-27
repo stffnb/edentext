@@ -237,7 +237,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('review', 'reject', (m) => m.revisions.reject),
   c('review', 'rejectAll', (m) => m.revisions.rejectAll),
   c('review', 'reviewSettings', (m) => `${m.settings.title}: ${m.settings.sections.review}`),
-  c('review', 'spellLanguage', (m) => m.spellPicker.label),
+  c('review', 'checkSpelling', (m) => m.settings.spelling, 'spellingMenu'),
+  c('review', 'spellLanguage', (m) => m.spellPicker.label, 'spellingMenu'),
 
   c('view', 'view-print', (m) => m.view.modes.print),
   c('view', 'view-web', (m) => m.view.modes.web),

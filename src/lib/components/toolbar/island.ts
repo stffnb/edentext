@@ -38,6 +38,8 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
   'picture-scale': { tab: null, via: 'pictureSizeMenu' },
   // The text box toolbar shows the line width, the text direction and the alignment as controls of their own.
   ...Object.fromEntries(['borderWidth', 'verticalText', 'verticalTextUp', 'textAlign-Top', 'textAlign-Middle', 'textAlign-Bottom'].map((id) => [id, { tab: null }])),
+  // The picker itself, not a list in the ribbon's Spelling menu.
+  spellLanguage: { tab: 'review' },
   // The fit modes sit in the status bar's zoom menu.
   zoomPageWidth: { tab: null, via: 'zoomMenu' },
   zoomWholePage: { tab: null, via: 'zoomMenu' },
@@ -58,8 +60,9 @@ export const ISLAND_PLACE: Record<string, { tab: Category | null; via?: string }
 // properties dialog in the More menu holds the table's).
 // In front of or behind the text is the frame toolbar's wrap menu there, not its order menu.
 // Quick Parts' save and manage rows: the island's button opens the AutoText dialog, which does both.
+// The spell check's own switch is the ribbon's Spelling menu's; the picker has "No spell check".
 // Sorting paragraphs is the ribbon's; the table toolbar's More menu sorts a table.
-export const RIBBON_ONLY = new Set(['customizeQuickAccess', 'customizeFavorites', 'clipboardHistory', 'autoTextSave', 'autoTextManage', 'sortParagraphs', 'sort-asc', 'sort-desc', 'sort-options', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
+export const RIBBON_ONLY = new Set(['checkSpelling', 'customizeQuickAccess', 'customizeFavorites', 'clipboardHistory', 'autoTextSave', 'autoTextManage', 'sortParagraphs', 'sort-asc', 'sort-desc', 'sort-options', 'order-textFront', 'order-textBehind', 'tableDelete', 'tableSelect', 'tableMove',
   'splitTable', 'numberRecognition', 'firstColumn', 'rowBreak', 'cellTextFlow', 'cellMargins',
   ...['textDirectionNone', 'textDirection', 'textDirectionUp'].map((k) => `cellTextFlow-${k}`),
   ...['Left', 'Center', 'Right'].map((k) => `tableAlign-${k}`),

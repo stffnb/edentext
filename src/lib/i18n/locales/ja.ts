@@ -1598,6 +1598,8 @@ const ja: Messages = {
     noSuggestions: '候補はありません',
     addToDictionary: '辞書に追加',
     ignoreAll: 'すべて無視',
+    turnOff: 'スペルチェックをオフにする',
+    offAsk: 'スペルチェックはオフになっています。オンにしますか？',
   },
   grammar: {
     label: '文法',
@@ -2305,7 +2307,6 @@ const ja: Messages = {
       index: '索引',
       revisions: '変更履歴',
       proofing: '文章校正',
-      language: '言語',
       show: '表示',
       debug: 'デバッグ',
       tableDecor: '網かけと罫線',

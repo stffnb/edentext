@@ -45,7 +45,8 @@ formatting: `clearParagraphFormatting`, Control+Q on a Mac where Cmd+Q quits), C
 As in the document's format), Ctrl+Alt+N (new document), Ctrl+G (go to page: a number or
 +n/−n, also a click on the status bar's page; Cmd+Option+G on a Mac, whose Cmd+G is find
 next), F7 (next misspelt word: selected, its suggestions in the context menu with Ignore
-All, Add to Dictionary and Next; replacing or ignoring walks on, wrapping at the end),
+All, Add to Dictionary, Next and Turn Off Spell Check; replacing or ignoring walks on, wrapping
+at the end; with checking off it asks to turn it on, or says why it cannot),
 Ctrl+/ (the overview). Shift+Tab outside a list already steps the indent back.
 Insert switches overwrite mode (`extensions/overwrite.ts`, one switch for the app in
 `editor/overwrite.svelte.ts`): a typed character first deletes as many characters after the

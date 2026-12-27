@@ -114,7 +114,7 @@ const NAMED: Partial<Record<IconName, string>> = {
   close: 'closeHf',
   link: 'hfLinkPrevious',
   trash: 'hfRemove',
-  spellCheck: 'nextSpellingError spellLanguage',
+  spellCheck: 'nextSpellingError checkSpelling spellLanguage',
   borders: 'paragraphBorders tableBorders',
   pencil: 'borderColor picture-borderColor',
   people: 'collab',

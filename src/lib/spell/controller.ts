@@ -58,6 +58,11 @@ class SpellController {
     return spellingOn() && this.checkers.get(this.code) != null;
   }
 
+  /** The document's dictionary is on its way. */
+  isLoading(): boolean {
+    return this.loading.has(this.code);
+  }
+
   async setLanguage(code: DocumentLanguage, alt: DocumentLanguage | null = null): Promise<void> {
     if (code === this.code && alt === this.alt) return;
     this.code = code;

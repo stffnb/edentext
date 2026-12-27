@@ -1606,6 +1606,8 @@ const fa: Messages = {
     noSuggestions: 'پیشنهادی نیست',
     addToDictionary: 'افزودن به واژه‌نامه',
     ignoreAll: 'نادیده گرفتن همه',
+    turnOff: 'خاموش کردن بررسی املا',
+    offAsk: 'بررسی املا خاموش است. روشن شود؟',
   },
   grammar: {
     label: 'دستور زبان',
@@ -2313,7 +2315,6 @@ const fa: Messages = {
       index: 'نمایه',
       revisions: 'ردیابی',
       proofing: 'غلط‌یابی',
-      language: 'زبان',
       show: 'نمایش',
       debug: 'اشکال‌زدایی',
       tableDecor: 'سایه‌زنی و کادرها',

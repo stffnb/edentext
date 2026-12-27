@@ -221,7 +221,8 @@ export function boxFaults([where, root]) {
       if (as.overflowX !== 'visible' || as.overflowY !== 'visible') { clip = [a, as]; break; }
     }
     const [a, as] = clip ?? [box, { overflowX: 'hidden', overflowY: 'hidden' }];
-    const ra = a.getBoundingClientRect();
+    // A submenu opens beside its menu: the window is what cuts it off.
+    const ra = !clip && el.matches('.rb-submenu') ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : a.getBoundingClientRect();
     const outX = r.left < ra.left - 1 || r.right > ra.right + 1, outY = r.top < ra.top - 1 || r.bottom > ra.bottom + 1;
     if ((outX && !['auto', 'scroll'].includes(as.overflowX)) || (outY && !['auto', 'scroll'].includes(as.overflowY))) {
       out.push(`${where}: ${name(el)} cut off by its box`);
@@ -249,7 +250,7 @@ const ALL_WINDOWS = ['character', 'paragraph', 'styleManager', 'tableProperties'
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
   'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
   'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
-  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings', 'positionMenu'];
+  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings', 'positionMenu', 'spellLanguage'];
 export const WINDOWS = process.env.SWEEP_WINDOWS ? process.env.SWEEP_WINDOWS.split(',') : ALL_WINDOWS;
 
 async function windowsPass(page, lang, theme) {

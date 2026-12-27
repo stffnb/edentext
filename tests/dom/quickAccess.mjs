@@ -122,7 +122,7 @@ export async function quickAccess(page, check) {
 
     // Menus and pickers, of the open tab and of closed ones: at the button, gone with a second press or Escape.
     await select('Cherry', 'Apple');
-    const PANELS = { sortParagraphs: '.ribbon-menu', fontColor: '.color-dropdown', shapes: '.shape-menu', symbol: '.char-dropdown', table: '.table-dropdown', margins: '.ribbon-menu', spellLanguage: '.menu-layer .cm-menu' };
+    const PANELS = { sortParagraphs: '.ribbon-menu', fontColor: '.color-dropdown', shapes: '.shape-menu', symbol: '.char-dropdown', table: '.table-dropdown', margins: '.ribbon-menu', spellLanguage: '.spelling-menu' };
     for (const [id, css] of Object.entries(PANELS)) {
       const panel = page.locator(`.ribbon :is(${css})`).filter({ visible: true }).first();
       const open = async () => { await pin(id).click(); await panel.waitFor({ timeout: 3000 }).catch(() => {}); return panel.boundingBox({ timeout: 500 }).catch(() => null); };

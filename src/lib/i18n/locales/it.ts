@@ -1594,6 +1594,8 @@ const it: Messages = {
     noSuggestions: 'Nessun suggerimento',
     addToDictionary: 'Aggiungi al dizionario',
     ignoreAll: 'Ignora tutto',
+    turnOff: 'Disattiva il controllo ortografico',
+    offAsk: 'Il controllo ortografico è disattivato. Attivarlo?',
   },
   grammar: {
     label: 'Grammatica',
@@ -2301,7 +2303,6 @@ const it: Messages = {
       index: 'Indice',
       revisions: 'Rilevamento',
       proofing: 'Strumenti di correzione',
-      language: 'Lingua',
       show: 'Mostra',
       debug: 'Debug',
       tableDecor: 'Sfondo e bordi',

@@ -1597,6 +1597,8 @@ const zhHant: Messages = {
     noSuggestions: '沒有建議',
     addToDictionary: '新增至字典',
     ignoreAll: '全部忽略',
+    turnOff: '關閉拼字檢查',
+    offAsk: '拼字檢查已關閉。要開啟嗎？',
   },
   grammar: {
     label: '文法',
@@ -2304,7 +2306,6 @@ const zhHant: Messages = {
       index: '索引',
       revisions: '追蹤',
       proofing: '校訂',
-      language: '語言',
       show: '顯示',
       debug: '偵錯',
       tableDecor: '網底與框線',
