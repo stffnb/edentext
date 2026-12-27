@@ -88,22 +88,20 @@ kept against the text column, which is how both exporters write it back.
 
 ## DOCX compatibility
 
-Use the default paragraph style and named style chain as the DOCX yardstick. Word's `Normal`
-maps to the registry default even if its display name differs. A file without `w:rPrDefault`
-or `w:pPrDefault` (or without styles) gets the defaults Word lays it out with, 12pt Aptos (the
-theme's font where there is one), 8pt after a paragraph and lines of 278/240; present but empty
-they are the format's, 10pt and no spacing. Measured in Word's PDFs of files from four
-generators: lines of 11pt Calibri 17.0pt apart instead of 14.65, paragraphs 8pt more. A heading can be identified by
-outline level as well as style name. WPS repeats the chapter numbering's `w:numPr` on every
-heading paragraph; that stays chapter numbering, and where the heading style carries none, the
-first heading of a level supplies it. Chapter numbering takes every list format, the CJK ones
-included. A heading becomes a list item only when the list is its own: a `w:numPr` naming
-another numbering than its style's, or, where the style has none, a bullet, a list level a body
-paragraph also uses (`bodyNumLevels`) or a plain list (`hybridMultilevel`/`singleLevel`, its level
-naming no `w:pStyle`; chapter numbering is `multilevel`), its heading style's spacing unrestated. In ODF, a `text:list`
-around headings is chapter numbering when it is the outline style, the list the heading's named
-style carries, or unnamed (`isChapterList`). LibreOffice's bullet on a heading puts the list on
-the automatic style alone, and that heading stays a heading in the item.
+Use the default paragraph style and named style chain as the DOCX yardstick. Word's `Normal` maps
+to the registry default even if its display name differs. A file without `w:rPrDefault` or
+`w:pPrDefault` gets Word's: 12pt Aptos (or the theme's font), 8pt after and lines of 278/240;
+empty ones are the format's, 10pt and no spacing. A heading can be identified by outline level as
+well as style name. WPS repeats the chapter numbering's `w:numPr` on every heading paragraph; that
+stays chapter numbering, and where the heading style carries none, the first heading of a level
+supplies it. Chapter numbering takes every list format, the CJK ones included. A heading becomes a
+list item only when the list is its own: a `w:numPr` naming another numbering than its style's,
+or, where the style has none, a bullet, a list level a body paragraph also uses (`bodyNumLevels`)
+or a plain list (`hybridMultilevel`/`singleLevel`, its level naming no `w:pStyle`; chapter
+numbering is `multilevel`), its heading style's spacing unrestated. In ODF, a `text:list` around
+headings is chapter numbering when it is the outline style, the list the heading's named style
+carries, or unnamed (`isChapterList`). LibreOffice's bullet on a heading puts the list on the
+automatic style alone, and that heading stays a heading in the item.
 
 DOCX has no further paragraph of a list item. LibreOffice and this editor write one with
 `w:numId="0"`, indented to the item's text; other producers indent it alone. A paragraph whose
