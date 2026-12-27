@@ -36,6 +36,7 @@
   import { categoryCommand, categoryOfCommand } from '../../storage/autoTextCategories';
   import { quickAccess, changeQuickAccess } from '../../storage/quickAccess.svelte';
   import { favorites, changeFavorites } from '../../storage/favorites.svelte';
+  import { restrictionMode } from '../../storage/editRestriction.svelte';
   import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
   import { clickOutside, isMenuOpen, openMenu, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
@@ -350,7 +351,7 @@
   let stage = $state<HTMLElement>();
   const controlState = commandStates(() => (standIns.length ? root : undefined), () => standIns, () => [lateTick, stage]);
   const pinnedState = (id: string) => (categoryOfCommand(id) === null ? controlState(id)
-    : { disabled: !(tick >= 0 && editor?.isEditable), pressed: false, title: '', menu: true, expanded: isMenuOpen(id) });
+    : { disabled: !(tick >= 0 && editor?.isEditable) || !!restrictionMode(), pressed: false, title: '', menu: true, expanded: isMenuOpen(id) });
 
   async function runPinned(c: RibbonCommand, button: HTMLElement) {
     closeMenu();

@@ -140,6 +140,20 @@ async function inPage(context, url, check, shots) {
     } else check(false, 'text library: the header did not open');
   } else check(false, 'text library: no header zone found');
 
+  // So do a note and a text box, one undo step each, the caret staying there.
+  await fill({ type: 'paragraph', content: [{ type: 'text', text: 'Body' }, { type: 'noteRef', attrs: { id: 'f1', kind: 'footnote', text: '1' } }] },
+    { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content: [para('Box')] }] }, para(''),
+    { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' }, content: [{ type: 'text', text: 'Note' }] }] });
+  for (const [type, own] of [['note', 'Note'], ['textBox', 'Box']]) {
+    const said = () => ed("let s = ''; ed.state.doc.descendants((n) => { if (n.type.name === a) s = n.textContent; }); const { $from } = ed.state.selection; const at = []; for (let d = $from.depth; d; d--) at.push($from.node(d).type.name); return `${s}|${at.includes(a)}`", type);
+    await page.waitForTimeout(600); // past the undo history's grouping
+    await ed("let p = 0; ed.state.doc.descendants((n, at) => { if (n.type.name === a) p = at; }); ed.chain().focus().setTextSelection(p + 5).run()", type);
+    await row('Opening').click();
+    await is(async () => await said() === `${own}Dear Sir or Madam|true`, `text library: an entry goes into a ${type} (${await said()})`);
+    await ed('ed.commands.undo()');
+    check(await said() === `${own}|true`, `text library: one undo takes it out of the ${type} (${await said()})`);
+  }
+
   // A category on the quick access bar follows its new name and goes with the category.
   const pins = () => page.locator('.quick-bar [data-pin]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
   await row('Letters').click({ button: 'right' });
@@ -156,6 +170,42 @@ async function inPage(context, url, check, shots) {
   await shot('bar-menu');
   await menu.getByText('Opening').click();
   await is(async () => (await text()).startsWith('Dear Sir'), 'text library: its menu inserts');
+
+  // By keys, there and in the Favorites tab: arrows walk the menu, Escape gives the button the keys back.
+  await page.evaluate(() => localStorage.setItem('edentext-favorites', JSON.stringify([{ name: '', commands: ['autoTextIn-Letters'] }])));
+  await load();
+  await page.locator('.ribbon-tab[data-tab="favorites"]').click();
+  for (const place of ['.quick-bar', '#ribbon-panel']) {
+    await fill(para(''), para('End'));
+    await ed('ed.commands.setTextSelection(1)');
+    const button = page.locator(`${place} [data-pin="autoTextIn-Letters"]`);
+    const at = () => page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
+    const walked = [];
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await until(async () => await at() === 'Greeting', 3000);
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'Home', 'End']) { walked.push(await at()); await page.keyboard.press(key); }
+    check([...walked, await at()].join() === 'Greeting,Opening,Greeting,Opening,Greeting,Opening', `text library: arrows, Home and End walk the category's menu (${place}: ${walked})`);
+    await page.keyboard.press('Escape');
+    check(!await menu.count() && await button.evaluate((e) => e === document.activeElement), `text library: Escape goes back to the button (${place})`);
+    await page.keyboard.press('Enter');
+    await until(async () => await at() === 'Greeting', 3000);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await is(async () => (await text()).startsWith('Dear Sir') && await page.evaluate(() => document.activeElement === document.querySelector('.tiptap')), `text library: Enter inserts and the text has the keys (${place})`);
+  }
+
+  // Restrict Editing greys the entries and the category's buttons in every mode, open for comments and forms too.
+  for (const mode of ['readOnly', 'comments', 'forms', null]) {
+    await page.evaluate((m) => (m ? localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: m })) : localStorage.removeItem('edentext-edit-restriction')), mode);
+    await load();
+    await page.locator('.ribbon-tab[data-tab="favorites"]').click();
+    const was = await text();
+    if (mode) await row('Opening').click({ force: true });
+    const greyed = async () => [await row('Opening').getAttribute('aria-disabled'), ...await page.locator('[data-pin="autoTextIn-Letters"]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-disabled')))].join();
+    const want = mode ? 'true,true,true' : ',,';
+    await is(async () => await greyed() === want && await text() === was, `text library: ${mode ? `restricted to ${mode}, nothing can be inserted` : 'unrestricted, everything can again'} (${await greyed()})`);
+  }
   await act('Letters', 'category');
   await page.locator('.cm-menu').getByText('Rename category', { exact: true }).click();
   await typed('Mail');
@@ -202,6 +252,8 @@ async function inPage(context, url, check, shots) {
     await page.setViewportSize({ width: 1400, height: 900 });
   }
 
+  await inHost(context, url, check, errors);
+
   // A full library: only what is in view is drawn, and the keys reach both ends.
   await store(Array.from({ length: 4990 }, (_, i) => entry(`n${i}`, `Clause ${String(i).padStart(4, '0')}`, `Part ${String(i % 40).padStart(2, '0')}`, `Text of clause ${i} with some words`)));
   await load();
@@ -242,6 +294,30 @@ async function inPage(context, url, check, shots) {
     await shot('rtl');
   }
   check(!errors.length, `text library: no page errors (${errors.slice(0, 3).join(' | ')})`);
+}
+
+// Embedded: without templates the pane has AutoText alone; the host's readOnly takes it away.
+async function inHost(context, url, check, errors) {
+  const host = await context.newPage();
+  collectErrors(host, errors);
+  await host.route('**/host-of-the-library', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><div id="c" style="height:850px"></div>
+    <script type="module">import { EdenTextFrame } from '/embed.js'; window.ed = new EdenTextFrame(document.getElementById('c'), { url: '${url}', loading: 'eager', locale: 'en', templates: false });
+    ed.ready.then(() => { window.isReady = true; });</script>` }));
+  await host.goto(`${url}host-of-the-library`);
+  await host.waitForFunction(() => window.isReady, null, { timeout: 20_000 });
+  const frame = host.frames().find((f) => f.url().includes('embed=1'));
+  await frame.locator('.ribbon-tab[data-tab="insert"]').click();
+  await frame.locator('.ribbon [data-cmd="textLibrary"]').click();
+  const pane = frame.locator('.lib-pane');
+  await pane.waitFor();
+  const labels = await pane.locator('[role="treeitem"][aria-level="1"]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
+  check(labels.join() === 'AutoText' && !await pane.locator('[data-act="saveTemplate"]').count(), `text library: a host without templates leaves AutoText alone (${labels})`);
+  const configure = (readOnly) => host.evaluate((v) => ed.configure({ readOnly: v }), readOnly);
+  await configure(true);
+  check(await until(async () => !await pane.count(), 4000), 'text library: not shown while the host is read-only');
+  await configure(false);
+  check(await until(() => pane.isVisible(), 4000), 'text library: and back when it is not');
+  await host.close();
 }
 
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {

@@ -15,10 +15,20 @@
 
   const MENU_ENTRIES = 100;
   const entries = $derived(autoTextEntries().filter((e) => e.category === category));
+
+  // Up and down walk the entries, Home and End go to the ends.
+  function onkeydown(e: KeyboardEvent) {
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll('button')];
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    const next = ({ ArrowDown: (i + 1) % all.length, ArrowUp: (i > 0 ? i : all.length) - 1, Home: 0, End: all.length - 1 } as Record<string, number>)[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    all[next].focus();
+  }
 </script>
 
 <div use:clickOutside={categoryCommand(category)}>
-  <div class="ribbon-menu category-menu" use:anchored role="menu" aria-label={category}>
+  <div class="ribbon-menu category-menu" use:anchored role="menu" tabindex="-1" aria-label={category} {onkeydown}>
     {#each entries.slice(0, MENU_ENTRIES) as entry (entry.id)}
       <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); if (!insertAutoTextEntry(editor, entry)) alert(t().autoText.cannotInsert); }}>
         <span class="name" dir="auto">{entry.name}</span>{#if entry.shortcut}<bdi class="menu-key">{entry.shortcut}</bdi>{/if}

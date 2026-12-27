@@ -15,6 +15,7 @@
   import { locale, t, uiRtl } from '../i18n/i18n.svelte';
   import { autoTextClash, autoTextPreview, categoryNamed, freeName, groupEntries, searchEntries, type AutoTextEntry } from '../storage/autoText';
   import { addAutoText, autoTextEntries, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
+  import { restrictionMode } from '../storage/editRestriction.svelte';
   import { categoryCommand, moveCategory } from '../storage/autoTextCategories';
   import { pickText, templateOffer, type HostTemplate } from '../storage/hostConfig.svelte';
   import { copyOwnTemplate, deleteOwnTemplate, ownTemplateOffer, ownTemplates } from '../storage/ownTemplates.svelte';
@@ -48,7 +49,7 @@
   const setWidth = (w: number) => setLayout({ width: clampPaneWidth(w, MIN_WIDTH) });
 
   const m = () => t().textLibrary;
-  const editable = $derived(tick >= 0 && !!editor?.isEditable);
+  const editable = $derived(tick >= 0 && !!editor?.isEditable && !restrictionMode());
   const hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   const own = $derived(ownTemplateOffer());
   const offer = $derived(templateOffer());

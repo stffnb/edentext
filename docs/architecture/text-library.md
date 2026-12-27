@@ -14,7 +14,7 @@ clipboard pane does (`panes.svelte.ts`); whether it is open and what is folded l
   none, the section is gone; where nothing may be saved, so are its + and Duplicate.
 - A click or Enter inserts an entry with `insertAutoTextEntry` into the active editor (body, header,
   note, text box) or runs the gallery's own handler, which asks about unsaved changes. A read-only
-  text greys the entries; with the host's `readOnly` the pane is not shown at all.
+  text and Restrict Editing in any mode grey the entries, as the ribbon's groups are; with the host's `readOnly` the pane is not shown at all.
 - A duplicate gets the first free `name (2)` and no shortcut, since a shortcut names one entry.
 
 ## The tree
