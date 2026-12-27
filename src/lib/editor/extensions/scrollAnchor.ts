@@ -13,7 +13,9 @@ import { drawnZoom } from '../../utils/zoom';
 // layout (page setup, view, marks, fonts, a pass) or of the text above it puts that line
 // back where it stood, so the text being read stays put as the pages flow around it.
 
-type Anchor = { pos: number; top: number; doc: PmNode; scale: number };
+// `pos` null: the top of the paper, while it is in view (a header growing pushes the text
+// down from there, and holding a line instead would take the top of the page out of view).
+type Anchor = { pos: number | null; top: number; doc: PmNode; scale: number };
 type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean; settle: number };
 
 // The pause after a scroll before the place is taken: taking it costs 2 ms on a long
@@ -41,6 +43,10 @@ function record(t: Tracker): void {
   const box = sc.getBoundingClientRect();
   const top = box.top + stickyCover(view.dom);
   const rect = view.dom.getBoundingClientRect();
+  if (rect.top >= top) {
+    t.anchor = { pos: null, top: rect.top - box.top, doc: view.state.doc, scale: scaleOf(view) };
+    return;
+  }
   const x = (Math.max(rect.left, box.left) + Math.min(rect.right, box.right)) / 2;
   // Down from the scroller's top past a margin or a page gap to the first line shown whole.
   for (let y = top + 2; y < box.bottom; y += 16) {
@@ -93,7 +99,7 @@ function correct(t: Tracker): void {
   if (!anchor || anchor.doc !== view.state.doc || (sc.scrollTop !== t.expectTop && !clamped(sc, t))
     || Math.abs(scaleOf(view) - anchor.scale) > 1e-3) return record(t);
   let at;
-  try { at = coordsAt(view, anchor.pos, 1); } catch { return record(t); }
+  try { at = anchor.pos === null ? view.dom.getBoundingClientRect() : coordsAt(view, anchor.pos, 1); } catch { return record(t); }
   if (!at.top && !at.bottom) return;
   const shift = at.top - sc.getBoundingClientRect().top - anchor.top;
   if (Math.abs(shift) >= 0.5) sc.scrollTop += shift;
@@ -152,6 +158,7 @@ export const ScrollAnchor = Extension.create({
               // A new document (every block replaced, other text) keeps none of the text being read:
               // the scroll stays and the place is taken anew, never held on what now stands there.
               if (tr.steps.some((s, i) => newDoc(s.getMap(), tr.docs[i], tr.docs[i + 1] ?? tr.doc))) { t.anchor = null; t.dirty = true; continue; }
+              if (a.pos === null) { a.doc = tr.doc; continue; }
               let first = Infinity;
               tr.mapping.maps.forEach((map, i) => map.forEach((_s, _e, from) => {
                 first = Math.min(first, tr.mapping.slice(i + 1).map(from, -1));

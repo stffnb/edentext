@@ -3,10 +3,25 @@
 // A command that puts the caret where only the next pagination pass places it (a footnote
 // at its page's foot, an endnote, the way back to an anchor) shows the caret once the pass
 // has run: its rectangle lies in the scroller's visible area without a key typed.
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { settle } from '../browser.mjs';
+import { docx } from './docxPlaces.mjs';
 
 const lorem = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. ';
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+
+// A DOCX whose header, eight lines, reaches far below the page's top margin.
+function letterhead() {
+  const part = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const files = unzipSync(docx({ body: Array.from({ length: 60 }, (_, i) => part(`Body ${i + 1}`)).join('') }));
+  const put = (name, from, to) => { files[name] = strToU8(strFromU8(files[name]).replace(from, `${to}$&`)); };
+  const xml = strFromU8(files['word/document.xml']);
+  files['word/header1.xml'] = strToU8(`${xml.slice(0, xml.indexOf('<w:body>')).replace('w:document', 'w:hdr')}${Array.from({ length: 8 }, (_, i) => part(`Head ${i + 1}`)).join('')}</w:hdr>`);
+  put('[Content_Types].xml', '</Types>', '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');
+  put('word/_rels/document.xml.rels', '</Relationships>', '<Relationship Id="h1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');
+  put('word/document.xml', /<w:type w:val="continuous"\/>/, '<w:headerReference w:type="default" r:id="h1"/>');
+  return Buffer.from(zipSync(files));
+}
 
 // The caret's rectangle against the visible part of its scroller, in viewport px.
 const caretSeen = (tab) => tab.evaluate(() => {
@@ -435,6 +450,23 @@ export async function checkScrollAnchor({ page: tab, check, mod }) {
   if (fetched && early) held('a font arriving after the first paint', unfonted, await marker(22, null, late));
   else console.log(`  (late font not exercised: ${fetched ? `loaded before the check, ${await calibri()}` : 'a local Calibri or Carlito'})`);
   await lateContext.close();
+
+  // The first file opened in a fresh window, its header taller than the top margin: the text
+  // moves down as the header is laid out, the top of the page stays in view.
+  const first = await tab.context().browser().newContext({ viewport: { width: 1200, height: 800 }, locale: 'en-US', serviceWorkers: 'block' });
+  const fresh = await first.newPage();
+  await fresh.goto(tab.url(), { waitUntil: 'load' });
+  await fresh.waitForSelector('.tiptap');
+  await fresh.waitForTimeout(1500);
+  const opened = [];
+  for (let i = 0; i < 2; i++) {
+    await fresh.setInputFiles('input.file-input[accept*=".odt"]', { name: 'letterhead.docx', mimeType: 'application/octet-stream', buffer: letterhead() });
+    await fresh.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Body 1'));
+    await fresh.waitForTimeout(2000);
+    opened.push(await fresh.evaluate(() => document.querySelector('.editor').scrollTop));
+  }
+  check(opened.every((y) => y === 0), `a file with a tall header opens at the top of its page, the first and the second time (scrolled ${opened})`);
+  await first.close();
 
   if (size) await tab.setViewportSize(size);
 }
