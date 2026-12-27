@@ -22,6 +22,8 @@ import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
 import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, openAltText, type FrameKind } from '../components/frameCommands';
+import { askAutoText } from '../components/AutoTextSaveDialog.svelte';
+import { autoTextFromSelection } from './autoTextContent';
 import { askText } from '../components/PromptDialog.svelte';
 import { savePicture } from '../components/pictureFile';
 import { ensureUserName } from '../components/reviewItems';
@@ -223,6 +225,8 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
       { kind: 'sep' },
     );
   }
+
+  if (hasSelection) entries.push({ kind: 'item', label: t().autoText.saveSelection, run: () => void askAutoText(autoTextFromSelection(editor)) });
 
   const onLink = editor.isActive('link');
   entries.push({
