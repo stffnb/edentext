@@ -126,6 +126,15 @@ describe('font pair rendering', () => {
     expect(yahei).toContain("--font-west: 'Arial', 'Liberation Sans'");
   });
 });
+  it('draws a face known as sans in one where the file does not say its class', () => {
+    const tail = (f: string) => textDeclarations({ fontFamily: f }).find((d) => d.startsWith('--font-tail'));
+    for (const f of ['Segoe UI', 'Aptos', 'Verdana']) expect(tail(f), f).toBe('--font-tail: var(--font-heading)');
+    for (const f of ['Georgia', 'Garamond', 'Zqx Antiqua']) expect(tail(f), f).toBe('--font-tail: var(--font-serif)');
+    setFontClasses({ Verdana: 'serif' });
+    expect(tail('Verdana')).toBe('--font-tail: var(--font-serif)');
+    setFontClasses({});
+  });
+
 
 describe('font box', () => {
   it('knows the asian faces by name, script or region tag', () => {
