@@ -22,12 +22,16 @@ function start(env: Record<string, string>) {
     env: { PATH: process.env.PATH, EDENTEXT_HTML_DIR: join(dir, 'html'), EDENTEXT_NGINX_DIR: join(dir, 'nginx'), ...env },
     encoding: 'utf8',
   });
-  const proxies = join(dir, 'nginx/edentext.d/proxy.conf');
+  const conf = (name: string) => {
+    const path = join(dir, 'nginx/edentext.d', name);
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  };
   return {
     status: run.status,
     stderr: run.stderr,
     site: readFileSync(join(dir, 'nginx/conf.d/default.conf'), 'utf8'),
-    proxies: existsSync(proxies) ? readFileSync(proxies, 'utf8') : '',
+    proxies: conf('proxy.conf'),
+    frame: conf('frame.conf'),
   };
 }
 
@@ -37,6 +41,38 @@ describe('docker entrypoint', () => {
     expect(out.status).toBe(0);
     expect(out.site).toBe(SITE);
     expect(out.proxies).toBe('');
+    expect(out.frame).toBe('');
+  });
+
+  it.each([
+    ["'self' https://app.example.com https://*.example.org:8443", "'self' https://app.example.com https://*.example.org:8443"],
+    ["  https://a.example\n  https://b.example  ", 'https://a.example https://b.example'],
+    ["'none'", "'none'"],
+    ['*', '*'],
+  ])('sends who may embed the editor for the whole site: %j', (value, sources) => {
+    const out = start({ EDENTEXT_FRAME_ANCESTORS: value });
+    expect(out.status).toBe(0);
+    expect(out.frame).toBe(`add_header Content-Security-Policy "frame-ancestors ${sources}" always;\n`);
+    expect(out.site.match(/include .*edentext\.d\/\*\.conf;/g)).toHaveLength(1);
+    expect(out.proxies).toBe('');
+  });
+
+  it.each([
+    'https://a.example; script-src *',
+    'https://a.example, script-src *',
+    'https://a.example"; return 200; #',
+    'https://$host',
+    'https://a.example\\',
+    'https://a.example {',
+    'self',
+    "'unsafe-inline'",
+    '  ',
+  ])('refuses an embedding list that is none, leaving nginx untouched: %j', (value) => {
+    const out = start({ EDENTEXT_FRAME_ANCESTORS: value });
+    expect(out.status).not.toBe(0);
+    expect(out.stderr).toMatch(/EDENTEXT_FRAME_ANCESTORS/);
+    expect(out.site).toBe(SITE);
+    expect(out.frame).toBe('');
   });
 
   it.each([

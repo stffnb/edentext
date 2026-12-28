@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 # Writes edentext.config.json and the /ai/, /stt/ and /relay proxies from EDENTEXT_* variables
-# at container start (docs/self-hosting.md); without them the file presets nothing and no proxy
-# exists. Keys reach nginx only.
+# at container start, and the header naming who may embed the editor (docs/self-hosting.md);
+# without them nothing is preset, forwarded or sent. Keys reach nginx only.
 set -eu
 
 html=${EDENTEXT_HTML_DIR:-/usr/share/nginx/html}
@@ -124,8 +124,30 @@ location /relay {
 CONF
 }
 
+# CSP sources joined by single spaces. A quote, semicolon or comma would end the value, the
+# directive or the policy; a bare self or none would be read as a host of that name.
+frame_ancestors=''
+if [ -n "${EDENTEXT_FRAME_ANCESTORS:-}" ]; then
+  set -f
+  for from in $EDENTEXT_FRAME_ANCESTORS; do
+    case "$from" in
+      "'self'"|"'none'") ;;
+      self|none) fail "EDENTEXT_FRAME_ANCESTORS takes '$from' with its single quotes" ;;
+      *[!0-9A-Za-z.:/*_%~-]*) fail 'EDENTEXT_FRAME_ANCESTORS takes origins separated by spaces' ;;
+    esac
+    frame_ancestors="${frame_ancestors:+$frame_ancestors }$from"
+  done
+  set +f
+  [ -n "$frame_ancestors" ] || fail 'EDENTEXT_FRAME_ANCESTORS names no origin'
+fi
+
 conf="$nginx/edentext.d/proxy.conf"
-rm -f "$conf"
+frame="$nginx/edentext.d/frame.conf"
+rm -f "$conf" "$frame"
+if [ -n "$frame_ancestors" ]; then
+  mkdir -p "$nginx/edentext.d"
+  printf 'add_header Content-Security-Policy "frame-ancestors %s" always;\n' "$frame_ancestors" > "$frame"
+fi
 if [ -n "${EDENTEXT_AI_PROXY_UPSTREAM:-}${EDENTEXT_DICTATION_PROXY_UPSTREAM:-}${EDENTEXT_RELAY_UPSTREAM:-}" ]; then
   mkdir -p "$nginx/edentext.d"
   umask 077
@@ -140,6 +162,8 @@ if [ -n "${EDENTEXT_AI_PROXY_UPSTREAM:-}${EDENTEXT_DICTATION_PROXY_UPSTREAM:-}${
     fi
     [ -z "${EDENTEXT_RELAY_UPSTREAM:-}" ] || relay "$EDENTEXT_RELAY_UPSTREAM"
   } > "$conf"
+fi
+if [ -f "$conf" ] || [ -f "$frame" ]; then
   # The image's own server block gains the include once, after its IPv6 setup has run.
   site="$nginx/conf.d/default.conf"
   if ! grep -q 'edentext.d/' "$site"; then

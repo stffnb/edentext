@@ -121,6 +121,7 @@ The image writes the file and the proxies from environment variables when it sta
 | `EDENTEXT_AI_PROXY_API_KEY`, `EDENTEXT_DICTATION_PROXY_API_KEY` | key the proxy adds (`Authorization: Bearer`, `x-api-key` for Anthropic) |
 | `EDENTEXT_RELAY_UPSTREAM` | the collaboration relay `/relay` forwards to, as `http://host:port` (see below) |
 | `EDENTEXT_RELAY_TRUSTED_PROXIES` | addresses or CIDR ranges of the proxies in front, whose `X-Forwarded-For` names the client |
+| `EDENTEXT_FRAME_ANCESTORS` | who may embed the editor in a frame, separated by spaces: origins, `'self'` or `'none'` (see below) |
 
 An external provider, its key from the host's environment:
 
@@ -150,6 +151,12 @@ services:
 
 Through `/v1`, Ollama ignores the context size a request asks for; set it on the server
 with `OLLAMA_CONTEXT_LENGTH`.
+
+**Who may embed the editor:** `EDENTEXT_FRAME_ANCESTORS="'self' https://app.example.com"` sends
+these sources as the CSP `frame-ancestors` header, and browsers then refuse to show the editor
+in a frame on any other site. Unset, no header is sent and any site may embed it. The single
+quotes belong to `'self'` and `'none'`; the container does not start with a value that is no
+such list.
 
 ## Collaboration
 
