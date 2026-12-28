@@ -5,7 +5,6 @@
 // with WebCrypto: every reference's digest, and the signature over SignedInfo with the
 // public key of the certificate it carries. Whether that certificate deserves trust is
 // beyond a client without trust stores, so "valid" means intact, not vouched for.
-import { unzipSync } from 'fflate';
 import { unzipWithinLimits } from './importLimits';
 
 export type SignatureStatus = 'valid' | 'changed' | 'unknown';
@@ -332,7 +331,7 @@ const isSignaturePart = (name: string) =>
 export async function readSignatures(bytes: Uint8Array): Promise<SignatureInfo[]> {
   let parts: Record<string, Uint8Array>;
   try {
-    if (!Object.keys(unzipSync(bytes, { filter: (f) => isSignaturePart(f.name) })).length) return [];
+    if (!Object.keys(unzipWithinLimits(bytes, isSignaturePart)).length) return [];
     parts = unzipWithinLimits(bytes);
   } catch {
     return [];

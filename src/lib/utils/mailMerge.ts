@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { parseImportXml, unzipWithinLimits } from '../import/importLimits';
 
 // Mail merge without a framework: a data source read from CSV, XLSX or ODS (first sheet,
 // first row the column names) and the merged document built from a template's JSON.
@@ -77,7 +78,7 @@ export function sourceOfRows(name: string, rows: string[][]): MergeSource {
   return { name, fields, records };
 }
 
-const XML = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const XML = (s: string) => parseImportXml(s, 'docx');
 const byLocal = (root: Element | Document, name: string) => Array.from(root.getElementsByTagNameNS('*', name));
 
 // The column of an A1 reference, 0-based.
@@ -90,7 +91,7 @@ function columnOf(ref: string): number {
 
 // The first worksheet of an .xlsx: shared strings, inline strings, numbers as written.
 export function xlsxRows(bytes: Uint8Array): string[][] {
-  const files = unzipSync(bytes, { filter: (f) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(f.name) });
+  const files = unzipWithinLimits(bytes, (name) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(name));
   const read = (n: string) => (files[n] ? XML(strFromU8(files[n])) : null);
   const shared = byLocal(read('xl/sharedStrings.xml') ?? XML('<x/>'), 'si').map((si) => byLocal(si, 't').map((t) => t.textContent ?? '').join(''));
   let sheetPath = 'xl/worksheets/sheet1.xml';
@@ -124,7 +125,7 @@ const TABLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 // The first table of an .ods, as it displays: each cell's paragraphs, repeats unrolled
 // up to the limits (a sheet's trailing filler repeats a row a million times).
 export function odsRows(bytes: Uint8Array): string[][] {
-  const files = unzipSync(bytes, { filter: (f) => f.name === 'content.xml' });
+  const files = unzipWithinLimits(bytes, (name) => name === 'content.xml');
   if (!files['content.xml']) throw new Error('no content');
   const table = byLocal(XML(strFromU8(files['content.xml'])), 'table').find((t) => t.namespaceURI === TABLE_NS);
   if (!table) throw new Error('no table');

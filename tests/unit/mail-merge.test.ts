@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
+import { IMPORT_LIMITS } from '../../src/lib/import/importLimits';
 import { mergeDocument, readMergeSource } from '../../src/lib/utils/mailMerge';
 
 const WANT = { fields: ['Name', 'City'], records: [{ Name: 'Ada', City: 'London, UK' }, { Name: 'Zoë "Z"', City: 'Köln\nEast' }] };
@@ -44,6 +45,13 @@ describe('a mail-merge data source', () => {
   ])('reads %s with its first row as the column names', (_kind, name, bytes) => {
     const source = readMergeSource(name, bytes);
     expect(source).toEqual({ name: 'people', ...WANT });
+  });
+
+  it('refuses a spreadsheet beyond the import limits, or one declaring entities', () => {
+    const padded = (part: string) => zipSync({ [part]: strToU8(`<x>${' '.repeat(IMPORT_LIMITS.xmlPartBytes)}</x>`) });
+    expect(() => readMergeSource('x.xlsx', padded('xl/worksheets/sheet1.xml'))).toThrow(/exceeds supported limits/);
+    expect(() => readMergeSource('x.ods', padded('content.xml'))).toThrow(/exceeds supported limits/);
+    expect(() => readMergeSource('x.ods', zipSync({ 'content.xml': strToU8('<!DOCTYPE x [<!ENTITY a "b">]><x>&a;</x>') }))).toThrow(/unsafe XML/);
   });
 
   it('names blank and repeated columns and fills short rows', () => {
