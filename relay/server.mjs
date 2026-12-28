@@ -40,6 +40,15 @@ function address(req, trustProxy) {
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
+// A limit that is no number would compare false everywhere and so be no limit at all.
+export function envNumber(env, name, fallback) {
+  if (!env[name]) return fallback;
+  const n = Number(env[name]);
+  if (Number.isFinite(n) && n >= 0) return n;
+  console.warn(`${name}=${env[name]} is not a number, using ${fallback}`);
+  return fallback;
+}
+
 /**
  * Starts a relay on `port` (0 picks a free one). `maxPeers` 0 means no limit per room;
  * `tap` sees every passed frame (tests check it holds no plain text); `lag` (tests only)
@@ -263,7 +272,7 @@ export function startRelay({ port = 4390, host, maxPeers = 0, maxFrame = 16 << 2
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const env = (name, fallback) => (process.env[name] ? Number(process.env[name]) : fallback);
+  const env = (name, fallback) => envNumber(process.env, name, fallback);
   const relay = await startRelay({
     port: env('PORT', 4390),
     host: process.env.HOST,

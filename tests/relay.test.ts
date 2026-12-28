@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 // @ts-expect-error plain JavaScript module, shipped as its own container
-import { startRelay } from '../relay/server.mjs';
+import { envNumber, startRelay } from '../relay/server.mjs';
 
 type Relay = { port: number; rooms: Map<string, Set<unknown>>; close(): Promise<void> };
 type Client = { id: number; ws: WebSocket; text: Record<string, unknown>[]; bin: Buffer[]; got: number; closed: Promise<number> };
@@ -53,6 +53,10 @@ function dial(headers: Record<string, string> = {}): Promise<{ status: number; w
 }
 
 describe('collaboration relay', () => {
+  it('keeps a limit whose setting is no number', () => {
+    expect(['50', '', 'abc', '-1', '0'].map((v) => envNumber({ MAX_CONNS: v }, 'MAX_CONNS', 2000))).toEqual([50, 2000, 2000, 2000, 0]);
+  });
+
   it('passes frames within a room only, announces peers and forgets an empty room', async () => {
     relay = await startRelay({ port: 0 });
     const a = await join(ROOM_A), b = await join(ROOM_A), c = await join(ROOM_B);
