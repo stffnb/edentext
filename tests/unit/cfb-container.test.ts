@@ -42,6 +42,15 @@ describe('compound file container', () => {
     expect(() => readCfb(new Uint8Array([0x50, 0x4b, 3, 4]))).toThrow();
   });
 
+  // Chain sector 5 names itself as its successor; every pass used to list its FAT again.
+  it('refuses a sector table that runs in a circle', () => {
+    const file = writeCfb([['EncryptedPackage', bytes(300_000)]]);
+    const view = new DataView(file.buffer);
+    view.setUint32(68, 5, true);
+    for (let i = 0; i < 128; i++) view.setUint32(512 * 6 + i * 4, i === 127 ? 5 : 1, true);
+    expect(() => readCfb(file)).toThrow();
+  });
+
   it('refuses unsupported sector geometry before following chains', () => {
     const file = writeCfb([['EncryptionInfo', bytes(224)]]);
     new DataView(file.buffer).setUint16(30, 12, true);

@@ -231,13 +231,14 @@ export async function encryptOoxml(bytes: Uint8Array, password: string): Promise
 // Standard encryption, the older scheme: one AES-ECB key from an iterated SHA-1.
 function decryptStandard(info: Uint8Array, stream: Uint8Array, password: string): Uint8Array {
   const view = new DataView(info.buffer, info.byteOffset, info.byteLength);
-  const headerSize = view.getUint32(8, true);
+  const headerSize = info.length >= 44 ? view.getUint32(8, true) : 0;
+  const verifierAt = 12 + headerSize;
+  if (headerSize < 32 || verifierAt + 72 > info.length) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const algId = view.getUint32(12 + 8, true);
   const keyBytes = view.getUint32(12 + 16, true) / 8;
   // 0x660E/0x660F/0x6610 are AES-128/192/256; anything else (RC4) we do not read.
-  if (algId < 0x660e || algId > 0x6610) throw encryptionError(UNSUPPORTED_ENCRYPTION);
-  const verifierAt = 12 + headerSize;
   const saltSize = view.getUint32(verifierAt, true);
+  if (algId < 0x660e || algId > 0x6610 || ![16, 24, 32].includes(keyBytes) || saltSize !== 16) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const salt = info.subarray(verifierAt + 4, verifierAt + 4 + saltSize);
   const encryptedVerifier = info.subarray(verifierAt + 4 + saltSize, verifierAt + 20 + saltSize);
   const hashSize = view.getUint32(verifierAt + 20 + saltSize, true);

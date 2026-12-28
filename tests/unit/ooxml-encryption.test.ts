@@ -127,6 +127,14 @@ describe('OOXML agile encryption', () => {
     await expect(decryptOoxml(broken, PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
   });
 
+  it.each([['header', 8], ['key', 12 + 16], ['salt', 12 + 32]])('refuses a standard header whose %s size is out of range', async (_name, at) => {
+    const streams = readCfb(standardEncrypted(PW, plainDocx()));
+    const info = streams.get('EncryptionInfo')!;
+    new DataView(info.buffer, info.byteOffset, info.byteLength).setUint32(at, 0xfffffff0, true);
+    const broken = writeCfb([['EncryptionInfo', info], ['EncryptedPackage', streams.get('EncryptedPackage')!]]);
+    await expect(decryptOoxml(broken, PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
+  });
+
   it('is seen as protected', async () => {
     expect(isProtected(await encryptOoxml(plainDocx(), PW))).toBe('ooxml');
     expect(isProtected(plainDocx())).toBe(null);

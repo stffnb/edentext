@@ -226,6 +226,7 @@ export function readCfb(bytes: Uint8Array, keep: (name: string) => boolean = () 
     difat = view.getUint32(base + sector - 4, true);
   }
 
+  if (fatSectorIds.length > sectors) throw encryptionError(UNSUPPORTED_ENCRYPTION);
   const fat = new Uint32Array(fatSectorIds.length * perSector);
   fatSectorIds.forEach((id, i) => {
     for (let j = 0; j < perSector; j++) fat[i * perSector + j] = view.getUint32(at(id) + j * 4, true);
