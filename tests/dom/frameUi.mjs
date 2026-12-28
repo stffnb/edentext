@@ -202,8 +202,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await ed("let p = null; ed.state.doc.descendants((n, pos) => { if (p == null && n.type.name === 'tableCell') p = pos; }); ed.chain().focus().setTextSelection(p + 3).run();");
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('more'); }
       if ((await at('typed')) < low + 30) bad.push(`${align}: the table did not grow`);
-      // Typing groups by its pace, so undo goes on until the typed text is gone.
-      for (let i = 0; i < 8 && await ed("return ed.getText().includes('more');"); i++) await undoAll(1);
+      // Typing groups by its pace and Enter capitalises the word, so undo goes on until both are gone.
+      for (let i = 0; i < 8 && await ed("return /more/i.test(ed.getText());"); i++) await undoAll(1);
       if (Math.abs((await at('undone')) - low) > 1) bad.push(`${align}: undo left it grown`);
     }
     // One on every page of a longer document: each gap follows from the pages before it.
@@ -237,7 +237,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await ed("ed.chain().focus().setTextSelection(ed.state.doc.firstChild.nodeSize - 4).run();");
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('more'); }
       if ((await at('typed'))[1] < low + 30) bad.push(`${align}: the box did not grow`);
-      for (let i = 0; i < 8 && await ed("return ed.getText().includes('more');"); i++) await undoAll(1);
+      for (let i = 0; i < 8 && await ed("return /more/i.test(ed.getText());"); i++) await undoAll(1);
       const [top] = await at('undone');
       // A height typed in the Size group keeps the top it is shown at.
       await ed('ed.chain().setNodeSelection(1).setTextBoxAttrs({ height: 300 }).run();');
