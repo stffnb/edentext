@@ -27,6 +27,8 @@ export function ownTemplateOffer(): { gallery: boolean; shown: boolean; save: bo
   const shown = save || (allowed && list.length > 0);
   return { gallery: host.gallery || (allowed && list.length > 0), shown, save };
 }
+/** Whether the AutoText and Templates pane has templates; without them it is named after AutoText alone. */
+export const paneTemplates = (): boolean => templateOffer().gallery || ownTemplateOffer().shown;
 
 const channel = embedded || typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(OWN_TEMPLATES_DB);
 

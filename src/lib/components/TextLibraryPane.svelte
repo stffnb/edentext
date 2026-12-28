@@ -18,7 +18,7 @@
   import { restrictionMode } from '../storage/editRestriction.svelte';
   import { categoryCommand, moveCategory } from '../storage/autoTextCategories';
   import { pickText, templateOffer, type HostTemplate } from '../storage/hostConfig.svelte';
-  import { copyOwnTemplate, deleteOwnTemplate, ownTemplateOffer, ownTemplates } from '../storage/ownTemplates.svelte';
+  import { copyOwnTemplate, deleteOwnTemplate, ownTemplateOffer, ownTemplates, paneTemplates } from '../storage/ownTemplates.svelte';
   import type { OwnTemplate } from '../storage/ownTemplates';
   import { clampPaneWidth, dockSide, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout } from '../storage/panes.svelte';
   import { categoryGroup, foldedGroups, setFoldedGroups } from '../storage/textLibrary.svelte';
@@ -49,6 +49,7 @@
   const setWidth = (w: number) => setLayout({ width: clampPaneWidth(w, MIN_WIDTH) });
 
   const m = () => t().textLibrary;
+  const searchLabel = $derived(paneTemplates() ? m().search : t().autoText.search);
   const editable = $derived(tick >= 0 && !!editor?.isEditable && !restrictionMode());
   const hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   const own = $derived(ownTemplateOffer());
@@ -91,7 +92,7 @@
   });
   const roots = $derived([
     { key: TEXT, label: t().autoText.title, children: textNodes },
-    ...(offer.gallery || own.shown ? [{ key: FORMS, label: m().templates, children: templateNodes }] : []),
+    ...(paneTemplates() ? [{ key: FORMS, label: m().templates, children: templateNodes }] : []),
   ].filter((n) => !searching || n.children.length) as Node[]);
 
   // A search shows its hits unfolded; what is folded meanwhile holds only for that search.
@@ -335,13 +336,13 @@
 <aside class="lib-pane ui-zoom size-{layout.size}" class:left aria-labelledby="lib-pane-title" style:flex-basis="{width}px" style:--row="{rowHeight}px">
   <PaneResize {width} min={MIN_WIDTH} {left} label={m().paneWidth} onWidth={setWidth} onReset={() => setWidth(REVIEW_PANE_WIDTH)} />
   <header>
-    <h2 class="title" id="lib-pane-title" tabindex="-1" bind:this={heading}>{m().title}</h2>
+    <h2 class="title" id="lib-pane-title" tabindex="-1" bind:this={heading}>{paneTemplates() ? m().title : t().autoText.title}</h2>
     <PaneOptions label={m().options} {left} items={optionItems} />
     <button class="close" onclick={onClose} aria-label={t().common.close} title={t().common.close}>
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
     </button>
   </header>
-  <input class="search" type="search" bind:this={search} bind:value={query} onkeydown={searchKey} dir="auto" placeholder={m().search} aria-label={m().search} />
+  <input class="search" type="search" bind:this={search} bind:value={query} onkeydown={searchKey} dir="auto" placeholder={searchLabel} aria-label={searchLabel} />
   <p class="notice" role="status">{notice || (searching && !rows.length ? m().noMatch : '')}</p>
   <div class="body" bind:this={scroller} bind:clientHeight={height} onscroll={look}>
     <!-- svelte-ignore a11y_interactive_supports_focus -->

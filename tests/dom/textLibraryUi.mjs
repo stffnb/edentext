@@ -312,6 +312,8 @@ async function inHost(context, url, check, errors) {
   await pane.waitFor();
   const labels = await pane.locator('[role="treeitem"][aria-level="1"]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
   check(labels.join() === 'AutoText' && !await pane.locator('[data-act="saveTemplate"]').count(), `text library: a host without templates leaves AutoText alone (${labels})`);
+  const named = [await pane.locator('.title').innerText(), await pane.locator('.search').getAttribute('placeholder'), (await frame.locator('.ribbon [data-cmd="textLibrary"]').first().innerText()).trim()];
+  check(!named.some((s) => /template/i.test(s)) && named[0] === 'AutoText', `text library: and nothing there names templates (${named})`);
   const configure = (readOnly) => host.evaluate((v) => ed.configure({ readOnly: v }), readOnly);
   await configure(true);
   check(await until(async () => !await pane.count(), 4000), 'text library: not shown while the host is read-only');

@@ -9,6 +9,7 @@
   import RibbonSubmenu from '../RibbonSubmenu.svelte';
   import { autoTextEntries } from '../../../storage/autoText.svelte';
   import { setTextLibraryOpen, textLibraryOpen } from '../../../storage/textLibrary.svelte';
+  import { paneTemplates } from '../../../storage/ownTemplates.svelte';
   import { autoTextPreview, groupEntries } from '../../../storage/autoText';
   import { autoTextFromSelection, insertAutoTextEntry } from '../../../editor/autoTextContent';
   import { askAutoText } from '../../AutoTextSaveDialog.svelte';
@@ -331,7 +332,7 @@
       </div>
     {/if}
   </div>
-  <RibbonButton variant="big" icon="textLibrary" cmd="textLibrary" label={t().textLibrary.title} title={t().textLibrary.openHint}
+  <RibbonButton variant="big" icon="textLibrary" cmd="textLibrary" label={paneTemplates() ? t().textLibrary.title : t().autoText.title} title={paneTemplates() ? t().textLibrary.openHint : t().autoText.title}
     disabled={!editor} active={textLibraryOpen()} pressed={textLibraryOpen()} onclick={() => setTextLibraryOpen(!textLibraryOpen())} />
   <RibbonButton
     variant="big"
