@@ -83,6 +83,8 @@ describe('evalFormula', () => {
     expect(evalFormula('AVERAGE(A1:A3)', ctx)).toBe(6.5);
     expect(evalFormula('MAX(A1:A3)', ctx)).toBe(10);
     expect(evalFormula('COUNT(A1:A3)', ctx)).toBe(3);
+    // A range past the table ends with it.
+    expect(evalFormula('SUM(A1:ZZZZZ9999999)', ctx)).toBe(evalFormula('SUM(A1:A3)', ctx));
   });
 
   it('stops a direction at the first cell holding no number', () => {

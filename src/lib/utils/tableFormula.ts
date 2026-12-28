@@ -229,8 +229,8 @@ class Parser {
       to = end;
     }
     const out: number[] = [];
-    for (let r = Math.min(from.row, to.row); r <= Math.max(from.row, to.row); r++) {
-      for (let c = Math.min(from.col, to.col); c <= Math.max(from.col, to.col); c++) {
+    for (let r = Math.min(from.row, to.row); r <= Math.min(Math.max(from.row, to.row), this.ctx.rows - 1); r++) {
+      for (let c = Math.min(from.col, to.col); c <= Math.min(Math.max(from.col, to.col), this.ctx.cols - 1); c++) {
         const v = this.ctx.valueAt({ row: r, col: c });
         if (v != null) out.push(v);
       }
