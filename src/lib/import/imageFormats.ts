@@ -274,8 +274,9 @@ export async function convertImageToDataUrl(bytes: Uint8Array, path: string): Pr
       const buf = new Uint8Array(bytes).buffer;
       const ifds = UTIF.decode(buf);
       const first = ifds[0];
-      if (ifds.length > 100 || !first || !Number.isSafeInteger(first.width) || !Number.isSafeInteger(first.height)
-        || first.width <= 0 || first.height <= 0 || first.width * first.height > IMPORT_LIMITS.convertedImagePixels) return null;
+      // `width` and `height` are only set once the frame is decoded; its tags state them before.
+      const w = Number((first?.t256 as number[])?.[0]), h = Number((first?.t257 as number[])?.[0]);
+      if (ifds.length > 100 || !(w > 0 && h > 0 && w * h <= IMPORT_LIMITS.convertedImagePixels)) return null;
       UTIF.decodeImage(buf, first);
       return rgbaToPngDataUrl(UTIF.toRGBA8(first), first.width, first.height);
     }

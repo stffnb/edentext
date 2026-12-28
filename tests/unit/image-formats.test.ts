@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { describe, it, expect } from 'vitest';
-import { zipSync } from 'fflate';
-import { displayableImageMime, imageDataUrl, imageExtOf, isConvertibleImage, unzipArchive } from '../../src/lib/import/imageFormats';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { zipSync, zlibSync } from 'fflate';
+import { convertUnsupportedImages, displayableImageMime, imageDataUrl, imageExtOf, isConvertibleImage, unzipArchive } from '../../src/lib/import/imageFormats';
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from '../../src/lib/import/importLimits';
 import { decryptOdf } from '../../src/lib/crypto/odf';
 import { PICTURE_MAX_SIDE, downscaledSize } from '../../src/lib/utils/pictureData';
@@ -114,6 +114,53 @@ describe('isConvertibleImage', () => {
   it('does not flag renderable or truly-unsupported formats', () => {
     expect(isConvertibleImage(PNG, 'a.png')).toBe(false); // already displayable
     expect(isConvertibleImage(SVM, 'a.svm')).toBe(false); // no client-side decoder
+  });
+});
+
+// A little-endian TIFF: one frame of the given fields (LONG, in ascending order), the pixel
+// data right after the header.
+const GREY = { 256: [4], 257: [2], 258: [8], 259: [1], 262: [1], 273: [8], 277: [1], 278: [2], 279: [8] };
+function tiff(fields: Record<number, number[]> = {}, data = new Uint8Array(8).fill(200)): Uint8Array {
+  const all = Object.entries({ ...GREY, ...fields });
+  const start = 8 + data.length, long = all.reduce((n, [, v]) => n + (v.length > 1 ? v.length : 0), 0);
+  const out = new Uint8Array(start + 6 + 12 * all.length + 4 * long);
+  const d = new DataView(out.buffer);
+  out.set([0x49, 0x49, 42, 0]); d.setUint32(4, start, true); out.set(data, 8);
+  d.setUint16(start, all.length, true);
+  let far = start + 6 + 12 * all.length;
+  all.forEach(([tag, v], i) => {
+    const at = start + 2 + 12 * i;
+    d.setUint16(at, +tag, true); d.setUint16(at + 2, 4, true); d.setUint32(at + 4, v.length, true);
+    if (v.length === 1) d.setUint32(at + 8, v[0], true);
+    else { d.setUint32(at + 8, far, true); for (const n of v) { d.setUint32(far, n, true); far += 4; } }
+  });
+  return out;
+}
+
+describe('TIFF pictures', () => {
+  // jsdom has no canvas: this one notes the pixels it is handed.
+  const drawn: { w: number; h: number; first: number[] }[] = [];
+  const canvas = () => {
+    drawn.length = 0;
+    vi.stubGlobal('ImageData', class { constructor(public data: Uint8ClampedArray, public width: number, public height: number) {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: (i: ImageData) => {
+      drawn.push({ w: i.width, h: i.height, first: [...i.data.slice(0, 4)] });
+    } } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+  };
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const converted = async (...files: Uint8Array[]) => {
+    canvas();
+    return [...(await convertUnsupportedImages(zipSync(Object.fromEntries(files.map((f, i) => [`word/media/${i}.tif`, f]))))).keys()];
+  };
+
+  it('become a PNG of their own size', async () => {
+    expect(await converted(tiff())).toHaveLength(1);
+    expect(drawn).toEqual([{ w: 4, h: 2, first: [200, 200, 200, 255] }]);
+    const deflated = zlibSync(new Uint8Array(8).fill(90));
+    expect(await converted(tiff({ 259: [8], 279: [deflated.length] }, deflated))).toHaveLength(1);
+    expect(drawn[0].first).toEqual([90, 90, 90, 255]);
+    expect(await converted(tiff({ 258: [8], 262: [2], 277: [3], 279: [24] }, new Uint8Array(24).fill(7)))).toHaveLength(1);
   });
 });
 
