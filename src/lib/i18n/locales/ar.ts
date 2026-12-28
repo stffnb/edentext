@@ -865,6 +865,8 @@ const ar: Messages = {
     softHyphen: 'واصلة اختيارية',
     tabCharacter: 'حرف جدولة',
     nbHyphen: 'واصلة غير منقسمة',
+    enDash: 'شرطة متوسطة',
+    emDash: 'شرطة طويلة',
     dateField: 'إدراج التاريخ',
     timeField: 'إدراج الوقت',
     splitView: 'تقسيم العرض',

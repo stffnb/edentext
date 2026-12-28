@@ -859,6 +859,8 @@ const pl: Messages = {
     softHyphen: 'Łącznik opcjonalny',
     tabCharacter: 'Znak tabulacji',
     nbHyphen: 'Łącznik nierozdzielający',
+    enDash: 'Półpauza',
+    emDash: 'Pauza',
     dateField: 'Wstaw datę',
     timeField: 'Wstaw godzinę',
     splitView: 'Podziel widok',

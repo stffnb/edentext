@@ -849,6 +849,8 @@ const el: Messages = {
     softHyphen: 'Προαιρετικό ενωτικό',
     tabCharacter: 'Χαρακτήρας στηλοθέτη',
     nbHyphen: 'Αδιάσπαστο ενωτικό',
+    enDash: 'Μεσαία παύλα',
+    emDash: 'Μεγάλη παύλα',
     dateField: 'Εισαγωγή ημερομηνίας',
     timeField: 'Εισαγωγή ώρας',
     splitView: 'Διαίρεση προβολής',

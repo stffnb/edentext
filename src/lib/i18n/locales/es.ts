@@ -845,6 +845,8 @@ const es: Messages = {
     softHyphen: 'Guion opcional',
     tabCharacter: 'Carácter de tabulación',
     nbHyphen: 'Guion de no separación',
+    enDash: 'Raya corta',
+    emDash: 'Raya',
     dateField: 'Insertar fecha',
     timeField: 'Insertar hora',
     splitView: 'Dividir la vista',

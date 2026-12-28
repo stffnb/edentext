@@ -850,6 +850,8 @@ const en = {
     softHyphen: 'Optional hyphen',
     tabCharacter: 'Tab character',
     nbHyphen: 'Non-breaking hyphen',
+    enDash: 'En dash',
+    emDash: 'Em dash',
     dateField: 'Insert date',
     timeField: 'Insert time',
     splitView: 'Split view',

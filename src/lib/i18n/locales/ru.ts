@@ -851,6 +851,8 @@ const ru: Messages = {
     softHyphen: 'Мягкий перенос',
     tabCharacter: 'Символ табуляции',
     nbHyphen: 'Неразрывный дефис',
+    enDash: 'Короткое тире',
+    emDash: 'Длинное тире',
     dateField: 'Вставить дату',
     timeField: 'Вставить время',
     splitView: 'Разделить окно',

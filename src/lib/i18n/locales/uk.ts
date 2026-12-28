@@ -851,6 +851,8 @@ const uk: Messages = {
     softHyphen: 'М’яке перенесення',
     tabCharacter: 'Символ табуляції',
     nbHyphen: 'Нерозривний дефіс',
+    enDash: 'Коротке тире',
+    emDash: 'Довге тире',
     dateField: 'Вставити дату',
     timeField: 'Вставити час',
     splitView: 'Розділити вікно',

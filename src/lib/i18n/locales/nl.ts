@@ -849,6 +849,8 @@ const nl: Messages = {
     softHyphen: 'Tijdelijk afbreekstreepje',
     tabCharacter: 'Tabteken',
     nbHyphen: 'Vast afbreekstreepje',
+    enDash: 'Half kastlijntje',
+    emDash: 'Kastlijntje',
     dateField: 'Datum invoegen',
     timeField: 'Tijd invoegen',
     splitView: 'Gesplitste weergave',

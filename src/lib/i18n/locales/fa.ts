@@ -849,6 +849,8 @@ const fa: Messages = {
     softHyphen: 'خط‌تیرهٔ اختیاری',
     tabCharacter: 'نویسهٔ Tab',
     nbHyphen: 'خط‌تیرهٔ نشکن',
+    enDash: 'خط تیرهٔ کوتاه',
+    emDash: 'خط تیرهٔ بلند',
     dateField: 'درج تاریخ',
     timeField: 'درج ساعت',
     splitView: 'نمای دوپاره',

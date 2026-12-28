@@ -845,6 +845,8 @@ const it: Messages = {
     softHyphen: 'Trattino facoltativo',
     tabCharacter: 'Carattere di tabulazione',
     nbHyphen: 'Trattino unificatore',
+    enDash: 'Trattino medio',
+    emDash: 'Trattino lungo',
     dateField: 'Inserisci data',
     timeField: 'Inserisci ora',
     splitView: 'Dividi la vista',

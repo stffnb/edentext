@@ -845,6 +845,8 @@ const de: Messages = {
     softHyphen: 'Bedingter Trennstrich',
     tabCharacter: 'Tabulatorzeichen',
     nbHyphen: 'Geschützter Bindestrich',
+    enDash: 'Halbgeviertstrich',
+    emDash: 'Geviertstrich',
     dateField: 'Datum einfügen',
     timeField: 'Uhrzeit einfügen',
     splitView: 'Geteilte Ansicht',

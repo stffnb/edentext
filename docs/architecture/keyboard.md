@@ -129,6 +129,9 @@ punctuation key by its code.
 - Ctrl+0 stays the zoom reset, so Word's space-before toggle has no key. Ctrl+- stays the
   zoom out, so the soft hyphen (Ctrl+- in both word processors) is Ctrl+Alt+- (Cmd+Option+-);
   their no-break hyphen key, Ctrl+Shift+-, is the same here.
+- Word's dash keys, Ctrl+Num- and Ctrl+Alt+Num-, are the zoom out and the soft hyphen here,
+  and need a number pad. The en dash is **Alt+-** and the em dash **Alt+Shift+-** on every
+  platform (Option+- on a Mac, which types the same dashes by itself).
 - Paste special (Ctrl+Alt+V) has no key: a page can read only the clipboard's text and
   HTML after a permission prompt, which the paste menu already offers.
 - No key for inserting a table or a row (Word has none either; LibreOffice's Ctrl+F12

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { typedText } from './trackChanges';
@@ -268,5 +268,97 @@ export const AutoCorrect = Extension.create({
         },
       }),
     ];
+  },
+});
+
+// Whether an edit left the caret where it is: a key pressed at the end of a word that was
+// there already (a file's, a cell only visited) finishes no typed word.
+const typingKey = new PluginKey<number | null>('autoCorrectKeys');
+
+type Pending = { from: number; to: number; end: number; was: string; text: string };
+
+function pendingFix(state: EditorState): Pending | null {
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock || typingKey.getState(state) !== $from.pos) return null;
+  const lead = joinedLead($from);
+  // The key stands for the character that ends the word, which only the rules waiting for
+  // a finished word take: a quote or an arrow was corrected as it was typed.
+  const fix = autoCorrectFix(`${lead}${typedText($from)}\n`, autoCorrect(), 'en', autoCorrectEntries(), autoCorrectLists());
+  if (!fix || fix.offset < lead.length) return null;
+  const from = $from.start() + fix.offset - lead.length;
+  const to = from + fix.length;
+  return { from, to, end: $from.pos, was: state.doc.textBetween(from, to), text: fix.text };
+}
+
+/**
+ * The corrections of a word ended by Enter (Shift, Ctrl: a line, page or column break) or
+ * Tab (a tab, the next cell), which arrive as keys and not as text. First of the key
+ * handlers: it runs the others itself and corrects the word they left behind.
+ */
+export const AutoCorrectKeys = Extension.create({
+  name: 'autoCorrectKeys',
+  priority: 1200,
+
+  addProseMirrorPlugins() {
+    let pending: Pending | null = null;
+    const plugin: Plugin<number | null> = new Plugin<number | null>({
+      key: typingKey,
+      state: {
+        init: () => null,
+        apply(tr, old) {
+          const { empty, head } = tr.selection;
+          if (!empty) return null;
+          if (!tr.docChanged) return old === head ? old : null;
+          let typed = false;
+          tr.mapping.maps.forEach((map, i) => map.forEach((_a, _b, _c, end) => {
+            typed ||= tr.mapping.slice(i + 1).map(end) === head;
+          }));
+          return typed || (old != null && tr.mapping.map(old) === head) ? head : null;
+        },
+      },
+      // The word's place through whatever the key does.
+      appendTransaction(trs) {
+        if (!pending) return null;
+        for (const { mapping } of trs) {
+          pending.from = mapping.map(pending.from, 1);
+          pending.to = mapping.map(pending.to, -1);
+          pending.end = mapping.map(pending.end, -1);
+        }
+        return null;
+      },
+      props: {
+        handleKeyDown(view, event) {
+          if (event.altKey || (event.key !== 'Enter' && (event.key !== 'Tab' || event.shiftKey))) return false;
+          if (view.composing || event.isComposing || event.keyCode === 229) return false;
+          pending = pendingFix(view.state);
+          if (!pending) return false;
+          let handled = false;
+          let fix: Pending | null;
+          try {
+            let behind = false;
+            handled = !!view.someProp('handleKeyDown', (f) => {
+              if (f === plugin.props.handleKeyDown) { behind = true; return false; }
+              return behind && f(view, event);
+            });
+          } finally {
+            fix = pending;
+            pending = null;
+          }
+          const { state } = view;
+          // Still at the word (a list item moved in, a completion taken, an edit refused).
+          if (!handled || state.selection.head === fix.end) return handled;
+          const next = state.doc.resolve(fix.end).nodeAfter;
+          if (next?.isText && !/^\s/.test(next.text!)) return true;
+          if (fix.from >= fix.to || state.doc.textBetween(fix.from, fix.to) !== fix.was) return true;
+          // A step of its own after the key's, so an undo takes back only the correction;
+          // the format waiting at the new caret stays.
+          const marks = state.doc.resolve(fix.from).marksAcross(state.doc.resolve(fix.to)) ?? [];
+          const tr = state.tr.replaceWith(fix.from, fix.to, state.schema.text(fix.text, marks));
+          view.dispatch(closeHistory(tr.setStoredMarks(state.storedMarks)));
+          return true;
+        },
+      },
+    });
+    return [plugin];
   },
 });

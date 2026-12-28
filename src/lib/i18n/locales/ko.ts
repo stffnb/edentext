@@ -847,6 +847,8 @@ const ko: Messages = {
     softHyphen: '선택적 하이픈',
     tabCharacter: '탭 문자',
     nbHyphen: '줄 바꿈 없는 하이픈',
+    enDash: '짧은 줄표',
+    emDash: '긴 줄표',
     dateField: '날짜 삽입',
     timeField: '시간 삽입',
     splitView: '창 나누기',

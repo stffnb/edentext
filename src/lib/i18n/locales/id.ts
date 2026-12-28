@@ -845,6 +845,8 @@ const id: Messages = {
     softHyphen: 'Tanda hubung opsional',
     tabCharacter: 'Karakter tab',
     nbHyphen: 'Tanda hubung tak terputus',
+    enDash: 'Tanda pisah pendek',
+    emDash: 'Tanda pisah panjang',
     dateField: 'Sisipkan tanggal',
     timeField: 'Sisipkan waktu',
     splitView: 'Pisahkan tampilan',

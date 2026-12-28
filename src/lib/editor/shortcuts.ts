@@ -85,6 +85,10 @@ export function defaultShortcuts(mac: boolean) {
     // out every browser has, so the soft hyphen takes Option/Alt as well.
     nbHyphen: 'Mod-Shift--',
     softHyphen: 'Mod-Alt--',
+    // What a Mac types with Option itself. Word's Ctrl+Num- is the browser's zoom, and a
+    // keyboard without a number pad has neither of its dash keys.
+    enDash: 'Alt--',
+    emDash: 'Alt-Shift--',
     // A tab where Tab moves on (a table cell): Word's Ctrl+Tab, which browsers keep for
     // their tabs (it works in the desktop app); a Mac's Word takes Option+Tab.
     tabCharacter: mac ? 'Alt-Tab' : 'Ctrl-Tab',
@@ -305,6 +309,8 @@ export function comboFromEvent(e: KeyboardEvent, mac = IS_MAC): { combo: string 
   else if (/^Key[A-Z]$/.test(e.code)) key = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase();
   else if (NAMED_KEYS.has(e.key)) key = e.key;
   else if (e.code === 'NumpadAdd' || e.code === 'NumpadSubtract') key = e.code === 'NumpadAdd' ? '+' : '-';
+  // Option+- types a dash on a Mac.
+  else if (e.altKey && /^[\u2013\u2014]$/.test(e.key)) key = '-';
   // A punctuation key: its own character, or its unshifted one under Shift.
   else if (e.key.length === 1) key = e.shiftKey ? (CODE_CHARS[e.code] ?? e.key) : e.key.toLowerCase();
   if (!key) return { refused: 'unknown' };

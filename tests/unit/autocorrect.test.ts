@@ -286,3 +286,101 @@ describe('AutoCorrect', () => {
     ed.destroy();
   });
 });
+
+// Enter and Tab end a word too, but arrive as keys and never as text.
+describe('a word ended by a key', () => {
+  const press = (ed: Editor, key: string, init: KeyboardEventInit = {}) =>
+    ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: key === 'Tab' ? 9 : 13, bubbles: true, cancelable: true, ...init }));
+  const type = (ed: Editor, text: string) => {
+    for (const c of text) {
+      const { from, to } = ed.state.selection;
+      if (!ed.view.someProp('handleTextInput', (f) => f(ed.view, from, to, c, () => ed.state.tr.insertText(c)))) ed.view.dispatch(ed.state.tr.insertText(c));
+    }
+  };
+  const open = (html: string, at = 1) => {
+    const ed = new Editor({ extensions, content: html });
+    ed.commands.setTextSelection(at);
+    return ed;
+  };
+  const blocks = (ed: Editor) => {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => { if (n.isTextblock) out.push(n.textBetween(0, n.content.size, undefined, '|')); return !n.isTextblock; });
+    return out;
+  };
+
+  it.each([
+    ['a dash', 'A - b', 'A – b'],
+    ['a fraction', 'Take 1/2', 'Take ½'],
+    ['a sentence start', 'hello', 'Hello'],
+    ['two capitals', 'My HOuse', 'My House'],
+    ['an address', 'At http://x.org/a--b', 'At http://x.org/a--b'],
+    ['a quote, corrected as it was typed', 'A "b"', 'A “b”'],
+  ])('%s, by Enter, a line break and in a cell', (_name, text, want) => {
+    const ed = open('<p></p>');
+    type(ed, text);
+    press(ed, 'Enter');
+    expect(blocks(ed).slice(0, 2)).toEqual([want, '']);
+    expect(ed.state.selection.$from.parent.content.size).toBe(0);
+    type(ed, text);
+    press(ed, 'Enter', { shiftKey: true });
+    expect(blocks(ed)[1]).toBe(`${want}|`);
+    ed.destroy();
+
+    const table = open('<table><tr><td><p></p></td><td><p></p></td></tr></table>', 4);
+    type(table, text);
+    press(table, 'Tab');
+    expect(blocks(table).slice(0, 2)).toEqual([want, '']);
+    expect(table.state.selection.$from.index(-2)).toBe(1);
+    table.destroy();
+  });
+
+  it('is taken back alone by the first undo, and comes back with a redo', () => {
+    const ed = open('<p></p>');
+    type(ed, 'A - b');
+    press(ed, 'Enter');
+    ed.commands.undo();
+    expect(blocks(ed).slice(0, 2)).toEqual(['A - b', '']);
+    ed.commands.redo();
+    expect(blocks(ed).slice(0, 2)).toEqual(['A – b', '']);
+    ed.destroy();
+  });
+
+  it('goes with a list made on Enter and leaves a list item moved in by Tab alone', () => {
+    const ed = open('<p></p>');
+    type(ed, '1. A - b');
+    press(ed, 'Enter');
+    expect(ed.state.doc.firstChild!.type.name).toBe('orderedList');
+    expect(blocks(ed).slice(0, 2)).toEqual(['A – b', '']);
+    type(ed, 'hello');
+    press(ed, 'Tab');
+    expect(blocks(ed)[1]).toBe('hello');
+    ed.destroy();
+  });
+
+  it('keeps the format waiting at the new caret', () => {
+    const ed = open('<p></p>');
+    ed.commands.setBold();
+    type(ed, 'A - b');
+    press(ed, 'Enter');
+    type(ed, 'c');
+    const [first, second] = [ed.state.doc.child(0), ed.state.doc.child(1)];
+    expect(first.childCount).toBe(1);
+    for (const p of [first, second]) expect(p.firstChild!.marks.map((m) => m.type.name)).toContain('bold');
+    ed.destroy();
+  });
+
+  it('leaves text that was there, a composition and a switched-off rule alone', () => {
+    const ed = open('<p>A - b</p>', 6);
+    press(ed, 'Enter');
+    expect(blocks(ed)[0]).toBe('A - b');
+    type(ed, 'A - b');
+    press(ed, 'Enter', { isComposing: true });
+    expect(blocks(ed)[1]).toBe('A - b');
+    setAutoCorrect({ ...DEFAULT_AUTOCORRECT, dashes: false });
+    type(ed, ' - c');
+    press(ed, 'Enter');
+    setAutoCorrect(DEFAULT_AUTOCORRECT);
+    expect(blocks(ed).some((b) => b.includes('–'))).toBe(false);
+    ed.destroy();
+  });
+});

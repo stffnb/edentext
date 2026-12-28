@@ -849,6 +849,8 @@ const fr: Messages = {
     softHyphen: 'Trait d’union conditionnel',
     tabCharacter: 'Caractère de tabulation',
     nbHyphen: 'Trait d’union insécable',
+    enDash: 'Tiret demi-cadratin',
+    emDash: 'Tiret cadratin',
     dateField: 'Insérer la date',
     timeField: 'Insérer l’heure',
     splitView: 'Fractionner la fenêtre',

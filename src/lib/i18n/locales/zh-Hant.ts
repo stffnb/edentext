@@ -847,6 +847,8 @@ const zhHant: Messages = {
     softHyphen: '選擇性連字號',
     tabCharacter: '定位字元',
     nbHyphen: '不分行連字號',
+    enDash: '短破折號',
+    emDash: '長破折號',
     dateField: '插入日期',
     timeField: '插入時間',
     splitView: '分割檢視',

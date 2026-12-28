@@ -846,6 +846,8 @@ const zhHans: Messages = {
     softHyphen: '可选连字符',
     tabCharacter: '制表符',
     nbHyphen: '不间断连字符',
+    enDash: '短破折号',
+    emDash: '长破折号',
     dateField: '插入日期',
     timeField: '插入时间',
     splitView: '拆分视图',

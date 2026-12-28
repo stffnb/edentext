@@ -138,7 +138,7 @@ import { Outline } from './extensions/outline';
 import { Note, NoteRef, NoteSection, Notes } from './extensions/notes';
 import { Shortcuts } from './extensions/shortcuts';
 import { PageNumber, PageCount, ChapterField, BodyPageNumber, BodyPageCount } from './extensions/pageField';
-import { AutoCorrect } from './extensions/autoCorrect';
+import { AutoCorrect, AutoCorrectKeys } from './extensions/autoCorrect';
 import { WordCompletion } from './extensions/wordCompletion';
 import { Dictation } from './extensions/dictation';
 import { FormatPainter } from './extensions/formatPainter';
@@ -618,6 +618,7 @@ export const extensions = [
   // Restrict Editing and an embedding host's readOnly: what the mode in force lets through.
   EditRestriction.configure({ mode: modeInForce }),
   AutoCorrect,
+  AutoCorrectKeys,
   WordCompletion,
   // Named blocks of text kept beside the documents; F3 expands a typed shortcut.
   AutoText,
@@ -639,12 +640,12 @@ export const extensions = [
 // comments, and the typing aids that watch the body.
 const BODY_ONLY = new Set([
   'doc', 'placeholder', 'noteRef', 'note', 'noteSection', 'notes', 'pageBreak', 'pageBreaks',
-  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView', 'clipboardHistory', 'scrollAnchor',
+  'pageNumber', 'pageCount', 'columns', 'columnsFlow', 'tableOfContents', 'outline', 'comment', 'autoText', 'wordCompletion', 'autoCorrect', 'autoCorrectKeys', 'spellCheck', 'grammarCheck', 'focusDim', 'outlineView', 'clipboardHistory', 'scrollAnchor',
   // A zone's live editor undoes on the body's stack (stateHistory.ts).
   'undoRedo', 'stateHistory',
 ]);
 // Typing aids the zone being edited does have: a stored zone is only drawn, never typed in.
-const LIVE_ZONE = new Set(['autoText', 'autoCorrect', 'spellCheck', 'grammarCheck', 'clipboardHistory']);
+const LIVE_ZONE = new Set(['autoText', 'autoCorrect', 'autoCorrectKeys', 'spellCheck', 'grammarCheck', 'clipboardHistory']);
 
 // A header or footer is a text area like the body, with the page fields on top.
 // Only a zone being edited records: the others show a stored zone, never an edit of it,

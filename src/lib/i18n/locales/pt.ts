@@ -845,6 +845,8 @@ const pt: Messages = {
     softHyphen: 'Hífen opcional',
     tabCharacter: 'Caractere de tabulação',
     nbHyphen: 'Hífen não separável',
+    enDash: 'Meia-risca',
+    emDash: 'Travessão',
     dateField: 'Inserir data',
     timeField: 'Inserir hora',
     splitView: 'Dividir a vista',
