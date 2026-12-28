@@ -29,9 +29,8 @@
   import TableFormulaDialog from './TableFormulaDialog.svelte';
   import ImageToolbar from './ImageToolbar.svelte';
   import { openFrameProperties } from './frameCommands';
-  import { copyPictureBitmap } from './pictureFile';
+  import { copyPictureBitmap, imageFilesFrom, insertPictureFiles, pastePictures } from './pictureFile';
   import { fitPicture } from './pictureFit';
-  import { readPicture } from '../utils/pictureData';
   import { inkClass } from '../utils/color';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
   import { floatingToolbars } from '../storage/floatingToolbars.svelte';
@@ -1782,28 +1781,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
     scheduleTableUi();
   }
 
-  // --- Image insertion (drag-drop / paste); the toolbar button lives in
-  // InsertTools.svelte / InsertTab.svelte. All of them size it by pictureFit.ts. ---
-  function imageFilesFrom(dt: DataTransfer | null): File[] {
-    if (!dt) return [];
-    const out: File[] = [];
-    for (const f of Array.from(dt.files)) if (f.type.startsWith('image/')) out.push(f);
-    if (!out.length && dt.items) {
-      for (const it of Array.from(dt.items)) {
-        if (it.kind === 'file' && it.type.startsWith('image/')) {
-          const f = it.getAsFile();
-          if (f) out.push(f);
-        }
-      }
-    }
-    return out;
-  }
-
-  // The size a picture goes in at (at `pos`, else the caret); null where the browser cannot
-  // decode it.
-  async function fittedSize(src: string, pos?: number): Promise<{ width: number; height: number } | null> {
+  // The size a picture goes in at, at the caret; null where the browser cannot decode it.
+  async function fittedSize(src: string): Promise<{ width: number; height: number } | null> {
     const own = await pictureSize(src);
-    return own && editor ? fitPicture(editor, own.width, own.height, pos) : own;
+    return own && editor ? fitPicture(editor, own.width, own.height) : own;
   }
 
   function pictureSize(src: string): Promise<{ width: number; height: number } | null> {
@@ -1812,18 +1793,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
       probe.onload = () => resolve({ width: probe.naturalWidth || 1, height: probe.naturalHeight || 1 });
       probe.onerror = () => resolve(null);
       probe.src = src;
-    });
-  }
-
-  function insertImageFile(file: File, pos: number | null): void {
-    const ed = editor;
-    if (!ed) return;
-    void readPicture(file).then(async (pic) => {
-      const size = pic && await fittedSize(pic.src, pos ?? undefined);
-      if (!pic || !size) return;
-      const attrs = { src: pic.src, alt: file.name, ...size };
-      if (pos == null) ed.chain().focus().setImage(attrs).run();
-      else ed.chain().focus().setTextSelection(pos).setImage(attrs).run();
     });
   }
 
@@ -1937,24 +1906,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
             if (!files.length) return false;
             e.preventDefault();
             const at = view.posAtCoords({ left: e.clientX, top: e.clientY });
-            for (const f of files) insertImageFile(f, at?.pos ?? null);
+            if (editor) void insertPictureFiles(editor, files, at?.pos);
             return true;
           },
           // A picture still named by its image-store key goes as the store's picture.
           copy: (view, e) => { if (clipStoredPictures(view, e, false)) return true; copyPictureBitmap(view); return false; },
           cut: (view, e) => clipStoredPictures(view, e, true),
-          paste: (view, event) => {
-            const e = event as ClipboardEvent;
-            // Word processors add a picture of copied text; the text itself wins, and our own
-            // copy of a picture (HTML beside its bitmap) keeps every attribute.
-            if (e.clipboardData?.getData('text/plain').trim()) return false;
-            if (e.clipboardData?.getData('text/html').includes('data-pm-slice')) return false;
-            const files = imageFilesFrom(e.clipboardData);
-            if (!files.length) return false;
-            e.preventDefault();
-            for (const f of files) insertImageFile(f, null);
-            return true;
-          },
+          paste: (_view, e) => !!editor && pastePictures(editor, e),
         },
         // The direct prop wins over every plugin's, so the fitting fixes run here.
         transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: (src) => fittedSize(src) }),

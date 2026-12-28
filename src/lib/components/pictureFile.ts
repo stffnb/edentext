@@ -27,6 +27,43 @@ export async function insertPictureFromUrl(editor: Editor | null): Promise<void>
   editor.chain().focus().setImage({ src: pic.src, alt: name, ...fitPicture(editor, pic.width, pic.height) }).run();
 }
 
+/** The pictures a drop or a paste holds as files. */
+export function imageFilesFrom(dt: DataTransfer | null): File[] {
+  if (!dt) return [];
+  const files = Array.from(dt.files).filter((f) => f.type.startsWith('image/'));
+  if (files.length || !dt.items) return files;
+  return Array.from(dt.items).flatMap((it) => (it.kind === 'file' && it.type.startsWith('image/') && it.getAsFile()) || []);
+}
+
+/** Puts picture files in at `pos`, else the caret; one the browser cannot decode is left out. */
+export async function insertPictureFiles(editor: Editor, files: Blob[], pos?: number): Promise<void> {
+  for (const file of files) {
+    const pic = await readPicture(file);
+    if (!pic || editor.isDestroyed) continue;
+    const chain = editor.chain().focus();
+    if (pos != null) chain.setTextSelection(pos);
+    chain.setImage({ src: pic.src, alt: file instanceof File ? file.name : '', ...fitPicture(editor, pic.width, pic.height, pos) }).run();
+  }
+}
+
+/**
+ * Whether a clipboard's picture is what to paste. Word processors add one of copied text: the
+ * text wins, unless it only names the file (a phone's gallery); our own copy keeps its HTML.
+ */
+export function pictureWins(text: string, html: string): boolean {
+  return /^(?:(?:content|file):\/\/\S+)?$/i.test(text.trim()) && !html.includes('data-pm-slice');
+}
+
+/** The paste event's own pictures; false leaves the paste to the editor. */
+export function pastePictures(editor: Editor, e: ClipboardEvent): boolean {
+  const data = e.clipboardData;
+  const files = imageFilesFrom(data);
+  if (!data || !files.length || !pictureWins(data.getData('text/plain'), data.getData('text/html'))) return false;
+  e.preventDefault();
+  void insertPictureFiles(editor, files);
+  return true;
+}
+
 // A picture leaves the document as a file of its own (Save Picture As…) and, copied alone,
 // as a bitmap beside the HTML, so a paint program or a chat takes it too.
 

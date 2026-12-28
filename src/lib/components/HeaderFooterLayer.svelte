@@ -17,6 +17,7 @@
   import { authorColors } from '../editor/authorColors';
   import { isUndoRedo } from '../editor/undo';
   import { TextSelection, type Transaction } from '@tiptap/pm/state';
+  import { pastePictures } from './pictureFile';
   import { clipStoredPictures, dropOrphanPictures, fillPastedPictures, localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
   import { plainText, selfContainedSerializer } from '../export/textExport';
   import type { DOMSerializer } from '@tiptap/pm/model';
@@ -983,7 +984,7 @@
         transformPasted: (slice) => unwrapPastedBoxes(plainPastedSpaces(slice)),
         clipboardSerializer: clipboardHtml,
         clipboardTextSerializer: (slice) => plainText(slice.content),
-        handleDOMEvents: { mousedown: readClickCaret, copy: (v, e) => clipStoredPictures(v, e, false), cut: (v, e) => clipStoredPictures(v, e, true) },
+        handleDOMEvents: { mousedown: readClickCaret, copy: (v, e) => clipStoredPictures(v, e, false), cut: (v, e) => clipStoredPictures(v, e, true), paste: (_v, e) => !!hfEditor && pastePictures(hfEditor, e) },
         handleKeyDown: (_view, event) => {
           if (event.key === 'Escape') {
             hfActive = null;

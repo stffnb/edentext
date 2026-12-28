@@ -178,8 +178,8 @@ which a paste or insertion into a document numbering that level drops), an index
   font stacks name each family once, and what still needs a custom property is dropped.
   Every paragraph and heading gets the font, size (and a heading's weight and colour) the
   page shows, and zero margins, so a word processor does not apply its own.
-- **Back into the editor**: the original style rides `data-pm-style`; `localPastedHtml`
-  (`ownStyles`) puts it back before the schema reads it: the same content (node equality).
+- **Back into the editor**: the original style rides `data-pm-style`; `localPastedHtml` (`ownStyles`) puts it back before the schema reads it: the same content (node equality).
+- **A picture**: a clipboard holding a picture file (a screenshot, a phone's gallery) inserts it at the caret, in the body and in a header or footer. The paste event (`pastePictures`) and the menu's Paste, which reads `navigator.clipboard` (`readClipboard`), decide alike (`pictureWins` in `components/pictureFile.ts`): text beside the picture wins, as does our own copy's HTML.
 
 ## Pasting from LibreOffice
 

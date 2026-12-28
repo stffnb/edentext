@@ -25,7 +25,7 @@ import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture
 import { askAutoText } from '../components/AutoTextSaveDialog.svelte';
 import { autoTextFromSelection } from './autoTextContent';
 import { askText } from '../components/PromptDialog.svelte';
-import { savePicture } from '../components/pictureFile';
+import { insertPictureFiles, pictureWins, savePicture } from '../components/pictureFile';
 import { ensureUserName } from '../components/reviewItems';
 import { authorName } from '../storage/userName.svelte';
 import { markupView } from '../storage/markup.svelte';
@@ -91,16 +91,16 @@ export async function readClipboard(editor: Editor, plainOnly: boolean) {
       view.pasteText(await navigator.clipboard.readText());
       return;
     }
+    const pictures: Blob[] = [];
     for (const item of await navigator.clipboard.read()) {
-      if (item.types.includes('text/html')) {
-        view.pasteHTML(await (await item.getType('text/html')).text());
-        return;
-      }
-      if (item.types.includes('text/plain')) {
-        view.pasteText(await (await item.getType('text/plain')).text());
-        return;
-      }
+      const read = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+      const html = await read('text/html'), text = await read('text/plain');
+      const picture = item.types.find((type) => type.startsWith('image/'));
+      if (picture && pictureWins(text, html)) pictures.push(await item.getType(picture));
+      else if (html) { view.pasteHTML(html); return; }
+      else if (text) { view.pasteText(text); return; }
     }
+    await insertPictureFiles(editor, pictures);
   } catch {
     // Firefox/Safari gate clipboard reads behind their own paste affordance.
     alert(t().contextMenu.pasteBlocked(withShortcut('Ctrl+V')));

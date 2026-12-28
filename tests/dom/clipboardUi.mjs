@@ -107,7 +107,66 @@ export async function clipboardUi(page, check, MOD, shot) {
     `copy and paste in the editor keeps content, styles and formatting; the HTML part is resolved (${JSON.stringify(trip)})`);
   check(trip.foreign.bold && trip.foreign.red && /heading/.test(trip.foreign.blocks),
     `the copy's HTML without our attributes still carries bold, colour and the heading (${JSON.stringify(trip.foreign)})`);
+  await picturePaste(page, check);
   await keptInTabs(page, check, MOD, shot);
+}
+
+// A picture alone on the clipboard, as a phone's gallery copies it: Home ▸ Paste and the paste
+// event both insert it, the event in a header too; text beside it wins.
+export async function picturePaste(page, check) {
+  const count = (sel = '.tiptap-host .tiptap') => page.evaluate((s) => {
+    let n = 0;
+    document.querySelector(s)?.editor.state.doc.descendants((node) => { if (node.type.name === 'image') n++; });
+    return n;
+  }, sel);
+  const reset = () => page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 20 });
+    canvas.getContext('2d').fillRect(0, 0, 40, 20);
+    window.__png = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+    document.querySelector('.tiptap-host .tiptap').editor.chain().setMeta('addToHistory', false).setContent('<p>Here</p>').focus('end').run();
+  });
+  const event = (text, sel = '.tiptap-host .tiptap') => page.evaluate(([s, words]) => {
+    const data = new DataTransfer();
+    data.items.add(new File([window.__png], 'photo.png', { type: 'image/png' }));
+    if (words) data.setData('text/plain', words);
+    document.querySelector(s).dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data }));
+  }, [sel, text]);
+  // The engines guard their clipboard differently: the read itself is stood in for.
+  const button = async (parts) => {
+    await page.evaluate((extra) => {
+      const all = { ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, new Blob([v], { type: k })])), 'image/png': window.__png };
+      Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: async () => [{ types: Object.keys(all), getType: async (k) => all[k] }] });
+    }, parts);
+    await page.locator('.ribbon-tab', { hasText: 'Home' }).first().click();
+    await page.locator('button[data-cmd="paste"]').first().click();
+    await page.locator('.rb-menu-wrap button', { hasText: /^\s*Paste\s*(Ctrl|⌘)/ }).first().click();
+  };
+  try {
+    for (const [name, run, want] of [
+      ['Home ▸ Paste, a picture alone', () => button({}), 1],
+      ['Home ▸ Paste, a picture with its web address', () => button({ 'text/html': '<img src="https://far.invalid/a.png">' }), 1],
+      ['Home ▸ Paste, a picture of copied text', () => button({ 'text/plain': 'words' }), 0],
+      ['paste event, a picture alone', () => event(''), 1],
+      ['paste event, a picture and its file address', () => event('content://media/external/images/7'), 1],
+      ['paste event, a picture of copied text', () => event('words'), 0],
+    ]) {
+      await reset();
+      await run();
+      if (want) await until(async () => await count() > 0, 3000);
+      await page.waitForTimeout(250);
+      const got = await count();
+      check(got === want, `picture paste: ${name} (${got} of ${want})`);
+    }
+    await reset();
+    await page.locator('.hf-zone.hf-header').first().dblclick({ timeout: 4000 });
+    const zone = '.hf-active .tiptap';
+    await page.waitForSelector(zone, { timeout: 4000 });
+    await event('', zone);
+    await until(async () => await count(zone) > 0, 3000);
+    check(await count(zone) === 1, `picture paste: into a header (${await count(zone)})`);
+    await page.evaluate((s) => document.querySelector(s).editor.commands.undo(), zone);
+    await page.keyboard.press('Escape');
+  } finally { await page.evaluate(() => { delete navigator.clipboard.read; delete window.__png; }); }
 }
 
 // Keeping the history, in two tabs of a context of its own: nothing is stored before the
