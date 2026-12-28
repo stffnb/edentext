@@ -21,7 +21,7 @@ const DOTX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 const DOCM_MIME = 'application/vnd.ms-word.document.macroEnabled.12';
 const DOTM_MIME = 'application/vnd.ms-word.template.macroEnabled.12';
 
-type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'docm' | 'dotm' | 'pdf' | 'txt' | 'md' | 'html' | 'rtf' | 'epub';
+type Kind = 'odt' | 'docx' | 'ott' | 'dotx' | 'docm' | 'dotm' | 'pdf' | 'txt' | 'md' | 'html' | 'rtf' | 'epub' | 'zip';
 
 // One picker type per format, and the format is settled before the bytes are built: the
 // download route cannot read a changed name back from the browser's dialog, and Chrome's
@@ -39,6 +39,7 @@ const FORMATS: Record<Kind, { mime: string; type: { description: string; accept:
   html: { mime: 'text/html', type: { description: 'Web Page', accept: { 'text/html': ['.html'] } } },
   rtf: { mime: 'application/rtf', type: { description: 'Rich Text Format', accept: { 'application/rtf': ['.rtf'] } } },
   epub: { mime: 'application/epub+zip', type: { description: 'EPUB', accept: { 'application/epub+zip': ['.epub'] } } },
+  zip: { mime: 'application/zip', type: { description: 'EdenText Backup', accept: { 'application/zip': ['.zip'] } } },
 };
 
 // The open picker also accepts templates; opening one never binds it as the file.
@@ -72,7 +73,7 @@ export function supportsFsAccess(): boolean {
 // Where the browser saves is the browser's business (its download folder, or its own
 // dialog where that is switched on). Gecko needs the anchor in the document and the
 // blob URL alive past the click.
-function download(bytes: Uint8Array, name: string, mime: string): void {
+function download(bytes: Uint8Array | Blob, name: string, mime: string): void {
   // Before the click: the browser's own save dialog would open on top of it.
   if (!prefs.getItem(HINT_KEY)) {
     prefs.setItem(HINT_KEY, '1');
@@ -89,10 +90,16 @@ function download(bytes: Uint8Array, name: string, mime: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-async function writeHandle(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
+async function writeHandle(handle: FileSystemFileHandle, bytes: Uint8Array | Blob): Promise<void> {
   const writable = await handle.createWritable();
-  await writable.write(bytes as Uint8Array<ArrayBuffer>);
-  await writable.close();
+  try {
+    await writable.write(bytes as Uint8Array<ArrayBuffer> | Blob);
+    await writable.close();
+  } catch (err) {
+    // What was there stays, and no temporary file is left.
+    await writable.abort().catch(() => {});
+    throw err;
+  }
 }
 
 // Password protection is the last thing that happens to the bytes, after every
@@ -122,6 +129,24 @@ export async function saveDocument(
   const target = handle ?? (await (window as WinFs).showSaveFilePicker!({ suggestedName, types: [FORMATS[kind].type] }));
   await writeHandle(target, out);
   return target;
+}
+
+/** Saves a file that takes a while to make: the place is asked for within the click, before
+ *  `make` runs. Returns the name it went to. Throws AbortError if the user cancels. */
+export async function saveMade(make: () => Promise<Blob>, suggestedName: string, kind: Kind): Promise<string> {
+  if (!supportsFsAccess()) {
+    download(await make(), suggestedName, FORMATS[kind].mime);
+    return suggestedName;
+  }
+  const target = await (window as WinFs).showSaveFilePicker!({ suggestedName, types: [FORMATS[kind].type] });
+  try {
+    await writeHandle(target, await make());
+  } catch (err) {
+    // The picker made an empty file; an older one it was pointed at stays.
+    if (await target.getFile().then((f) => f.size === 0, () => false)) await (target as { remove?: () => Promise<void> }).remove?.().catch(() => {});
+    throw err;
+  }
+  return target.name;
 }
 
 // A handle restored after a reload has lost its permission until asked again, inside

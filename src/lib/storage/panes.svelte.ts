@@ -5,7 +5,7 @@
 // AutoText and templates pane keep theirs here; the navigator keeps it with its own settings.
 
 import { uiRtl } from '../i18n/i18n.svelte';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 export type PaneSide = 'left' | 'right';
 export type PaneSize = 'small' | 'medium' | 'large';
@@ -34,7 +34,7 @@ export function validLayout(raw: unknown, width: number): PaneLayout {
   };
 }
 
-function load(): Record<DockedPane, PaneLayout> {
+export function loadPanes(): Record<DockedPane, PaneLayout> {
   let raw: Record<string, unknown> = {};
   try { raw = JSON.parse(prefs.getItem(KEY) ?? '{}') ?? {}; } catch { /* defaults */ }
   return {
@@ -49,7 +49,7 @@ function load(): Record<DockedPane, PaneLayout> {
   };
 }
 
-let current = $state(load());
+let current = $state(loadPanes());
 
 export function paneLayout(pane: DockedPane): PaneLayout { return current[pane]; }
 
@@ -62,3 +62,5 @@ export function setPaneLayout(pane: DockedPane, patch: Partial<PaneLayout>): voi
 export function clampPaneWidth(w: number, min: number): number {
   return Math.round(Math.min(Math.max(min, window.innerWidth * 0.5), Math.max(min, w)));
 }
+
+onRestored(KEY, () => { current = loadPanes(); });

@@ -7,7 +7,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { embedded } from '../embed/mode';
 import { hostAi } from './hostConfig.svelte';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 export type AiProvider = 'openai' | 'anthropic';
 /** 'chat' answers in the pane only; 'edit' changes the document through the tools. */
@@ -37,7 +37,7 @@ export function docBudget(cfg: Pick<AiConfig, 'contextTokens'>): number {
   return Math.max(4000, Math.round((cfg.contextTokens || DEFAULT_CONTEXT_TOKENS) * 2));
 }
 
-const validCommands = (v: unknown): CustomCommand[] =>
+export const validCommands = (v: unknown): CustomCommand[] =>
   Array.isArray(v) ? v.filter((c) => c && typeof c.name === 'string' && typeof c.prompt === 'string') : [];
 
 function load(): AiSettings {
@@ -125,3 +125,5 @@ export const AI_PRESETS: { id: string; label: string; provider: AiProvider; endp
 export function presetOf(s: AiSettings): string {
   return AI_PRESETS.find((p) => p.provider === s.provider && p.endpoint === s.endpoint)?.id ?? 'custom';
 }
+
+onRestored(KEY, () => { current = load(); });

@@ -77,6 +77,7 @@ export const SETTINGS: SettingEntry[] = [
 
   s('documents', 'storage', (m) => m.settings.documents, (m) => m.settings.autosaveHint),
   s('keepClips', 'storage', (m) => m.clipboardHistory.keep, (m) => m.clipboardHistory.keepHint),
+  s('backup', 'storage', (m) => m.backup.title, (m) => m.backup.hint, (m) => [m.backup.backupTitle, m.backup.restoreTitle, m.backup.aliases]),
   s('recentFiles', 'storage', (m) => m.app.recentFiles, (m) => m.settings.recentFilesHint),
 ];
 

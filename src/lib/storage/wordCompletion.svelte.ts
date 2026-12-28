@@ -7,6 +7,7 @@
 import { collectWord } from '../utils/wordCompletion';
 import { loadWordCompletion, saveWordCompletion, type WordCompletionOptions } from './wordCompletion';
 import { volatile } from './docScope';
+import { onRestored } from './prefs';
 
 let current = $state<WordCompletionOptions>(loadWordCompletion());
 
@@ -26,3 +27,5 @@ export function rememberWord(word: string): void {
   const words = collectWord(current.words, word, current.minLength, current.maxEntries);
   if (words !== current.words) setWordCompletion({ ...current, words });
 }
+
+onRestored('edentext-word-completion', () => { current = loadWordCompletion(); });

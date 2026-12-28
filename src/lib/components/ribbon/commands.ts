@@ -17,6 +17,8 @@ export type Tab = (typeof TABS)[number] | typeof FAVORITES | (typeof CONTEXTUAL)
 export const OPEN_COMMAND_SEARCH_EVENT = 'odf-open-command-search';
 /** Opens the customise dialog; the event's detail names which list, the bar's without one. */
 export const OPEN_CUSTOMIZE_EVENT = 'odf-customize-commands';
+/** Opens Back up or Restore (`BackupDialog.svelte`); the detail says which. */
+export const OPEN_BACKUP_EVENT = 'odf-open-backup';
 export type CustomTarget = 'bar' | 'favorites';
 
 // The search box's index. A hit switches to the first of its tabs that is shown (null: the
@@ -370,6 +372,8 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   { ...c(null, 'shortcutsHelp', (m) => m.keys.helpMenu), direct: true },
   { ...c(null, 'customizeQuickAccess', (m) => m.quickAccess.customize), direct: true },
   { ...c(null, 'customizeFavorites', (m) => m.favorites.customize), direct: true },
+  { ...c(null, 'backupSettings', (m) => m.backup.backupTitle), direct: true, alt: (m) => m.backup.aliases },
+  { ...c(null, 'restoreSettings', (m) => m.backup.restoreTitle), direct: true, alt: (m) => m.backup.aliases },
   c('home', 'goToPage', (m) => m.keys.goToPage),
   c('review', 'nextSpellingError', (m) => m.keys.nextSpellingError),
   c('view', 'zoomPageWidth', (m) => `${m.status.zoom}: ${m.keys.pageWidth}`),
@@ -398,6 +402,7 @@ export function searchableCommands(cmds: RibbonCommand[], shown: readonly Tab[],
     && (opts.collab || c.id !== 'collab')
     && (opts.templates.gallery || c.id !== 'newFromTemplate')
     && (opts.ownTemplates || c.id !== 'saveMyTemplate')
+    && !(opts.embedded && ['backupSettings', 'restoreSettings'].includes(c.id))
     && !(opts.embedded && HOST_FILE_COMMANDS.has(c.id))
     && !commandHidden(c.id));
 }

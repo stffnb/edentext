@@ -4,6 +4,7 @@
 // lists, imports into and deletes from it.
 
 import type { BibSource } from '../editor/extensions/bibliographyEntry';
+import { onRestored } from './prefs';
 import { loadSourceLibrary, mergeSources, saveSourceLibrary } from './sourceLibrary';
 
 let current = $state<BibSource[]>(loadSourceLibrary());
@@ -35,3 +36,5 @@ export function putLibrarySource(source: BibSource, previous: string | null = nu
 export function removeLibrarySource(identifier: string): void {
   set(current.filter((s) => s.identifier !== identifier));
 }
+
+onRestored('edentext-source-library', () => { current = loadSourceLibrary(); });

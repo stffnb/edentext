@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { BAR_POSITIONS, cleanIds, type BarPosition } from '../components/ribbon/commandLists';
-import { prefKey, prefs } from './prefs';
+import { prefKey, prefs, onRestored } from './prefs';
 
 // The quick access bar: where it sits and its commands in order (`edentext-quick-access`,
 // absent at the default: off and empty). An id this version or installation does not offer
@@ -40,3 +40,5 @@ export function changeQuickAccess(change: (now: QuickAccess) => Partial<QuickAcc
     unstored = false;
   } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }
 }
+
+onRestored(KEY, () => { current = read(); });

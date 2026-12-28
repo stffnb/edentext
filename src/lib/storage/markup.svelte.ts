@@ -5,7 +5,7 @@
 // the Review tab flips them, the page CSS, the review layers and both panes read them.
 
 import { printMarkup } from './printMarkup.svelte';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 export type MarkupMode = 'all' | 'simple' | 'none' | 'original';
 /** Beside the line the annotation belongs to, or listed in the pane next to the page. */
@@ -189,4 +189,16 @@ export function markupAttrs(v: MarkupView = markupView()): string {
     v.plainRevisions && 'data-plain-markup',
     !v.comments && 'data-hide-comments',
   ].filter(Boolean).map((a) => ` ${a}`).join('');
+}
+
+for (const key of [MODE_KEY, COMMENTS_KEY, CHANGES_KEY, COMMENT_PLACE_KEY, CHANGE_PLACE_KEY, RESOLVED_KEY]) {
+  onRestored(key, () => {
+    const m = prefs.getItem(MODE_KEY) as MarkupMode | null;
+    mode = m && MARKUP_MODES.includes(m) ? m : 'all';
+    comments = prefs.getItem(COMMENTS_KEY) !== 'false';
+    changes = prefs.getItem(CHANGES_KEY) !== 'false';
+    commentAt = place(COMMENT_PLACE_KEY);
+    changeAt = place(CHANGE_PLACE_KEY);
+    resolved = prefs.getItem(RESOLVED_KEY) !== 'false';
+  });
 }

@@ -101,3 +101,16 @@ export function folderNamed(text: string, folders: readonly FolderPath[]): Folde
   const rest = above ? typed.slice(folderLabel(above).length).split(SEPARATOR.trim()) : [typed];
   return [...(above ?? []), ...rest.map(cleanFolderName).filter(Boolean)];
 }
+
+/** `names` as a folder there may be: itself, or the nearest one above it once there are too
+ *  many. `known` holds the keys of all folders and takes the new ones; the outermost `free`
+ *  levels always may be made. */
+export function placeFolder(known: Set<string>, names: FolderPath, free = 0): FolderPath {
+  for (let n = 1; n <= names.length; n++) {
+    const key = folderKey(names.slice(0, n));
+    if (known.has(key)) continue;
+    if (n > free && known.size >= MAX_FOLDERS) return names.slice(0, n - 1);
+    known.add(key);
+  }
+  return names;
+}

@@ -17,6 +17,7 @@ import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { ownTemplatesUi } from './ownTemplatesUi.mjs';
+import { backupUi } from './backupUi.mjs';
 import { fullStorageUi, versionHistoryUi } from './versionHistoryUi.mjs';
 import { quickPartsUi } from './quickPartsUi.mjs';
 import { libraryFoldersUi } from './libraryFoldersUi.mjs';
@@ -4613,6 +4614,8 @@ try {
 
     // File ▸ Save as my template and the gallery's own section, in a context of its own (ownTemplatesUi.mjs).
     await ownTemplatesUi(page, check).catch((err) => check(false, `own templates threw: ${err.message ?? err}`));
+    // Settings, AutoText and templates into one file and back (backupUi.mjs).
+    await backupUi(page, check).catch((err) => check(false, `backup threw: ${err.message ?? err}`));
     // File ▸ Version history: restore as one undo step, open as new, the locks (versionHistoryUi.mjs).
     await versionHistoryUi(page, check, PORT + 1).catch((err) => check(false, `version history threw: ${err.message ?? err}`));
     // A full, a filling and a blocked browser storage (versionHistoryUi.mjs).

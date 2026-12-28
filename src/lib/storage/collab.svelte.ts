@@ -5,7 +5,7 @@
 // that exists only once a field differs from the default; embedded, page-long only.
 
 import { embedded } from '../embed/mode';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 /** Which incoming chat messages show a moment above the chat button. */
 export type ChatPreviews = 'all' | 'mentions' | 'off';
@@ -15,7 +15,7 @@ const KEY = 'edentext-collab';
 const DEFAULTS: CollabSettings = { offer: true, previews: 'all', titleCount: true, chatOnJoin: true, arrivals: true };
 export const CHAT_PREVIEWS: ChatPreviews[] = ['all', 'mentions', 'off'];
 
-function load(): CollabSettings {
+export function loadCollabSettings(): CollabSettings {
   try {
     const raw = JSON.parse(prefs.getItem(KEY) ?? 'null');
     if (!raw || typeof raw !== 'object') return { ...DEFAULTS };
@@ -31,7 +31,7 @@ function load(): CollabSettings {
   }
 }
 
-let current = $state(load());
+let current = $state(loadCollabSettings());
 
 export function collabSettings(): CollabSettings { return current; }
 
@@ -44,3 +44,5 @@ export function setCollabSettings(patch: Partial<CollabSettings>): void {
     else prefs.setItem(KEY, JSON.stringify(Object.fromEntries(changed)));
   } catch { /* the choice still holds for this page */ }
 }
+
+onRestored(KEY, () => { current = loadCollabSettings(); });

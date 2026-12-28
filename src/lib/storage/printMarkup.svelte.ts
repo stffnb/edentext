@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 // Whether a printout carries the review markup — the margin bar beside a changed or
 // commented block, and the comment list after the document (`export/reviewPrint.ts`).
@@ -20,3 +20,5 @@ export function setPrintMarkup(on: boolean): void {
   if (on) prefs.removeItem(KEY);
   else prefs.setItem(KEY, 'false');
 }
+
+onRestored(KEY, () => { current = prefs.getItem(KEY) !== 'false'; });

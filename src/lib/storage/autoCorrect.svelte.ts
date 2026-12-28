@@ -4,6 +4,7 @@
 // the extension reads autoCorrect() on every keystroke, the dialog replaces it.
 
 import { hostDefaults } from './hostConfig.svelte';
+import { onRestored } from './prefs';
 import { AUTOCORRECT_KEYS, DEFAULT_AUTOCORRECT, autoCorrectStored, loadAutoCorrect, loadAutoCorrectEntries, loadAutoCorrectLists, saveAutoCorrect, saveAutoCorrectEntries, saveAutoCorrectLists, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from './autoCorrect';
 
 // The user's options once they changed one; until then all on, or all off where the
@@ -43,3 +44,7 @@ export function setAutoCorrectLists(next: AutoCorrectLists): void {
   lists = next;
   saveAutoCorrectLists(next);
 }
+
+onRestored('edentext-autocorrect', () => { own = autoCorrectStored() ? loadAutoCorrect() : null; });
+onRestored('edentext-autocorrect-entries', () => { entries = loadAutoCorrectEntries(); });
+onRestored('edentext-autocorrect-lists', () => { lists = loadAutoCorrectLists(); });

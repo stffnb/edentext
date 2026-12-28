@@ -91,7 +91,8 @@ export async function askRename(entry: OwnTemplate): Promise<void> {
   }
 }
 
-function isDocument(bytes: Uint8Array): boolean {
+/** Whether these bytes are a document that can be a template. */
+export function isDocument(bytes: Uint8Array): boolean {
   if (isProtected(bytes)) return true;
   try {
     const parts = Object.keys(unzipWithinLimits(bytes, (name) => name === 'content.xml' || name === '[Content_Types].xml'));
@@ -101,7 +102,7 @@ function isDocument(bytes: Uint8Array): boolean {
 
 // The picture another word processor left of the first page, where it is one a browser draws.
 const FILE_PICTURE = /^(?:Thumbnails\/thumbnail\.png|docProps\/thumbnail\.(?:png|jpe?g))$/i;
-const PICTURE_MAX = 512 * 1024;
+export const PICTURE_MAX = 512 * 1024;
 export function pictureInFile(bytes: Uint8Array): Picture | null {
   if (isProtected(bytes)) return null;
   try {

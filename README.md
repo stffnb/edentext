@@ -74,7 +74,8 @@ EdenText is a web-based, powerful word processor for everything from quick notes
   bookmarks and links, an accessibility check
 - **Fits the way you work** — AutoText in folders with search, a quick access toolbar
   and a Favorites tab with your own commands, and your own templates; a side
-  pane keeps the entries and templates in view
+  pane keeps the entries and templates in view; one backup file carries them and
+  your settings to another computer
 - **Review tools** — track changes and threaded comments with margin balloons,
   comparing and merging with another file,
   printable markup, spell check (Indonesian, German, English, Spanish, French, Italian,

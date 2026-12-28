@@ -6,7 +6,7 @@
 // `folders` holds those that stay though empty.
 
 import { sanitizeNameForFile } from './documentName';
-import { MAX_FOLDERS, allFolders, folderKey, inFolder, readFolderPath, readFolders, type FolderPath } from './folders';
+import { MAX_FOLDERS, allFolders, folderKey, inFolder, placeFolder, readFolderPath, readFolders, type FolderPath } from './folders';
 import { DB_WAIT, idbRequest, idbWrite, openDb } from './idb';
 import { prefKey } from './prefs';
 
@@ -178,6 +178,12 @@ export const moveTemplate = (id: string, folder: FolderPath): Promise<Refusal | 
 /** Makes an empty folder. */
 export const addTemplateFolder = (path: FolderPath): Promise<Refusal | null> =>
   write((_list, _s, folders) => (folders.length >= MAX_FOLDERS && !folders.some((f) => folderKey(f) === folderKey(path)) ? 'folders' : null), (folders) => [...folders, path]);
+/** Makes folders, as many as there may be. */
+export const keepTemplateFolders = (paths: readonly FolderPath[]): Promise<Refusal | null> =>
+  write(() => null, (folders) => {
+    const known = new Set(folders.map(folderKey));
+    return [...folders, ...paths.map((p) => placeFolder(known, p)).filter((p) => p.length)];
+  });
 /** Gives the folder `from`, with all in it, the place `move` says (`relocation`), in one write. */
 export const moveTemplateFolder = (from: FolderPath, move: (path: FolderPath) => FolderPath): Promise<Refusal | null> =>
   write((list, s) => {

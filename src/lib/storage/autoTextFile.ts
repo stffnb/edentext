@@ -6,23 +6,24 @@ import type { Schema } from '@tiptap/pm/model';
 import { foreignAutoText } from '../editor/autoTextContent';
 import { storedListJson } from '../utils/orderedListTypes';
 import { entryForShortcut, folderOf, freeName, inFolderOf, readEntry, type AutoTextDraft, type AutoTextEntry } from './autoText';
-import { MAX_FOLDERS, MAX_FOLDER_DEPTH, allFolders, cleanFolderName, folderKey, readFolders, type FolderPath } from './folders';
+import { MAX_FOLDERS, MAX_FOLDER_DEPTH, allFolders, cleanFolderName, folderKey, placeFolder, readFolders, type FolderPath } from './folders';
 
-const FORMAT = 'edentext-autotext';
+export const AUTOTEXT_FORMAT = 'edentext-autotext';
 // Still 1 with folders: a version that knows only categories reads the file, and shows what
 // lies in subfolders in their category.
-const VERSION = 1;
+export const AUTOTEXT_VERSION = 1;
 // An earlier version's file may hold a longer category than can be typed now.
 const CATEGORY_MAX = 1000;
 
-export function autoTextFile(entries: readonly AutoTextEntry[], folders: readonly FolderPath[] = []): string {
-  return JSON.stringify({
-    format: FORMAT,
-    version: VERSION,
-    entries: entries.map(({ name, shortcut, category, sub, content }) => ({ name, shortcut, category, sub, content: storedListJson(content) })),
-    ...(folders.length ? { folders } : {}),
-  });
+/** The library's file piece by piece, so a large one can be written without a pause. */
+export function* autoTextFileParts(entries: readonly AutoTextEntry[], folders: readonly FolderPath[] = []): Generator<string> {
+  yield `{"format":"${AUTOTEXT_FORMAT}","version":${AUTOTEXT_VERSION},"entries":[`;
+  for (const [i, { name, shortcut, category, sub, content }] of entries.entries()) {
+    yield (i ? ',' : '') + JSON.stringify({ name, shortcut, category, sub, content: storedListJson(content) });
+  }
+  yield `]${folders.length ? `,"folders":${JSON.stringify(folders)}` : ''}}`;
 }
+export const autoTextFile = (entries: readonly AutoTextEntry[], folders: readonly FolderPath[] = []): string => [...autoTextFileParts(entries, folders)].join('');
 
 /** `add` goes to `addAutoText`; the rest counts entries: already in the library, added
  *  without their shortcut as it is taken, holding nothing this version can read, and put
@@ -32,12 +33,21 @@ export type AutoTextImport = { add: AutoTextDraft[]; folders: FolderPath[]; skip
 /** What a file adds to the library `own`, or null for one that is no AutoText file, is a
  *  newer version's or is broken anywhere: then nothing of it is taken. */
 export function readAutoTextFile(text: string, own: readonly AutoTextEntry[], schema: Schema, there: readonly FolderPath[] = []): AutoTextImport | null {
+  const steps = readAutoTextSteps(text, own, schema, there);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same, giving way after each entry; yields how many are read. */
+export function* readAutoTextSteps(text: string, own: readonly AutoTextEntry[], schema: Schema, there: readonly FolderPath[] = []): Generator<number, AutoTextImport | null> {
   let drafts: (AutoTextDraft | null)[];
   let kept: FolderPath[];
   let deep: Set<number>;
   try {
     const file = JSON.parse(text);
-    if (file?.format !== FORMAT || !(file.version >= 1 && file.version <= VERSION) || !Array.isArray(file.entries)) return null;
+    if (file?.format !== AUTOTEXT_FORMAT || !(file.version >= 1 && file.version <= AUTOTEXT_VERSION) || !Array.isArray(file.entries)) return null;
     drafts = file.entries.map(readEntry);
     deep = new Set(file.entries.flatMap((e: { sub?: unknown }, i: number) => (Array.isArray(e?.sub) && e.sub.length >= MAX_FOLDER_DEPTH ? [i] : [])));
     kept = readFolders(file);
@@ -49,19 +59,13 @@ export function readAutoTextFile(text: string, own: readonly AutoTextEntry[], sc
   // The folder where it may be made, else the nearest one above it. A category always may, as before there were folders.
   const place = (path: FolderPath): FolderPath => {
     const [top, ...below] = path;
-    const names = [top.trim().slice(0, CATEGORY_MAX), ...below.map(cleanFolderName).filter(Boolean)];
-    for (let n = 1; n <= names.length; n++) {
-      const key = folderKey(names.slice(0, n));
-      if (known.has(key)) continue;
-      if (n > 1 && known.size >= MAX_FOLDERS) return names.slice(0, n - 1);
-      known.add(key);
-    }
-    return names;
+    return placeFolder(known, [top.trim().slice(0, CATEGORY_MAX), ...below.map(cleanFolderName).filter(Boolean)], 1);
   };
   const library: AutoTextEntry[] = [...own];
   const names = new Set(own.map((e) => e.name));
   const said = (content: AutoTextDraft['content']) => JSON.stringify(foreignAutoText(content, schema));
   for (const [i, draft] of drafts.entries()) {
+    yield i;
     const name = draft?.name.trim();
     if (!draft || !name) return null;
     const content = foreignAutoText(draft.content, schema);

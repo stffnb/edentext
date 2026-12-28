@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { cleanGroups, type CommandGroup } from '../components/ribbon/commandLists';
-import { prefKey, prefs } from './prefs';
+import { prefKey, prefs, onRestored } from './prefs';
 
 // The Favorites tab of the ribbon: its groups in order (`edentext-favorites`, absent while
 // there are none). An id not on offer stays in its group, as in the quick access list.
@@ -34,3 +34,5 @@ export function changeFavorites(change: (now: CommandGroup[]) => CommandGroup[])
     unstored = false;
   } catch { unstored = true; /* storage refused: it lasts as long as the tab */ }
 }
+
+onRestored(KEY, () => { current = read(); });

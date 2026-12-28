@@ -41,11 +41,12 @@
   import type { MenuEntry } from '../../editor/contextMenuItems';
   import type { ZoomFit } from '../../utils/zoom';
   import { clickOutside, isMenuOpen, openMenu, pinPanels, toggleMenu, closeMenu, showMenu, lendAnchor } from './menu.svelte';
-  import { CONTEXTUAL, FAVORITES, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type CustomTarget, type RibbonCommand, type Tab } from './commands';
+  import { CONTEXTUAL, FAVORITES, OPEN_BACKUP_EVENT, OPEN_CUSTOMIZE_EVENT, RIBBON_COMMANDS, TABS, actOnCommand, commandTarget, searchableCommands, styleCommands, tabOf, type CustomTarget, type RibbonCommand, type Tab } from './commands';
   import { contextualTabs, inTextBox } from './contextTabs';
   import { visibleStyles } from '../../styles/styleSheet';
   import { showAllStyles, styleSheet } from '../../styles/sheet.svelte';
-  import { tick as settled, untrack } from 'svelte';
+  import { onDestroy, tick as settled, untrack } from 'svelte';
+  import { onRestored } from '../../storage/prefs';
   import { locale, t } from '../../i18n/i18n.svelte';
   import { featureOn } from '../../features';
   import { shortcutHint, type ShortcutId } from '../../editor/shortcuts';
@@ -250,6 +251,7 @@
   const openTabs = () => window.dispatchEvent(new CustomEvent(OPEN_TABS_DIALOG_EVENT));
 
   let collapsed = $state(loadRibbonCollapsed());
+  onDestroy(onRestored('edentext-ribbon-collapsed', () => { collapsed = loadRibbonCollapsed(); }));
   let band = $state<HTMLElement>();
   let strip = $state<HTMLElement>();
   let stripScroll = $state<RibbonScroll>();
@@ -296,6 +298,7 @@
     closeMenu();
     if (c.id === 'customizeQuickAccess') return void (customizing = 'bar');
     if (c.id === 'customizeFavorites') return void (customizing = 'favorites');
+    if (c.id === 'backupSettings' || c.id === 'restoreSettings') return void window.dispatchEvent(new CustomEvent(OPEN_BACKUP_EVENT, { detail: c.id === 'restoreSettings' ? 'restore' : 'backup' }));
     if (c.direct) return runShortcut(c.id as ShortcutId);
     const to = tabOf(c, shown);
     if (to) {

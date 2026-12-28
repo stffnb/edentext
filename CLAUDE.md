@@ -89,6 +89,7 @@ Read directory-level `CLAUDE.md` files when touching that directory; read archit
 | localStorage, margins, themes | `src/lib/storage/CLAUDE.md` |
 | UI languages and catalogs | `src/lib/i18n/CLAUDE.md` |
 | Ribbon, quick access bar, AutoText and templates pane, floating island | `docs/architecture/ribbon.md`, `docs/architecture/quick-access.md`, `docs/architecture/text-library.md`, `docs/architecture/island.md` |
+| Storage keys, backing up and restoring settings, AutoText and templates | `docs/architecture/backup.md` |
 | AI assistant, kill switch, tracked tool edits; dictation | `docs/architecture/ai.md`, `docs/architecture/dictation.md`, `docs/architecture/dictation-local.md` |
 | Pagination, columns; web, draft, outline and focus views | `docs/architecture/pagination.md`, `docs/architecture/layout-consistency.md`, `docs/architecture/views.md` |
 | Images, text boxes, wrap; several frames, Align | `docs/architecture/frames.md`, `docs/architecture/frame-groups.md` |

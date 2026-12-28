@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { storageBlocked } from '../storage/prefs';
+  import { onRestored, storageBlocked } from '../storage/prefs';
   import { loadRetention, saveRetention, volatile, type Retention } from '../storage/docScope';
   import { embedded } from '../embed/mode';
   import { wordCompletion, setWordCompletion } from '../storage/wordCompletion.svelte';
@@ -43,7 +43,7 @@
   import ShortcutsList from './ShortcutsList.svelte';
   import SettingsSearch from './SettingsSearch.svelte';
   import { SETTINGS, shortcutEntries, type Section, type SettingEntry } from './settingsIndex';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import type { ShortcutId } from '../editor/shortcuts';
   import ReadGate from './ReadGate.svelte';
   import Toggle from './Toggle.svelte';
@@ -51,14 +51,17 @@
   import { LANGUAGES, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
   import { quickAccess, changeQuickAccess } from '../storage/quickAccess.svelte';
   import { BAR_POSITIONS, type BarPosition } from './ribbon/commandLists';
-  import { OPEN_CUSTOMIZE_EVENT } from './ribbon/commands';
+  import { OPEN_BACKUP_EVENT, OPEN_CUSTOMIZE_EVENT } from './ribbon/commands';
   import { hostAi, hostDictation, hostGrammar } from '../storage/hostConfig.svelte';
   import { aiSettings, setAi, aiConfig, aiHostOff, aiInUse, aiFromHost, plainHttpEndpoint, AI_PRESETS, presetOf, DEFAULT_CONTEXT_TOKENS, type CustomCommand } from '../storage/ai.svelte';
   import { COMMANDS, commandName } from '../ai/commands';
   import { streamChat, aiErrorText } from '../ai/client';
 
+  function openBackup(detail: 'backup' | 'restore') { open = false; window.dispatchEvent(new CustomEvent(OPEN_BACKUP_EVENT, { detail })); }
+
   // Spaces stay while typing, or the one between two names would go; the store trims.
   let nameField = $state(userName());
+  onDestroy(onRestored('edentext-user-name', () => { nameField = userName(); }));
 
   // App-wide settings, one section per side-bar entry. Each control writes through the
   // store that already owns the setting, so the ribbon and the dialogs stay in step.
@@ -715,6 +718,16 @@
               {#if clipTrouble()}<div class="notice" role="status">{clipTrouble() === 'store' ? t().clipboardHistory.keepFailed : t().clipboardHistory.deleteFailed}</div>{/if}
             </div>
             <Toggle label={t().clipboardHistory.keep} checked={keepClips()} disabled={!clipsKeepable} onchange={setKeepClips} />
+          </div>
+          <div class="row" data-setting="backup" class:dim={embedded || storageBlocked}>
+            <div class="info">
+              <div class="name">{t().backup.title}</div>
+              <div class="desc">{embedded || storageBlocked ? t().backup.unavailable : t().backup.hint}</div>
+            </div>
+            <div class="pair">
+              <button class="btn" data-cmd="backupSettings" disabled={embedded || storageBlocked} aria-label={t().backup.backupTitle} onclick={() => openBackup('backup')}>{t().backup.backup}</button>
+              <button class="btn" data-cmd="restoreSettings" disabled={embedded || storageBlocked} aria-label={t().backup.restoreTitle} onclick={() => openBackup('restore')}>{t().backup.restore}</button>
+            </div>
           </div>
           <div class="row" data-setting="recentFiles">
             <div class="info"><div class="name">{t().app.recentFiles}</div><div class="desc">{t().settings.recentFilesHint}</div></div>

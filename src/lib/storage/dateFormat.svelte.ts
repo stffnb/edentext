@@ -2,7 +2,7 @@
 
 import { locale } from '../i18n/i18n.svelte';
 import { localeTag } from '../utils/dateTime';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 // How the app writes a moment for a reader: comment and change cards, the review print,
 // kept versions and the browser's document list. `auto` is the UI language's convention;
@@ -38,3 +38,5 @@ export function formatMoment(value: string | number | Date, f: DateFormat = curr
     year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', minute: '2-digit',
   }).format(d);
 }
+
+onRestored(KEY, () => { const v = prefs.getItem(KEY); current = isFormat(v) ? v : 'auto'; });

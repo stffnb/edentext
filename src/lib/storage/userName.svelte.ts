@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 // Who is working here, for this browser and not for one document: comments and recorded
 // changes carry this name. The author in the document's properties says who wrote a
@@ -27,3 +27,5 @@ export function setUserName(name: string, keep = true): void {
   if (name.trim()) prefs.setItem(KEY, name);
   else prefs.removeItem(KEY);
 }
+
+onRestored(KEY, () => { current = prefs.getItem(KEY) ?? ''; });

@@ -74,7 +74,8 @@ EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszyst
   i linkami, sprawdzanie ułatwień dostępu
 - **Dopasowanie do własnego stylu pracy** – Autotekst z folderami i wyszukiwaniem, pasek szybkiego
   dostępu i karta Ulubione z wybranymi poleceniami oraz własne szablony;
-  panel boczny trzyma teksty i szablony pod ręką
+  panel boczny trzyma teksty i szablony pod ręką; jeden plik kopii zapasowej przenosi je
+  razem z ustawieniami na inny komputer
 - **Recenzja** – śledzenie zmian i wątki komentarzy w dymkach na marginesie,
   porównywanie i łączenie z innym plikiem,
   drukowanie adiustacji, sprawdzanie pisowni (indonezyjski, niemiecki, angielski, hiszpański, francuski, włoski,

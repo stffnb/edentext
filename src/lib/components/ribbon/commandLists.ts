@@ -19,7 +19,7 @@ export type BarPosition = (typeof BAR_POSITIONS)[number];
 const FIELDS = ['fontFamily', 'fontSize', 'indentLeft', 'indentRight', 'spaceBefore', 'spaceAfter', 'rowHeight', 'columnWidth',
   'tableWidth', 'tableIndent', 'shapeWidth', 'shapeHeight', 'tableStyle',
   'columnCount', 'frameAnchor', 'frameAlign', 'picture-scale', 'picture-rotation', 'picture-brightness', 'picture-contrast', 'picture-transparency',
-  'picture-borderWidth', 'picture-borderDash', 'borderWidth', 'borderDash', 'shapeTransparency', 'shapePadding', 'shapeRotation', 'shapeArrows', 'pageVAlign', 'customizeQuickAccess', 'customizeFavorites'];
+  'picture-borderWidth', 'picture-borderDash', 'borderWidth', 'borderDash', 'shapeTransparency', 'shapePadding', 'shapeRotation', 'shapeArrows', 'pageVAlign', 'customizeQuickAccess', 'customizeFavorites', 'backupSettings', 'restoreSettings'];
 // Switches inside a menu: their state shows only while the menu is open. The menu itself is offered.
 const MENU_SWITCHES = ['textEffects-outline', 'textEffects-shadow', 'textEffects-glow', 'textEffects-relief', 'textEffects-hidden', 'emphasis',
   'underlineColor', 'checklist', 'drawTable', 'tableEraser', 'columnSeparator', 'focusDim', 'shapeGradient', 'shapeGrow'];

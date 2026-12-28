@@ -4,7 +4,7 @@
 // else the installation's default (`hostDefaults`), else on. An installation's
 // `spelling: { enabled: false }` turns it off above the user, and no dictionary is fetched.
 import { hostDefaults, hostSpelling } from '../storage/hostConfig.svelte';
-import { prefs } from '../storage/prefs';
+import { prefs, onRestored } from '../storage/prefs';
 
 const KEY = 'edentext-spell-check'; // absent until the user flips the switch
 
@@ -34,3 +34,5 @@ export function setSpellingOn(on: boolean): void {
   stored = on;
   prefs.setItem(KEY, String(on));
 }
+
+onRestored(KEY, () => { stored = read(); });

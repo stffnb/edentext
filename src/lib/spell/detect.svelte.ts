@@ -7,7 +7,7 @@
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { LANGUAGES, NO_LANGUAGE, findLanguage, hasDictionary, type DocumentLanguage } from '../storage/documentLanguage';
 import { spellController } from './controller';
-import { prefs } from '../storage/prefs';
+import { prefs, onRestored } from '../storage/prefs';
 
 const KEY = 'edentext-auto-language';
 
@@ -110,3 +110,5 @@ function guess(text: string, doc: DocumentLanguage): DocumentLanguage | null | u
   if (ours === undefined || theirs === undefined) return undefined;
   return theirs >= 0.75 && theirs - ours >= 0.25 ? candidate : null;
 }
+
+onRestored(KEY, () => { enabled = readEnabled(); changed(); });

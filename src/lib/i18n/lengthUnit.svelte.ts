@@ -5,7 +5,7 @@
 import { locale, t } from './i18n.svelte';
 import { regionTag } from './config';
 import { formatDecimal, parseDecimal } from './number';
-import { prefs } from '../storage/prefs';
+import { prefs, onRestored } from '../storage/prefs';
 import { hostDefaults } from '../storage/hostConfig.svelte';
 
 export type LengthUnit = 'cm' | 'mm' | 'in' | 'pt' | 'pc';
@@ -95,3 +95,5 @@ export function withUnit(label: string): string {
   const cm = t().ruler.units.cm;
   return current === 'cm' ? label : label.split(cm).join(unitSymbol());
 }
+
+onRestored(KEY, () => { const v = prefs.getItem(KEY); chosen = isUnit(v) ? v : null; });

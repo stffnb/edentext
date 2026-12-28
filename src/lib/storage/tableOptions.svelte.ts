@@ -8,7 +8,7 @@ import { loadDocumentLanguage, NO_LANGUAGE } from './documentLanguage';
 import { numberLocale, type NumberLocale } from '../utils/tableFormula';
 import { locale } from '../i18n/i18n.svelte';
 import { localeTag } from '../utils/dateTime';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 const KEY = 'edentext-number-recognition';
 
@@ -39,3 +39,5 @@ export function tableLanguage(): string {
 export function tableNumberLocale(): NumberLocale {
   return loc;
 }
+
+onRestored(KEY, () => { recognize = prefs.getItem(KEY) === 'true'; });

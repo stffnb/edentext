@@ -5,13 +5,13 @@
 // written into the new document's style, so the file carries it like any style font.
 
 import { DEFAULT_STYLE, builtinStyleSheet, type StyleSheet } from '../styles/styleSheet';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 const KEY = 'edentext-default-font';
 
 export type DefaultFont = { fontFamily?: string; fontSizePt?: number };
 
-function load(): DefaultFont {
+export function loadDefaultFont(): DefaultFont {
   try {
     const v = JSON.parse(prefs.getItem(KEY) ?? '{}') as DefaultFont;
     return {
@@ -23,7 +23,7 @@ function load(): DefaultFont {
   }
 }
 
-let current = $state(load());
+let current = $state(loadDefaultFont());
 
 export function defaultFont(): DefaultFont {
   return current;
@@ -47,3 +47,5 @@ export function newDocumentStyleSheet(): StyleSheet {
   if (std) std.text = { ...std.text, ...current };
   return sheet;
 }
+
+onRestored(KEY, () => { current = loadDefaultFont(); });

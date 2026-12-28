@@ -4,7 +4,7 @@
 // the user's switch in Settings ▸ View, else the installation's default, else on. The
 // ribbon's contextual tabs carry the same tools, so someone working from the ribbon alone can drop them.
 import { hostDefaults } from './hostConfig.svelte';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 const KEY = 'edentext-floating-toolbars'; // absent until the user flips the switch
 
@@ -23,3 +23,5 @@ export function setFloatingToolbars(on: boolean): void {
   stored = on;
   prefs.setItem(KEY, String(on));
 }
+
+onRestored(KEY, () => { stored = read(); });

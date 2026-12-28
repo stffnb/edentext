@@ -4,20 +4,20 @@
 // (`edentext-text-library`, absent at the default: closed, everything unfolded).
 
 import { inFolder, readFolderPath, type FolderPath } from './folders';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 const KEY = 'edentext-text-library';
 const MAX_FOLDED = 1000;
 type State = { open: boolean; folded: string[] };
 
-function read(): State {
+export function loadTextLibrary(): State {
   let raw: Partial<Record<keyof State, unknown>> | null = null;
   try { raw = JSON.parse(prefs.getItem(KEY) ?? 'null'); } catch { /* unreadable: the default */ }
   const folded = Array.isArray(raw?.folded) ? raw.folded.filter((k): k is string => typeof k === 'string') : [];
   return { open: raw?.open === true, folded: folded.slice(0, MAX_FOLDED) };
 }
 
-let current = $state.raw(read());
+let current = $state.raw(loadTextLibrary());
 
 function set(patch: Partial<State>): void {
   current = { ...current, ...patch };
@@ -53,3 +53,5 @@ export function moveFolded(section: LibrarySection, from: FolderPath, move: (pat
     return next?.length ? [folderGroup(section, next)] : [];
   }));
 }
+
+onRestored(KEY, () => { current = loadTextLibrary(); });

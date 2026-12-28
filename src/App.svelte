@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { prefs } from './lib/storage/prefs';
+  import { onRestored, prefs } from './lib/storage/prefs';
   import ReadGate from './lib/components/ReadGate.svelte';
   import { flushSync, onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -55,7 +55,7 @@
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
   import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
-  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, rulerStored, themeStored, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
+  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, rulerStored, themeStored, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, loadAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
@@ -146,7 +146,7 @@
   import type { PageBox } from './lib/utils/pageStrip';
   import AiPane, { askAi, resetAiChat } from './lib/components/AiPane.svelte';
   import { embedHostSettled, hostDefaults, pickText, setEmbedHostConfig, templateOffer, viewOnly, type HostTemplate } from './lib/storage/hostConfig.svelte';
-  import { appLanguageStored } from './lib/storage/appLanguage';
+  import { loadAppLanguage, appLanguageStored } from './lib/storage/appLanguage';
   import { setSpellingOn, spellingChosen, spellingHostOff, spellingOn } from './lib/spell/spelling.svelte';
   import { hostTemplateBytes } from './lib/templates/host';
   import { firstPagePicture, isolated, keepAsOwnTemplate } from './lib/templates/own';
@@ -160,6 +160,7 @@
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
   import { commentDraft, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
+  import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
   import AutoTextSaveDialog from './lib/components/AutoTextSaveDialog.svelte';
   import InsertFileDialog from './lib/components/InsertFileDialog.svelte';
@@ -1070,6 +1071,24 @@
     prefs.setItem('edentext-zoom-fit', fit);
   }
   let zoomMenuOpen = $state(false);
+
+  // A restored backup changed what is stored: the window shows it without a reload.
+  const restoredPrefs: Record<string, () => void> = {
+    'edentext-theme': () => selectTheme(loadTheme(), false),
+    'edentext-accent': () => applyAccent(loadAccent()),
+    'edentext-app-language': () => void setLocale(loadAppLanguage()),
+    'edentext-formatting-marks': () => (showFormattingMarks = loadFormattingMarks()),
+    'edentext-field-shading': () => (showFieldShading = loadFieldShading()),
+    'edentext-page-labels': () => (showPageLabels = loadPageLabels()),
+    'edentext-ruler': () => { hostRuler = null; showRuler = loadRuler(); },
+    'edentext-page-columns': () => { pageColumns = loadPageColumns(); if (pageColumns > 1) splitView = false; },
+    'edentext-split': () => (splitView = loadSplitView() && pageColumns < 2),
+    'edentext-view-mode': () => (viewMode = loadViewMode()),
+    'edentext-focus-dim': () => (focusDim = loadFocusDim()),
+    'edentext-zoom': () => (zoom = clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10))),
+    'edentext-zoom-fit': () => (zoomFit = (['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit')) ?? 'none'),
+  };
+  for (const [key, reread] of Object.entries(restoredPrefs)) onRestored(key, reread);
 
   function selectTheme(m: ThemeMode, keep = true) {
     themeMode = m;
@@ -4077,6 +4096,7 @@
     onSpelling={setSpelling}
   />
   <ResumeCard show={!focusMode && !volatile && tick >= 0 && !!editor && !isDocNonEmpty()} onShowAll={() => (browserDocsOpen = true)} />
+  <BackupDialog bodyEditor={editor} />
   <PromptDialog />
   <AutoTextSaveDialog />
   <ExportDialog bind:open={exportOpen} name={documentName.trim() || (namePlaceholder === t().app.untitled ? '' : namePlaceholder)} placeholder={namePlaceholder} onPick={pickExport} />

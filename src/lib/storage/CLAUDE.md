@@ -59,6 +59,7 @@ All keys share the `edentext-` prefix — a namespace, not a description: on Git
 - **Toolbar expanded:** `edentext-toolbar-expanded` — boolean string.
 - **Toolbar category:** `edentext-toolbar-category` — the island's Tools category (`toolbar/island.ts`), Home when unknown.
 - **Chrome:** `edentext-chrome` — `'modern' | 'ribbon'` ('classic' read as the modern island's legacy stored name); absent = ribbon. Read only in a development build (`modernChromeAvailable`); elsewhere always the ribbon.
+- **A new key** is classified in `backupKeys.ts`, or `tests/unit/backup.test.ts` fails; a `setting` also gets a reader in `backupSettings.ts` and an `onRestored` where its value is held in memory (`docs/architecture/backup.md`).
 - **Quick access bar:** `edentext-quick-access` — JSON `{position, commands}` (`quickAccess.svelte.ts`); absent = off and empty, an unknown id is kept unseen, an embedded editor has its own. **Favorites tab:** `edentext-favorites` — JSON `[{name, commands}]` (`favorites.svelte.ts`), absent without groups, otherwise alike.
 - **AutoText and templates pane:** `edentext-text-library` — JSON `{open, folded}` (`textLibrary.svelte.ts`), absent = closed and unfolded. An AutoText folder is renamed, moved or deleted through `autoTextCategories.ts`, which takes its id on the bar, in the Favorites tab and in `folded` along.
 - **Ribbon collapsed:** `edentext-ribbon-collapsed` — boolean string; absent = expanded.

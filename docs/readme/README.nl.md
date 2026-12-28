@@ -74,7 +74,8 @@ EdenText is een krachtige tekstverwerker in de browser, voor alles van een snell
   koppelingen, een toegankelijkheidscontrole
 - **Past bij jouw manier van werken**: AutoTekst met mappen en zoekfunctie, een werkbalk Snelle
   toegang en een tabblad Favorieten met je eigen opdrachten, en je eigen sjablonen;
-  een zijvenster houdt teksten en sjablonen bij de hand
+  een zijvenster houdt teksten en sjablonen bij de hand; één back-upbestand neemt ze met je
+  instellingen mee naar een andere computer
 - **Controleren**: wijzigingen bijhouden en opmerkingen met reacties in ballonnen in de marge,
   vergelijken en combineren met een ander bestand,
   afdrukbare markeringen, spellingcontrole (Indonesisch, Duits, Engels, Spaans, Frans, Italiaans,

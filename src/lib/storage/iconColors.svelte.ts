@@ -5,7 +5,7 @@
 // is an attribute on <html> that global.css keys off, so every chrome and popover follows.
 
 import { featureOn } from '../features';
-import { prefs } from './prefs';
+import { prefs, onRestored } from './prefs';
 
 const KEY = 'edentext-icon-colors';
 export const ICON_COLOR_MODES = ['colorful', 'monochrome', 'accent'] as const;
@@ -35,3 +35,5 @@ export function applyIconColors(): void {
   if (mode === 'colorful') root.removeAttribute('data-icon-colors');
   else root.setAttribute('data-icon-colors', mode);
 }
+
+onRestored(KEY, () => { current = load(); applyIconColors(); });

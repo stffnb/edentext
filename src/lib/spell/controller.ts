@@ -5,7 +5,7 @@ import { langSlot, loadDocumentLanguage, type DocumentLanguage, type LangSlot } 
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
 import { volatile } from '../storage/docScope';
 import { embedded } from '../embed/mode';
-import { prefs } from '../storage/prefs';
+import { onRestored, prefs } from '../storage/prefs';
 import { hostSettled } from '../storage/hostConfig.svelte';
 import { spellingOn } from './spelling.svelte';
 
@@ -15,7 +15,7 @@ const PERSONAL_KEY = 'edentext-user-dictionary';
 // the reader's own list, kept in the frame's namespace (prefs.ts).
 export const personalDictionary = embedded || !volatile;
 
-function loadPersonal(): string[] {
+export function loadPersonal(): string[] {
   if (!personalDictionary) return [];
   try {
     const raw = prefs.getItem(PERSONAL_KEY);
@@ -48,6 +48,13 @@ class SpellController {
     if (typeof window !== 'undefined') {
       void this.setLanguage(loadDocumentLanguage());
     }
+    onRestored(PERSONAL_KEY, () => {
+      for (const word of loadPersonal()) {
+        this.personal.add(word);
+        for (const c of this.checkers.values()) c?.add(word);
+      }
+      this.notify();
+    });
   }
 
   getLanguage(): DocumentLanguage {

@@ -8,7 +8,7 @@ import { loadRetention } from './docScope';
 import { relocation, samePath, type FolderPath } from './folders';
 import { templateOffer, templatesEnabled } from './hostConfig.svelte';
 import {
-  OWN_TEMPLATES_DB, addTemplateFolder, copyTemplate, deleteTemplate, moveTemplate, moveTemplateFolder, putTemplate, readTemplateLibrary, renameTemplate,
+  OWN_TEMPLATES_DB, addTemplateFolder, keepTemplateFolders, copyTemplate, deleteTemplate, moveTemplate, moveTemplateFolder, putTemplate, readTemplateLibrary, renameTemplate,
   type OwnTemplate, type OwnTemplateDraft, type Refusal, type Stored,
 } from './ownTemplates';
 import { moveFolded } from './textLibrary.svelte';
@@ -68,6 +68,7 @@ export const renameOwnTemplate = (id: string, name: string): Promise<Refusal | n
 export const deleteOwnTemplate = (id: string): Promise<Refusal | null> => change(() => deleteTemplate(id), (why) => !why);
 export const moveOwnTemplate = (id: string, folder: FolderPath): Promise<Refusal | null> => change(() => moveTemplate(id, folder), (why) => !why);
 export const addOwnFolder = (path: FolderPath): Promise<Refusal | null> => change(() => addTemplateFolder(path), (why) => !why);
+export const keepOwnFolders = (paths: readonly FolderPath[]): Promise<Refusal | null> => change(() => keepTemplateFolders(paths), (why) => !why);
 /** As `moveFolder` for AutoText: null deletes the folder, and what it holds moves one level up. */
 export async function moveOwnFolder(from: FolderPath, to: FolderPath | null): Promise<Refusal | null> {
   const move = relocation(folders, from, to ?? from.slice(0, -1));
