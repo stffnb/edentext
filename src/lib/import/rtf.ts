@@ -4,6 +4,7 @@
 // lists, tables, pictures, links, notes, headers and footers and the page. DOM-free, one pass
 // over the control words (docs/architecture/text-formats.md, Opening RTF).
 
+import { isAllowedUri } from '@tiptap/extension-link';
 import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
@@ -924,7 +925,7 @@ class Reader {
       const target = /"([^"]*)"/.exec(instr.replace(/\\l\s+"[^"]*"/, ''))?.[1] ?? /^HYPERLINK\s+([^\s"\\]\S*)/i.exec(instr)?.[1] ?? '';
       const anchor = /\\l\s+"([^"]*)"/.exec(instr)?.[1];
       const href = (target.replace(/^"|"$/g, '') || '') + (anchor ? `#${anchor}` : '');
-      if (href) g.link = href;
+      if (href && isAllowedUri(href)) g.link = href;
     } else if (/^EQ\s.*\\o\\ad\(\\s\\up/i.test(instr)) {
       // Text with its reading over it: `EQ … \\o\\ad(\\s\\up N(reading),text)`.
       const ruby = /\\s\\up\s*\d+\s*\((.*?)\)\s*[,;](.*)\)\s*$/s.exec(instr);

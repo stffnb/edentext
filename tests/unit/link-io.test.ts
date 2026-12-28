@@ -6,6 +6,7 @@ import { Editor } from '@tiptap/core';
 import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
 import { buildDocx } from '../../src/lib/export/docx';
+import { importRtf } from '../../src/lib/import/rtf';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { docWith, openAndSave } from '../docxAudit';
@@ -67,6 +68,11 @@ describe('a link with a scheme the editor never opens is dropped on import', () 
   it('through ODT', async () => {
     const back = importOdt(await buildOdt(doc as any, margins, 'portrait')).content as unknown as N;
     expect(links(back)).toEqual(['https://example.com', '#top']);
+  });
+  it('from RTF', () => {
+    const field = (to: string) => `{\\field{\\*\\fldinst HYPERLINK "${to}"}{\\fldrslt go}}`;
+    const rtf = `{\\rtf1 ${field('javascript:alert(1)')}${field('https://example.com')}\\par}`;
+    expect(links(importRtf(new TextEncoder().encode(rtf)).content as unknown as N)).toEqual(['https://example.com']);
   });
   it('through DOCX', async () => {
     const back = importDocx(await buildDocx(doc as any, margins, 'portrait')).content as unknown as N;
