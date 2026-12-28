@@ -20,6 +20,7 @@
   import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../editor/extensions/tableFormula';
   import type { CellFormat } from '../utils/cellFormat';
   import type { ChapterStart } from '../utils/chapterField';
+  import { ReachHold, type Reach } from './reachHold';
   import TableToolbar from './TableToolbar.svelte';
   import type { Span } from './toolbar/island';
   import { domCellAround } from '../editor/extensions/tableColumnResize';
@@ -185,7 +186,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ...extraHfSections,
   ]));
 
+  // The heading that opens a page, for a page held for it (`reachHold`).
+  let openingHeadings = new Map<number, HTMLElement>();
   function collectChapterStarts(): ChapterStart[] {
+    openingHeadings = new Map();
     if (!editor || editor.isDestroyed) return [];
     const vm = readVerticalMargins(editor.view.dom as HTMLElement);
     const out: ChapterStart[] = [];
@@ -200,6 +204,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       // Nothing above the heading on its page (within half a line): the page's running
       // head counts it, a heading below other content only counts from the next page.
       const atTop = top - vm.grid.contentTopOf(page) < 10;
+      if (atTop && !openingHeadings.has(page)) openingHeadings.set(page, el);
       const number = numbers.get(pos);
       out.push({ page, level: (node.attrs.level as number) ?? 1, text, atTop,
         ...(number?.label ? { number: number.label.trim(), plain: number.parts.join('.') } : {}) });
@@ -493,9 +498,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
   let sectionNumbering = $derived(looks?.some((l) => l.lineNumbering !== lineNumbering) ? looks.map((l) => l.lineNumbering) : null);
 
-  // What those pages' body text has to clear, "page|top|bottom", where it is not what
-  // the page's section reserves anyway: its margin, or its own zone where that reaches further.
-  let pageReach = $derived(hfPageZones.map((z) => {
+  // What a page's section reserves: its margin, or its own zone where that reaches further.
+  const reachBand = (page: number): Reach => {
+    const i = pageBoxes[page - 1]?.section ?? 0;
+    const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
+    const band = sectionReaches[Math.min(i, sectionReaches.length - 1)];
+    return first ? [band[0], band[2]] : [band[1], band[3]];
+  };
+  // What the body text of the pages in `hfPageZones` has to clear instead.
+  let ownReach = $derived(new Map(hfPageZones.map((z): [number, Reach] => {
     const i = pageBoxes[z.page - 1]?.section ?? 0;
     const s = i > 0 ? extraHfSections[i - 1] : null;
     const first = z.page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
@@ -503,9 +514,19 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
     const top = pushed(Math.max(cmToPx(m.top), z.headerPx ? cmToPx(d.header) + z.headerPx : 0), i, z.header);
     const bottom = Math.max(cmToPx(m.bottom), z.footerPx ? pushed(cmToPx(d.footer) + z.footerPx, i, z.footer) : 0);
-    const band = sectionReaches[Math.min(i, sectionReaches.length - 1)];
-    const own = [reachPx(top), reachPx(bottom)];
-    return own[0] === band[first ? 0 : 1] && own[1] === band[first ? 2 : 3] ? '' : [z.page, ...own].join('|');
+    return [z.page, [reachPx(top), reachPx(bottom)]];
+  })));
+  // The same for every page, where the layout changes what a page's zones show and so their height.
+  let everyReach = $derived(wantsChapters || ownReach.size
+    ? pageBoxes.map((_, i) => ownReach.get(i + 1) ?? reachBand(i + 1)) : []);
+  // Pages that keep the room a chapter's name took while its heading stood at their foot.
+  const reachHold = new ReachHold();
+  let heldReach = $state.raw<ReadonlyMap<number, Reach>>(new Map());
+  // "page|top|bottom" where that is not the section's.
+  let pageReach = $derived([...new Set([...ownReach.keys(), ...heldReach.keys()])].map((page) => {
+    const band = reachBand(page), own = ownReach.get(page) ?? band, held = heldReach.get(page) ?? own;
+    const reach = [Math.max(own[0], held[0]), Math.max(own[1], held[1])];
+    return page > pageBoxes.length || (reach[0] === band[0] && reach[1] === band[1]) ? '' : [page, ...reach].join('|');
   }).filter(Boolean).join(','));
 
   // The page the rulers measure: the edited zone's, else the caret's, wherever the view
@@ -679,19 +700,50 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // for answers the last one: forced, two layouts implying each other would never be told a cycle.
   let reachRecalcRaf = 0;
   let reachZones: unknown[] = [];
+  let heldAnew = false;
   $effect(() => {
     void pageReach;
     const ed = editor;
     if (!ed) return;
-    const zones = untrack(() => [headerDoc, headerFirstDoc, headerEvenDoc, footerDoc, footerFirstDoc, footerEvenDoc, extraHfSections]);
-    const answer = zones.every((z, i) => z === reachZones[i]);
-    reachZones = zones;
+    const zones = untrack(() => [headerDoc, headerFirstDoc, headerEvenDoc, footerDoc, footerFirstDoc, footerEvenDoc, extraHfSections,
+      pageMargins, hfDistances, pageFormat, orientation, differentFirstPage, differentOddEven, styleSheet()]);
+    if (!zones.every((z, i) => z === reachZones[i])) {
+      if (reachHold.clear()) heldReach = reachHold.pages;
+      reachZones = zones;
+      heldAnew = true;
+    }
     cancelAnimationFrame(reachRecalcRaf);
     reachRecalcRaf = requestAnimationFrame(() => {
+      if (ed.isDestroyed) return;
+      // The pass may have come to rest on a layout asking for another reach.
+      meetReaches();
+      const answer = !heldAnew;
+      heldAnew = false;
       const tr = ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true);
       ed.view.dispatch(answer ? tr.setMeta(LAYOUT_ANSWER, true) : tr);
     });
   });
+
+  // The edits so far, one's own and other clients'; and the reader's inputs, as a setting
+  // changed there and back is no circle.
+  let inputs = 0;
+  const editCount = (): string => {
+    const at = editor && pageBreakKey.getState(editor.state);
+    return `${at?.edit} ${at?.remote}`;
+  };
+  function meetReaches(): void {
+    if (!reachHold.meet(everyReach, `${editCount()} ${inputs}`)) return;
+    heldReach = reachHold.pages;
+    heldAnew = true;
+  }
+  // The heading opening the page after `page` that would stand on `page` with this reach.
+  function waitingHeading(page: number, [top, bottom]: Reach): string | null {
+    const el = openingHeadings.get(page + 1), spacer = el?.previousElementSibling as HTMLElement | null | undefined;
+    if (!el || spacer?.dataset.pageBreakSpacer === undefined) return null;
+    const next = everyReach[page] ?? reachBand(page + 1);
+    const room = spacer.offsetHeight - PAGE_GAP - next[0] - bottom + (heldReach.get(page)?.[0] ?? top) - top;
+    return el.offsetHeight <= room + 1 ? el.textContent : null;
+  }
 
   // Leaving the pages or coming back: the pass drops or places every spacer, and a zone
   // being edited closes, as there is no page to show it on.
@@ -1704,6 +1756,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 
   function onPageCount(e: Event) {
+    // Still the reaches this layout was measured with: its own answer follows below.
+    meetReaches();
     const detail = (e as CustomEvent<{ numPages: number; docHeight?: number; tableBreakBands?: TableBreakBand[]; sectionStartPages?: number[]; sharedStarts?: number[]; blankPages?: number[] }>).detail;
     numPages = detail.numPages;
     if (typeof detail.docHeight === 'number') docHeightDoc = detail.docHeight;
@@ -1714,6 +1768,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const blank = detail.blankPages ?? [];
     if (blank.join() !== blankPages.join()) blankPages = blank;
     refreshChapterStarts();
+    if (heldReach.size && reachHold.check(editCount(), everyReach, waitingHeading)) heldReach = reachHold.pages;
     // The document height changed → resize the scaled scroll footprint.
     recomputeScaledSize();
     updateCurrentPage();
@@ -2428,7 +2483,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 </script>
 
-<svelte:window onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)} />
+<svelte:window onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)}
+  onkeydowncapture={() => { inputs++; }} onpointerdowncapture={() => { inputs++; }} />
 
 <div class="editor-panes" class:grid={multiPage} bind:this={panesEl}>
   {#if multiPage}

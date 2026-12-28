@@ -308,6 +308,82 @@ export async function chapterNames(browser, port, check, pageErrors) {
   }
 }
 
+// A heading at a page's foot whose title makes that page's footer grow until it has no room there:
+// it stands on the next page, no text under the footer, one pass an edit; and after any edit the
+// pages are those a fresh start gives, so none keeps room its footer no longer takes.
+export async function titleAtPageFoot(browser, port, check, pageErrors) {
+  const heading = (text) => ({ type: 'heading', attrs: { level: 1 }, content: [t(text)] });
+  const footer = { type: 'doc', content: [1, 2, 3].map(() => p([{ type: 'chapterField', attrs: { level: 1 } }])) };
+  const content = [heading('short'), ...plain(141), heading(`long ${words(25)}`), ...plain(4), heading('next'), ...plain(150)];
+  const { page, close } = await opened(browser, port, pageErrors, 'title at a page foot', content, { 'edentext-footer': JSON.stringify(footer) });
+  // The page each heading stands on, how many blocks each page holds, and how far text runs
+  // under a footer or a footer past its sheet.
+  const layout = () => page.evaluate(() => {
+    const root = document.querySelector('.tiptap-host .tiptap'), rect = (e) => e.getBoundingClientRect();
+    const sheets = [...document.querySelectorAll('.page-sheet')].map(rect);
+    const blocks = [...root.querySelectorAll(':scope > p, :scope > h1')];
+    const pageOf = (b) => sheets.filter((s) => rect(b).top + 1 >= s.top).length;
+    let over = 0;
+    for (const f of document.querySelectorAll('.hf-layer .hf-footer .tiptap')) {
+      const { top } = rect(f), sheet = sheets.find((s) => top > s.top && top < s.bottom);
+      for (const b of blocks) if (rect(b).top < top && rect(b).bottom > top) over = Math.max(over, rect(b).bottom - top);
+      for (const el of f.querySelectorAll('[data-page-field]')) over = Math.max(over, rect(el).right - sheet.right);
+    }
+    const held = {};
+    for (const b of blocks) held[pageOf(b)] = (held[pageOf(b)] ?? 0) + 1;
+    return { heads: blocks.filter((b) => b.tagName === 'H1').map(pageOf).join(), blocks: Object.values(held).join(), over: Math.round(over) };
+  });
+  const edit = async (fn, wait = 1200) => {
+    const passes = await page.evaluate(async ([code, ms]) => {
+      const ed = document.querySelector('.tiptap-host .tiptap').editor;
+      const at = [];
+      ed.state.doc.forEach((node, pos) => { if (node.type.name === 'heading') at.push([pos, pos + node.nodeSize]); });
+      let count = 0;
+      const seen = ({ transaction }) => { if (Object.keys(transaction.meta).some((k) => k.startsWith('pageBreaks'))) count++; };
+      ed.on('transaction', seen);
+      new Function('ed', 'at', code)(ed, at);
+      await new Promise((r) => setTimeout(r, ms));
+      ed.off('transaction', seen);
+      return count;
+    }, [fn, wait]);
+    await settle(page, true, 30_000, 800);
+    return passes;
+  };
+  try {
+    const first = await layout();
+    check(first.heads === '1,4,4' && first.over <= 1, `a heading whose title grows the footer over it opens the next page, no text under a footer (${JSON.stringify(first)})`);
+    // The pass that checks a typed letter comes in the pause after it.
+    const typed = [await edit('ed.view.dispatch(ed.state.tr.insertText("x", 12))', 2500), await edit('ed.view.dispatch(ed.state.tr.delete(12, 13))', 2500)];
+    check(typed.every((n) => n === 1), `typing elsewhere lays the pages out once (${typed.join()} passes)`);
+    const line = "ed.schema.nodes.paragraph.create(null, ed.schema.text('more'))";
+    for (const [name, code] of [
+      ['lines above it that leave it no room anyway', `ed.view.dispatch(ed.state.tr.insert(at[1][0], [${line}, ${line}, ${line}]))`],
+      ['taking them away', 'ed.commands.undo()'],
+      ['a shorter title', 'ed.view.dispatch(ed.state.tr.delete(at[1][0] + 5, at[1][1] - 1))'],
+      ['its old title', 'ed.commands.undo()'],
+      ['taking the heading away', 'ed.view.dispatch(ed.state.tr.delete(at[1][0], at[1][1]))'],
+      ['bringing it back', 'ed.commands.undo()'],
+    ]) {
+      await edit(code);
+      const edited = await layout();
+      await page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; window.__was = ed.getJSON(); });
+      const fresh = await opened(browser, port, pageErrors, `title at a page foot, ${name}`, (await page.evaluate(() => window.__was)).content, { 'edentext-footer': JSON.stringify(footer) });
+      const again = await fresh.page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top), held = {};
+        for (const b of document.querySelectorAll('.tiptap-host .tiptap > p, .tiptap-host .tiptap > h1')) {
+          const n = sheets.filter((s) => b.getBoundingClientRect().top + 1 >= s).length;
+          held[n] = (held[n] ?? 0) + 1;
+        }
+        return Object.values(held).join();
+      });
+      await fresh.close();
+      check(edited.over <= 1 && edited.blocks === again, `${name} gives the pages of a fresh start (${JSON.stringify(edited)}, fresh ${again})`);
+    }
+  } finally {
+    await close();
+  }
+}
+
 // A frame taller than a page is cut at the end of its text area and what follows opens the next
 // page; a box over the text that would run off its sheet moves up.
 export async function belowFrames(browser, port, check, pageErrors) {
@@ -674,6 +750,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await belowFrames(browser, port, check, pageErrors);
     await leadingFrames(browser, port, check, pageErrors);
     await runningTitles(browser, port, check, pageErrors);
+    await titleAtPageFoot(browser, port, check, pageErrors);
   await chapterNames(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
