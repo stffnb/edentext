@@ -825,7 +825,8 @@ export class DocxStyles {
   }
 
   // w:numId and w:ilvl each inherit along the w:basedOn chain on their own; a level the
-  // chain leaves open is the one whose w:pStyle names the style, else level 0.
+  // chain leaves open is the one whose w:pStyle names the style, else level 0. Word
+  // numbers nothing from a style whose level is linked to another one outside the chain.
   styleNumPr(styleId: string | null | undefined): { numId: number; ilvl: number } | null {
     let numId: number | undefined, ilvl: number | undefined;
     const seen = new Set<string>();
@@ -838,6 +839,8 @@ export class DocxStyles {
     if (ilvl == null) {
       for (let l = 0; l < 9 && styleId; l++) if (this.level(numId, l).pStyle === styleId) ilvl = l;
     }
+    const linked = this.level(numId, ilvl ?? 0).pStyle;
+    if (linked && !seen.has(linked) && this.base.paraStyleNames.has(linked)) return null;
     return { numId, ilvl: ilvl ?? 0 };
   }
 

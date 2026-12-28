@@ -241,13 +241,15 @@ describe('chapter numbering', () => {
     const files = unzipSync(await buildDocx(mixed(MIXED.map(([l]) => [l, null])) as never, PAGE, 'portrait', undefined, undefined, 'A4', styles));
     const numId = /<w:numId w:val="(\d+)"/.exec(strFromU8(files['word/styles.xml']))![1];
     const style = (id: string, level: number, numPr: string) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="Heading${level}"/><w:pPr><w:numPr>${numPr}</w:numPr><w:outlineLvl w:val="${level - 1}"/></w:pPr></w:style>`;
-    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('</w:styles>', `${style('Plain1', 1, '<w:numId w:val="0"/>')}${style('Deeper', 2, '<w:ilvl w:val="2"/>')}</w:styles>`));
+    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('</w:styles>', `${style('Plain1', 1, '<w:numId w:val="0"/>')}</w:styles>`));
     const p = (id: string, numPr: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/>${numPr && `<w:numPr>${numPr}</w:numPr>`}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
     const own = (ilvl: number) => `<w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/>`;
-    const body = [p('Plain1', ''), p('Heading1', ''), p('Heading2', own(1)), p('Heading2', '<w:ilvl w:val="0"/><w:numId w:val="0"/>'), p('Heading2', ''), p('Heading3', own(2)), p('Deeper', ''), p('Heading1', '<w:numId w:val="0"/>'), p('Heading2', ''), p('Heading1', ''), p('Heading2', '')].join('');
+    const body = [p('Plain1', ''), p('Heading1', ''), p('Heading2', own(1)), p('Heading2', '<w:ilvl w:val="0"/><w:numId w:val="0"/>'), p('Heading2', ''), p('Heading3', own(2)), p('Heading2', own(2)), p('Heading1', '<w:numId w:val="0"/>'), p('Heading2', ''), p('Heading1', ''), p('Heading2', '')].join('');
     files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:p>[\s\S]*(?=<w:sectPr)/, body));
     const back = importDocx(zipSync(files));
     expect(labelsOf(back.content, back.styles!.outline!)).toEqual(MIXED_LABELS);
+    // Level 2 is the clause style's own, as Word links it.
+    files['word/numbering.xml'] = strToU8(strFromU8(files['word/numbering.xml']).replace('<w:pStyle w:val="Heading2"/>', '<w:pStyle w:val="Clause"/>'));
     const read = (styles: (xml: string) => string, body: string) => {
       const doc = importDocx(zipSync({ ...files, 'word/styles.xml': strToU8(styles(strFromU8(files['word/styles.xml']))), 'word/document.xml': strToU8(strFromU8(files['word/document.xml']).replace(/<w:p>[\s\S]*(?=<w:sectPr)/, body)) }));
       return labelsOf(doc.content, doc.styles!.outline!);
@@ -257,6 +259,59 @@ describe('chapter numbering', () => {
     expect(read(bare, [p('Heading2', ''), p('Heading1', ''), p('Heading2', ''), p('Heading1', '')].join(''))).toEqual(['', '1', '', '2']);
     // A level that another list's style holds, but no heading uses, goes to the one the headings use.
     expect(read((xml) => bare(xml).replace('</w:styles>', `${style('Clause', 1, '<w:ilvl w:val="1"/>')}</w:styles>`), [p('Heading1', ''), p('Clause', ''), p('Clause', ''), p('Heading1', ''), p('Clause', '')].join(''))).toEqual(['1', '1.1', '1.2', '2', '2.1']);
+  });
+
+  // What Word for Mac prints for these styles; `links`: the style each level names in w:pStyle.
+  const wordDocx = (body: [style: string, numPr?: string][], links = ['Heading1', 'Heading2', 'Heading3']) => {
+    const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const num = (ilvl: number | null, numId: number | null) => `<w:numPr>${ilvl == null ? '' : `<w:ilvl w:val="${ilvl}"/>`}${numId == null ? '' : `<w:numId w:val="${numId}"/>`}</w:numPr>`;
+    const style = (id: string, name: string, base: string, ppr: string) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${base && `<w:basedOn w:val="${base}"/>`}<w:pPr>${ppr}</w:pPr></w:style>`;
+    const levels = Array.from({ length: 9 }, (_, i) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>${links[i] ? `<w:pStyle w:val="${links[i]}"/>` : ''}<w:lvlText w:val="${Array.from({ length: i + 1 }, (_, l) => `%${l + 1}`).join('.')}"/><w:lvlJc w:val="left"/></w:lvl>`).join('');
+    return zipSync({
+      'word/numbering.xml': strToU8(`<w:numbering ${w}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${levels}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`),
+      'word/styles.xml': strToU8(`<w:styles ${w}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${[0, 1, 2].map((l) => style(`Heading${l + 1}`, `heading ${l + 1}`, 'Normal', `${num(l, 1)}<w:outlineLvl w:val="${l}"/>`)).join('')}`
+        + style('Deep', 'Deep', 'Heading1', num(2, null)) + style('DeepBoth', 'Deep Both', 'Heading2', num(2, 1))
+        + style('Same', 'Same', 'Heading2', '') + style('SameSaid', 'Same Said', 'Heading2', num(1, 1))
+        + `${style('Item', 'Item', 'Normal', num(1, 1))}</w:styles>`),
+      'word/document.xml': strToU8(`<w:document ${w}><w:body>${body.map(([id, own]) => `<w:p><w:pPr><w:pStyle w:val="${id}"/>${own ?? ''}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`).join('')}</w:body></w:document>`),
+    });
+  };
+  const again = async (d: { content: unknown; styles?: unknown }) => [
+    importDocx(await buildDocx(d.content as never, PAGE, 'portrait', undefined, undefined, 'A4', d.styles as never)),
+    importOdt(await buildOdt(d.content as never, PAGE, 'portrait', undefined, null, 'A4', d.styles as never)),
+  ].map((r) => labelsOf(r.content, r.styles!.outline!));
+
+  it('gives no number to a DOCX style on a level linked to another style', async () => {
+    const body: [string, string?][] = [['Heading1'], ['Heading2'], ['Deep'], ['Heading3'], ['DeepBoth'], ['Same'], ['SameSaid'], ['Deep', '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr>']];
+    const read = importDocx(wordDocx(body)), labels = ['1', '1.1', '', '1.1.1', '', '1.2', '1.3', '1.4'];
+    expect(labelsOf(read.content, read.styles!.outline!)).toEqual(labels);
+    expect(await again(read)).toEqual([labels, labels]);
+    // A level linked to nothing, or to a style the file lacks, numbers whichever style names it.
+    for (const links of [[], ['Heading1', 'Heading2', 'Gone']]) {
+      const free = importDocx(wordDocx(body, links));
+      expect(labelsOf(free.content, free.styles!.outline!)).toEqual(['1', '1.1', '1.1.1', '1.1.2', '1.1.3', '1.2', '1.3', '1.4']);
+    }
+  });
+
+  it('makes no list item of a DOCX style on a level linked to another style', () => {
+    const types = (links?: string[]) => importDocx(wordDocx([['Item']], links)).content.content!.map((n) => n.type);
+    expect(types()).toEqual(['paragraph']);
+    expect(types([])).toEqual(['orderedList']);
+  });
+
+  it('shows the levels no heading stands on in the DOCX label that names them', async () => {
+    const deep = '<w:numPr><w:ilvl w:val="5"/><w:numId w:val="1"/></w:numPr>';
+    const read = importDocx(wordDocx([['Heading1'], ['Heading1', deep], ['Heading1', deep], ['Heading1']])), labels = ['1', '1.1.1.1.1.1', '1.1.1.1.1.2', '2'];
+    expect(labelsOf(read.content, read.styles!.outline!)).toEqual(labels);
+    expect(await again(read)).toEqual([labels, labels]);
+    const rtf = importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(read.content), { widthCm: 21, heightCm: 29.7, margins: PAGE }, { title: 'T' }, read.styles!)));
+    expect(labelsOf(rtf.content, rtf.styles!.outline!)).toEqual(labels);
+    // Chapters without a number stand at the start in their sections' labels.
+    const files = unzipSync(wordDocx([['Heading1'], ['Heading2'], ['Heading1'], ['Heading2']], ['', 'Heading2']));
+    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace(/<w:numPr><w:ilvl w:val="0"\/>.*?<\/w:numPr>/, ''));
+    const bare = importDocx(zipSync(files));
+    expect(labelsOf(bare.content, bare.styles!.outline!)).toEqual(['', '1.1', '', '1.2']);
+    expect(await again(bare)).toEqual([['', '1.1', '', '1.2'], ['', '1.1', '', '1.2']]);
   });
 
   it('names the outline in an ODT style under a heading\'s that numbered chapters wear', async () => {

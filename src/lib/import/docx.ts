@@ -2262,8 +2262,6 @@ const W14_OFFS = ['textOutline', 'textShadow', 'textGlow'] as const;
 // (w:numPr on the style, w:pStyle in the level). Level N is whatever "Heading N" uses.
 function outlineFromDocx(ctx: Ctx, used: { numId: number; ilvl: number }[]): OutlineNumbering | null {
   const styleOf = new Map([...ctx.styles.namedParagraphStyles().keys()].map((id) => [ctx.styles.headingStyleLevel(id), id]));
-  const out: OutlineNumbering = [];
-  let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
     const styleId = styleOf.get(level) ?? `Heading${level}`;
     const styleNp = ctx.styles.styleNumPr(styleId);
@@ -2271,7 +2269,17 @@ function outlineFromDocx(ctx: Ctx, used: { numId: number; ilvl: number }[]): Out
     // A level no heading counts on gives way to one of the chapters' list that some do.
     if (!np || !used.some((u) => sameNum(u, np, ctx))) np = used.find((u) => u.ilvl === level - 1 && ctx.outlineNums.some((o) => sameNum(o, { ...u, ilvl: o?.ilvl ?? 0 }, ctx))) ?? np;
     ctx.outlineNums[level - 1] = np;
-    const def = np ? outlineLevelFromDocx(np, level, out, ctx) : null;
+  }
+  // A level no heading counts on still stands in the labels of the deeper ones that name it.
+  const own = [...ctx.outlineNums], out: OutlineNumbering = [];
+  let numbered = false;
+  for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
+    const np = own[level - 1], named = (o: typeof np, i: number) => !!o && o.ilvl === i && i >= level
+      && used.some((u) => sameNum(u, o, ctx)) && !!ctx.styles.level(o.numId, i).lvlText?.includes(`%${level}`);
+    const over = np ? null : own.find(named), at = over ? { numId: over.numId, ilvl: level - 1 } : np;
+    let def = at ? outlineLevelFromDocx(at, level, out, ctx) : null;
+    if (over && def?.format === 'none') def = null;
+    if (over && def) ctx.outlineNums[level - 1] = at;
     if (def) numbered = true;
     out.push(def ?? { ...DEFAULT_OUTLINE_LEVEL });
   }

@@ -1247,6 +1247,11 @@ class Reader {
     for (const { list } of listed) {
       if (!picked[list.level] && !picked.some((p) => p && id(p) === id(list)) && picked.some((p) => p?.key === list.key)) picked[list.level] = list;
     }
+    // A level no heading stands on still shows in the labels of the deeper ones that name it.
+    for (let i = 0; i < 9; i++) {
+      const below = picked[i] ? null : picked.find((p, k) => p?.level === k && k > i && chainLevels(p.shown ?? '').includes(i + 1))?.atLevel?.(i);
+      if (below && !below.bullet && below.fixed == null) picked[i] = below;
+    }
     picked.forEach((l, i) => { if (l) this.chapterLevel(i + 1, l); });
     // The lists headings count in apart from the chapters', behind those levels.
     const keys = new Set(picked.map((p) => p?.key));
