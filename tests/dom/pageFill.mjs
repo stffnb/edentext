@@ -8,7 +8,7 @@
 // Blocks longer than a page fill their own section's text area on every page, also below a
 // break of their own or with text beside a frame, and leave the notes their room. A frame
 // longer than a page is cut at its end and what follows opens the next; a word broken over a page end keeps its hyphen.
-// A block opening with a frame shows every line. A page's running title is its own. A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
+// A block opening with a frame shows every line. A page's running title is its own, and leaves the text its room. A tall picture goes in at a size that fits. A table row over pages shows every line and starts where one fits.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/pageFill.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -279,6 +279,30 @@ export async function runningTitles(browser, port, check, pageErrors) {
     });
     check(got.titles.every((n) => n === 'short') && got.ends[0] > 0 && new Set(got.ends).size === 1 && got.passes.every((n) => n === 1),
       `the page before a long heading keeps its own running title and its end through edits, one pass each (${JSON.stringify(got)})`);
+  } finally {
+    await close();
+  }
+}
+
+// A chapter's name behind a right tab stop stays on the line it fits; and a heading opening a page
+// whose section has a bigger top margin than the document names that page's header.
+export async function chapterNames(browser, port, check, pageErrors) {
+  const heading = (text, attrs = {}) => ({ type: 'heading', attrs: { level: 1, ...attrs }, content: [t(text)] });
+  const field = { type: 'chapterField', attrs: { level: 1 } }, zone = (...content) => ({ type: 'doc', content });
+  const header = zone(p([field])), footer = zone(p([t('1\t\t'), field, t('\t ')], { tabStops: '8.5c;17r' }));
+  const { page, close } = await opened(browser, port, pageErrors, 'chapter names',
+    [heading('Genesis 1'), ...plain(3), heading('Exodus 20', { breakBefore: 'page', sectionBreak: true }), ...plain(3)], {
+      'edentext-header': JSON.stringify(header), 'edentext-footer': JSON.stringify(footer),
+      'edentext-hf-sections': JSON.stringify([{ header, footer, margins: { top: 6, bottom: 2, left: 2, right: 2 } }]),
+    });
+  try {
+    const got = await page.evaluate(() => {
+      const zones = (kind) => [...document.querySelectorAll(`.hf-layer .${kind}`)];
+      return { heads: zones('hf-header').map((z) => z.textContent.trim()),
+        lines: zones('hf-footer').map((z) => new Set([...z.querySelector('[data-page-field]').getClientRects()].map((r) => Math.round(r.top))).size) };
+    });
+    check(got.heads.join() === 'Genesis 1,Exodus 20' && got.lines.join() === '1,1',
+      `a chapter's name stays on its tab's line, and a heading below a bigger margin opens its page (${JSON.stringify(got)})`);
   } finally {
     await close();
   }
@@ -650,6 +674,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await belowFrames(browser, port, check, pageErrors);
     await leadingFrames(browser, port, check, pageErrors);
     await runningTitles(browser, port, check, pageErrors);
+  await chapterNames(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);

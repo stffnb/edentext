@@ -1479,6 +1479,10 @@
   .hf-zone :global([data-page-field]) {
     white-space: pre;
   }
+  /* A chapter's name wraps like any text; inherited, as measuring a tab turns wrapping off. */
+  .hf-zone :global([data-page-field='chapter']) {
+    white-space: inherit;
+  }
 
   .hf-bar {
     position: absolute;

@@ -45,7 +45,7 @@ import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4669,6 +4669,7 @@ try {
     await belowFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `below frames threw: ${err.message ?? err}`));
     await leadingFrames(browser, PORT, check, pageErrors).catch((err) => check(false, `leading frames threw: ${err.message ?? err}`));
     await runningTitles(browser, PORT, check, pageErrors).catch((err) => check(false, `running titles threw: ${err.message ?? err}`));
+    await chapterNames(browser, PORT, check, pageErrors).catch((err) => check(false, `chapter names threw: ${err.message ?? err}`));
     await hiddenBoxText(browser, PORT, check, pageErrors).catch((err) => check(false, `hidden box text threw: ${err.message ?? err}`));
     await emptyPaper(browser, PORT, check, pageErrors).catch((err) => check(false, `empty paper threw: ${err.message ?? err}`));
     await tallRowInColumns(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row in columns threw: ${err.message ?? err}`));

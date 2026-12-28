@@ -199,7 +199,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       const page = vm.grid.pageAt(top);
       // Nothing above the heading on its page (within half a line): the page's running
       // head counts it, a heading below other content only counts from the next page.
-      const atTop = top - (vm.grid.topOf(page) + vm.top) < 10;
+      const atTop = top - vm.grid.contentTopOf(page) < 10;
       const number = numbers.get(pos);
       out.push({ page, level: (node.attrs.level as number) ?? 1, text, atTop,
         ...(number?.label ? { number: number.label.trim(), plain: number.parts.join('.') } : {}) });
@@ -624,6 +624,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
     s.setProperty('--pb-section-reach', sectionReach);
     s.setProperty('--pb-zone-holes', hfZoneHoles);
     s.setProperty('--pb-page-reach', pageReach);
+  });
+  // A pass names the pages sections open on before the grid above has them: read against the old
+  // one, a heading opening such a page counted as standing below other content.
+  $effect(() => {
+    void [sectionStartPages, sharedStarts, sectionReaches];
+    refreshChapterStarts();
   });
 
   // Nudge the pageBreaks plugin to recompute with the new content area. The dispatch
