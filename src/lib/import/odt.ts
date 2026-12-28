@@ -353,8 +353,9 @@ function pictureMark(zone: Element, resolver: StyleResolver, ctx: Ctx): PageMark
     const href = frame.getElementsByTagNameNS(NS.draw, 'image')[0]?.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
     const widthPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'width')) ?? 0, heightPt = lengthToPt(frame?.getAttributeNS(NS.svg, 'height')) ?? 0;
     // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
-    const original = href ? keptPictureOf(ctx.files[href], href) : null;
-    const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('Image', widthPt / 0.75, heightPt / 0.75));
+    const drawn = href ? loadImageDataUrl(href, ctx) : null;
+    const original = href ? keptPictureOf(ctx.files[href], href, !!drawn) : null;
+    const src = drawn || (original && placeholderImage('Image', widthPt / 0.75, heightPt / 0.75));
     if (!src) continue;
     const mode = resolver.graphicProps(frame.getAttributeNS(NS.draw, 'style-name'))['draw:color-mode'];
     const cm = href && ctx.files[href] ? imageSizeCm(ctx.files[href]) : null;
@@ -791,24 +792,27 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   if (!src) {
     // The frame still occupies its box, so an undrawable picture comes in as a
     // placeholder of that size rather than collapsing the layout around it.
-    if (wCm == null || hCm == null) {
+    // One without a size (relative to the text, say) takes the picture's own, or an inch.
+    const own = href && ctx.files[href] ? imageSizeCm(ctx.files[href]) ?? { w: 2.54, h: 2.54 } : null;
+    const w = wCm ?? own?.w, h = hCm ?? own?.h;
+    if (w == null || h == null) {
       ctx.warnings.add(href ? WARN.imagesSkipped : WARN.drawingsRemoved);
       return null;
     }
     if (href) ctx.warnings.add(WARN.imagesPlaceholder);
-    src = placeholderImage(href ? 'Image' : 'Object', cmToPx(wCm), cmToPx(hCm));
+    src = placeholderImage(href ? 'Image' : 'Object', cmToPx(w), cmToPx(h));
   }
   const attrs: Record<string, unknown> = { src };
   if (kept) attrs.object = kept;
-  // A metafile shown converted, as a placeholder or by its bitmap fallback is kept as it is.
-  const original = hrefs.map((h) => keptPictureOf(ctx.files[h], h)).find(Boolean);
+  // One shown converted, as a placeholder or by its fallback is kept, the frame's first choice.
+  const original = hrefs.slice(0, hrefs.indexOf(href) + 1).map((h) => keptPictureOf(ctx.files[h], h, !!loadImageDataUrl(h, ctx))).find(Boolean);
   if (original) attrs.original = original;
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   if (hCm != null) attrs.height = framePx(cmToPx(hCm));
   frameAlt(frame, attrs);
   const gp = ctx.resolver.frameGraphicProps(frame.getAttributeNS(NS.draw, 'style-name'));
   // The clip is measured against the frame's own picture, which a fallback only replaces.
-  const crop = clipCrop(gp['fo:clip'], ctx.files[hrefs[0]], ctx.files[href]);
+  const crop = clipCrop(gp['fo:clip'], { w: wCm, h: hCm }, ctx.files[hrefs[0]], ctx.files[href]);
   if (crop) attrs.crop = crop;
   if (kept?.ole) kept.ole.crop = cropKey(crop);
   const mode = colorModeOf(gp['draw:color-mode']);
@@ -841,12 +845,15 @@ function pictureLook(gp: PropMap, attrs: Record<string, unknown>): void {
   }
 }
 
-// fo:clip="rect(top, right, bottom, left)" cuts lengths off the picture at its own size.
-function clipCrop(clip: unknown, ...pictures: (Uint8Array | undefined)[]): Crop | null {
+// fo:clip="rect(top, right, bottom, left)" cuts lengths off the picture at its own size. One
+// of unknown size counts as unscaled: what its frame shows and what is cut off (`foClip`).
+function clipCrop(clip: unknown, frame: { w: number | null; h: number | null }, ...pictures: (Uint8Array | undefined)[]): Crop | null {
   const m = typeof clip === 'string' ? /rect\(([^)]*)\)/.exec(clip) : null;
-  const size = m ? pictures.reduce<ReturnType<typeof imageSizeCm>>((got, b) => got ?? (b ? imageSizeCm(b) : null), null) : null;
-  if (!m || !size) return null;
+  if (!m) return null;
   const [t, r, b, l] = m[1].split(/[\s,]+/).filter(Boolean).map((v) => Math.max(0, lengthToCm(v) ?? 0));
+  const size = pictures.reduce<ReturnType<typeof imageSizeCm>>((got, b) => got ?? (b ? imageSizeCm(b) : null), null)
+    ?? (frame.w && frame.h ? { w: frame.w + l + r, h: frame.h + t + b } : null);
+  if (!size) return null;
   // shares to a millionth: lengths over a size leave float noise in the last digits
   const share = (v: number, of: number) => Math.round((v / of) * 1e6) / 1e6;
   return cropOf({ l: share(l, size.w), t: share(t, size.h), r: share(r, size.w), b: share(b, size.h) });
@@ -5651,8 +5658,9 @@ function listLevelFontName(levelDef: Element | null, resolver?: StyleResolver): 
 function odfPictureBullet(def: Element, ctx: Ctx): PictureBullet | null {
   const href = def.getAttributeNS(NS.xlink, 'href')?.replace(/^\.\//, '');
   // A metafile keeps its own bytes; one that cannot be drawn shows as a placeholder.
-  const original = href ? keptPictureOf(ctx.files[href], href) : null;
-  const src = (href && loadImageDataUrl(href, ctx)) || (original && placeholderImage('', 16, 16));
+  const drawn = href ? loadImageDataUrl(href, ctx) : null;
+  const original = href ? keptPictureOf(ctx.files[href], href, !!drawn) : null;
+  const src = drawn || (original && placeholderImage('', 16, 16));
   const props = Array.from(def.children).find((c) => c.localName === 'list-level-properties');
   return src ? pictureBulletAttr({
     src, original, width: lengthToPt(props?.getAttributeNS(NS.fo, 'width')), height: lengthToPt(props?.getAttributeNS(NS.fo, 'height')),

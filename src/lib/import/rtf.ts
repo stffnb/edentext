@@ -17,7 +17,7 @@ import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '.
 import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { borderValue, packPads, type BorderLine } from '../editor/extensions/tableCellBorders';
-import { bytesToBase64, placeholderImage } from './imageFormats';
+import { bytesToBase64, keptPictureOf, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
 import { groupEnd } from '../editor/wordPaste';
@@ -987,12 +987,14 @@ class Reader {
     const goalH = info.pichgoal || (info.pich ? info.pich * 15 : 0);
     const w = goalW ? px((goalW * info.picscalex) / 100) : null;
     const h = goalH ? px((goalH * info.picscaley) / 100) : null;
-    let src: string | null = null;
+    let src: string | null = null, original: string | null = null;
     if ('pngblip' in info) src = `data:image/png;base64,${bytesToBase64(bytes)}`;
     else if ('jpegblip' in info) src = `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
     else if ('emfblip' in info || 'wmetafile' in info) {
       let svg: string | null = null;
       try { svg = 'emfblip' in info ? emfToSvg(bytes) : wmfToSvg(bytes); } catch { svg = null; }
+      // Kept for the save, as from the other formats.
+      original = keptPictureOf(bytes, 'emfblip' in info ? 'a.emf' : 'a.wmf', !!svg);
       if (svg) src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     }
     if (!src) {
@@ -1004,7 +1006,7 @@ class Reader {
     const g = this.g;
     const saved = g.dest;
     g.dest = 'body';
-    this.inline({ type: 'image', attrs: { src, ...(w ? { width: w } : {}), ...(h ? { height: h } : {}), ...this.shapeWrap } });
+    this.inline({ type: 'image', attrs: { src, ...(original ? { original } : {}), ...(w ? { width: w } : {}), ...(h ? { height: h } : {}), ...this.shapeWrap } });
     this.shapeWrap = null;
     g.dest = saved;
   }

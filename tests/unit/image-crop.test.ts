@@ -44,6 +44,10 @@ describe('picture crop and colour mode', () => {
     expect(imageSizeCm(png(676, 422, 4330))!.h).toBeCloseTo(9.746, 3);
     expect(imageSizeCm(png(96, 48))).toEqual({ w: 2.54, h: 1.27 });
     expect(imageSizeCm(emf(6770, 3400))).toEqual({ w: 6.77, h: 3.4 });
+    expect(imageSizeCm(new TextEncoder().encode('%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 10 20 82 56\n'))).toEqual({ w: 2.54, h: 1.27 });
+    const pcx = new Uint8Array(130);
+    pcx.set([10, 5, 1, 8, 0, 0, 0, 0, 95, 0, 47, 0, 96, 0, 96, 0]);
+    expect(imageSizeCm(pcx)).toEqual({ w: 2.54, h: 1.27 });
     expect(imageSizeCm(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="5cm" height="96">'))).toEqual({ w: 5, h: 2.54 });
   });
 

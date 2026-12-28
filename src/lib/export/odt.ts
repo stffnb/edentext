@@ -61,7 +61,7 @@ import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } fro
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { contourSize, imageSizeCm, keptPictureFor } from '../import/imageFormats';
+import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -325,6 +325,9 @@ const EXT_BY_MIME: Record<string, string> = {
   'image/svg+xml': 'svg',
   'image/webp': 'webp',
   'image/bmp': 'bmp',
+  'image/avif': 'avif',
+  'image/apng': 'apng',
+  'image/x-icon': 'ico',
 };
 
 // Automatic list styles minted for in-cell lists (see applyCellBlocks). odf-kit's
@@ -728,7 +731,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     vAlign: typeof node.attrs?.vAlign === 'string' ? node.attrs.vAlign : null,
     inFront: node.attrs?.inFront === true,
     zIndex: frameRank(node.attrs?.zIndex),
-    clip: foClip(cropOf(node.attrs?.crop), imageSizeCm(bytes) ? bytes : shown),
+    clip: foClip(cropOf(node.attrs?.crop), imageSizeCm(bytes) ?? (isPlaceholderImage(src) && kept ? null : imageSizeCm(shown)), { w: pxToCm(w), h: pxToCm(h) }),
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),
@@ -748,10 +751,11 @@ function pictureLookOdf(a: Record<string, unknown>): string {
     + (br ? ` draw:luminance="${br}%"` : '') + (ct ? ` draw:contrast="${ct}%"` : '');
 }
 
-// fo:clip="rect(top, right, bottom, left)": the crop as lengths of the picture's own size.
-function foClip(c: Crop | null, bytes: Uint8Array): string | null {
-  const size = c && imageSizeCm(bytes);
-  if (!c || !size) return null;
+// fo:clip="rect(top, right, bottom, left)": the crop as lengths of the picture's own size, one
+// of unknown size counting as unscaled in its frame.
+function foClip(c: Crop | null, own: { w: number; h: number } | null, frame: { w: number; h: number }): string | null {
+  const size = c && (own ?? { w: frame.w / (1 - c.l - c.r), h: frame.h / (1 - c.t - c.b) });
+  if (!c || !size?.w || !size.h) return null;
   const cm = (v: number) => `${Math.round(v * 1000) / 1000}cm`;
   return `rect(${cm(c.t * size.h)}, ${cm(c.r * size.w)}, ${cm(c.b * size.h)}, ${cm(c.l * size.w)})`;
 }

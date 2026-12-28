@@ -37,7 +37,7 @@ import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, numL
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type WrapGap } from '../editor/extensions/image';
+import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
@@ -1708,10 +1708,11 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
     const data = all.find((e) => e.localName === 'imagedata' || e.localName === 'blip');
     const rid = data && (data.getAttributeNS(R, 'id') || data.getAttributeNS(R, 'embed'));
     const rel = rid ? rels.get(rid) : undefined;
-    const path = rel && !rel.external ? `word/${rel.target.replace(/^\/+/, '')}` : null;
+    const path = rel && !rel.external ? resolvePart('word/', rel.target) : null;
     // A metafile keeps its own bytes; one that cannot be drawn shows as a placeholder.
-    const original = path ? keptPictureOf(ctx.files[path], path) : null;
-    const src = (path && loadImageDataUrl(path, ctx)) || (original && placeholderImage('', 16, 16));
+    const drawn = path ? loadImageDataUrl(path, ctx) : null;
+    const original = path ? keptPictureOf(ctx.files[path], path, !!drawn) : null;
+    const src = drawn || (original && placeholderImage('', 16, 16));
     if (id == null || !src) continue;
     const style = all.find((e) => e.localName === 'shape')?.getAttribute('style') ?? '';
     const vml = (k: string) => lengthToPt(vmlProp(style, k));
@@ -4522,7 +4523,7 @@ function blipPaths(blip: Element, ctx: Ctx): string[] {
   const candidates: string[] = [];
   const pushEmbed = (id: string | null) => {
     const rel = id ? ctx.rels.get(id) : undefined;
-    if (rel && !rel.external) candidates.push(`word/${rel.target.replace(/^\/+/, '')}`);
+    if (rel && !rel.external) candidates.push(resolvePart('word/', rel.target));
   };
   pushEmbed(blip.getAttributeNS(R, 'embed'));
   for (const sb of Array.from(blip.getElementsByTagName('*')))
@@ -4539,7 +4540,7 @@ function blipSrc(blip: Element, ctx: Ctx): string | null {
 // The primary picture's own bytes where it is shown converted or as a placeholder
 // (`keptPictureOf`), so a save writes the file's picture back.
 function keptPicture(attrs: Record<string, unknown>, path: string | undefined, ctx: Ctx): void {
-  const original = path ? keptPictureOf(ctx.files[path], path) : null;
+  const original = path ? keptPictureOf(ctx.files[path], path, !!loadImageDataUrl(path, ctx)) : null;
   if (original) attrs.original = original;
 }
 
@@ -4600,16 +4601,13 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
     ctx.warnings.add(WARN.drawingsRemoved);
     return null;
   }
-  const src = blipSrc(blip, ctx);
+  let src = blipSrc(blip, ctx);
   if (!src) {
-    if (boxPx.w > 0 && boxPx.h > 0) {
-      ctx.warnings.add(WARN.imagesPlaceholder);
-      const node = frameNode(placeholderImage('Image', boxPx.w, boxPx.h), boxPx, 'Image', anchor, ctx);
-      keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
-      return node;
-    }
-    ctx.warnings.add(WARN.imagesSkipped);
-    return null;
+    const held = boxPx.w > 0 && boxPx.h > 0;
+    ctx.warnings.add(held ? WARN.imagesPlaceholder : WARN.imagesSkipped);
+    if (!held) return null;
+    // Everything else the file says of the picture stays with the placeholder.
+    src = placeholderImage('Image', boxPx.w, boxPx.h);
   }
 
   const attrs: Record<string, unknown> = { src };
@@ -4628,10 +4626,7 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (Number.isFinite(rot) && rot) attrs.rotation = ((Math.round(rot / 60000) % 360) + 360) % 360;
   if (xfrm?.getAttribute('flipH') === '1' || xfrm?.getAttribute('flipH') === 'true') attrs.flipH = true;
   if (xfrm?.getAttribute('flipV') === '1' || xfrm?.getAttribute('flipV') === 'true') attrs.flipV = true;
-  // a:srcRect in thousandths of a percent; a negative side pads instead, which is not kept.
-  const rect = drawing.getElementsByTagNameNS(A, 'srcRect')[0];
-  const side = (k: string) => Math.max(0, intAttr(rect ?? null, '', k) ?? 0) / 100000;
-  const crop = rect && cropOf({ l: side('l'), t: side('t'), r: side('r'), b: side('b') });
+  const crop = srcRectCrop(drawing);
   if (crop) attrs.crop = crop;
   const mode = blipColorMode(blip);
   if (mode) attrs.colorMode = mode;
@@ -4645,6 +4640,13 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
     fitInlineImage(attrs, Math.floor(cmToPx(ctx.contentWidthCm)));
   }
   return { type: 'image', attrs };
+}
+
+// a:srcRect in thousandths of a percent; a negative side pads instead, which is not kept.
+function srcRectCrop(pic: Element): Crop | null {
+  const rect = pic.getElementsByTagNameNS(A, 'srcRect')[0];
+  const side = (k: string) => Math.max(0, intAttr(rect ?? null, '', k) ?? 0) / 100000;
+  return rect ? cropOf({ l: side('l'), t: side('t'), r: side('r'), b: side('b') }) : null;
 }
 
 // A floating picture's wrap and place, from its wp:anchor.
@@ -4938,8 +4940,10 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       const src = blip ? blipSrc(blip, ctx) : null;
       // One that cannot be drawn is a placeholder of its size, as a picture on its own is.
       if (!src) ctx.warnings.add(box.w && box.h ? WARN.imagesPlaceholder : WARN.imagesSkipped);
-      node = src || (box.w && box.h) ? frameNode(src ?? placeholderImage('Image', box.w, box.h), box, '', anchor, ctx) : null;
+      node = src || (box.w && box.h) ? frameNode(src ?? placeholderImage('Image', box.w, box.h), box, kid.getElementsByTagNameNS(PIC_NS, 'cNvPr')[0]?.getAttribute('descr') ?? '', anchor, ctx) : null;
       if (node && blip) keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
+      const crop = srcRectCrop(kid);
+      if (node) node.attrs = { ...node.attrs, ...(crop ? { crop } : {}), ...(leaf.flipH ? { flipH: true } : {}), ...(leaf.flipV ? { flipV: true } : {}) };
       const mode = blip && blipColorMode(blip);
       if (node && mode) node.attrs = { ...node.attrs, colorMode: mode };
       if (node) {
@@ -5928,7 +5932,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   // The part is r:id, or o:relid where older VML names it so.
   const imgRel = imagedata ? ctx.rels.get(imagedata.getAttributeNS(R, 'id') || (imagedata.getAttributeNS(O, 'relid') ?? '')) : undefined;
   if (imagedata && (imgRel || !nsChild(shape, VML, 'textbox'))) {
-    const path = imgRel && !imgRel.external ? `word/${imgRel.target.replace(/^\/+/, '')}` : null;
+    const path = imgRel && !imgRel.external ? resolvePart('word/', imgRel.target) : null;
     let src = path ? loadImageDataUrl(path, ctx) : null;
     // An undrawable or linked picture still holds its box, as a placeholder of that size.
     if (!src && w && h) {
@@ -5945,6 +5949,8 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     keptPicture(imgAttrs, path ?? undefined, ctx);
     if (w) imgAttrs.width = w;
     if (h) imgAttrs.height = h;
+    const alt = shape.getAttribute('alt'), href = shape.getAttribute('href');
+    if (alt) imgAttrs.alt = alt;
     const mode = vmlColorMode(imagedata);
     if (mode) imgAttrs.colorMode = mode;
     // croptop/…: a fraction of the picture, in 65536ths where it ends in `f`; a negative one pads.
@@ -5960,7 +5966,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     if (/\bx\b/.test(flip)) imgAttrs.flipH = true;
     if (/\by\b/.test(flip)) imgAttrs.flipV = true;
     if (anchor) setAnchorAttrs(imgAttrs, anchor, ctx);
-    return { type: 'image', attrs: imgAttrs };
+    return { type: 'image', attrs: imgAttrs, ...(href ? { marks: [{ type: 'link', attrs: { href } }] } : {}) };
   }
 
   const textbox = nsChild(shape, VML, 'textbox');
@@ -6748,11 +6754,11 @@ function docxPictureMark(files: Record<string, Uint8Array>, path: string, conver
   const rels = files[path.replace(/^word\/(.*)$/, 'word/_rels/$1.rels')];
   const rel = rid && rels ? Array.from(strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)).find((r) => r[0].includes(`Id="${rid}"`))?.[0] : null;
   const target = rel ? /\bTarget="([^"]+)"/.exec(rel)?.[1] : null;
-  const media = target ? (target.startsWith('/') ? target.slice(1) : `word/${target}`) : null;
+  const media = target ? resolvePart('word/', target) : null;
   const style = /\bstyle="([^"]*)"/.exec(shape)?.[1] ?? '';
   const pt = (key: string) => vmlStylePt(style, key);
   // A metafile shows decoded, or as a placeholder, and keeps its own bytes for the save.
-  const original = media ? keptPictureOf(files[media], media) : null;
+  const original = media ? keptPictureOf(files[media], media, converted.has(media)) : null;
   const src = (media && (converted.get(media) ?? (files[media] && imageDataUrl(files[media], media))))
     || (original && placeholderImage('Image', pt('width') / 0.75, pt('height') / 0.75));
   if (!src) return null;
@@ -6783,7 +6789,7 @@ function sectionMarks(sectPrs: (Element | null)[], ctx: Ctx, files: Record<strin
   return sectPrs.map((sect) => {
     for (const ref of sect ? fcAll(sect, 'headerReference') : []) {
       const target = ctx.rels.get(ref.getAttributeNS(R, 'id') ?? '')?.target;
-      if (target) parts[ref.getAttributeNS(W, 'type') || 'default'] = `word/${target.replace(/^\/+/, '')}`;
+      if (target) parts[ref.getAttributeNS(W, 'type') || 'default'] = resolvePart('word/', target);
     }
     const titlePg = fc(sect, 'titlePg');
     return readMarks({ default: markAt('default'), ...(titlePg && onOff(titlePg) ? { first: markAt('first') } : {}), ...(oddEven ? { even: markAt('even') } : {}) });
@@ -7464,7 +7470,7 @@ function convertHfPart(relId: string | null, ctx: Ctx, sect: Element | null): Hf
   if (!relId) return null;
   const target = ctx.rels.get(relId)?.target;
   if (!target) return null;
-  const path = `word/${target.replace(/^\/+/, '')}`;
+  const path = resolvePart('word/', target);
   const bytes = ctx.files[path];
   if (!bytes) return null;
   let doc: Document;

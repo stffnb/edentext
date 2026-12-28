@@ -1401,7 +1401,7 @@ ${joinParts(parts)}}
 }
 
 type Json = { type?: string; attrs?: Record<string, unknown>; content?: Json[] };
-const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(png|jpe?g);base64,/.test(String(a?.src ?? '')) || !!keptPictureFor(a, 'docx');
+const rtfPicture = (a: Record<string, unknown> | undefined) => /^data:image\/(png|jpe?g);base64,/.test(String(a?.src ?? '')) || /^data:image\/x-[ew]mf;/.test(String(a?.original ?? ''));
 
 /**
  * RTF holds PNG, JPEG and metafiles: every other picture (SVG, a chart's drawing, GIF, WebP)

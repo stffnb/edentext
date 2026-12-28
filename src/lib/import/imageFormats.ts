@@ -50,7 +50,7 @@ function sniffImageMime(bytes: Uint8Array): string | null {
 
 // A picture's own size in cm, what ODF's fo:clip lengths are measured against: a bitmap's
 // pixels at the resolution it states (PNG pHYs, JPEG JFIF), 96dpi where it states none; a
-// metafile's frame (EMF rclFrame, 0.01mm; a placeable WMF's box); an SVG's width and height, CSS px at 96dpi.
+// metafile's frame (EMF rclFrame, 0.01mm; a placeable WMF's box); an SVG's or EPS's width and height, CSS px at 96dpi.
 // LibreOffice takes the screen's resolution there (128dpi probed on macOS). `inPixels`: a
 // bitmap's pixels as they are.
 export function imageSizeCm(b: Uint8Array, inPixels = false): { w: number; h: number } | null {
@@ -90,6 +90,17 @@ export function imageSizeCm(b: Uint8Array, inPixels = false): { w: number; h: nu
     return w > 0 && h > 0 ? { w: w / 1000, h: h / 1000 } : null;
   }
   if (isWmfBytes(b)) return wmfSizeCm(b);
+  if (isTiff(b, '')) {
+    const t = tiffSize(b);
+    return t && cm(t.w, t.h, t.dx, t.dy);
+  }
+  // EPS states its box in points, PCX its corners in pixels and a resolution.
+  const eps = /%!PS[^]*?%%BoundingBox:\s*(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)/.exec(new TextDecoder('latin1').decode(b.subarray(0, 4096)))?.slice(1).map(Number);
+  if (eps) return eps[2] > eps[0] && eps[3] > eps[1] ? { w: ((eps[2] - eps[0]) / 72) * 2.54, h: ((eps[3] - eps[1]) / 72) * 2.54 } : null;
+  if (b.length > 128 && b[0] === 10 && b[1] <= 5 && b[2] === 1) {
+    const le = (i: number) => b[i] | (b[i + 1] << 8), dpi = le(12) > 1 && le(14) > 1;
+    return cm(Math.max(0, le(8) - le(4) + 1), Math.max(0, le(10) - le(6) + 1), dpi ? le(12) : 96, dpi ? le(14) : 96);
+  }
   if (mime === 'image/svg+xml') {
     const root = /<svg\b[^>]*>/i.exec(new TextDecoder().decode(b.subarray(0, 4096)))?.[0] ?? '';
     const len = (name: string) => {
@@ -106,6 +117,23 @@ export function imageSizeCm(b: Uint8Array, inPixels = false): { w: number; h: nu
 export function contourSize(b: Uint8Array): { w: string; h: string } | null {
   const size = imageSizeCm(b, true), unit = /png|jpeg|gif/.test(sniffImageMime(b) ?? '') ? 'px' : 'cm';
   return size && { w: `${+size.w.toFixed(3)}${unit}`, h: `${+size.h.toFixed(3)}${unit}` };
+}
+
+// A TIFF's pixels and resolution from the first frame's directory; nothing is unpacked.
+function tiffSize(b: Uint8Array): { w: number; h: number; dx?: number; dy?: number } | null {
+  const d = new DataView(b.buffer, b.byteOffset, b.byteLength), le = b[0] === 0x49;
+  const at = b.length >= 8 ? d.getUint32(4, le) : b.length;
+  const tags = new Map<number, number>();
+  if (at + 2 > b.length) return null;
+  for (let i = 0, e = at + 2; i < d.getUint16(at, le) && e + 12 <= b.length; i++, e += 12) {
+    const type = d.getUint16(e + 2, le), far = d.getUint32(e + 8, le);
+    if (type === 3) tags.set(d.getUint16(e, le), d.getUint16(e + 8, le));
+    else if (type === 4) tags.set(d.getUint16(e, le), far);
+    else if (type === 5 && far + 8 <= b.length) tags.set(d.getUint16(e, le), d.getUint32(far, le) / d.getUint32(far + 4, le));
+  }
+  const unit = tags.get(296) ?? 2, per = unit === 2 ? 1 : unit === 3 ? 2.54 : NaN;
+  const [w = 0, h = 0, x = NaN, y = x] = [256, 257, 282, 283].map((t) => tags.get(t));
+  return { w, h, ...(x * per > 0 && y * per > 0 && x * y < Infinity ? { dx: x * per, dy: y * per } : {}) };
 }
 
 const SVG_UNIT_CM: Record<string, number> = { px: 2.54 / 96, pt: 2.54 / 72, pc: 2.54 / 6, mm: 0.1, cm: 1, in: 2.54 };
@@ -316,37 +344,64 @@ export async function convertUnsupportedImages(bytes: Uint8Array, maxPixels: num
 
 // A picture the editor can only show converted or as a placeholder rides its node as the
 // file's own bytes (`original`), so a save writes it back unchanged into each format that
-// reads it; elsewhere the shown picture goes out. TIFF converts losslessly and is not kept.
+// reads it; elsewhere the shown picture goes out, unless that is only the placeholder.
 const KEPT_PICTURES: Record<string, { mime: string; formats: ('docx' | 'odt')[] }> = {
   wmf: { mime: 'image/x-wmf', formats: ['docx', 'odt'] },
   emf: { mime: 'image/x-emf', formats: ['docx', 'odt'] },
+  tiff: { mime: 'image/tiff', formats: ['docx', 'odt'] },
+  eps: { mime: 'image/x-eps', formats: ['docx', 'odt'] },
+  pcx: { mime: 'image/x-pcx', formats: ['docx', 'odt'] },
+  pict: { mime: 'image/pict', formats: ['docx', 'odt'] },
   svm: { mime: 'image/x-svm', formats: ['odt'] },
   wdp: { mime: 'image/vnd.ms-photo', formats: ['docx'] },
+  pdf: { mime: 'application/pdf', formats: ['odt'] },
+  heic: { mime: 'image/heic', formats: ['odt'] },
+  heif: { mime: 'image/heif', formats: ['odt'] },
+  jxl: { mime: 'image/jxl', formats: ['odt'] },
 };
+const KEPT_EXTS: Record<string, string> = { hdp: 'wdp', jxr: 'wdp', pct: 'pict', pic: 'pict', epsf: 'eps', epsi: 'eps', hif: 'heif' };
+// An extension a package gives to parts that are no pictures, whose type it would take on.
+const NO_PICTURE_EXT = /^(xml|rels|vml|bin|odttf|fntdata|(doc|dot|xls|ppt)[xm]?|html?|txt|rtf)$/;
+const keptPictureTypeOf = (ext: string): string => KEPT_PICTURES[ext]?.mime ?? `image/x-${ext}`;
 
-function keptKind(bytes: Uint8Array, path: string): string | null {
-  if (displayableImageMime(bytes, path) || isTiff(bytes, path)) return null;
+// Any other picture goes by its extension, the program that reads it by its bytes.
+function keptKind(bytes: Uint8Array, path: string, drawn: boolean): string | null {
+  if (displayableImageMime(bytes, path)) return null;
+  // A TIFF turned into a PNG lost nothing a page shows, so only an undrawn one is kept.
+  if (isTiff(bytes, path)) return drawn ? null : 'tiff';
   if (isEmf(bytes, path)) return 'emf';
   if (isWmf(bytes, path)) return 'wmf';
-  const ext = imageExtOf(path);
-  if (ext === 'svm' || (bytes.length >= 6 && String.fromCharCode(...bytes.subarray(0, 6)) === 'VCLMTF')) return 'svm';
-  return ext === 'wdp' || ext === 'hdp' || ext === 'jxr' ? 'wdp' : null;
+  const head = String.fromCharCode(...bytes.subarray(0, 6)), ext = imageExtOf(path);
+  if (ext === 'svm' || head === 'VCLMTF') return 'svm';
+  if (head.startsWith('%PDF')) return 'pdf';
+  if (head.startsWith('%!PS') || head.startsWith('\xc5\xd0\xd3\xc6')) return 'eps';
+  const kind = KEPT_EXTS[ext] ?? ext;
+  return /^[a-z0-9]{1,8}$/.test(kind) && !NO_PICTURE_EXT.test(kind) ? kind : 'img';
 }
 
+const keptUrls = new WeakMap<Uint8Array, string>();
 // The `original` attr for the picture at `path`, or null when the browser shows it as it is.
-export function keptPictureOf(bytes: Uint8Array | undefined, path: string | undefined): string | null {
+// `drawn`: the editor shows it, converted. Its bytes are copied, never decoded.
+export function keptPictureOf(bytes: Uint8Array | undefined, path: string | undefined, drawn: boolean): string | null {
   if (!bytes?.length || !path || bytes.length > IMPORT_LIMITS.convertedImageBytes) return null;
-  const kind = keptKind(bytes, path);
-  return kind ? `data:${KEPT_PICTURES[kind].mime};base64,${bytesToBase64(bytes)}` : null;
+  const kind = keptKind(bytes, path, drawn);
+  if (!kind) return null;
+  const url = keptUrls.get(bytes) ?? `data:${keptPictureTypeOf(kind)};base64,${bytesToBase64(bytes)}`;
+  keptUrls.set(bytes, url);
+  return url;
 }
 
-export const keptPictureMime = (ext: string): string | null => KEPT_PICTURES[ext]?.mime ?? null;
+/** The content type a package lists for a picture's extension. */
+export const pictureTypeOf = (ext: string): string => MIME_BY_EXT[ext] ?? keptPictureTypeOf(ext);
 
-// A node's kept picture as `format` writes it, or null where that format does not read it.
+// A node's kept picture as `format` writes it, or null where the shown picture goes out.
 export function keptPictureFor(attrs: Record<string, unknown> | undefined, format: 'docx' | 'odt'): { bytes: Uint8Array; mime: string; ext: string } | null {
   const m = typeof attrs?.original === 'string' ? /^data:([^;,]+);base64,(.+)$/.exec(attrs.original) : null;
-  const ext = m && Object.keys(KEPT_PICTURES).find((k) => KEPT_PICTURES[k].mime === m[1]);
-  if (!m || !ext || !KEPT_PICTURES[ext].formats.includes(format)) return null;
+  if (!m) return null;
+  const other = /^image\/x-([a-z0-9]{1,8})$/.exec(m[1])?.[1];
+  const ext = Object.keys(KEPT_PICTURES).find((k) => KEPT_PICTURES[k].mime === m[1])
+    ?? (other && !MIME_BY_EXT[other] && !NO_PICTURE_EXT.test(other) ? other : null);
+  if (!ext || !((KEPT_PICTURES[ext]?.formats ?? ['odt']).includes(format) || isPlaceholderImage(attrs!.src))) return null;
   try {
     const bin = atob(m[2]);
     const bytes = new Uint8Array(bin.length);
@@ -355,6 +410,11 @@ export function keptPictureFor(attrs: Record<string, unknown> | undefined, forma
   } catch { return null; }
 }
 
+const PLACEHOLDER_LINE = 'stroke="#c2c2c8" stroke-dasharray="6 4"';
+/** Whether a `src` is a box of `placeholderImage`, not a picture. */
+export const isPlaceholderImage = (src: unknown): boolean =>
+  isSvgDataUrl(src) && src.slice(0, 600).includes(encodeURIComponent(PLACEHOLDER_LINE));
+
 // A frame whose picture cannot be shown — a chart, a metafile — as a labelled box at
 // the drawing's own size, so the document keeps the space it reserves for it.
 export function placeholderImage(label: string, widthPx: number, heightPx: number): string {
@@ -362,7 +422,7 @@ export function placeholderImage(label: string, widthPx: number, heightPx: numbe
   const h = Math.max(8, Math.round(heightPx));
   const text = label.replace(/[<>&]/g, '');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`
-    + `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" fill="#f4f4f5" stroke="#c2c2c8" stroke-dasharray="6 4"/>`
+    + `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" fill="#f4f4f5" ${PLACEHOLDER_LINE}/>`
     + `<text x="${w / 2}" y="${h / 2}" fill="#8a8a90" font-family="sans-serif" font-size="13"`
     + ` text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -372,16 +432,17 @@ export function placeholderImage(label: string, widthPx: number, heightPx: numbe
 // a text box cannot nest. A see-through picture of that size, which every format carries.
 export const SPACER_IMAGE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=';
 
-// Word reads no SVG — a vector picture goes into a .docx as pixels or not at all. The
-// browser is the only renderer at hand, so the export draws it onto a canvas; off the
-// main thread (the test suite) there is none and the caller keeps the vector.
+// Word reads no SVG, and not every version a WebP or AVIF, so they go into a .docx as pixels.
+// The browser is the only renderer at hand, so the export draws them onto a canvas; off the
+// main thread (the test suite) there is none and the caller keeps the picture.
 const SVG_RASTER_SCALE = 2; // the picture is placed at CSS px, so raster at 2× for print
 
 export function isSvgDataUrl(src: unknown): src is string {
   return typeof src === 'string' && src.startsWith('data:image/svg+xml');
 }
 
-export async function svgToPngDataUrl(src: string, widthPx: number, heightPx: number): Promise<string | null> {
+/** A picture drawn to PNG at twice the given size, a bitmap (`ownSize`) at its own pixels. */
+export async function svgToPngDataUrl(src: string, widthPx: number, heightPx: number, ownSize = false): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   try {
     const canvas = document.createElement('canvas');
@@ -397,6 +458,10 @@ export async function svgToPngDataUrl(src: string, widthPx: number, heightPx: nu
       img.onerror = () => fail(new Error('svg'));
       img.src = src;
     });
+    if (ownSize && img.naturalWidth && img.naturalWidth * img.naturalHeight <= IMPORT_LIMITS.convertedImagePixels) {
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+    }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png');
   } catch {

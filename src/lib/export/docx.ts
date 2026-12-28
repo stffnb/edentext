@@ -27,7 +27,7 @@ import type {
 import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
-import { isSvgDataUrl, keptPictureFor, keptPictureMime, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
+import { isPlaceholderImage, isSvgDataUrl, keptPictureFor, pictureTypeOf, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
@@ -88,7 +88,7 @@ import { fileListSpacing, jsonStyleName } from '../editor/listSpacing';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
 import { isBulletLabel, numberingLevel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
-import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
+import { pictureBulletAttr, pictureBulletBytes, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
@@ -1674,9 +1674,18 @@ function decodeDataUri(src: string): { bytes: Uint8Array; type: 'png' | 'jpg' | 
   }
 }
 
-// A picture's bytes as a box or group writes them: its kept metafile, else what it shows.
-function docxPictureBytes(attrs: Record<string, unknown> | undefined, src: string): { bytes: Uint8Array; type: string } | null {
+// A picture that goes out as a part of its own: its kept one, else a shown one of a type the
+// packing library has not, which no canvas could draw to PNG (`rasterizeSvgImages`).
+function ownPicture(attrs: Record<string, unknown> | undefined): { bytes: Uint8Array; mime: string; ext: string } | null {
   const kept = keptPictureFor(attrs, 'docx');
+  return kept ?? (needsPng(attrs?.src) && !isPlaceholderImage(attrs.src) ? pictureBulletBytes(attrs.src) : null);
+}
+const needsPng = (src: unknown): src is string =>
+  typeof src === 'string' && !DOCX_IMG_TYPE[/^data:(image\/[^;,]+)/.exec(src)?.[1] ?? 'image/png'];
+
+// A picture's bytes as a box or group writes them: its own part's, else what it shows.
+function docxPictureBytes(attrs: Record<string, unknown> | undefined, src: string): { bytes: Uint8Array; type: string } | null {
+  const kept = ownPicture(attrs);
   return kept ? { bytes: kept.bytes, type: kept.ext } : decodeDataUri(src);
 }
 
@@ -1890,13 +1899,13 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
 }
 
 // An SVG picture — which is also what the importer makes of an EMF — has no place in a
-// .docx, so it is drawn to PNG first. Where no canvas can (the test suite), the node is
-// left alone and the emitters skip it, as they did before.
+// .docx, and a WebP or AVIF only in some versions, so it is drawn to PNG first. One that
+// cannot be drawn (damaged, or no canvas) goes out as it is (`ownPicture`).
 async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
-  if (node.type === 'image' && isSvgDataUrl(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx')) {
+  if (node.type === 'image' && needsPng(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx')) {
     const w = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200;
     const h = typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150;
-    const png = await svgToPngDataUrl(node.attrs.src as string, w, h);
+    const png = await svgToPngDataUrl(node.attrs!.src as string, w, h, !isSvgDataUrl(node.attrs!.src));
     return png ? { ...node, attrs: { ...node.attrs, src: png } } : node;
   }
   // A picture bullet likewise, at the size it is written at.
@@ -1937,10 +1946,10 @@ async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
 
 function imageRun(node: TiptapNode): ImageRun | null {
   const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
-  const kept = chart ? null : keptPictureFor(node.attrs, 'docx');
+  const ole = oleObjectFor(node.attrs, 'docx');
+  const kept = chart ? null : ole ? keptPictureFor(node.attrs, 'docx') : ownPicture(node.attrs);
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
   // picture is only the frame the chart replaces; a kept metafile likewise.
-  const ole = oleObjectFor(node.attrs, 'docx');
   const src = kept ? SPACER_IMAGE
     : typeof node.attrs?.src === 'string' && (!(chart || ole) || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart || ole ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
@@ -2282,12 +2291,15 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const cx = Math.round((typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200) * EMU_PER_PX);
   const cy = Math.round((typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150) * EMU_PER_PX);
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
+  const href = frameLink(node), link = href ? parts.nextRid() : '';
+  if (href) parts.links.push({ rid: link, href });
   const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
   const kept = DrawingWriter.of('image', node.attrs, docRawParts);
   const ole = oleObjectFor(node.attrs, 'docx');
   const xml =
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
-    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"/>` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"` +
+    (href ? `><a:hlinkClick xmlns:a="${A_NS}" xmlns:r="${R_NS}" r:id="${link}"/></wp:docPr>` : '/>') +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
@@ -3135,7 +3147,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     }
   }
   for (const m of media) files[m.path] = m.bytes as Uint8Array<ArrayBuffer>;
-  for (const m of media) { const mime = keptPictureMime(m.type); if (mime) ensureImageType(files, m.type, mime); }
+  for (const m of media) ensureImageType(files, m.type, pictureTypeOf(m.type));
 
   const numPath = 'word/numbering.xml';
   const numXml = files[numPath] ? strFromU8(files[numPath]) : '';

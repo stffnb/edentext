@@ -29,9 +29,13 @@ JPEG, PNG and the other formats the browser reads are handed over packed and dec
 so hundreds of phone photos count nothing here, and metafiles become SVG text.
 
 A picture shown converted or as a placeholder keeps the file's own bytes on its node
-(`original`, `keptPictureOf`): WMF and EMF, SVM for ODT, HD Photo for DOCX. Each export
-writes them back wherever the picture sits (body, header, footer, note, text box, group) in
-a format that reads them (`keptPictureFor`); DOCX swaps them under the stand-in's blip after
+(`original`, `keptPictureOf`): WMF and EMF always; TIFF, EPS, PCX, PICT, SVM, HD Photo, PDF,
+HEIC, JPEG XL and unknown kinds (`image/x-<extension>`) where only the placeholder shows. A TIFF
+turned into a PNG is not kept, as the PNG loses nothing that shows. A placeholder has the
+picture's size, position, crop, alt text and link, and `imageSizeCm` reads a refused TIFF's size
+from its header alone. Each export writes the bytes back wherever the picture sits (body, header, footer, note, text box, group) in
+a format that reads them, and in either format when the alternative is the placeholder
+(`keptPictureFor`); DOCX swaps them under the stand-in's blip after
 packing (`applyKeptPicturesDocx`). Replacing the picture drops them. The editor's own
 clipboard carries them, and a chart's `object`, as `data-original`/`data-object` (a bullet's as
 `data-bullet-original`, `withKeptPictures`, session keys resolved); no other HTML has them.
@@ -43,7 +47,10 @@ member that cannot be drawn is a placeholder keeping them. A picture bullet (`Pi
 watermark (`PictureMark.original`) keep them the same way and go out as `w:numPicBullet` /
 `text:list-level-style-image` and the watermark's picture; an undrawable one shows as a
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
-as it does a picture; ODT writes the SVG. The editor has no picture page, paragraph,
+as it does a picture, and a WebP, AVIF or ICO picture too (its own bytes where no canvas can);
+ODT writes them as they are. Not kept: the address of a linked picture outside the file, a
+picture whose part is missing, RTF's Macintosh pictures and bare bitmaps, and an ODT shape's
+bitmap fill the browser cannot show. The editor has no picture page, paragraph,
 cell or shape fill, so no other place holds a picture.
 
 ## DrawingML carried across a DOCX save
