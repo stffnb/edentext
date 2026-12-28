@@ -647,10 +647,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
     s.setProperty('--pb-page-reach', pageReach);
   });
   // A pass names the pages sections open on before the grid above has them: read against the old
-  // one, a heading opening such a page counted as standing below other content.
+  // one, a heading opening such a page counted as standing below other content. In a frame, as
+  // measuring right after the write restyles a long document once more.
+  let chapterRaf = 0;
   $effect(() => {
     void [sectionStartPages, sharedStarts, sectionReaches];
-    refreshChapterStarts();
+    cancelAnimationFrame(chapterRaf);
+    if (wantsChapters) chapterRaf = requestAnimationFrame(refreshChapterStarts);
   });
 
   // Nudge the pageBreaks plugin to recompute with the new content area. The dispatch
