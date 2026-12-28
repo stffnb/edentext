@@ -86,7 +86,7 @@ export function isAsianTag(tag: string): boolean {
 // Complex-script languages: both formats keep theirs in a third slot (w:lang w:bidi,
 // style:language-complex), the only one either word processor reads such text from.
 export function isComplexTag(tag: string): boolean {
-  return /^(ar|he|fa|ur|ps|sd|ug|yi|dv|ckb|th|lo|km|hi|bn|ta|te|kn|ml|gu|pa|mr|ne|si)\b/i.test(tag.trim());
+  return /^(ar|he|fa|ur|ps|sd|ug|yi|dv|ckb|th|lo|km|hi|bn|ta|te|kn|ml|gu|pa|or|as|mr|ne|si)\b/i.test(tag.trim());
 }
 
 // Languages written from right to left: a new document in one starts with such a page.

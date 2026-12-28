@@ -45,6 +45,7 @@ import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
 import { spellingButton } from './spellingButton.mjs';
 import { wordKeys } from './wordKeys.mjs';
+import { spokenLanguages } from './spokenLanguages.mjs';
 import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
@@ -4663,6 +4664,8 @@ try {
     await spellingButton(browser, PORT, check, pageErrors).catch((err) => check(false, `spelling button threw: ${err.message ?? err}`));
     // AutoCorrect of a word ended by Enter or Tab, and the dash keys (wordKeys.mjs).
     await wordKeys(browser, PORT, check, pageErrors).catch((err) => check(false, `word keys threw: ${err.message ?? err}`));
+    // The dictation menu's languages, Telugu among them (spokenLanguages.mjs).
+    await spokenLanguages(browser, PORT, check, pageErrors).catch((err) => check(false, `spoken languages threw: ${err.message ?? err}`));
     // Both reach the app's own modules, which only a dev server hands out.
     const modules = await devServer(PORT + 1);
     // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).

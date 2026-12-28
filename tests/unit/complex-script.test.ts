@@ -471,3 +471,32 @@ describe('western/asian font pair', () => {
     }
   });
 });
+
+// Typed Indic text: the font and the language stand in the complex slot, the one both word
+// processors set it from, and come back from it.
+describe('Telugu text', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { lang: 'te-IN' }, content: [
+    { type: 'text', text: 'తెలుగు భాష', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Gautami', fontSize: '14pt' } }] },
+  ] }] };
+  const kept = (again: { content: unknown }) => {
+    const [run] = runs(again.content as Doc);
+    expect(run.text).toBe('తెలుగు భాష');
+    expect(textStyle(run)).toMatchObject({ fontFamily: 'Gautami', fontSize: '14pt' });
+    expect(JSON.stringify(again.content)).toContain('te-IN');
+  };
+  it('keeps its font, size and language in DOCX', async () => {
+    const file = await buildDocx(doc as never);
+    const xml = strFromU8(unzipSync(file)['word/document.xml']);
+    expect(xml).toMatch(/w:cs="Gautami"/);
+    expect(xml).toMatch(/<w:szCs w:val="28"\/>/);
+    expect(xml).toMatch(/w:bidi="te-IN"/);
+    kept(importDocx(file));
+  });
+  it('keeps them in ODT', async () => {
+    const file = await buildOdt(doc as never);
+    const xml = strFromU8(unzipSync(file)['content.xml']);
+    expect(xml).toMatch(/style:font-(name|family)-complex="'?Gautami/);
+    expect(xml).toMatch(/style:language-complex="te"/);
+    kept(importOdt(file));
+  });
+});

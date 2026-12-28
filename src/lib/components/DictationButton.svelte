@@ -7,7 +7,7 @@
   import IslandMenu from './toolbar/IslandMenu.svelte';
   import { anchored, clickOutside, closeMenu, isMenuOpen, toggleMenu } from './ribbon/menu.svelte';
   import { chooseDictationLanguage, dictationAvailable, dictationState, toggleDictation } from '../dictation/session.svelte';
-  import { LANGUAGES, tagForLanguage } from '../storage/documentLanguage';
+  import { DOCUMENT_SPOKEN, MORE_SPOKEN } from '../dictation/languages';
   import { shortcutHint } from '../editor/shortcuts';
   import { t } from '../i18n/i18n.svelte';
   import { OPEN_DICTATION_SETTINGS_EVENT } from '../storage/dictation.svelte';
@@ -18,7 +18,6 @@
   const s = $derived(dictationState());
   const title = $derived(s.error ? t().dictation.errors[s.error]
     : `${s.listening ? t().dictation.listening : t().dictation.title} (${shortcutHint('dictate')})`);
-  const choices = LANGUAGES.map((l) => ({ tag: tagForLanguage(l.code) ?? l.code, label: l.label }));
 
   function choose(tag: string | null) {
     closeMenu();
@@ -29,8 +28,11 @@
 {#snippet languages()}
   <div class="rb-menu-label">{t().dictation.spokenLanguage}</div>
   <button class:selected={s.chosen === null} onclick={() => choose(null)}>{t().dictation.caretLanguage}</button>
-  {#each choices as c (c.tag)}
-    <button class:selected={s.chosen === c.tag} onclick={() => choose(c.tag)}>{c.label}</button>
+  {#each [DOCUMENT_SPOKEN, MORE_SPOKEN] as list, i}
+    {#if i}<hr />{/if}
+    {#each list as c (c.tag)}
+      <button class:selected={s.chosen === c.tag} lang={c.tag} onclick={() => choose(c.tag)}>{c.label}</button>
+    {/each}
   {/each}
   <button class="more" onclick={() => { closeMenu(); window.dispatchEvent(new Event(OPEN_DICTATION_SETTINGS_EVENT)); }}>{t().dictation.settingsLink}</button>
 {/snippet}

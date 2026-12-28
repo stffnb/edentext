@@ -63,6 +63,32 @@ export const CANDIDATE_FONTS: readonly string[] = [
   'Aldhabi', 'Andalus', 'Urdu Typesetting', 'Geeza Pro', 'Al Nile', 'Al Bayan', 'Baghdad',
   'Amiri', 'Scheherazade New', 'Noto Sans Arabic', 'Noto Kufi Arabic',
 
+  // The Indian scripts: Windows (its supplemental font features), macOS, then the free
+  // families, those of the Linux distributions and the ones offered on the web.
+  'Gautami', 'Vani', 'Mangal', 'Aparajita', 'Kokila', 'Utsaah', 'Sanskrit Text', 'Latha', 'Vijaya',
+  'Vrinda', 'Shonar Bangla', 'Shruti', 'Raavi', 'Tunga', 'Kartika', 'Kalinga',
+  'Bangla MN', 'Bangla Sangam MN', 'Devanagari MT', 'Devanagari Sangam MN', 'Gujarati MT',
+  'Gujarati Sangam MN', 'Gurmukhi MN', 'Gurmukhi MT', 'Gurmukhi Sangam MN', 'InaiMathi',
+  'ITF Devanagari', 'Kannada MN', 'Kannada Sangam MN', 'Kohinoor Gujarati', 'Malayalam MN',
+  'Malayalam Sangam MN', 'Oriya MN', 'Oriya Sangam MN', 'Shree Devanagari 714', 'Tamil MN',
+  'Telugu MN',
+  'Noto Sans Telugu', 'Noto Serif Telugu', 'Ramabhadra', 'Mandali', 'Hind Guntur', 'Anek Telugu',
+  'Baloo Tammudu 2', 'Tiro Telugu', 'Mallanna', 'NTR', 'Suranna', 'Gurajada', 'Gidugu', 'Dhurjati',
+  'Timmana', 'Ramaraja', 'Peddana', 'Suravaram', 'Sree Krushnadevaraya', 'Tenali Ramakrishna',
+  'Ponnala', 'Sirivennela', 'Chathura', 'Lakki Reddy', 'Ravi Prakash', 'Noto Sans Devanagari',
+  'Noto Serif Devanagari', 'Hind', 'Mukta', 'Baloo 2', 'Tiro Devanagari Hindi', 'Anek Devanagari',
+  'Noto Sans Bengali', 'Noto Serif Bengali', 'Hind Siliguri', 'Baloo Da 2', 'Tiro Bangla',
+  'Anek Bangla', 'Noto Sans Gujarati', 'Noto Serif Gujarati', 'Hind Vadodara', 'Mukta Vaani',
+  'Baloo Bhai 2', 'Anek Gujarati', 'Noto Sans Gurmukhi', 'Noto Serif Gurmukhi', 'Baloo Paaji 2',
+  'Tiro Gurmukhi', 'Anek Gurmukhi', 'Noto Sans Kannada', 'Noto Serif Kannada', 'Baloo Tamma 2',
+  'Tiro Kannada', 'Anek Kannada', 'Noto Sans Malayalam', 'Noto Serif Malayalam', 'Manjari',
+  'Gayathri', 'Baloo Chettan 2', 'Anek Malayalam', 'Noto Sans Oriya', 'Noto Serif Oriya',
+  'Baloo Bhaina 2', 'Anek Odia', 'Noto Sans Tamil', 'Noto Serif Tamil', 'Hind Madurai',
+  'Mukta Malar', 'Catamaran', 'Baloo Thambi 2', 'Tiro Tamil', 'Anek Tamil',
+  'Lohit Telugu', 'Lohit Devanagari', 'Lohit Tamil', 'Lohit Bengali', 'Lohit Assamese',
+  'Lohit Gujarati', 'Lohit Gurmukhi', 'Lohit Punjabi', 'Lohit Kannada', 'Lohit Malayalam',
+  'Lohit Marathi', 'Lohit Odia',
+
   // Common Linux / open-source families
   'DejaVu Sans', 'DejaVu Sans Mono', 'DejaVu Serif',
   'Liberation Mono', 'Liberation Sans', 'Liberation Serif',
@@ -81,7 +107,8 @@ const PROBE_TEXT = 'mmmmmmmmmlli';
 const PROBE_SIZE = '72px';
 const BASELINES = ['monospace', 'sans-serif', 'serif'] as const;
 
-let baselineWidths: number[] | null = null;
+type Probe = { width: number; ascent: number; descent: number };
+let baselines: Probe[] | null = null;
 let detectionCtx: CanvasRenderingContext2D | null = null;
 
 function getCtx(): CanvasRenderingContext2D | null {
@@ -95,19 +122,23 @@ function getCtx(): CanvasRenderingContext2D | null {
   }
 }
 
-function measure(ctx: CanvasRenderingContext2D, font: string): number {
+// The line metrics are the first installed family's whatever it has glyphs for, so a font
+// without Latin letters shows by them, where its text falls back to the baseline's width.
+function measure(ctx: CanvasRenderingContext2D, font: string): Probe {
   ctx.font = font;
-  return ctx.measureText(PROBE_TEXT).width;
+  const m = ctx.measureText(PROBE_TEXT);
+  return { width: m.width, ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent };
 }
 
 function isAvailable(ctx: CanvasRenderingContext2D, family: string): boolean {
-  if (!baselineWidths) {
-    baselineWidths = BASELINES.map((b) => measure(ctx, `${PROBE_SIZE} ${b}`));
+  if (!baselines) {
+    baselines = BASELINES.map((b) => measure(ctx, `${PROBE_SIZE} ${b}`));
   }
   const escaped = family.replace(/[\\"]/g, '\\$&');
   for (let i = 0; i < BASELINES.length; i++) {
     const w = measure(ctx, `${PROBE_SIZE} "${escaped}", ${BASELINES[i]}`);
-    if (w !== baselineWidths[i]) return true;
+    const base = baselines[i];
+    if (w.width !== base.width || w.ascent !== base.ascent || w.descent !== base.descent) return true;
   }
   return false;
 }
@@ -115,7 +146,7 @@ function isAvailable(ctx: CanvasRenderingContext2D, family: string): boolean {
 export function detectAvailableFonts(candidates: readonly string[]): string[] {
   const ctx = getCtx();
   if (!ctx) return [];
-  baselineWidths = null;
+  baselines = null;
   const found: string[] = [];
   for (const family of candidates) {
     if (isAvailable(ctx, family)) found.push(family);
@@ -138,7 +169,7 @@ export async function unavailableFonts(families: Iterable<string>): Promise<stri
       await Promise.all(BUNDLED_FONTS.map((f) => loadFont(`12px "${f}"`)));
     } catch { /* measure with whatever loaded */ }
   }
-  baselineWidths = null;
+  baselines = null;
   const skip = new Set([...BUNDLED_FONTS, ...GENERIC_FAMILIES].map((f) => f.toLowerCase()));
   const seen = new Set<string>();
   const missing: string[] = [];

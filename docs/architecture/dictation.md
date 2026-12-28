@@ -34,6 +34,7 @@ A language pack that is only `'downloadable'` is not installed by the app.
 | `dictation/microphone.ts`, `capture.worklet.js` | `getUserMedia` into an AudioWorklet that hands the samples to the page |
 | `dictation/webSpeech.ts` | Web Speech as two engines, local and cloud: continuous with interim results, restarted after each pause until stopped; five ends within a second each without a result give up as `failed`. Not offered in Electron or Brave, whose API has no service behind it |
 | `dictation/session.svelte.ts` | The one app-wide session: listening, error, the language; routes `interim` and `final` to the editor with the focus (`bindDictation` in `App.svelte`) |
+| `dictation/languages.ts` | What the button's menu offers: the document languages, then, below a line, more that Chrome documents for its recognition (Telugu, Hindi, Tamil, Turkish and others); those are spoken only, no document language with a dictionary |
 | `dictation/commands.ts` | `compose(before, text, lang, after)`: spoken commands, spacing and capitals, pure |
 | `editor/extensions/dictation.ts` | `setDictationInterim` (plugin state, drawn over the page) and `insertDictation` |
 | `storage/dictation.svelte.ts` | `edentext-dictation`: `{enabled, consent, server, model, serverConsent}`, absent while all are at their defaults |
@@ -70,7 +71,9 @@ sentence); only what a command set is ours to finish:
   before it and the marks after it along, which a punctuating recognizer adds ("New
   paragraph."). An engine that `punctuates` (the speech server) gets the two breaks only.
 - One space to a word on either side; no space before punctuation, except before `; : ! ?`
-  in French, which keeps the recognizer's own; no spaces at all in Japanese and Chinese.
+  in French, which keeps the recognizer's own; the Arabic and Urdu marks and the Indic full
+  stop count as punctuation; no spaces between phrases in Japanese, Chinese and Thai. A
+  language without a row in `COMMANDS` gets the spacing only, whatever is said.
 - A capital at a paragraph start, after a sentence end in the text before (not after a
   single letter's stop, as in "e.g."), and inside the phrase after a sentence mark or
   paragraph a command set. Lowercase is never forced, since a recognizer's capital may be a noun.
@@ -97,6 +100,7 @@ Real recognition needs a microphone, a person and the browser's service:
 - [ ] Safari: the same; whether final results come in pieces that need joining, and how
       soon a session ends (the restart should hide it).
 - [ ] Edge: starts and returns text.
+- [ ] Chrome, Edge and Safari in Telugu and Hindi; a language one lacks ends with the button's language error.
 - [ ] Chrome with a language pack installed (`processLocally`): no consent question, works offline.
 - [ ] Brave and Firefox: no button; Settings shows the system-dictation hint.
 - [ ] A speech server with a real microphone in Firefox, Brave, Safari (mixed content from

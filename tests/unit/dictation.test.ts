@@ -31,6 +31,11 @@ describe('insertDictation', () => {
     ['<p>Quoi</p>', null, ['?'], 'fr-FR', ['Quoi ?']],
     ['<p>abcd</p>', 3, ['x'], 'en-US', ['ab x cd']],
     ['<p>你好</p>', null, ['世界'], 'zh-CN', ['你好世界']],
+    // Languages without spoken commands: only spacing, and their own marks stay at the word.
+    ['<p>నమస్తే</p>', null, ['మీరు ఎలా ఉన్నారు', '?'], 'te-IN', ['నమస్తే మీరు ఎలా ఉన్నారు?']],
+    ['<p>यह</p>', null, ['ठीक है', '।', 'new paragraph'], 'hi-IN', ['यह ठीक है। new paragraph']],
+    ['<p>یہ ٹھیک ہے</p>', null, ['۔'], 'ur-PK', ['یہ ٹھیک ہے۔']],
+    ['<p>สวัสดี</p>', null, ['ครับ'], 'th-TH', ['สวัสดีครับ']],
   ];
   for (const [doc, caret, phrases, lang, want] of cases) {
     it(`${JSON.stringify(phrases)} in ${lang}`, () => {

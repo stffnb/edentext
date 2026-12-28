@@ -16,7 +16,7 @@ import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/mark
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
 import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
-import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE } from '../utils/script';
+import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
 import { AUTO_COLOR } from '../utils/color';
 import { warpFromOdf, type TextWarp } from '../utils/textWarp';
@@ -3672,6 +3672,8 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (dir) attrs.dir = dir;
   if (blockLang && blockLang !== defaults.lang) attrs.lang = blockLang;
   if (blockLangAsian && blockLangAsian !== defaults.langAsian) attrs.langAsian = blockLangAsian;
+  // Text of a complex script reads its language from that slot, as the export writes it.
+  if (blockLangComplex && blockLangComplex !== defaults.langComplex && dominantScript(el.textContent ?? '') === 'complex') attrs.lang = blockLangComplex;
   if (ownFamily) attrs.fontFamily = markFont;
   const markAsian = resolver.asianFontOf(baseTextProps);
   if (markAsian && !defaults.asianFonts.has(markAsian.toLowerCase())) attrs.fontFamilyAsian = markAsian;

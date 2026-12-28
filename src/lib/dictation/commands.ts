@@ -64,8 +64,9 @@ const LETTER_STOP = /(?:^|[^\p{L}\p{N}])\p{L}\.\s*$/u;
  */
 export function compose(before: string, text: string, lang: string, after = '', breaksOnly = false): string {
   const key = primary(lang);
-  const spaced = key !== 'ja' && key !== 'zh';
-  const tight = key === 'fr' ? ',.…)\\]}' : ',.;:!?…)\\]}';
+  const spaced = !['ja', 'zh', 'th'].includes(key);
+  // Arabic and Urdu marks and the Indic full stop (danda) stand at their word too.
+  const tight = `${key === 'fr' ? ',.' : ',.;:!?'}…)\\]}،؛؟۔।॥`;
   // JavaScript's \s and trim() take the two break marks for whitespace, so spaces are named.
   let s = applyCommands(text.replace(/\s+/g, ' '), lang, breaksOnly);
   s = s.replace(/ *([\u2028\u2029]\uE000?) */g, '$1').replace(/^ +| +$/g, '');
