@@ -86,7 +86,7 @@ import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat }
 import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { fileListSpacing, jsonStyleName } from '../editor/listSpacing';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
-import { isBulletLabel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { isBulletLabel, numberingLevel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
@@ -2420,17 +2420,23 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
 
 const txbxNumPr = (num: Numbering, reference: string, level: number) =>
   `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${TXBX_NUM}${num.config.findIndex((c) => c.reference === reference)}${TXBX_NUM}"/></w:numPr>`;
+// A box's heading that carries no number, or another level's, as `outlineItemOf` in the body.
+function txbxHeadingNum(node: TiptapNode, num: Numbering): string {
+  if (!exportOutline || node.type !== 'heading' || typeof node.attrs?.numLevel !== 'number') return '';
+  return node.attrs.numLevel ? txbxNumPr(num, 'num-outline', Math.min(9, node.attrs.numLevel) - 1) : FURTHER_NUMPR;
+}
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
   node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   const format = attrs.revFormat as RevFormat | null | undefined, { was, sameList, unwritten } = formerLists(node, lists);
   if (!was?.length && !numPr && !lists.length) parts.num.leaveLists();
-  const pPr = [txbxBlockPPr(node, indentTwip, numPr)];
+  const pPr = [txbxBlockPPr(node, indentTwip, numPr || txbxHeadingNum(node, parts.num))];
   if (format && !unwritten) {
     const item = !sameList && was!.length ? parts.num.oldItem(was!, lists, format.old!.edge === 'joined').numbering! : null;
     const oldNum = item ? txbxNumPr(parts.num, item.reference, item.level) : '';
     // CT_PPrBase: the earlier properties have no paragraph mark of their own.
-    const old = txbxBlockPPr({ ...node, ...format.old }, sameList ? indentTwip : 0, sameList ? numPr : oldNum).replace(/<w:rPr>.*<\/w:rPr>$/, '');
+    const before = { ...node, ...format.old } as TiptapNode;
+    const old = txbxBlockPPr(before, sameList ? indentTwip : 0, (sameList ? numPr : oldNum) || txbxHeadingNum(before, parts.num)).replace(/<w:rPr>.*<\/w:rPr>$/, '');
     pPr.push(`<w:pPrChange ${txbxRevAttrs(format)}><w:pPr>${old}</w:pPr></w:pPrChange>`);
   }
   const runProps = (marks: TiptapNode['marks'], rtl = false) => txbxRunPropsXml(marks, [attrs.lang, attrs.langAsian], attrs, rtl);
@@ -4911,7 +4917,7 @@ function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
 }
 
 
-type ParaOpts = { numbering?: { reference: string; level: number; instance?: number }; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean;
+type ParaOpts = { numbering?: { reference: string; level: number; instance?: number } | false; indentLeftTwip?: number; itemIndent?: IIndentAttributesProperties; force?: TextProps; inCell?: boolean; further?: boolean;
   // For a recorded format change: the numberings, and the lists the block stands in.
   num?: Numbering; lists?: OpenLevel[] };
 type OpenLevel = ListLevel & { reference: string };
@@ -4957,8 +4963,10 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
 // is still numbered with the chapters, as the editor and LibreOffice number it; the
 // numbering's style binding cannot reach it, so it names the list itself.
 function outlineItemOf(node: TiptapNode, opts: ParaOpts): ParaOpts['numbering'] {
-  if (!exportOutline || opts.inCell || node.type !== 'heading') return undefined;
-  const style = node.attrs?.styleName;
+  if (!exportOutline || opts.further || node.type !== 'heading') return undefined;
+  const style = node.attrs?.styleName, counts = numberingLevel(node.attrs ?? {});
+  if (!counts) return false;
+  if (typeof node.attrs?.numLevel === 'number') return { reference: 'num-outline', level: Math.min(9, counts) - 1 };
   if (typeof style !== 'string' || !style || exportSheet.paragraph[style]?.outlineLevel) return undefined;
   return { reference: 'num-outline', level: Math.min(9, Number(node.attrs?.level) || 1) - 1 };
 }

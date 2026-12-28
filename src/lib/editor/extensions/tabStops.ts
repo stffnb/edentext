@@ -12,7 +12,7 @@ import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
 import { blockStyleOf } from './paragraphStyle';
 import { levelTabsCm } from '../../utils/docxLevel';
-import { drawnLabelAlign, outlineLevelAt } from '../../styles/outlineNumbering';
+import { drawnLabelAlign, numberingLevel, outlineLevelAt } from '../../styles/outlineNumbering';
 import { styleSheet } from '../../styles/sheet.svelte';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
@@ -401,7 +401,7 @@ function labelStops(node: PmNode, el: HTMLElement): { level: number[]; heading: 
     return { level: levelTabsCm(list.getAttribute('data-docx-level')), heading: false, space: true };
   }
   if (node.type.name !== 'heading' || el.closest('li, .textbox-node')?.matches('li')) return null;
-  const own = outlineLevelAt(styleSheet().outline, node.attrs.level);
+  const own = outlineLevelAt(styleSheet().outline, numberingLevel(node.attrs));
   if (own?.tabCm == null) return null;
   return { level: own.tabCm === (own.indentCm ?? 0) ? [] : [own.tabCm], heading: true, space: /^$|\s$/.test(own.suffix) };
 }
@@ -439,7 +439,7 @@ function labelGap(view: EditorView, node: PmNode, pos: number, el: HTMLElement, 
   const before = getComputedStyle(el, '::before');
   const width = parseFloat(before.width);
   if (before.content === 'none' || !(width >= 0)) return null;
-  const align = label.heading ? drawnLabelAlign(outlineLevelAt(styleSheet().outline, node.attrs.level)) : null;
+  const align = label.heading ? drawnLabelAlign(outlineLevelAt(styleSheet().outline, numberingLevel(node.attrs))) : null;
   if (align === 'center' || (!label.heading && el.parentElement!.parentElement!.matches('[data-marker-align="center"]'))) return null;
   const right = label.heading ? align === 'right' : !!el.parentElement!.parentElement!.matches('[data-marker-align="right"]');
   const set = el.hasAttribute('data-label-gap');

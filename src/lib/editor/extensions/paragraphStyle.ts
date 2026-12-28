@@ -14,6 +14,7 @@ import { UNFORMATTED_MARKS } from './trackChanges';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 import { setEmptyMark } from '../emptyMark';
 import { isUndoRedo } from '../undo';
+import { keptNumLevel } from '../../styles/outlineNumbering';
 import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 
@@ -71,6 +72,17 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
       // processors — carrying the name over would leave a paragraph that looks like a
       // heading and is none (no outline entry, no text:h on export).
       { types: ['heading'], attributes: { styleName: { ...styleName, keepOnSplit: false } } },
+      { types: ['heading'], attributes: {
+        // The chapter numbering level it counts on where not its own; 0 = no number, uncounted.
+        numLevel: {
+          default: null,
+          parseHTML: (el: HTMLElement) => {
+            const n = el.getAttribute('data-num-level');
+            return n && /^(10|[0-9])$/.test(n) ? Number(n) : null;
+          },
+          renderHTML: (a: Record<string, unknown>) => (typeof a.numLevel === 'number' ? { 'data-num-level': String(a.numLevel) } : {}),
+        },
+      } },
     ];
   },
 
@@ -89,7 +101,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         if (inNote(editor.state)) return chain().focus().updateAttributes('note', { styleName: name }).run();
         return chain()
           .focus()
-          .setNode(heading ? 'heading' : 'paragraph', heading ? { level, styleName: name } : { styleName: name })
+          .setNode(heading ? 'heading' : 'paragraph', heading ? { level, numLevel: null, styleName: name } : { styleName: name })
           .run();
       },
 
@@ -109,7 +121,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         const type = tr.doc.type.schema.nodes[level ? 'heading' : 'paragraph'];
         if (!type || !$pos.node(-1).canReplaceWith($pos.index(-1), $pos.index(-1) + 1, type)) return false;
         const styleName = target === DEFAULT_STYLE && !level ? null : target;
-        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...(level ? { level } : {}) });
+        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...(level ? { level, numLevel: null } : {}) });
         return true;
       },
 
@@ -132,7 +144,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
           const styleName = level == null && named === DEFAULT_STYLE ? null : named;
           const attrs = level == null
             ? { ...a, styleName, keepNext: a.keepNext === false ? null : true }
-            : was == null ? { ...a, styleName, level, keepNext: a.keepNext === true ? null : false } : { ...a, styleName, level };
+            : was == null ? { ...a, styleName, level, keepNext: a.keepNext === true ? null : false } : { ...a, styleName, level, numLevel: keptNumLevel(a) };
           tr.setNodeMarkup(pos, level == null ? paragraph : heading, attrs);
           changed = true;
           return false;

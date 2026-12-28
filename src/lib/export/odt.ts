@@ -177,6 +177,10 @@ const FSZ = '\uE007';
 // Sentinel pair of a paragraph mark's own run (stampMarkRuns). U+E05B.
 const MKR = '\uE05B';
 
+// Sentinel closing a heading with the level it counts on (HNM<level>HNM, 0 = no number);
+// applyHeadingNumbers writes it. U+E05D.
+const HNM = '\uE05D';
+
 // Sentinel wrapping a top-level paragraph's box spec (PBX<bg|bt|br|bb|bl>PBX), emitted
 // as the paragraph's first run; applyParagraphBoxes mints a paragraph style with
 // fo:background-color/fo:border-* (odf-kit has no such options). U+E00C.
@@ -3217,9 +3221,11 @@ function stampMarkRuns(node: TiptapNode): TiptapNode {
   const content = node.content?.map(stampMarkRuns);
   const run = !node.content?.length ? emptyMarkRun(node.attrs?.markRun as MarkJson[] | null)
     : Array.isArray(node.attrs?.markRun) ? (node.attrs.markRun as NonNullable<TiptapNode['marks']>).filter((m) => m.type !== 'formatChange') : null;
+  const counts = node.type === 'heading' && typeof node.attrs?.numLevel === 'number' ? [{ type: 'text', text: `${HNM}${node.attrs.numLevel}${HNM}` }] : [];
   if ((node.type === 'paragraph' || node.type === 'heading') && run?.length) {
-    return { ...node, content: [...(content ?? []), { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }] };
+    return { ...node, content: [...(content ?? []), { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }, ...counts] };
   }
+  if (counts.length) return { ...node, content: [...(content ?? []), ...counts] };
   return content ? { ...node, content } : node;
 }
 
@@ -3238,6 +3244,46 @@ function withTextProps(def: string, props: string): string {
   if (!tp) return /\/>\s*$/.test(def) ? def.replace(/\s*\/>\s*$/, `><style:text-properties${props}/></style:style>`) : def.replace('</style:style>', `<style:text-properties${props}/></style:style>`);
   const kept = names.reduce((a, n) => a.replace(new RegExp(`\\s${n}="[^"]*"`), ''), tp[1]);
   return def.slice(0, tp.index) + `<style:text-properties${kept}${props}${tp[2] ? '/' : ''}>` + def.slice(tp.index + tp[0].length);
+}
+
+// Resolves HNM: a heading without a number gets a style naming no list, one counting on
+// another level that outline level, its own kept beside it.
+function applyHeadingNumbers(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  let content = files['content.xml'] ? strFromU8(files['content.xml']) : '';
+  if (!content.includes(HNM)) return odtBytes;
+  const open: { at: number; tag: string; item: boolean }[] = [], edits: { at: number; to: number; text: string }[] = [];
+  const minted = new Map<string, string>();
+  const unlisted = (style: string): string => {
+    const name = minted.has(style) ? null : `HN${minted.size + 1}`, source = name ? findAutoStyle(content, style) : null;
+    if (name) {
+      minted.set(style, source ? source.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) => setTagAttrs(tag, { 'style:name': name, 'style:list-style-name': '' }))
+        : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${style}" style:list-style-name=""/>`);
+    }
+    return `HN${[...minted.keys()].indexOf(style) + 1}`;
+  };
+  let items = 0;
+  for (const m of content.matchAll(new RegExp(`<text:(p|h|list-item)\\b[^>]*?(/?)>|</text:(p|h|list-item)>|${HNM}(\\d+)${HNM}`, 'g'))) {
+    if (m[1] === 'list-item' || m[3] === 'list-item') items += m[1] ? (m[2] ? 0 : 1) : -1;
+    else if (m[1]) { if (!m[2]) open.push({ at: m.index, tag: m[0], item: items > 0 }); }
+    else if (m[3]) open.pop();
+    else {
+      edits.push({ at: m.index, to: m.index + m[0].length, text: '' });
+      const h = open[open.length - 1];
+      if (!h?.tag.startsWith('<text:h') || h.item) continue;
+      const level = /text:outline-level="(\d+)"/.exec(h.tag)?.[1] ?? '1';
+      edits.push({ at: h.at, to: h.at + h.tag.length, text: setTagAttrs(h.tag, m[4] === '0'
+        ? { 'text:style-name': unlisted(/text:style-name="([^"]*)"/.exec(h.tag)?.[1] ?? `Heading_20_${level}`) }
+        : { 'text:outline-level': m[4], 'edentext:heading-level': level }) });
+    }
+  }
+  for (const e of edits.sort((a, b) => b.at - a.at)) content = content.slice(0, e.at) + e.text + content.slice(e.to);
+  content = injectAutomaticStyles(content, [...minted.values()].join(''));
+  if (content.includes('edentext:heading-level') && !content.includes('xmlns:edentext=')) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
+  files['content.xml'] = strToU8(content);
+  return rezipOdt(files);
 }
 
 function applyMarkerStyles(odtBytes: Uint8Array): Uint8Array {
@@ -8171,7 +8217,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
       // The paragraph-mark font size rides as an FSZ sentinel that
       // applyEmptyLineFontSizes turns into a paragraph-style fo:font-size — it is the
       // block's line-height floor, so it matters on a filled block as much as an empty one.
-      const fszPayload = markFontPayload(node.attrs, content.every((n) => n.text === `${MKR}${MKR}`));
+      const fszPayload = markFontPayload(node.attrs, content.every((n) => n.text === `${MKR}${MKR}` || n.text?.startsWith(HNM)));
       const fsz = fszPayload ? `${FSZ}${fszPayload}${FSZ}` : '';
       // Paragraph background/borders ride as a leading PBX sentinel (odf-kit has no such
       // options); applyParagraphBoxes mints the style. FSZ stays first so its own pass,
@@ -8282,7 +8328,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withEmptyFontSizes = applyEmptyLineFontSizes(withPageBreaks);
   const withParaBoxes = applyParagraphBoxes(withEmptyFontSizes);
   // Effects first: applyCharacterStyles then clones the style that already carries them.
-  const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyParagraphStyles(withParaBoxes))));
+  const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyHeadingNumbers(applyParagraphStyles(withParaBoxes)))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
   const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, usedLists, tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, shownLines, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));

@@ -103,6 +103,19 @@ export const labelAlignOf = (l: OutlineLevel | null | undefined): 'right' | 'cen
 export const drawnLabelAlign = (l: OutlineLevel | null | undefined): 'right' | 'center' | null =>
   l?.labelAlign ?? (l?.tabCm != null && l.tabCm > (l.indentCm ?? 0) + (l.firstIndentCm ?? 0) ? labelAlignOf(l) : null);
 
+/** The level a heading counts on: its own, `numLevel` where it states another; 0 = unnumbered. */
+export function numberingLevel(attrs: Record<string, unknown> | null | undefined): number {
+  const own = attrs?.numLevel;
+  return typeof own === 'number' ? own : Math.min(MAX_OUTLINE_LEVELS, Math.max(1, Number(attrs?.level) || 1));
+}
+
+/** What a heading put on another level keeps of its `numLevel`: that it has no number. */
+export const keptNumLevel = (attrs: Record<string, unknown>): 0 | null => (attrs.numLevel === 0 ? 0 : null);
+
+/** The attribute an importer sets on a heading of `level` that counts on `counts`. */
+export const numLevelFor = (outline: OutlineNumbering | null | undefined, level: number, counts: number): number | null =>
+  (counts === level || (!counts && !outlineLevelAt(outline, level)) ? null : counts);
+
 export function outlineIsEmpty(outline: OutlineNumbering | null | undefined): boolean {
   return !outline?.some(showsLabel);
 }
@@ -149,6 +162,9 @@ const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 // in a table cell is. The headings in text boxes have a count of their own, as in LibreOffice.
 /** A text box, on the live page and in the vector PDF's. */
 export const TEXT_BOX = ':is(.textbox-node, [data-textbox])';
+// The headings counting on a level; the attribute adds nothing to the selector's weight.
+const HEADINGS = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => `h${i + 1}`).join(', ');
+const counting = (level: number) => `:is(h${level}:where(:not([data-num-level])), :is(${HEADINGS}):where([data-num-level="${level}"]))`;
 const LOOSE = `:not(:is(li, ${TEXT_BOX}) *)`;
 // A list item around the box says nothing about the headings in it.
 const BOXED = `:not(${TEXT_BOX} li *)`;
@@ -225,7 +241,7 @@ export function outlineCss(
   for (let level = 1; level <= Math.min(MAX_OUTLINE_LEVELS, levels.length); level++) {
     const own = levels[level - 1];
     if (!own || !showsLabel(own)) continue;
-    const head = `.paper .tiptap h${level}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} h${level}${BOXED}`;
+    const head = `.paper .tiptap ${counting(level)}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} ${counting(level)}${BOXED}`;
     for (const boxed of [false, true]) {
       const deeper = levels
         .map((l, i) => (i + 1 > level && l.format !== 'none' && restartedBy(levels, i + 1, level) ? `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}` : ''))

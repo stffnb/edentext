@@ -13,7 +13,7 @@ import { CELL_PAD_VARS, DEFAULT_CELL_PADDING } from '../editor/extensions/tableC
 import { linkIndexRows } from './indexLinks';
 import { headingNumbers } from '../editor/extensions/outline';
 import { levelFormats, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
-import { MAX_OUTLINE_LEVELS, outlineLevelAt, type OutlineNumbering } from '../styles/outlineNumbering';
+import { MAX_OUTLINE_LEVELS, numberingLevel, outlineLevelAt, type OutlineNumbering } from '../styles/outlineNumbering';
 import { DOMSerializer, Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import { defaultBulletChar } from '../utils/bulletListTypes';
 import { chainNumFormat, chainParts, childCycle, effectiveOrderedDefAt, formatOrdinal, listStart, NO_NUMBER, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
@@ -259,7 +259,7 @@ function htmlChapterNumbers(host: HTMLElement, doc: PMNode, sheet: StyleSheet | 
     if (!el || !text) return;
     const span = document.createElement('span');
     span.setAttribute(CHAPTER_NUMBER, '');
-    const look = textDeclarations(sheet?.outline?.[Number(node.attrs.level) - 1]?.labelText ?? {});
+    const look = textDeclarations(sheet?.outline?.[numberingLevel(node.attrs) - 1]?.labelText ?? {});
     if (look.length) span.setAttribute('style', look.join('; '));
     span.textContent = `${text} `;
     el.prepend(span);
@@ -270,7 +270,10 @@ const CHAPTER_NUMBER = 'data-chapter-number';
 /** Drop the written chapter numbers of the levels `outline` numbers itself. */
 export function dropChapterNumbers(root: ParentNode, outline: OutlineNumbering | null | undefined): boolean {
   const own = Array.from(root.querySelectorAll(`[${CHAPTER_NUMBER}]`))
-    .filter((el) => outlineLevelAt(outline, Number(/^H(\d+)$/.exec(el.closest('h1, h2, h3, h4, h5, h6, h7, h8, h9, h10')?.tagName ?? '')?.[1])));
+    .filter((el) => {
+      const h = el.closest('h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
+      return !!h && outlineLevelAt(outline, Number(h.getAttribute('data-num-level') ?? h.tagName.slice(1)));
+    });
   for (const el of own) el.remove();
   return own.length > 0;
 }
@@ -824,7 +827,7 @@ export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
     for (const attr of Array.from(el.attributes)) {
       // A note's kind stays, for a reader to tell an endnote (`import/textFormats.ts`), and a chapter number's mark.
       // `colwidth` is the editor's (the `colgroup` holds the widths), `alt` belongs to a picture alone.
-      if (/^(?:data-(?!(?:note-kind|chapter-number|drop-cap|drop-letters)$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
+      if (/^(?:data-(?!(?:note-kind|chapter-number|num-level|drop-cap|drop-letters)$)|class$|contenteditable$|draggable$|colwidth$)/.test(attr.name) || (attr.name === 'alt' && el.tagName !== 'IMG')) el.removeAttribute(attr.name);
     }
   }
   for (const table of Array.from(host.querySelectorAll<HTMLElement>('table'))) {

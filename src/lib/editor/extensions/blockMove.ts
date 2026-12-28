@@ -10,6 +10,7 @@ import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { moveTableRow } from './tableReorder';
 import { headingStyleName } from '../../styles/styleSheet';
+import { keptNumLevel } from '../../styles/outlineNumbering';
 
 // Alt+Shift+Up/Down moves the selected paragraphs past the block before (after) them; in a
 // list the items, in a table the rows. Alt+Shift+Left/Right promotes or demotes headings,
@@ -104,7 +105,7 @@ export const BlockMove = Extension.create<{ maxLevel: number }>({
         if (plan) {
           // The style follows the level, as the navigator's promote does.
           if (dispatch) closeGroup(tr);
-          if (dispatch) for (const h of plan) tr.setNodeMarkup(h.pos, undefined, { ...h.node.attrs, level: h.level, styleName: headingStyleName(h.level) });
+          if (dispatch) for (const h of plan) tr.setNodeMarkup(h.pos, undefined, { ...h.node.attrs, level: h.level, numLevel: keptNumLevel(h.node.attrs), styleName: headingStyleName(h.level) });
           return true;
         }
         if (!inListItem(state.selection.$from)) return false;

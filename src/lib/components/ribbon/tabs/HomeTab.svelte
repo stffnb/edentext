@@ -28,8 +28,7 @@
   import CharGrid from '../../CharGrid.svelte';
   import { pickPictureBullet } from '../../pickPictureBullet';
   import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
-  import { effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
-  import { outlineIsEmpty } from '../../../styles/outlineNumbering';
+  import { chapterNumbered, effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
   import { listShows, listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
@@ -83,7 +82,7 @@
   let isBulletList = $derived(tick >= 0 && !!editor && listShows(editor.state, 'bullet'));
   // On a heading the button stands for the chapter numbering it switches.
   let isOrderedList = $derived(tick >= 0 && !!editor
-    && (listShows(editor.state, 'number') || (inChapterHeading(editor.state) && !outlineIsEmpty(sheet.outline))));
+    && (listShows(editor.state, 'number') || chapterNumbered(editor.state, sheet.outline)));
   let align = $derived(tick >= 0 && editor ? shownAlign(editor.view) : '');
   let canSetNumbering = $derived(tick >= 0 && !!editor && !!numberingAt(editor.state));
   // What the selection takes (a note has no alignment and no list, a selected table no list).
@@ -165,7 +164,7 @@
     closeMenu();
     if (!editor) return;
     const chain = editor.chain().focus();
-    if (!listShows(editor.state, 'number')) chain.toggleOrderedList();
+    if (!listShows(editor.state, 'number') && !inChapterHeading(editor.state)) chain.toggleOrderedList();
     chain.setOrderedListType(key).run();
   }
 
@@ -191,7 +190,7 @@
     const chain = editor.chain().focus();
     if (!editor.isActive('bulletList') && !editor.isActive('orderedList')) {
       if (kind === 'bulletList') chain.toggleBulletList();
-      else chain.toggleOrderedList();
+      else if (!chapterNumbered(editor.state, sheet.outline)) chain.toggleOrderedList();
     }
     chain.setListStyle(currentListStyle === s.name ? null : s.name).run();
   }

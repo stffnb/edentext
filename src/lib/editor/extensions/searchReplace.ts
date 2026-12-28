@@ -305,7 +305,7 @@ export function applyFormat(tr: Transaction, schema: Schema, from: number, to: n
     return false;
   });
   for (const b of blocks) {
-    tr.setNodeMarkup(b.pos, type, { ...b.node.attrs, styleName: fmt.style, ...(level ? { level } : {}) });
+    tr.setNodeMarkup(b.pos, type, { ...b.node.attrs, styleName: fmt.style, ...(level ? { level, numLevel: null } : {}) });
   }
 }
 

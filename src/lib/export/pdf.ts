@@ -25,7 +25,7 @@ import { defaultBulletChar } from '../utils/bulletListTypes';
 import { HEADING_TAGS } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
 import { headerRowCount } from '../utils/headerRows';
-import { countHeading, openedProperty, outlineLabel, showsLabel, TEXT_BOX } from '../styles/outlineNumbering';
+import { countHeading, openedProperty, outlineLabel, numberingLevel, showsLabel, TEXT_BOX } from '../styles/outlineNumbering';
 import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
@@ -330,8 +330,8 @@ function materializeOutlineLabels(root: HTMLElement): void {
   const counted = new Map<string, number[]>(), texts: Element[] = [];
   const heads = root.querySelectorAll<HTMLElement>(`.tiptap :is(${Array.from({ length: 10 }, (_, i) => `h${i + 1}`).join(', ')})`);
   for (const h of Array.from(heads)) {
-    const level = Number(h.tagName.slice(1)), own = levels[level - 1];
-    if (!showsLabel(own) || h.closest(`li, ${TEXT_BOX}`)?.matches('li') || h.closest('[data-page-break-spacer]')) continue;
+    const level = numberingLevel({ level: h.tagName.slice(1), numLevel: h.dataset.numLevel ? Number(h.dataset.numLevel) : null }), own = levels[level - 1];
+    if (!level || !showsLabel(own) || h.closest(`li, ${TEXT_BOX}`)?.matches('li') || h.closest('[data-page-break-spacer]')) continue;
     const text = h.closest('.tiptap')!;
     if (!texts.includes(text)) texts.push(text);
     const key = `${texts.indexOf(text)}${h.closest(TEXT_BOX) ? ' box' : ''}`, counts = counted.get(key) ?? [];

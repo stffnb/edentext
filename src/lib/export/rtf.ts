@@ -18,7 +18,7 @@ import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { headingNumbers } from '../editor/extensions/outline';
-import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, numberingLevel, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
@@ -943,8 +943,9 @@ class RtfWriter {
       style = `\\s${level}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
       const label = this.chapters?.labels.get(n);
       if (label != null) {
-        style += this.chapterProps(level);
-        lead = `{\\listtext\\pard\\plain ${rtfText(label)}${this.chapters!.levels[level - 1].tabCm == null ? '' : '\\tab'}}${lead}`;
+        const counts = Math.min(9, numberingLevel(n.attrs));
+        style += this.chapterProps(counts);
+        lead = `{\\listtext\\pard\\plain ${rtfText(label)}${this.chapters!.levels[counts - 1].tabCm == null ? '' : '\\tab'}}${lead}`;
       } else if (this.chapters && !extra.includes('\\ls')) style += '\\ls0';
     } else if (named && named !== DEFAULT_STYLE) {
       if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);

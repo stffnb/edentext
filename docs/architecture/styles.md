@@ -162,8 +162,15 @@ The style manager's Chapters tab edits it level by level (`setOutline`); its pre
 `decimalOutline` (1 / 1.1 / 1.1.1), `romanOutline` (I. / A. / 1. / a) / (1)) and
 `chapterOutline` (level 1 only, "Chapter 1" or 第1章 from the UI language). Its one indent field sets
 indent, hanging first line and tab together, the only label position DOCX can state.
-The numbering button on a heading switches it as well, as a word processor's multilevel
-list bound to the heading styles does (`orderedList.ts`).
+The numbering button on a heading takes the number off the selected headings and gives it back
+(`orderedList.ts`); on a document without chapter numbers it switches them on, on the last
+numbered heading off.
+
+**A heading's own place in it** (`numLevel`, `data-num-level`): null counts on the heading's level,
+0 has no number and leaves the count alone, 1–10 counts on that level (`numberingLevel`). Applying a
+heading style clears it. DOCX: `w:numId` 0 or another `w:ilvl` of the same list, the paragraph's over the
+style's; ODT: a style with an empty `style:list-style-name` (read: `text:is-list-header` too), or
+`text:outline-level` with the heading's own level in `edentext:heading-level`; RTF: `\ls0` or `\ilvl`.
 
 **Digits below another format** (`w:isLgl`, LibreOffice's `loext:is-legal`: "Article I." over "1.1"):
 an outline level carries `legal`; a list's `multilevel` chain counts in digits anyway, so its top list

@@ -201,7 +201,7 @@ function entryFromStyleElement(el: Element): StyleEntry {
   const dataStyle = el.getAttributeNS(NS.style, 'data-style-name');
   if (dataStyle) entry.misc['style:data-style-name'] = dataStyle;
   const listStyle = el.getAttributeNS(NS.style, 'list-style-name');
-  if (listStyle) entry.misc['style:list-style-name'] = listStyle;
+  if (listStyle != null) entry.misc['style:list-style-name'] = listStyle;
   return entry;
 }
 
@@ -342,6 +342,18 @@ export class StyleResolver {
       cur = entry?.parent ?? null;
     }
     return null;
+  }
+
+  // Whether the nearest list a paragraph style names is none ("").
+  unlisted(styleName: string | null): boolean {
+    const seen = new Set<string>();
+    for (let cur = styleName; cur && !seen.has(cur);) {
+      seen.add(cur);
+      const entry = this.styles.get(`paragraph\0${cur}`), list = entry?.misc['style:list-style-name'];
+      if (list != null) return !list;
+      cur = entry?.parent ?? null;
+    }
+    return false;
   }
 
   // The indents a paragraph in a list sets over the list level's: its direct ones, and

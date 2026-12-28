@@ -25,7 +25,7 @@ import { loadFoldMarks, saveFoldMarks } from '../../src/lib/storage/foldMarks';
 import { loadPageRtl, savePageRtl } from '../../src/lib/storage/writingMode';
 import { noteSettings } from '../../src/lib/storage/notes.svelte';
 import { TOOLS, chatSystemPrompt } from '../../src/lib/ai/tools';
-import { putListStyle } from '../../src/lib/styles/sheet.svelte';
+import { putListStyle, setOutline } from '../../src/lib/styles/sheet.svelte';
 
 type Call = [string, Record<string, unknown>];
 /** A doc (default one paragraph), the calls, and what must hold afterwards. */
@@ -126,6 +126,7 @@ const SCHEMA: Record<string, Entry> = {
   'paragraph.textAlign': check(fmt({ align: 'center' }), para('textAlign', 'center')),
   heading: check(fmt({ style: 'Heading 2' }), attr('heading', 'level', 2)),
   'heading.level': same('heading'),
+  'heading.numLevel': check([['set_style', { name: 'Heading 1', heading_numbers: '1.1' }], fmt({ list: 'none' })], attr('heading', 'numLevel', 0), '<h1>Preface</h1><h1>One</h1>'),
   hardBreak: check(insert('<p>a<br>b</p>'), (d) => !!first(d, 'hardBreak')),
   placeholderField: check(insert('<p><input placeholder="Name"></p>'), (d) => !!first(d, 'placeholderField')),
   'placeholderField.text': same('placeholderField'),
@@ -691,7 +692,7 @@ const schema = getSchema(extensions);
 // Heading and ordered-list attributes shared with the paragraph and the bullet list, and
 // header cells' with body cells', are one feature each.
 const sharedAttr = (type: string, key: string) =>
-  (type === 'heading' && key !== 'level') || (type === 'orderedList' && key in schema.nodes.bulletList.spec.attrs!) || type === 'tableHeader';
+  (type === 'heading' && key in schema.nodes.paragraph.spec.attrs!) || (type === 'orderedList' && key in schema.nodes.bulletList.spec.attrs!) || type === 'tableHeader';
 const schemaKeys = [
   ...Object.entries(schema.nodes).flatMap(([n, t]) => [n, ...Object.keys(t.spec.attrs ?? {}).filter((k) => !sharedAttr(n, k)).map((k) => `${n}.${k}`)]),
   ...Object.entries(schema.marks).flatMap(([n, t]) => [`mark:${n}`, ...Object.keys(t.spec.attrs ?? {}).map((k) => `mark:${n}.${k}`)]),
@@ -759,7 +760,7 @@ function runCheck(c: Check): void {
   }
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); setOutline(null); });
 // The built-in sheet has no named list style to assign.
 putListStyle({ name: 'Dashes', levels: [{ kind: 'bullet', bulletChar: '–' }] });
 // A text box's view measures itself.

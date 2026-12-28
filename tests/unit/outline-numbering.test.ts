@@ -12,6 +12,14 @@ import { chapterOutline, decimalOutline, labelAlignOf, romanOutline, outlineCss,
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import * as Y from 'yjs';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
+import { setOutline } from '../../src/lib/styles/sheet.svelte';
+import { htmlDocument } from '../../src/lib/export/textExport';
+import { textFileContent } from '../../src/lib/import/textFormats';
+import { importRtf } from '../../src/lib/import/rtf';
+import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers, outline as outlineOf } from '../../src/lib/editor/extensions/outline';
 
 const NS =
@@ -176,14 +184,90 @@ describe('chapter numbering', () => {
     expect([...headingNumbers(listed, decimalOutline()).values()].map((n) => n.label.trim())).toEqual(['1', '2']);
   });
 
+  // An unnumbered heading is left out of the count and restarts nothing; one on another level counts there.
+  const MIXED: [number, number | null][] = [[1, 0], [1, null], [2, null], [2, 0], [2, null], [3, null], [2, 3], [1, 0], [2, null], [1, null], [2, null]];
+  const MIXED_LABELS = ['', '1', '1.1', '', '1.2', '1.2.1', '1.2.2', '', '1.3', '2', '2.1'];
+  const mixed = (over: [number, number | null][] = MIXED) => ({ type: 'doc', content: over.map(([level, numLevel], i) => ({ type: 'heading', attrs: { level, numLevel }, content: [{ type: 'text', text: `h${i}` }] })) });
+  const labelsOf = (json: object, o: OutlineNumbering | null) => {
+    const doc = getSchema(extensions).nodeFromJSON(json), numbers = headingNumbers(doc, o), out: string[] = [];
+    doc.descendants((n, pos) => { if (n.type.name === 'heading') out.push(numbers.get(pos)?.label.trim() ?? ''); });
+    return out;
+  };
+  const attrsOf = (json: any) => json.content.filter((n: any) => n.type === 'heading').map((n: any) => [n.attrs.level, n.attrs.numLevel ?? null]);
+  const PAGE = { top: 2, bottom: 2, left: 2, right: 2 };
+
+  it('leaves an unnumbered heading out of the count and keeps it so through DOCX, ODT and RTF', async () => {
+    const styles = { ...builtinStyleSheet(), outline: decimalOutline() };
+    expect(labelsOf(mixed(), styles.outline)).toEqual(MIXED_LABELS);
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: mixed([[1, 0], [2, 3]]).content }] }] };
+    const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content: mixed([[1, 0], [1, null], [2, 1]]).content }] };
+    const source = { type: 'doc', content: [...mixed().content, cell, box, { type: 'heading', attrs: { level: 1, numLevel: 0 } }, ...mixed([[1, null]]).content] };
+    const shown = labelsOf(source, styles.outline);
+    const odt = importOdt(await buildOdt(source as never, PAGE, 'portrait', undefined, null, 'A4', styles));
+    expect(labelsOf(odt.content, odt.styles!.outline!)).toEqual(shown);
+    expect(attrsOf(odt.content)).toEqual(attrsOf(source));
+    const docx = importDocx(await buildDocx(source as never, PAGE, 'portrait', undefined, undefined, 'A4', styles));
+    expect(labelsOf(docx.content, docx.styles!.outline!)).toEqual(shown);
+    expect(attrsOf(docx.content)).toEqual(attrsOf(source));
+    const rtf = importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(mixed()), { widthCm: 21, heightCm: 29.7, margins: PAGE }, { title: 'T' }, styles)));
+    expect(labelsOf(rtf.content, rtf.styles!.outline!)).toEqual(MIXED_LABELS);
+    expect(attrsOf(rtf.content)).toEqual(MIXED);
+  });
+
+  it('keeps it in HTML, in a shared doc and in what a tracked change goes back to', () => {
+    const schema = getSchema(extensions), node = schema.nodeFromJSON(mixed());
+    const html = htmlDocument(node, { vars: () => null, body: { fontFamily: 'Arial', fontSize: '12pt' }, headings: {} }, { title: 'T', lang: 'en', rtl: false });
+    expect(attrsOf(textFileContent(strToU8(html), 'html', schema, decimalOutline()))).toEqual(MIXED);
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: mixed([[1, null], [1, null]]) });
+    const ydoc = new Y.Doc(), undo = attachYjsUndo(editor, ydoc);
+    setRecordChanges(true);
+    editor.commands.setTextSelection(2);
+    setOutline(decimalOutline());
+    editor.commands.toggleOrderedList();
+    expect(attrsOf(editor.getJSON())).toEqual([[1, 0], [1, null]]);
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(ydoc));
+    expect((peer.getXmlFragment('body').get(0) as Y.XmlElement).getAttribute('numLevel')).toBe(0);
+    setRecordChanges(false);
+    editor.commands.rejectRevisions(true);
+    expect(attrsOf(editor.getJSON())).toEqual([[1, null], [1, null]]);
+    setOutline(null);
+    undo.detach();
+    editor.destroy();
+  });
+
+  it('reads the headings a DOCX takes out of its numbering or puts on another level', async () => {
+    const styles = { ...builtinStyleSheet(), outline: decimalOutline() };
+    const files = unzipSync(await buildDocx(mixed(MIXED.map(([l]) => [l, null])) as never, PAGE, 'portrait', undefined, undefined, 'A4', styles));
+    const numId = /<w:numId w:val="(\d+)"/.exec(strFromU8(files['word/styles.xml']))![1];
+    const style = (id: string, level: number, numPr: string) => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id}"/><w:basedOn w:val="Heading${level}"/><w:pPr><w:numPr>${numPr}</w:numPr><w:outlineLvl w:val="${level - 1}"/></w:pPr></w:style>`;
+    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace('</w:styles>', `${style('Plain1', 1, '<w:numId w:val="0"/>')}${style('Deeper', 2, '<w:ilvl w:val="2"/>')}</w:styles>`));
+    const p = (id: string, numPr: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/>${numPr && `<w:numPr>${numPr}</w:numPr>`}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`;
+    const own = (ilvl: number) => `<w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/>`;
+    const body = [p('Plain1', ''), p('Heading1', ''), p('Heading2', own(1)), p('Heading2', '<w:ilvl w:val="0"/><w:numId w:val="0"/>'), p('Heading2', ''), p('Heading3', own(2)), p('Deeper', ''), p('Heading1', '<w:numId w:val="0"/>'), p('Heading2', ''), p('Heading1', ''), p('Heading2', '')].join('');
+    files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:p>[\s\S]*(?=<w:sectPr)/, body));
+    const back = importDocx(zipSync(files));
+    expect(labelsOf(back.content, back.styles!.outline!)).toEqual(MIXED_LABELS);
+  });
+
+  it('reads the unnumbered headings of an ODT: list headers and styles naming no list', () => {
+    const files = unzipSync(odtWithOutline());
+    const h = (level: number, style: string, more = '') => `<text:h text:outline-level="${level}" text:style-name="${style}"${more}>x</text:h>`;
+    files['content.xml'] = strToU8(strFromU8(files['content.xml'])
+      .replace('<office:body>', '<office:automatic-styles><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Standard" style:list-style-name=""/></office:automatic-styles><office:body>')
+      .replace(/<text:h[\s\S]*<\/text:h>/, `${h(1, 'P1')}${h(1, 'Standard')}${h(2, 'Standard', ' text:is-list-header="true"')}${h(2, 'Standard')}<text:list><text:list-header>${h(1, 'Standard')}</text:list-header></text:list>${h(1, 'Standard')}`));
+    const back = importOdt(zipSync(files));
+    expect(labelsOf(back.content, back.styles!.outline!)).toEqual(['', '1.', '', '1.1', '', '2.']);
+  });
+
   it('draws the label with counters that reset down the levels', () => {
     const css = outlineCss(outline);
     expect(css).toContain('counter-increment: edt-outline-1');
     // Set, not reset: a reset on a later chapter would open a counter its sections skip.
     expect(css).toContain('counter-set: edt-outline-2 0 edt-outline-3 1');
-    expect(css).toMatch(/h2[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
+    expect(css).toMatch(/h2:where[^{\n]*::before \{\n {2}content: counter\(edt-outline-1, decimal\) "\." counter\(edt-outline-2, decimal\) " ";/);
     // A heading in a list item is not part of the chapter count, one in a cell is.
-    expect(css).toMatch(/h1:not\(:is\(li, /);
+    expect(css).toMatch(/\[data-num-level="1"\]\)\):not\(:is\(li, /);
   });
 
   it('reads the label position and the style it is set in', () => {

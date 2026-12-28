@@ -9,7 +9,7 @@ import Text from '@tiptap/extension-text';
 import Heading from '@tiptap/extension-heading';
 import ListItem from '@tiptap/extension-list-item';
 import { extensions } from '../../src/lib/editor/extensions';
-import { outline } from '../../src/lib/editor/extensions/outline';
+import { headingNumbers, outline } from '../../src/lib/editor/extensions/outline';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { putStyle, setOutline, styleSheet } from '../../src/lib/styles/sheet.svelte';
 import { decimalOutline, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
@@ -163,8 +163,37 @@ describe('the numbering commands on a heading', () => {
     editor.commands.toggleOrderedList();
     expect(numbering()).toEqual(decimalOutline());
     expect(editor.getJSON().content?.[0].type).toBe('heading');
+    // The last numbered heading ends the chapter numbering.
     editor.commands.toggleOrderedList();
     expect(numbering()).toBeNull();
+  });
+
+  it('take the number off the selected headings and give it back, a style applied again too', () => {
+    const editor = makeEditor({ type: 'doc', content: ['Preface', 'One', 'Two'].map((text) => ({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text }] })) });
+    setOutline(decimalOutline());
+    const own = () => editor.getJSON().content!.map((n) => n.attrs!.numLevel);
+    const shown = () => [...editor.state.doc.children].map((_n, i) => [...headingNumbers(editor.state.doc, styleSheet().outline)].find(([pos]) => editor.state.doc.resolve(pos).index() === i)?.[1].label.trim() ?? '');
+    editor.commands.setTextSelection(2);
+    editor.commands.toggleOrderedList();
+    expect([own(), shown()]).toEqual([[0, null, null], ['', '1', '2']]);
+    expect(editor.isActive('heading')).toBe(true);
+    // Moved a level or cut in two it stays without; Enter at its end opens a paragraph.
+    editor.commands.setTextSelection(4);
+    editor.commands.splitBlock();
+    expect(own()).toEqual([0, 0, null, null]);
+    editor.commands.undo();
+    editor.commands.undo();
+    expect(own()).toEqual([null, null, null]);
+    editor.commands.redo();
+    editor.commands.setTextSelection(2);
+    editor.commands.toggleOrderedList();
+    expect([own(), shown()]).toEqual([[null, null, null], ['1', '2', '3']]);
+    editor.commands.setTextSelection({ from: 2, to: 13 });
+    editor.commands.toggleOrderedList();
+    expect(own()).toEqual([0, 0, null]);
+    editor.commands.setParagraphStyle('Heading 1');
+    expect(own()).toEqual([null, null, null]);
+    setOutline(null);
   });
 
   it('take a picked format for every level', () => {

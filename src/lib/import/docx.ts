@@ -33,7 +33,7 @@ import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, numLevelFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -151,6 +151,9 @@ type Ctx = {
   // Heading level → the first w:numPr a heading of it states on itself, for chapter
   // numbering where the heading style carries none.
   headingNumPr: Map<number, { numId: number; ilvl: number }>;
+  // The chapter numbering, and the numbering level each of its levels is.
+  outline: OutlineNumbering | null;
+  outlineNums: ({ numId: number; ilvl: number } | null)[];
   // `numId:ilvl` levels that also number a body paragraph: on a heading, a list's level.
   bodyNumLevels: Set<string>;
   usedListStyles: Map<number, string>; // numId → the named numbering style it links to
@@ -531,15 +534,20 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), outline: null, outlineNums: [], bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
   ctx.noteBookmarks = noteBookmarkNames(ctx.noteParts);
+  const headings: Element[] = [];
   for (const p of list(body.getElementsByTagNameNS(W, 'p'))) {
-    const np = headingLevelOf(fc(p, 'pPr'), ctx) == null ? paragraphNum(p, ctx) : null;
+    const heading = headingLevelOf(fc(p, 'pPr'), ctx) != null, np = heading ? null : paragraphNum(p, ctx);
+    if (heading) headings.push(p);
     if (np) ctx.bodyNumLevels.add(`${np.numId}:${np.ilvl}`);
   }
+  // Which numbering counts the chapters shows once the headings' own ones are read.
+  for (const p of headings) paragraphNum(p, ctx);
+  ctx.outline = outlineFromDocx(ctx);
 
   ctx.bodyField = newBodyField();
   const finalSectPr = fc(body, 'sectPr');
@@ -2248,8 +2256,9 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
     const styleId = styleOf.get(level) ?? `Heading${level}`;
-    const np = ctx.styles.styleNumPr(styleId) ?? ctx.headingNumPr.get(level);
-    const def = np && np.numId !== 0 ? ctx.styles.level(np.numId, np.ilvl) : null;
+    const styleNp = ctx.styles.styleNumPr(styleId), np = (styleNp?.numId ? styleNp : ctx.headingNumPr.get(level)) ?? null;
+    ctx.outlineNums[level - 1] = np;
+    const def = np ? ctx.styles.level(np.numId, np.ilvl) : null;
     // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
     const fixed = def ? fixedLabel(def) : null;
     const sign = def && fixed == null && /^(bullet|none)$/.test(def.numFmt ?? '') ? bulletCharFromDocx(def.lvlText, def.bulletFont) ?? '•' : null;
@@ -2285,6 +2294,17 @@ function outlineFromDocx(ctx: Ctx): OutlineNumbering | null {
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
   while (out.length && !showsLabel(out[out.length - 1])) out.pop();
   return numbered ? out : null;
+}
+
+// The chapter level a heading counts on: the one its numbering, the paragraph's over the
+// style's, stands for; 0 where it has none (w:numId 0) or another list's.
+function headingCountsOn(ppr: Element | null, level: number, ctx: Ctx): number {
+  const numPr = fc(ppr, 'numPr'), ps = fc(ppr, 'pStyle'), styleNp = ctx.styles.styleNumPr(ps ? wVal(ps) : null);
+  const own = (name: string) => { const el = fc(numPr, name), n = el ? parseInt(wVal(el) ?? '', 10) : NaN; return Number.isFinite(n) ? n : null; };
+  const numId = own('numId') ?? styleNp?.numId ?? 0, ilvl = Math.min(8, Math.max(0, own('ilvl') ?? styleNp?.ilvl ?? 0));
+  if (!numId) return 0;
+  const is = (np: { numId: number; ilvl: number } | null | undefined) => !!np && np.ilvl === ilvl && ctx.styles.counterKey(np.numId) === ctx.styles.counterKey(numId);
+  return is(ctx.outlineNums[level - 1]) ? level : ctx.outlineNums.findIndex(is) + 1;
 }
 
 function setRunRaw(text: TextProps, raw: TextProps['docxRunRaw']): void {
@@ -2411,7 +2431,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
   for (const [numId, name] of [...ctx.usedListStyles, ...loose.map(({ numId, name }): [number, string] => [numId, name])]) {
     sheet.list[name] = listStyleFromDocx(name, ctx, numId, sheet.list[name]?.builtin);
   }
-  sheet.outline = outlineFromDocx(ctx);
+  sheet.outline = ctx.outline;
   const fontClasses = docxFontClasses(ctx.files);
   if (fontClasses) sheet.fontClasses = fontClasses;
   return sheet;
@@ -2746,7 +2766,12 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (attrs.hiddenMark === true && content.length && content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true))) delete attrs.hiddenMark;
 
   const node: Node = { type: level ? 'heading' : 'paragraph' };
-  if (level) attrs.level = level;
+  if (level) {
+    attrs.level = level;
+    // Another list's item is no chapter: it takes its number from the list around it.
+    const counts = paragraphNum(el, ctx) ? null : numLevelFor(ctx.outline, level, headingCountsOn(ppr, level, ctx));
+    if (counts != null) attrs.numLevel = counts;
+  }
   const dropCap = DROP_CAPS.get(el);
   if (dropCap?.style) ctx.usedCharStyles.add(dropCap.style);
   const capChange = DROP_CAP_CHANGES.get(el);

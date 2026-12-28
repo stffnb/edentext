@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
-import { chainLook, DEFAULT_OUTLINE_LEVEL, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, DEFAULT_OUTLINE_LEVEL, numLevelFor, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { fixedLabel } from './docxStyles';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -1173,7 +1173,7 @@ class Reader {
     const resolved = resolveStyle(this.sheet, heading ? `Heading ${level}` : name);
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
-    if (heading) attrs.level = level;
+    if (heading) { attrs.level = level; this.headings.push({ attrs, level, list: numbered ?? null }); }
     if (name && !inCell && !list) attrs.styleName = name;
     // The sides are absolute; the one the text starts at is no formatting.
     const start = p.rtl ? 'right' : 'left';
@@ -1227,9 +1227,22 @@ class Reader {
   }
 
   outline: OutlineNumbering = [];
+  // The list level each chapter level is, and the headings read with the one they stand in.
+  private outlineLists: ListRef[] = [];
+  private headings: { attrs: Record<string, unknown>; level: number; list: ListRef | null }[] = [];
+
+  /** Notes the headings without a number and those counting on another level. */
+  countHeadings(outline: OutlineNumbering | null | undefined): void {
+    for (const { attrs, level, list } of this.headings) {
+      const at = (l: ListRef | undefined) => !!l && !!list && l.key === list.key && l.level === list.level;
+      const counts = numLevelFor(outline, level, !list ? 0 : at(this.outlineLists[level - 1]) ? level : this.outlineLists.findIndex(at) + 1 || level);
+      if (counts != null) attrs.numLevel = counts;
+    }
+  }
 
   private chapterLevel(level: number, l: ListRef): void {
-    if (this.outline[level - 1]) return;
+    if (this.outline[level - 1] && this.outlineLists[level - 1]) return;
+    this.outlineLists[level - 1] = l;
     for (let k = 0; k < level - 1; k++) this.outline[k] ??= { ...DEFAULT_OUTLINE_LEVEL };
     const indentCm = cm(l.li ?? 0), firstCm = cm(l.fi ?? 0);
     this.outline[level - 1] = l.bullet ? { ...DEFAULT_OUTLINE_LEVEL } : {
@@ -1516,6 +1529,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   r.run();
   const blocks = groupLists(r.body.entries, new Map());
   if (r.outline.some((l) => l && l.format !== 'none')) r.sheet.outline = Array.from(r.outline, (l) => l ?? { ...DEFAULT_OUTLINE_LEVEL });
+  r.countHeadings(r.sheet.outline);
   if (!blocks.length) blocks.push({ type: 'paragraph' });
   if (r.notes.length) {
     blocks.push({

@@ -5,6 +5,7 @@
 // in the Review pane, formatting too.
 
 import { listShows } from '../editor/extensions/listStyle';
+import { chapterNumbered } from '../editor/extensions/orderedList';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import type { Editor } from '@tiptap/core';
 import { Fragment, Slice, type Mark, type Node as PMNode } from '@tiptap/pm/model';
@@ -530,7 +531,9 @@ const plainMarks = (marks: readonly Mark[]) => marks.filter((m) => !['insertion'
 function setList(ctx: TurnContext, from: number, to: number, kind: string): void {
   const ed = ctx.editor;
   ed.commands.setTextSelection({ from, to });
+  const numbered = chapterNumbered(ed.state, styleSheet().outline);
   if (kind === 'none') {
+    if (numbered) ed.commands.toggleOrderedList();
     for (let i = 0; i < 10 && ed.isActive('listItem'); i++) if (!ed.commands.liftListItem('listItem')) break;
     return;
   }
@@ -540,6 +543,7 @@ function setList(ctx: TurnContext, from: number, to: number, kind: string): void
   }
   const type = ['number', 'numbered', 'ordered'].includes(kind) ? 'orderedList' : ['bullet', 'bullets', 'unordered'].includes(kind) ? 'bulletList' : null;
   if (!type) throw new ToolError('list is bullet, number or none');
+  if (type === 'orderedList' && numbered) return;
   if (!listShows(ed.state, type === 'orderedList' ? 'number' : 'bullet') && !(type === 'orderedList' ? ed.commands.toggleOrderedList() : ed.commands.toggleBulletList())) throw new ToolError('these paragraphs cannot become a list');
 }
 

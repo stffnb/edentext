@@ -5,8 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { headingStyleName } from '../../styles/styleSheet';
-import { MAX_HEADING_LEVEL } from '../../styles/headings';
-import { countHeading, isBulletLabel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { countHeading, isBulletLabel, keptNumLevel, numberingLevel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
@@ -97,7 +96,8 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
   doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return true;
     if (inListItem(doc, pos)) return false;
-    const level = Math.min(MAX_HEADING_LEVEL, Number(node.attrs.level) || 1);
+    const level = numberingLevel(node.attrs);
+    if (!level) return false;
     const boxed = inTextBox(doc, pos), counts = boxed ? boxes : body;
     const opened = openedCounters(levels, countHeading(levels, counts, level), boxed);
     const parts: string[] = [];
@@ -278,7 +278,7 @@ export const Outline = Extension.create<{ maxLevel: number; numbering: () => Out
           if (!node) continue;
           // The style follows the level: a heading's own is what both word processors
           // switch, and the level alone would leave the paragraph looking unchanged.
-          tr.setNodeMarkup(at, undefined, { ...node.attrs, level, styleName: headingStyleName(level) });
+          tr.setNodeMarkup(at, undefined, { ...node.attrs, level, numLevel: keptNumLevel(node.attrs), styleName: headingStyleName(level) });
         }
         return true;
       },
