@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-// Numbered headings in text boxes count by themselves, through all boxes: the page, the vector
+// Numbered headings in text boxes count by themselves, through all boxes, and one without a
+// number or on another level's count (`numLevel`) as it says: the page, the vector
 // PDF's page and the raster PDF's bookmarks show the numbers the contents list has. A drawn
 // number is a CSS counter no script can read, so each heading is pictured beside the same
 // heading with its counters set to the expected number. run.mjs calls it; it also runs alone.
 import { checker, openApp, previewServer, settle } from '../browser.mjs';
 
 const text = (t) => ({ type: 'text', text: t });
-const h = (level, t) => ({ type: 'heading', attrs: { level }, content: [text(t)] });
+const h = (level, t, numLevel = null) => ({ type: 'heading', attrs: { level, numLevel }, content: [text(t)] });
 const p = (...content) => ({ type: 'paragraph', content });
 const box = (attrs, ...content) => ({ type: 'textBox', attrs: { width: 220, height: 50, ...attrs }, content });
 const item = (b) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [b] }] });
 const free = (x, y) => ({ wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y });
 const DOC = { type: 'doc', content: [
   { type: 'tableOfContents', attrs: { entries: null } },
-  h(1, 'body'), p(box({}, h(1, 'inline'), h(2, 'under'))), h(1, 'body'),
+  h(1, 'preface', 0), h(1, 'body'), p(box({}, h(1, 'inline'), h(2, 'under'))), h(1, 'body'),
   p(text('anchor'), box(free(9, 1), h(2, 'free'))), p(text('anchor'), box(free(9, -3), h(2, 'above'))),
   p(box({ rotation: 20 }, h(1, 'turned'))),
   p({ type: 'frameGroup', attrs: { width: 460, height: 120 }, content: [box(free(0, 0), h(2, 'group')), box(free(6, 1), h(2, 'group'))] }),
   p(box({ height: 110 }, item(h(1, 'listed')), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [h(2, 'cell')] }] }] }, h(4, 'skipped'))),
   item(p(text('item'), box({}, h(1, 'in item')))), h(2, 'body'),
   { ...p(box({}, h(1, 'page two'))), attrs: { pageBreakBefore: true } }, h(1, 'body'),
+  h(2, 'plain', 0), h(1, 'on level 3', 3), h(2, 'body'), p(box({ height: 80 }, h(1, 'plain', 0), h(2, 'on level 1', 1))),
 ] };
-const NUMBERS = ['1', '1', '1.1', '2', '1.2', '1.3', '2', '2.1', '2.2', '', '2.3', '2.3.1.1', '3', '2.1', '4', '3'];
+// '-': a heading of its own without a number, '' one a list numbers.
+const NUMBERS = ['-', '1', '1', '1.1', '2', '1.2', '1.3', '2', '2.1', '2.2', '', '2.3', '2.3.1.1', '3', '2.1', '4', '3', '-', '3.1.1', '3.2', '-', '5'];
 const HEADER = { type: 'doc', content: [h(1, 'header'), p(box({}, h(1, 'header box')))] };
 const LEVELS = Array.from({ length: 10 }, (_, i) => ({ format: '1', prefix: '', suffix: ' ', displayLevels: i + 1, start: 1 }));
 
@@ -51,6 +54,11 @@ async function wrongNumbers(page, root, numbers) {
   const off = [];
   for (const [i, path] of paths.entries()) {
     if (!numbers[i]) continue;
+    if (numbers[i] === '-') {
+      const content = await page.evaluate((path) => getComputedStyle(document.querySelector(path), '::before').content, path);
+      if (content !== 'none') off.push(`${i}: ${content}`);
+      continue;
+    }
     // Both pictures at one scroll position, by place: a header is drawn anew while its page scrolls.
     const clip = await page.evaluate(async (path) => {
       const place = () => document.querySelector(path).getBoundingClientRect();
@@ -104,7 +112,7 @@ export async function boxHeadings(page, check) {
     document.querySelector(sel).editor.state.doc.descendants((n) => { if (n.type.name === 'heading') out.push(n.textContent); });
     return out;
   }, BODY);
-  const titles = words.map((w, i) => `${NUMBERS[i]} ${w}`.trim());
+  const titles = words.map((w, i) => `${NUMBERS[i].replace('-', '')} ${w}`.trim());
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const rows = await page.$$eval('.tiptap .toc-entry .toc-text', (els) => els.map((el) => el.textContent.replace(/\s+/g, ' ').trim()));
   check(same(rows, titles), `box headings: the contents number them by themselves (${rows.join(' | ')})`);
@@ -116,6 +124,19 @@ export async function boxHeadings(page, check) {
     check(!off.length, `box headings: the ${view} view draws the contents' numbers (${off.join(', ')})`);
   }
   await page.click('[data-cmd="view-print"]');
+  await settle(page);
+  // The numbering button gives the first heading its number and takes it off again.
+  await page.click('#ribbon-tab-home');
+  await page.evaluate((sel) => document.querySelector(sel).editor.chain().focus().setTextSelection(4).run(), BODY);
+  const button = async () => {
+    await page.click('.ribbon [data-cmd="orderedList"]');
+    return page.evaluate((sel) => {
+      const el = document.querySelector(`${sel} h1`);
+      return [el.dataset.numLevel ?? null, getComputedStyle(el, '::before').content !== 'none', document.querySelector('.ribbon [data-cmd="orderedList"]').classList.contains('active')].join();
+    }, BODY);
+  };
+  const states = [await button(), await button()];
+  check(same(states, [',true,true', '0,false,false']), `box headings: the numbering button gives a number and takes it off (${states.join(' | ')})`);
   await settle(page);
   const raster = await exportPdf(page, 'raster');
   const marks = [...raster.matchAll(/\/Title <FEFF([0-9A-F]+)>/g)].map((m) => m[1].match(/.{4}/g).map((c) => String.fromCharCode(parseInt(c, 16))).join(''));

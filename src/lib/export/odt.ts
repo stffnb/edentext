@@ -43,7 +43,7 @@ import {
 } from '../styles/tableStyles';
 import { fileListSpacing, jsonStyleName, type ListJson } from '../editor/listSpacing';
 import { clampListLevels, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, MAX_LIST_LEVELS, type ListStyle } from '../styles/listStyles';
-import { labelAlignOf, outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { labelAlignOf, numberingLevel, outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 
 // A table's named style plus the conditional areas it opts into (Word's Table Style
 // Options), collected by exportTable in document order.
@@ -3721,6 +3721,7 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<str
     };
     if (style.parent) attrs['style:parent-style-name'] = odfStyleName(style.parent);
     if (style.next) attrs['style:next-style-name'] = odfStyleName(style.next);
+    if (exportChapterStyles.has(style.name)) attrs['style:list-style-name'] = 'Outline';
     let block = `${setTagAttrs('<style:style/>', attrs).replace('/>', '>')}</style:style>`;
     block = withStyleTabStops(upsertProps(upsertProps(block, 'paragraph', para), 'text', text), style.para.tabStops);
     added.push(block);
@@ -5720,6 +5721,24 @@ let exportTabsFromMargin = false;
 // The page's direction, which the paragraph default-style carries with its edge.
 let exportPageRtl = false;
 let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
+let exportChapterStyles = new Set<string>();
+// The styles of one's own under a heading's that only numbered chapters wear. LibreOffice
+// numbers those only where the style names the outline's list (probed).
+function chapterStylesOf(doc: TiptapNode, sheet: StyleSheet): Set<string> {
+  const chapters = new Set<string>(), others = new Set<string>();
+  const walk = (n: TiptapNode) => {
+    const name = n.attrs?.styleName;
+    if (typeof name === 'string' && (n.type !== 'heading' || numberingLevel(n.attrs))) (n.type === 'heading' ? chapters : others).add(name);
+    n.content?.forEach(walk);
+  };
+  if (!outlineIsEmpty(sheet.outline)) walk(doc);
+  const underHeading = (name: string): boolean => {
+    const seen = new Set<string>();
+    for (let s = sheet.paragraph[name]; s && !seen.has(s.name); s = sheet.paragraph[s.parent ?? '']) { if (s.outlineLevel) return true; seen.add(s.name); }
+    return false;
+  };
+  return new Set([...chapters].filter((n) => !others.has(n) && !sheet.paragraph[n]?.outlineLevel && underHeading(n)));
+}
 // The document language as a tag, for the shape text that inherits none (replaceTextBoxes).
 let exportDocLangs: { lang: string | null; langAsian: string | null } = { lang: null, langAsian: null };
 
@@ -8026,6 +8045,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   cellListLinks = new Map();
   exportPageRtl = rtl;
   exportIndexDirs = indexStyleDirs([docJson]);
+  exportChapterStyles = chapterStylesOf(docJson, styles);
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
   exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);

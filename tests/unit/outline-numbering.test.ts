@@ -248,6 +248,27 @@ describe('chapter numbering', () => {
     files['word/document.xml'] = strToU8(strFromU8(files['word/document.xml']).replace(/<w:p>[\s\S]*(?=<w:sectPr)/, body));
     const back = importDocx(zipSync(files));
     expect(labelsOf(back.content, back.styles!.outline!)).toEqual(MIXED_LABELS);
+    const read = (styles: (xml: string) => string, body: string) => {
+      const doc = importDocx(zipSync({ ...files, 'word/styles.xml': strToU8(styles(strFromU8(files['word/styles.xml']))), 'word/document.xml': strToU8(strFromU8(files['word/document.xml']).replace(/<w:p>[\s\S]*(?=<w:sectPr)/, body)) }));
+      return labelsOf(doc.content, doc.styles!.outline!);
+    };
+    // Heading 2 without a number, before the first chapter as well: it opens none.
+    const bare = (xml: string) => xml.replace(/(w:styleId="Heading2">[\s\S]*?)<w:numPr>[\s\S]*?<\/w:numPr>/, '$1');
+    expect(read(bare, [p('Heading2', ''), p('Heading1', ''), p('Heading2', ''), p('Heading1', '')].join(''))).toEqual(['', '1', '', '2']);
+    // A level that another list's style holds, but no heading uses, goes to the one the headings use.
+    expect(read((xml) => bare(xml).replace('</w:styles>', `${style('Clause', 1, '<w:ilvl w:val="1"/>')}</w:styles>`), [p('Heading1', ''), p('Clause', ''), p('Clause', ''), p('Heading1', ''), p('Clause', '')].join(''))).toEqual(['1', '1.1', '1.2', '2', '2.1']);
+  });
+
+  it('names the outline in an ODT style under a heading\'s that numbered chapters wear', async () => {
+    const sheet = { ...builtinStyleSheet(), outline: decimalOutline() };
+    for (const name of ['Clause', 'Mixed']) sheet.paragraph = { ...sheet.paragraph, [name]: { name, family: 'paragraph', parent: 'Heading 1', para: {}, text: {} } };
+    const block = (type: string, styleName: string, attrs = {}) => ({ type, attrs: { styleName, ...attrs }, content: [{ type: 'text', text: 'x' }] });
+    const source = { type: 'doc', content: [block('heading', 'Clause', { level: 1, numLevel: 2 }), block('heading', 'Clause', { level: 1, numLevel: 0 }), block('heading', 'Mixed', { level: 1 }), block('paragraph', 'Mixed')] };
+    const odt = await buildOdt(source as never, PAGE, 'portrait', undefined, null, 'A4', sheet as never), xml = strFromU8(unzipSync(odt)['styles.xml']);
+    expect(/<style:style [^>]*style:name="Clause"[^>]*>/.exec(xml)![0]).toContain('style:list-style-name="Outline"');
+    expect(/<style:style [^>]*style:name="Mixed"[^>]*>/.exec(xml)![0]).not.toContain('list-style-name');
+    const back = importOdt(odt);
+    expect(back.content.content!.map((n) => [n.type, n.attrs?.styleName, n.attrs?.numLevel ?? null])).toEqual([['heading', 'Clause', 2], ['heading', 'Clause', 0], ['heading', 'Mixed', null], ['paragraph', 'Mixed', null]]);
   });
 
   it('reads the unnumbered headings of an ODT: list headers and styles naming no list', () => {

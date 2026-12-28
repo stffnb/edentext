@@ -200,6 +200,19 @@ export function countHeading(outline: OutlineNumbering, counts: number[], level:
   return opened;
 }
 
+/** `numLevelFor` each heading of a Word-like file, where one without a number stands outside
+ *  the count: on a level without labels it says so only where counting it would show. */
+export function numLevelsFor(outline: OutlineNumbering | null | undefined, headings: { level: number; counts: number }[]): (number | null)[] {
+  const force: number[] = [];
+  return headings.map(({ level, counts }) => {
+    if (!outline) return null;
+    if (counts) { countHeading(outline, force, counts); return numLevelFor(outline, level, counts); }
+    if (outlineLevelAt(outline, level)) return 0;
+    const after = [...force], opened = countHeading(outline, after, level);
+    return opened.some((l) => outlineLevelAt(outline, l)) || force.some((n, i) => i >= level && n != null && after[i] == null) ? 0 : null;
+  });
+}
+
 /** The property a heading that skips levels carries them in. */
 export const openedProperty = (boxed: boolean) => `--${boxed ? 'box-' : ''}outline-opened`;
 

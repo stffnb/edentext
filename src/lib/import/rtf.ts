@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
-import { chainLook, DEFAULT_OUTLINE_LEVEL, numLevelFor, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, DEFAULT_OUTLINE_LEVEL, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { fixedLabel } from './docxStyles';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -1169,7 +1169,6 @@ class Reader {
     const heading = level > 0;
     const numbered = this.listOf(p);
     const list = heading ? undefined : numbered;
-    if (heading && numbered) this.chapterLevel(level, numbered);
     const resolved = resolveStyle(this.sheet, heading ? `Heading ${level}` : name);
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
@@ -1231,17 +1230,31 @@ class Reader {
   private outlineLists: ListRef[] = [];
   private headings: { attrs: Record<string, unknown>; level: number; list: ListRef | null }[] = [];
 
+  /** Reads the chapter numbering off the headings: each level's is the list level most of its
+   *  headings stand in, else one of the same list that others count on. */
+  readChapters(): void {
+    const id = (l: ListRef) => `${l.key}:${l.level}`;
+    const listed = this.headings.flatMap(({ level, list }) => (list ? [{ level, list }] : []));
+    const picked = Array.from({ length: 9 }, (_, i): ListRef | undefined => {
+      const tally = new Map<string, { list: ListRef; n: number }>();
+      for (const { level, list } of listed) if (level === i + 1) tally.set(id(list), { list, n: (tally.get(id(list))?.n ?? 0) + 1 });
+      return [...tally.values()].sort((a, b) => b.n - a.n)[0]?.list;
+    });
+    for (const { list } of listed) {
+      if (!picked[list.level] && !picked.some((p) => p && id(p) === id(list)) && picked.some((p) => p?.key === list.key)) picked[list.level] = list;
+    }
+    picked.forEach((l, i) => { if (l) this.chapterLevel(i + 1, l); });
+  }
+
   /** Notes the headings without a number and those counting on another level. */
   countHeadings(outline: OutlineNumbering | null | undefined): void {
-    for (const { attrs, level, list } of this.headings) {
+    numLevelsFor(outline, this.headings.map(({ level, list }) => {
       const at = (l: ListRef | undefined) => !!l && !!list && l.key === list.key && l.level === list.level;
-      const counts = numLevelFor(outline, level, !list ? 0 : at(this.outlineLists[level - 1]) ? level : this.outlineLists.findIndex(at) + 1 || level);
-      if (counts != null) attrs.numLevel = counts;
-    }
+      return { level, counts: !list ? 0 : at(this.outlineLists[level - 1]) ? level : this.outlineLists.findIndex(at) + 1 || level };
+    })).forEach((counts, i) => { if (counts != null) this.headings[i].attrs.numLevel = counts; });
   }
 
   private chapterLevel(level: number, l: ListRef): void {
-    if (this.outline[level - 1] && this.outlineLists[level - 1]) return;
     this.outlineLists[level - 1] = l;
     for (let k = 0; k < level - 1; k++) this.outline[k] ??= { ...DEFAULT_OUTLINE_LEVEL };
     const indentCm = cm(l.li ?? 0), firstCm = cm(l.fi ?? 0);
@@ -1528,6 +1541,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   const r = new Reader(src);
   r.run();
   const blocks = groupLists(r.body.entries, new Map());
+  r.readChapters();
   if (r.outline.some((l) => l && l.format !== 'none')) r.sheet.outline = Array.from(r.outline, (l) => l ?? { ...DEFAULT_OUTLINE_LEVEL });
   r.countHeadings(r.sheet.outline);
   if (!blocks.length) blocks.push({ type: 'paragraph' });
