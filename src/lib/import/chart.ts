@@ -160,7 +160,7 @@ function scale(lo: number, hi: number, want: number, fixLo = false, fixHi = fals
   { min: number; max: number; step: number } {
   if (!fixLo && lo > 0) lo = 0;
   if (!fixHi && hi < 0) hi = 0;
-  if (hi === lo) hi = lo + 1;
+  if (!(hi > lo)) hi = lo + Math.max(1, Math.abs(lo) * 1e-6);
   const raw = (hi - lo) / Math.max(1, want);
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
@@ -233,8 +233,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
     : nums;
   const want = Math.max(2, Math.round(height / 45));
   const { min, max, step } = scale(c.axMin ?? Math.min(...sums, 0), c.axMax ?? Math.max(...sums, 0), want, c.axMin != null, c.axMax != null);
-  const ticks: number[] = [];
-  for (let v = min; v <= max + step / 2; v += step) ticks.push(v);
+  const ticks = Array.from({ length: Math.floor((max - min) / step + 0.5) + 1 }, (_, i) => min + i * step);
   const labelW = Math.max(...ticks.map((t) => tickLabel(t, step).length)) * fs * 0.6;
   const n = Math.max(1, c.cats.length || Math.max(...c.series.map((s) => s.values.length)));
   // No categories in the file means the spreadsheet's own 1..n, which is what it draws.

@@ -22,7 +22,7 @@ const points = (vals: number[]) =>
   `<c:numCache><c:ptCount val="${vals.length}"/>` +
   vals.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('') + '</c:numCache>';
 
-const chartXml = (plot: string, opts: { max?: string; cats?: string[] } = {}) =>
+const chartXml = (plot: string, opts: { min?: string; max?: string; cats?: string[] } = {}) =>
   `<c:chartSpace ${C} ${A}><c:chart>` +
   `<c:title><c:tx><c:rich><a:p><a:r><a:t>Phase Std</a:t></a:r></a:p></c:rich></c:tx></c:title>` +
   `<c:plotArea><${plot}><c:ser><c:spPr><a:solidFill><a:schemeClr val="accent2"/></a:solidFill></c:spPr>` +
@@ -30,7 +30,7 @@ const chartXml = (plot: string, opts: { max?: string; cats?: string[] } = {}) =>
     opts.cats.map((t, i) => `<c:pt idx="${i}"><c:v>${t}</c:v></c:pt>`).join('') + '</c:strCache></c:cat>' : '') +
   `<c:val><c:numRef>${points([1, 2, 3])}</c:numRef></c:val></c:ser></${plot}>` +
   `<c:catAx><c:title><c:tx><c:rich><a:p><a:r><a:t>interferogram</a:t></a:r></a:p></c:rich></c:tx></c:title></c:catAx>` +
-  `<c:valAx><c:scaling><c:orientation val="minMax"/>${opts.max ? `<c:max val="${opts.max}"/>` : ''}</c:scaling>` +
+  `<c:valAx><c:scaling><c:orientation val="minMax"/>${opts.max ? `<c:max val="${opts.max}"/>` : ''}${opts.min ? `<c:min val="${opts.min}"/>` : ''}</c:scaling>` +
   `<c:majorGridlines/></c:valAx>` +
   `</c:plotArea></c:chart></c:chartSpace>`;
 
@@ -52,6 +52,12 @@ describe('a chart part', () => {
   it('takes the value axis bound from the file, not from the data', () => {
     expect(svgOf(chartXml('c:barChart', { max: '10' }))).toContain('>10<');
     expect(svgOf(chartXml('c:barChart'))).not.toContain('>10<');
+  });
+
+  // Above 2^53 adding a step may change nothing, so counting up would never end.
+  it('draws an axis whose bounds lie closer than a number can count, or the wrong way round', () => {
+    expect(svgOf(chartXml('c:barChart', { min: '1e20', max: '100000000000000020000' })).length).toBeLessThan(10_000);
+    expect(svgOf(chartXml('c:barChart', { min: '5', max: '1' }))).not.toMatch(/NaN|Infinity/);
   });
 
   it('numbers the categories 1..n when the file names none, and keeps the ones it does', () => {
