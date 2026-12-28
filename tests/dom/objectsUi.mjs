@@ -295,7 +295,8 @@ export async function blockSelectUi(page, check) {
   // The document's own editor: a header or footer an earlier document left is a `.tiptap` too.
   const BODY = '.tiptap-host .tiptap';
   const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap-host .tiptap').editor, a), [fn, arg]);
-  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  // One width for every letter, so the columns stand under each other in whatever sheet a module before left.
+  const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { fontFamily: 'Courier New' } }] }] });
   const texts = () => ed('const o = []; ed.state.doc.forEach((n) => o.push(n.textContent)); return o.join("|")');
   const three = { type: 'doc', content: [para('aaaa XXXX bbbb'), para('cccc YYYY dddd'), para('eeee HHHH ffff')] };
   // Alt+drag from the first paragraph under `under` to the last one's columns 6–9, upward with `up`.
@@ -431,7 +432,7 @@ export async function blockSelectUi(page, check) {
     await page.waitForTimeout(300);
     const r = await page.evaluate((i) => {
       const p = document.querySelectorAll('.tiptap-host .tiptap > p')[i], rg = document.createRange();
-      rg.setStart(p.firstChild, 5); rg.setEnd(p.firstChild, 9);
+      rg.setStart(p.firstChild.firstChild, 5); rg.setEnd(p.firstChild.firstChild, 9);
       const b = rg.getBoundingClientRect(), sc = document.querySelector('.editor');
       return { x0: b.left + 2, y0: b.top + 3, x1: b.right - 2, y1: b.bottom - 3, bottom: sc.getBoundingClientRect().top + sc.clientHeight, top: sc.scrollTop };
     }, from);
