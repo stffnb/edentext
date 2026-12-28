@@ -67,6 +67,8 @@ export const STROKED = {
   trash: ['M2.5 4h11', 'M6 4V2.5h4V4', 'M3.75 4l.75 9.5h7l.75-9.5', 'M6.5 6.5v4.5M9.5 6.5v4.5'],
   attach: ['M13 7.75 8.1 12.65a3.25 3.25 0 0 1-4.6-4.6l5.3-5.3a2.17 2.17 0 0 1 3.07 3.07L6.6 11.08a1.08 1.08 0 0 1-1.53-1.53L9.75 4.88'],
   paste: ['M4.25 3.25H3v10.5h10V3.25h-1.25', 'M6 2h4v2.25H6z', 'M5.5 7.75h5M5.5 10.5h3.5'],
+  // The clipboard with a T: its text alone.
+  pasteText: ['M4.25 3.25H3v10.5h10V3.25h-1.25', 'M6 2h4v2.25H6z', 'M5.75 7.25h4.5M8 7.25v4.25'],
 
   clearFormat: ['M6 4.15h7.5', 'M9.75 4.15v7.35', 'M2 8.5 5 11.5M5 8.5 2 11.5'],
   changeCase: ['M2.1 11.5 4.8 4.5l2.7 7M3.05 9.4h3.5', 'M11.8 11.5a2.15 2.15 0 1 0 0-4.3 2.15 2.15 0 0 0 0 4.3z', 'M13.95 7.2v4.3'],
@@ -112,6 +114,7 @@ export const STROKED = {
   split: ['M2 3h12v10H2z', 'M8 3v10', 'M5 6.5 3 8l2 1.5M11 6.5 13 8l-2 1.5'],
   splitTable: ['M2 1.5h12v5H2z', 'M2 9.5h12v5H2z', 'M2 4h12M2 12h12M8 1.5v5M8 9.5v5'],
   tableToText: ['M1.5 2.5h6v11h-6z', 'M1.5 6h6M1.5 9.5h6M4.5 2.5v11', 'M10 4h4.5M10 8h4.5M10 12h3'],
+  textToTable: ['M1.5 4H6M1.5 8H6M1.5 12h3', 'M8.5 2.5h6v11h-6z', 'M8.5 6h6M8.5 9.5h6M11.5 2.5v11'],
   splitView: ['M2 2.25h12v5H2z', 'M2 8.75h12v5H2z'],
   pagesAcross: ['M2.25 2h5v12h-5z', 'M8.75 2h5v12h-5z'],
   // The views: a sheet with text, a window with text across it, a text column, a framed page.
@@ -167,6 +170,15 @@ export const STROKED = {
   layerBackward: ['M6 6h8v8H6z'],
   // Two objects lined up on one left edge.
   alignObjects: ['M2 1.5v13', 'M4 3.5h9v3H4z', 'M4 9.5h6v3H4z'],
+  // Two objects against the line they are brought to, or with equal gaps between two lines.
+  objectsLeft: ['M2 1.5v13', 'M4 3.5h9v3H4z', 'M4 9.5h5v3H4z'],
+  objectsCenter: ['M8 1.5v2M8 6.5v3M8 12.5v2', 'M3 3.5h10v3H3z', 'M5 9.5h6v3H5z'],
+  objectsRight: ['M14 1.5v13', 'M3 3.5h9v3H3z', 'M7 9.5h5v3H7z'],
+  objectsTop: ['M1.5 2h13', 'M3.5 4h3v9h-3z', 'M9.5 4h3v5h-3z'],
+  objectsMiddle: ['M1.5 8h2M6.5 8h3M12.5 8h2', 'M3.5 3h3v10h-3z', 'M9.5 5h3v6h-3z'],
+  objectsBottom: ['M1.5 14h13', 'M3.5 3h3v9h-3z', 'M9.5 7h3v5h-3z'],
+  objectsAcross: ['M2 2v12M14 2v12', 'M6.25 4.5h3.5v7h-3.5z'],
+  objectsDown: ['M2 2h12M2 14h12', 'M4.5 6.25h7v3.5h-7z'],
   // Two objects inside the corners of one frame.
   groupObjects: ['M3.5 3.5h5v4h-5z', 'M7.5 8.5h5v4h-5z', 'M1 3.5V1h2.5', 'M12.5 1H15v2.5', 'M15 12.5V15h-2.5', 'M3.5 15H1v-2.5'],
   rotateRight: ['M2.5 7.5h6v6h-6z', 'M7 2.5h2.5a4 4 0 0 1 4 4V9', 'M11.5 7.5 13.5 9.5 15.5 7.5'],
@@ -251,6 +263,8 @@ export const STROKED = {
   // front, overlapping so both stay full size. The upright one is traced only where
   // the other does not cover it. Ratio A4's 0.707.
   orientation: ['M8.5 7.5V2H2v9.2h2.8', 'M4.8 7.5h9.2v6.5H4.8z'],
+  portrait: ['M4 2h8v12H4z'],
+  landscape: ['M2 4h12v8H2z'],
   // A page with its width and height measured off.
   pageSize: [
     'M1.75 1.5h7.6v9.8H1.75z',
@@ -258,6 +272,8 @@ export const STROKED = {
     'M13.35 1.5v9.8', 'M12.45 2.4 13.35 1.5l.9.9', 'M12.45 10.4 13.35 11.3l.9-.9',
   ],
   // Text running in two columns, the same picture the Columns menu previews.
+  columnsOne: ['M2 2h12v12H2z', 'M4.5 5h7M4.5 8h7M4.5 11h7'],
+  columnsThree: ['M2 2h12v12H2z', 'M3.9 5h1.8M3.9 8h1.8M3.9 11h1.8', 'M7.1 5h1.8M7.1 8h1.8M7.1 11h1.8', 'M10.3 5h1.8M10.3 8h1.8M10.3 11h1.8'],
   columns: [
     'M2 2h12v12H2z',
     'M4 5h3.2M4 8h3.2M4 11h3.2',
@@ -303,6 +319,8 @@ export const STROKED = {
   formControl: ['M2 4.5h5v5H2z', 'M3.2 7 4.3 8.1 6 5.6', 'M9 7h5', 'M2 12.5h12'],
   // A page with one saved block picked out of its text: the stored entry.
   quickParts: ['M3 1.75h10v12.5H3z', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h5.6M5.2 12h3.4'],
+  // The same page with a plus at its open corner: a new entry from the selection.
+  quickPartsAdd: ['M13 7.5V1.75H3v12.5h4.75', 'M5.2 4.4h5.6v3H5.2z', 'M5.2 9.9h2.6', 'M12 9.75v4.5M9.75 12h4.5'],
   // A folder with lines of text: an AutoText category.
   autoTextCategory: ['M1.75 3.25h4.5l1.5 1.75h6.5v8.25H1.75z', 'M4.25 7.75h7.5M4.25 10.25h5'],
   // A docked pane with a tree of entries: AutoText and templates.

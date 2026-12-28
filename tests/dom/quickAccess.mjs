@@ -88,6 +88,9 @@ export async function quickAccess(page, check) {
     names.push(...drawn.filter((f) => f.name).map((f) => f.id));
   }
   check(!blank.length, `quick access: every button shows something (blank: ${blank.join(' ') || 'none'}; ${names.length} show their name: ${names.join(' ')})`);
+  await put('above', ['autoText', 'autoTextSave']);
+  const drawn = await page.locator('[data-pin] svg').evaluateAll((els) => els.map((e) => e.innerHTML));
+  check(drawn.length === 2 && drawn[0] !== drawn[1], 'quick access: AutoText and saving to it each have a picture of their own');
   // Only the tabs of an object that is not selected may be missing.
   const there = await page.locator('.ribbon-tab-file, .ribbon-tab').evaluateAll((els) => els.map((e) => e.textContent.trim()));
   const stray = lost.filter((id) => there.includes(groupOf[id]));
