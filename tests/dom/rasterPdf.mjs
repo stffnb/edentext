@@ -589,22 +589,24 @@ export async function checkVectorNotes({ page: tab, check }) {
   }, html);
   check(got.feet === pages && got.heads && !got.flowing && !got.strays && got.apart === 24 && got.numbers === '1,2,3,4,5,6,7,8,9,10,11,12',
     `the vector PDF sets each footnote, numbered, at the foot of its page (${JSON.stringify({ pages, ...got })})`);
-  // The space below the text's last block gives way to the notes: lines that nearly fill the page, that space over the rest.
-  const fill = (lines) => tab.evaluate((lines) => {
+  // The space below the text's last block gives way to the notes: as many lines as the page holds, that space over the rest.
+  const fill = (lines, pt = 0) => tab.evaluate(([lines, pt]) => {
     const para = (attrs, ...more) => ({ type: 'paragraph', attrs: { spaceBefore: 0, spaceAfter: 0, ...attrs }, content: [{ type: 'text', text: 'Line' }, ...more] });
     document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
-      para({}, { type: 'noteRef', attrs: { id: 'last', kind: 'footnote' } }), ...Array.from({ length: lines }, () => para({})), para({ spaceAfter: 40 }),
+      para({ spaceBefore: pt }, { type: 'noteRef', attrs: { id: 'last', kind: 'footnote' } }), ...Array.from({ length: lines }, () => para({})), para({ spaceAfter: 40 }),
       { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'last', kind: 'footnote' }, content: [{ type: 'text', text: 'Note' }] }] },
     ] });
-  }, lines).then(() => settle(tab, true)).then(() => tab.evaluate(() => document.querySelectorAll('.page-sheet').length));
+  }, [lines, pt]).then(() => settle(tab, true)).then(() => tab.evaluate(() => document.querySelectorAll('.page-sheet').length));
   let lines = 10, over = 90;
   while (over - lines > 1) { const mid = (lines + over) >> 1; if (await fill(mid) === 1) lines = mid; else over = mid; }
-  // One line fewer: the last page of the print keeps a few px free, the space of 40 pt still reaches past its end.
-  const single = await fill(--lines), foot = await tab.evaluate((html) => {
+  // The space above the first line takes the rest, to a quarter of a point.
+  let pt = 0, more = 20;
+  while (more - pt > 0.25) { const mid = (pt + more) / 2; if (await fill(lines, mid) === 1) pt = mid; else more = mid; }
+  const single = await fill(lines, pt), foot = await tab.evaluate((html) => {
     const root = new DOMParser().parseFromString(html, 'text/html').querySelector('.tiptap');
     return [root.querySelectorAll('.print-foot .note').length, root.querySelectorAll('.print-foot-breaks').length, root.querySelectorAll('.note-section .note').length, parseFloat(root.querySelector('.print-foot')?.style.height) < 200].join();
   }, await vectorHtml(tab));
-  check(single === 1 && lines > 10 && lines < 89 && foot === '1,0,0,true', `a footnote stands at the foot of a page whose last space is all the room left (${lines} lines; notes in the foot, further pages, loose notes, foot within the page: ${foot})`);
+  check(single === 1 && lines > 10 && lines < 89 && foot === '1,0,0,true', `a footnote stands at the foot of a page whose last space is all the room left (${lines} lines and ${pt} pt; notes in the foot, further pages, loose notes, foot within the page: ${foot})`);
 
   // Far down a long document the foot still has the whole note's room.
   await tab.evaluate(() => {

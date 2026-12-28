@@ -90,6 +90,15 @@ const px = (v: string) => parseFloat(v) || 0;
 // How far below its place in the flow a block is drawn (editor.css, `top`).
 const drawnShift = (cs: CSSStyleDeclaration) => (cs.position === 'relative' ? px(cs.top) : 0);
 
+// The text's last block, and the page it ends on.
+function lastBlock(live: El): El | null {
+  let last = live.querySelector<El>(':scope > .note-section')?.previousElementSibling as El | null ?? live.lastElementChild as El | null;
+  while (last?.matches('.ProseMirror-widget')) last = last.previousElementSibling as El | null;
+  return last;
+}
+const lastPage = (live: El, last: El, grid: { pageAt(y: number): number }): number =>
+  grid.pageAt((last.getBoundingClientRect().bottom - live.getBoundingClientRect().top) / drawnZoom(live) - leadingBelow(last) - 1);
+
 /** How the editor's pages end: `over`, how far a line's leading reaches past a page's text area at most,
  *  by which the print page's is taller as its engine lets none, and `held`, how many pages end before
  *  the last: the print page has to end them all, or a line, a picture or a row would go on there.
@@ -118,9 +127,8 @@ export function pageEnds(): { over: number; held: number; hangs: Map<number, num
       else if (above) end(above, above.getBoundingClientRect().bottom, page);
     }
   }
-  let last = live.querySelector<El>(':scope > .note-section')?.previousElementSibling as El | null ?? live.lastElementChild as El | null;
-  while (last?.matches('.ProseMirror-widget')) last = last.previousElementSibling as El | null;
-  if (last) end(last, last.getBoundingClientRect().bottom, grid.pageAt((last.getBoundingClientRect().bottom - base.top) / k - leadingBelow(last) - 1));
+  const last = lastBlock(live);
+  if (last) end(last, last.getBoundingClientRect().bottom, lastPage(live, last, grid));
   return { over: over + slack, held: pages.length, hangs };
 }
 
@@ -448,7 +456,9 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     if (!section.childElementCount) section.remove();
     return;
   }
-  const { grid } = readVerticalMargins(live), ends = pageSpacers(live).map((s) => s.page);
+  const { grid } = readVerticalMargins(live), ends = pageSpacers(live).map((s) => s.page), closing = lastBlock(live);
+  // The last page ends in no spacer.
+  if (closing) ends.push(lastPage(live, closing, grid));
   const gaps = rowGaps(live), found = editorSpots(live, host), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
@@ -555,7 +565,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     const roomOf = (notes: Item[]) => (notes.length ? notes.reduce((sum, n) => sum + n.height, line) : 0);
     const end: Spot = { before: section };
     const stops: Spot[] = [...Array.from(forced, (el) => ({ before: el })), end].filter((s, i, all) => all.findIndex((o) => o.before === s.before) === i);
-    const layPages = () => spots.map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
+    const layPages = () => (closing ? [...spots, null] : spots).map((spot, i) => ({ spot, from: i ? (spots[i - 1] ? at(spots[i - 1]!).start : null) : paper.getBoundingClientRect().top }));
     let pages = layPages();
     const heldTo = () => Math.max(...spots.slice(0, held).map((spot) => (spot ? at(spot).start : -Infinity)));
     // Measured again only where a row was parted: each place makes a Range, and the DOM updates them all.
