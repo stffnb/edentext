@@ -265,20 +265,18 @@ function rgbaToPngDataUrl(rgba: Uint8Array, w: number, h: number): string | null
 }
 
 // Decode a convertible format to a PNG data-URI, lazy-loading the decoder so it never
-// enters the baseline bundle. null when it isn't convertible or decoding fails.
-export async function convertImageToDataUrl(bytes: Uint8Array, path: string): Promise<string | null> {
+// enters the baseline bundle. null when it isn't convertible, decoding fails or `budget`
+// has too few pixels left for it.
+export async function convertImageToDataUrl(bytes: Uint8Array, path: string, budget: { pixels: number }): Promise<string | null> {
   try {
     if (isTiff(bytes, path)) {
-      const UTIF = await import('utif2');
-      // A fresh ArrayBuffer (not the possibly-shared source buffer) for UTIF's typing.
-      const buf = new Uint8Array(bytes).buffer;
-      const ifds = UTIF.decode(buf);
-      const first = ifds[0];
-      // `width` and `height` are only set once the frame is decoded; its tags state them before.
-      const w = Number((first?.t256 as number[])?.[0]), h = Number((first?.t257 as number[])?.[0]);
-      if (ifds.length > 100 || !(w > 0 && h > 0 && w * h <= IMPORT_LIMITS.convertedImagePixels)) return null;
-      UTIF.decodeImage(buf, first);
-      return rgbaToPngDataUrl(UTIF.toRGBA8(first), first.width, first.height);
+      const { tiffFrame, tiffRgba } = await import('./tiff');
+      const frame = tiffFrame(bytes);
+      const pixels = frame ? frame.width * frame.height : 0;
+      if (!frame || pixels > budget.pixels) return null;
+      budget.pixels -= pixels;
+      const rgba = tiffRgba(frame);
+      return rgba && rgbaToPngDataUrl(rgba, frame.width, frame.height);
     }
     if (isEmf(bytes, path)) {
       const svg = (await import('./emf')).emfToSvg(bytes);
@@ -301,13 +299,16 @@ function looksLikeMedia(path: string): boolean {
 // Pre-decode every convertible image in an .odt/.docx archive to a PNG data-URI, so the
 // synchronous importer can resolve them. Lazy: the decoder is only imported when such an
 // image is actually present, so ordinary documents load with zero extra cost.
-export async function convertUnsupportedImages(bytes: Uint8Array): Promise<ConvertedImages> {
+// Only a TIFF's pixels are unpacked here and count towards `maxPixels`: a metafile becomes
+// SVG, and what the browser reads itself it decodes when the picture is painted.
+export async function convertUnsupportedImages(bytes: Uint8Array, maxPixels: number = IMPORT_LIMITS.convertedTotalPixels): Promise<ConvertedImages> {
   const out: ConvertedImages = new Map();
+  const budget = { pixels: maxPixels };
   let files: Record<string, Uint8Array>;
   try { files = unzipArchive(bytes); } catch { return out; }
   for (const [path, data] of Object.entries(files)) {
     if (!looksLikeMedia(path) || !isConvertibleImage(data, path)) continue;
-    const url = await convertImageToDataUrl(data, path);
+    const url = await convertImageToDataUrl(data, path, budget);
     if (url) out.set(path, url);
   }
   return out;

@@ -20,6 +20,14 @@ LibreOffice's SVM (StarView metafile, `ObjectReplacements/` of older files) is n
 and keeps the placeholder. A picture inserted or pasted by the user is taken as the browser
 reads it; a metafile is not converted there.
 
+**Pixels per document.** Only TIFF pixels are unpacked while a file opens, all of them before the
+import. `convertedTotalPixels` (2 billion) bounds them together: about 230 A4 scans at 300 dpi, or
+50 pictures of the largest size taken. Photos cannot reach it, since the archive limits end a file
+at some 250 million TIFF photo pixels; it is black-and-white scans that pack this small. Unpacking
+costs up to 0.13 s per million pixels (Chromium on a laptop). A picture beyond the total comes in as the placeholder with the import notice.
+JPEG, PNG and the other formats the browser reads are handed over packed and decoded when painted,
+so hundreds of phone photos count nothing here, and metafiles become SVG text.
+
 A picture shown converted or as a placeholder keeps the file's own bytes on its node
 (`original`, `keptPictureOf`): WMF and EMF, SVM for ODT, HD Photo for DOCX. Each export
 writes them back wherever the picture sits (body, header, footer, note, text box, group) in

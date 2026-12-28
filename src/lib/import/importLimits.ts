@@ -19,6 +19,7 @@ export const IMPORT_LIMITS = {
   chartPoints: 100_000,
   convertedImagePixels: 40_000_000,
   convertedImageBytes: 160 * 1024 * 1024,
+  convertedTotalPixels: 2_000_000_000,
 } as const;
 
 export class ImportLimitError extends Error {
