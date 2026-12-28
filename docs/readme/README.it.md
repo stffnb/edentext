@@ -72,7 +72,7 @@ EdenText è un elaboratore di testi potente che funziona nel browser, adatto a t
 - **Moduli, stampa e accessibilità**: caselle di controllo, elenchi a discesa e campi di selezione data
   che Word e LibreOffice riconoscono; anteprima di stampa con intervalli di pagine, esportazione in PDF
   con segnalibri e link, verifica dell'accessibilità
-- **Si adatta al tuo modo di lavorare**: testo automatico con categorie e ricerca, una barra di accesso
+- **Si adatta al tuo modo di lavorare**: testo automatico con cartelle e ricerca, una barra di accesso
   rapido e una scheda Preferiti con i comandi che scegli tu, e i tuoi modelli personali;
   un riquadro laterale tiene testi e modelli a portata di mano
 - **Strumenti di revisione**: revisioni e commenti con risposte nelle aree commenti a margine,

@@ -71,7 +71,7 @@
   {onpointerdown}
   onmousedown={(e) => e.preventDefault()}
   {onclick}
->{#if named}<span class="face"><CommandFace id={cmd.id} size={14} /></span><span class="text">{label}</span>{#if shown.menu}<Icon name="chevronDown" size={10} />{/if}
+>{#if named}<span class="face"><CommandFace id={cmd.id} size={14} /></span><span class="text">{cmd.short ?? label}</span>{#if shown.menu}<Icon name="chevronDown" size={10} />{/if}
 {:else}<CommandFace id={cmd.id} fallback={label} />{/if}</button>
 
 <style>

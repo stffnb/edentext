@@ -24,7 +24,9 @@ export type CustomTarget = 'bar' | 'favorites';
 // `data-cmd="<id>"`, so the control stays the one source of what the command does.
 // Ids a loop renders are `<prefix>-<key>`. A `direct` command has no control: the search
 // runs it as its key does (`runShortcut`), so its id is a ShortcutId. `alt` names it otherwise for the search.
-export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string; direct?: true; alt?: (m: Messages) => string };
+export type RibbonCommand = { id: string; tab: Tab | Tab[] | null; label: (m: Messages) => string; via?: string; direct?: true; alt?: (m: Messages) => string;
+  /** Its name on a button where `label` is longer: the last folder of a path. */
+  short?: string };
 
 const c = (tab: Tab | Tab[] | null, id: string, label: (m: Messages) => string, via?: string): RibbonCommand => ({ id, tab, label, via });
 const FRAME: Tab[] = ['pictureFormat', 'shapeFormat'];

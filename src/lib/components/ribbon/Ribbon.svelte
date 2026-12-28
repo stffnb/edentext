@@ -32,8 +32,9 @@
   import { BAR_POSITIONS, MAX_COMMANDS, allOf, canPin, isFull, withGroupCommand, withoutGroupCommand, type BarPosition } from './commandLists';
   import { barItem } from './pinEntries';
   import AutoTextCategoryMenu from './AutoTextCategoryMenu.svelte';
-  import { autoTextEntries } from '../../storage/autoText.svelte';
-  import { categoryCommand, categoryOfCommand } from '../../storage/autoTextCategories';
+  import { autoTextFolders } from '../../storage/autoText.svelte';
+  import { folderLabel } from '../../storage/folders';
+  import { folderCommand, folderOfCommand } from '../../storage/autoTextCategories';
   import { quickAccess, changeQuickAccess } from '../../storage/quickAccess.svelte';
   import { favorites, changeFavorites } from '../../storage/favorites.svelte';
   import { restrictionMode } from '../../storage/editRestriction.svelte';
@@ -312,10 +313,9 @@
   // The quick access bar and the Favorites tab work the ribbon's own controls. Those of a tab that
   // is not open are rendered out of sight (`backstage`), only for what the two show just now.
   let customizing = $state<CustomTarget | null>(null);
-  // An AutoText category has no control in the ribbon: its button opens a menu of its own.
-  let categories = $derived([...new Set(autoTextEntries().map((e) => e.category))].filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map((name): RibbonCommand => ({ id: categoryCommand(name), tab: 'insert', label: () => name })));
-  let openCategory = $derived(categoryOfCommand(openMenu()));
+  // An AutoText folder has no control in the ribbon: its button opens a menu of its own.
+  let categories = $derived(autoTextFolders().map((path): RibbonCommand => ({ id: folderCommand(path), tab: 'insert', label: () => folderLabel(path), short: path.at(-1) })));
+  let openCategory = $derived(folderOfCommand(openMenu()));
   let bar = $derived(quickAccess().position);
   let pinnable = $derived(bar === 'off' && !customizing && !favorites().length ? [] : searchableCommands(allCommands, [...TABS, ...CONTEXTUAL], offers).filter((c) => canPin(c.id)).concat(categories));
   let known = $derived(new Map(pinnable.map((c) => [c.id, c])));
@@ -332,7 +332,7 @@
     const open = collapsed ? null : tab;
     const parts = new Set<Tab | 'file' | 'ai'>();
     for (const c of standIns) {
-      if (c.direct || categoryOfCommand(c.id) !== null || (open && [c.tab].flat().includes(open))) continue;
+      if (c.direct || folderOfCommand(c.id) !== null || (open && [c.tab].flat().includes(open))) continue;
       const on = tabOf(c, shown);
       if (c.id === 'aiPane') { if (collapsed) parts.add('ai'); }
       else if (on !== undefined) parts.add(on ?? 'file');
@@ -350,8 +350,8 @@
   let root = $state<HTMLElement>();
   let stage = $state<HTMLElement>();
   const controlState = commandStates(() => (standIns.length ? root : undefined), () => standIns, () => [lateTick, stage]);
-  const pinnedState = (id: string) => (categoryOfCommand(id) === null ? controlState(id)
-    : { disabled: !(tick >= 0 && editor?.isEditable) || !!restrictionMode(), pressed: false, title: '', menu: true, expanded: isMenuOpen(id) });
+  const pinnedState = (id: string) => (folderOfCommand(id) === null ? controlState(id)
+    : { disabled: !(tick >= 0 && editor?.isEditable) || !!restrictionMode(), pressed: false, title: folderLabel(folderOfCommand(id)!), menu: true, expanded: isMenuOpen(id) });
 
   async function runPinned(c: RibbonCommand, button: HTMLElement) {
     closeMenu();
@@ -360,7 +360,7 @@
     // The click is over first: a picker closes on any click it sees that is not its own.
     await new Promise((done) => setTimeout(done));
     lendAnchor(button);
-    if (categoryOfCommand(c.id) !== null) {
+    if (folderOfCommand(c.id) !== null) {
       showMenu(c.id);
       return settled();
     }
@@ -423,7 +423,7 @@
     const inFavorites = tab === FAVORITES && !!target.closest('.ribbon-body') && !target.closest('.rb-ai');
     const el = target.closest('.rb-split')?.querySelector<HTMLElement>('[data-cmd]') ?? target.closest<HTMLElement>('[data-cmd], [data-pin]');
     const id = el?.dataset.pin ?? el?.dataset.cmd;
-    const known = !!id && canPin(id) && (allCommands.some((c) => c.id === id) || categoryOfCommand(id) !== null);
+    const known = !!id && canPin(id) && (allCommands.some((c) => c.id === id) || folderOfCommand(id) !== null);
     if (!known && !onBar && !inFavorites) return;
     e.preventDefault();
     const from = commandTarget(el ?? null) ?? target;
@@ -628,7 +628,7 @@
     </div>
   {/if}
   {#if openCategory !== null}
-    {#key openCategory}<AutoTextCategoryMenu category={openCategory} {editor} {onAutoText} />{/key}
+    {#key openMenu()}<AutoTextCategoryMenu folder={openCategory} {editor} {onAutoText} />{/key}
   {/if}
   {#if pinMenu}
     <div class="pin-menu"><ContextMenu top={pinMenu.y} left={pinMenu.x} items={pinMenu.items} onClose={closePinMenu} /></div>

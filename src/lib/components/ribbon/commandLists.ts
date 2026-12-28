@@ -8,6 +8,8 @@ import { RIBBON_COMMANDS, type RibbonCommand } from './commands';
 
 /** Enough for any bar, and an end to what a broken or foreign preference can hold. */
 export const MAX_COMMANDS = 60;
+/** Holds an AutoText folder's path (`storage/autoTextCategories.ts`). */
+export const MAX_ID = 1000;
 
 export const BAR_POSITIONS = ['off', 'above', 'below'] as const;
 export type BarPosition = (typeof BAR_POSITIONS)[number];
@@ -32,7 +34,7 @@ export const PINNABLE: readonly RibbonCommand[] = RIBBON_COMMANDS.filter((c) => 
 /** A stored list as it may be used: known or not, each id once and no more than fit. */
 export function cleanIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200))].slice(0, MAX_COMMANDS);
+  return [...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID))].slice(0, MAX_COMMANDS);
 }
 
 export const isFull = (ids: readonly string[]): boolean => ids.length >= MAX_COMMANDS;

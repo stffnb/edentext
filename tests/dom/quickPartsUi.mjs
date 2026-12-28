@@ -49,7 +49,7 @@ async function inTabs(context, url, check, MOD, shot) {
     open.onerror = () => fail(open.error);
     open.onsuccess = () => {
       const all = open.result.transaction('entries').objectStore('entries').getAll();
-      all.onsuccess = () => { open.result.close(); done(all.result.map((e) => [e.name, e.shortcut, e.category].join('|')).sort()); };
+      all.onsuccess = () => { open.result.close(); done(all.result.filter((e) => e.name !== undefined).map((e) => [e.name, e.shortcut, e.category].join('|')).sort()); };
     };
   }));
   const eq = (got, want, label) => check(JSON.stringify(got) === JSON.stringify(want), `${label} (${JSON.stringify(got)})`);
@@ -194,7 +194,7 @@ async function inTabs(context, url, check, MOD, shot) {
   eq(await stored(), ['Ending|end|Mail', 'Regards||Post'], 'autotext: a category is renamed');
   await dialog.locator('.cat', { hasText: 'Post' }).locator('[data-category="delete"]').click();
   await dialog.locator('.icon.danger').click();
-  await dialog.locator('.cat', { hasText: 'No category' }).waitFor();
+  await dialog.locator('.cat', { hasText: 'No folder' }).waitFor();
   eq(await stored(), ['Ending|end|Mail', 'Regards||'], 'autotext: deleting a category keeps its entries');
 
   // Written to a file, one entry deleted, and the file read back.

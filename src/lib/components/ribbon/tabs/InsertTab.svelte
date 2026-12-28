@@ -11,6 +11,7 @@
   import { setTextLibraryOpen, textLibraryOpen } from '../../../storage/textLibrary.svelte';
   import { paneTemplates } from '../../../storage/ownTemplates.svelte';
   import { autoTextPreview, groupEntries } from '../../../storage/autoText';
+  import { folderKey, folderLabel } from '../../../storage/folders';
   import { autoTextFromSelection, insertAutoTextEntry } from '../../../editor/autoTextContent';
   import { askAutoText } from '../../AutoTextSaveDialog.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
@@ -106,7 +107,7 @@
     return groupEntries(autoTextEntries()).map((g) => {
       const entries = g.entries.slice(0, left);
       left -= entries.length;
-      return { category: g.category, entries };
+      return { key: folderKey(g.folder), label: folderLabel(g.folder), entries };
     }).filter((g) => g.entries.length);
   });
 
@@ -307,9 +308,9 @@
       <div class="ribbon-menu" use:anchored role="menu">
         <RibbonSubmenu key="autoText" label={t().autoText.title}>
           <div class="menu-scroll" role="none">
-            {#each autoTextGroups as group (group.category)}
-              {#if group.category || autoTextGroups.length > 1}
-                <div class="rb-menu-label rb-menu-own">{group.category || t().autoText.noCategory}</div>
+            {#each autoTextGroups as group (group.key)}
+              {#if group.label || autoTextGroups.length > 1}
+                <div class="rb-menu-label rb-menu-own">{group.label || t().autoText.noCategory}</div>
               {/if}
               {#each group.entries as entry (entry.id)}
                 <button role="menuitem" title={autoTextPreview(entry)} onclick={() => { closeMenu(); if (!insertAutoTextEntry(editor, entry)) alert(t().autoText.cannotInsert); }}>

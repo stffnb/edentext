@@ -72,7 +72,7 @@ EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von de
 - **Formulare, Drucken und Barrierefreiheit** – Kontrollkästchen, Dropdown-Listen und Felder mit
   Datumsauswahl, die Word und LibreOffice verstehen; Druckvorschau mit Seitenbereichen, PDF-Export
   mit Lesezeichen und Links, eine Prüfung der Barrierefreiheit
-- **Passt zur eigenen Arbeitsweise** – AutoText mit Kategorien und Suche, eine Schnellzugriffsleiste
+- **Passt zur eigenen Arbeitsweise** – AutoText mit Ordnern und Suche, eine Schnellzugriffsleiste
   und ein Reiter „Favoriten“ mit eigenen Befehlen, dazu eigene Vorlagen; eine Seitenleiste
   hält Einträge und Vorlagen griffbereit
 - **Überarbeiten** – Änderungsverfolgung und Kommentar-Threads in Sprechblasen am Rand,

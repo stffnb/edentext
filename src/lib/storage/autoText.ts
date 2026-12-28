@@ -8,6 +8,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { fnv1a } from '../utils/hash';
 import { readStoredLists, storedListJson } from '../utils/orderedListTypes';
+import { allFolders, comparePaths, folderKey, readFolderPath, readFolders, MAX_FOLDER_DEPTH, type FolderPath } from './folders';
 import { DB_WAIT, idbRequest, idbWrite, openDb } from './idb';
 import { prefs, prefKey } from './prefs';
 
@@ -17,8 +18,10 @@ export type AutoTextEntry = {
   name: string;
   /** Typed in the text, then F3; matched ignoring case. */
   shortcut: string;
-  /** '' for an entry in none. A category exists as long as an entry names it. */
+  /** The outermost folder; '' for an entry in none. Versions without subfolders know this alone. */
   category: string;
+  /** The folders below it down to the entry's; absent where the entry lies in the category itself. */
+  sub?: string[];
   /** The entry's nodes, or the HTML an entry stored before they were kept as JSON. */
   content: AutoTextContent;
 };
@@ -28,6 +31,16 @@ export const AUTOTEXT_KEY = 'edentext-autotext';
 // Namespaced like the list, so an embedded editor has a library of its own.
 const DB_NAME = prefKey(AUTOTEXT_KEY);
 const STORE = 'entries';
+/** Beside the entries, so both change in one transaction: `{ folders }`, those that stay though
+ *  empty. It has no name, so a version without folders passes over it. */
+export const FOLDERS_ID = ':folders';
+
+/** The names leading to the entry. */
+export const folderOf = (e: Pick<AutoTextEntry, 'category' | 'sub'>): FolderPath => (e.category ? [e.category, ...(e.sub ?? [])] : []);
+/** What puts an entry into the folder. */
+export const inFolderOf = (path: FolderPath): Pick<AutoTextEntry, 'category' | 'sub'> => ({ category: path[0] ?? '', sub: path.length > 1 ? path.slice(1) : undefined });
+/** A change to the folders kept on their own. */
+export type FolderChange = (kept: FolderPath[]) => FolderPath[];
 
 /** An entry read from anywhere, or null for anything else; an older one's `html` is its content. */
 export function readEntry(value: unknown): (AutoTextDraft & { id: string | null }) | null {
@@ -35,11 +48,14 @@ export function readEntry(value: unknown): (AutoTextDraft & { id: string | null 
   if (!e || typeof e !== 'object' || typeof e.name !== 'string') return null;
   const raw = Array.isArray(e.content) || typeof e.content === 'string' ? e.content : e.html;
   if (!Array.isArray(raw) && typeof raw !== 'string') return null;
+  const category = typeof e.category === 'string' ? e.category : '';
+  const sub = category ? readFolderPath(e.sub, MAX_FOLDER_DEPTH - 1) : [];
   return {
     id: typeof e.id === 'string' && e.id ? e.id : null,
     name: e.name,
     shortcut: typeof e.shortcut === 'string' ? e.shortcut : '',
-    category: typeof e.category === 'string' ? e.category : '',
+    category,
+    ...(sub.length ? { sub } : {}),
     content: readStoredLists(raw) as AutoTextContent,
   };
 }
@@ -62,13 +78,20 @@ export function readListed(raw = listedRaw()): AutoTextEntry[] | null {
     return null;
   }
 }
+/** The folders kept in that list, as an item of its own. */
+export function readListedFolders(raw = listedRaw()): FolderPath[] {
+  try {
+    const data: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(data) ? data.flatMap((e) => (e && typeof e === 'object' && !('name' in e) ? readFolders(e) : [])) : [];
+  } catch { return []; }
+}
 function listedRaw(): string | null {
   try { return prefs.getItem(AUTOTEXT_KEY); } catch { return null; }
 }
 
 /** Throws where localStorage is full or blocked. */
-export function writeListed(list: AutoTextEntry[]): void {
-  if (list.length) prefs.store(AUTOTEXT_KEY, JSON.stringify(storedListJson(list)));
+export function writeListed(list: AutoTextEntry[], folders: FolderPath[]): void {
+  if (list.length || folders.length) prefs.store(AUTOTEXT_KEY, JSON.stringify([...storedListJson(list), ...(folders.length ? [{ folders }] : [])]));
   else prefs.removeItem(AUTOTEXT_KEY);
 }
 
@@ -89,35 +112,47 @@ const all = async (db: IDBDatabase): Promise<AutoTextEntry[]> =>
 // Plain JSON: neither a proxy nor an attribute object without a prototype is stored.
 const record = (e: AutoTextEntry): AutoTextEntry => JSON.parse(JSON.stringify(storedListJson(e)));
 
-/** Every stored record. Throws where IndexedDB is blocked. */
-export const readRecords = (): Promise<AutoTextEntry[]> => withDb(all);
+const keptIn = async (db: IDBDatabase): Promise<FolderPath[]> => readFolders(await idbRequest(db, STORE, 'readonly', (s) => s.get(FOLDERS_ID)));
+function changeFolders(s: IDBObjectStore, change?: FolderChange): void {
+  if (!change) return;
+  const req = s.get(FOLDERS_ID);
+  req.onsuccess = () => {
+    const was = readFolders(req.result), folders = allFolders(change(was));
+    if (folderKey(folders.map(folderKey)) !== folderKey(was.map(folderKey))) s.put({ folders }, FOLDERS_ID);
+  };
+}
+
+/** Every stored record and the folders kept. Throws where IndexedDB is blocked. */
+export const readRecords = (): Promise<{ entries: AutoTextEntry[]; folders: FolderPath[] }> =>
+  withDb(async (db) => ({ entries: await all(db), folders: await keptIn(db) }));
+export const readKeptFolders = (): Promise<FolderPath[]> => withDb(keptIn);
 
 /** The records under `ids`; one that is gone is left out. */
 export const readRecordsOf = (ids: string[]): Promise<AutoTextEntry[]> => withDb(async (db) => {
-  const out: AutoTextEntry[] = [];
-  for (const id of ids) {
-    const e = readEntry(await idbRequest(db, STORE, 'readonly', (s) => s.get(id)));
-    if (e?.id) out.push(e as AutoTextEntry);
-  }
-  return out;
+  const out = (await Promise.all(ids.map((id) => idbRequest(db, STORE, 'readonly', (s) => s.get(id))))).map(readEntry);
+  return out.filter((e): e is AutoTextEntry => !!e?.id);
 });
 
-/** Writes new entries, all or none. */
-export const addRecords = (entries: AutoTextEntry[]): Promise<void> =>
-  withDb((db) => idbWrite(db, STORE, (s) => { for (const e of entries) s.put(record(e), e.id); }));
+/** Writes new entries and folders, all or none. */
+export const addRecords = (entries: AutoTextEntry[], folders?: FolderChange): Promise<void> =>
+  withDb((db) => idbWrite(db, STORE, (s) => { changeFolders(s, folders); for (const e of entries) s.put(record(e), e.id); }));
 
-/** Changes the stored records of `entries` by `patch`, so what another tab changed meanwhile
- *  stays; one no longer stored is written whole. */
-export const patchRecords = (entries: AutoTextEntry[], patch: Partial<AutoTextDraft>): Promise<void> =>
+/** Changes the stored records of `entries` by `patch`, or by what it says of each, so what
+ *  another tab changed meanwhile stays; one no longer stored is written whole. */
+export const patchRecords = (entries: AutoTextEntry[], patch: AutoTextPatch, folders?: FolderChange): Promise<void> =>
   withDb((db) => idbWrite(db, STORE, (s) => {
+    changeFolders(s, folders);
     for (const e of entries) {
       const req = s.get(e.id);
-      req.onsuccess = () => { s.put(record({ ...(req.result ?? e), ...patch }), e.id); };
+      req.onsuccess = () => { s.put(record(patched(req.result ?? e, patch)), e.id); };
     }
   }));
 
-export const deleteRecords = (ids: string[]): Promise<void> =>
-  withDb((db) => idbWrite(db, STORE, (s) => { for (const id of ids) s.delete(id); }));
+export type AutoTextPatch = Partial<AutoTextDraft> | ((e: AutoTextEntry) => Partial<AutoTextDraft>);
+export const patched = (e: AutoTextEntry, patch: AutoTextPatch): AutoTextEntry => ({ ...e, ...(typeof patch === 'function' ? patch(e) : patch) });
+
+export const deleteRecords = (ids: string[], folders?: FolderChange): Promise<void> =>
+  withDb((db) => idbWrite(db, STORE, (s) => { changeFolders(s, folders); for (const id of ids) s.delete(id); }));
 
 /**
  * Moves the list in localStorage into the records: written, read back and compared, and only
@@ -132,7 +167,7 @@ export async function takeOverListed(): Promise<boolean> {
 
 async function move(): Promise<boolean> {
   const raw = listedRaw();
-  const listed = readListed(raw);
+  const listed = readListed(raw), folders = readListedFolders(raw);
   if (!raw || !listed) return false;
   await withDb(async (db) => {
     const there = new Map((await all(db)).map((e) => [e.id, e]));
@@ -148,8 +183,9 @@ async function move(): Promise<boolean> {
       there.set(id, entry);
       add.push(entry);
     }
-    if (!add.length) return;
+    if (!add.length && !folders.length) return;
     await idbWrite(db, STORE, (s) => {
+      if (folders.length) changeFolders(s, (kept) => [...kept, ...folders]);
       for (const e of add) {
         const req = s.get(e.id);
         req.onsuccess = () => { if (!req.result) s.put(e, e.id); };
@@ -165,7 +201,7 @@ async function move(): Promise<boolean> {
   return true;
 }
 const sameEntry = (a: AutoTextEntry, b: AutoTextEntry): boolean =>
-  a.name === b.name && a.shortcut === b.shortcut && a.category === b.category && JSON.stringify(a.content) === JSON.stringify(b.content);
+  a.name === b.name && a.shortcut === b.shortcut && folderKey(folderOf(a)) === folderKey(folderOf(b)) && JSON.stringify(a.content) === JSON.stringify(b.content);
 
 /** The entry a typed shortcut names, matched as LibreOffice matches it: ignoring case. */
 export function entryForShortcut(list: AutoTextEntry[], word: string): AutoTextEntry | null {
@@ -182,23 +218,17 @@ export function autoTextClash(list: AutoTextEntry[], name: string, shortcut: str
 const collator = new Intl.Collator(undefined, { numeric: true });
 export const sortEntries = (list: AutoTextEntry[]): AutoTextEntry[] => [...list].sort((a, b) => collator.compare(a.name, b.name));
 
-export type AutoTextGroup = { category: string; entries: AutoTextEntry[] };
-/** The entries by category, in the order of its names; those without one last. */
-export function groupEntries(list: AutoTextEntry[]): AutoTextGroup[] {
-  const groups = new Map<string, AutoTextEntry[]>();
+export type AutoTextGroup = { folder: FolderPath; entries: AutoTextEntry[] };
+/** The entries by folder, in the order of the tree; those in none last. `folders` stand there without entries too. */
+export function groupEntries(list: AutoTextEntry[], folders: readonly FolderPath[] = []): AutoTextGroup[] {
+  const groups = new Map<string, AutoTextGroup>(folders.map((folder) => [folderKey(folder), { folder, entries: [] }]));
   for (const e of list) {
-    const group = groups.get(e.category);
-    if (group) group.push(e);
-    else groups.set(e.category, [e]);
+    const folder = folderOf(e), key = folderKey(folder);
+    const group = groups.get(key);
+    if (group) group.entries.push(e);
+    else groups.set(key, { folder, entries: [e] });
   }
-  return [...groups].map(([category, entries]) => ({ category, entries }))
-    .sort((a, b) => Number(!a.category) - Number(!b.category) || collator.compare(a.category, b.category));
-}
-
-/** A typed category as the one it names, ignoring case, or as the new one it is. */
-export function categoryNamed(list: AutoTextEntry[], typed: string): string {
-  const name = typed.trim();
-  return list.find((e) => e.category.toLowerCase() === name.toLowerCase())?.category ?? name;
+  return [...groups.values()].sort((a, b) => Number(!a.folder.length) - Number(!b.folder.length) || comparePaths(a.folder, b.folder));
 }
 
 // The text of content, up to `max` characters; a form control tells its title and items.
@@ -230,13 +260,13 @@ export function autoTextPreview(e: Pick<AutoTextEntry, 'content'>, max = 200): s
 const folded = new WeakMap<AutoTextEntry, string>();
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** The entries holding every word of the query in name, shortcut, category or text, case and accents aside. */
+/** The entries holding every word of the query in name, shortcut, folders or text, case and accents aside. */
 export function searchEntries(list: AutoTextEntry[], query: string): AutoTextEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return list;
   return list.filter((e) => {
     let hay = folded.get(e);
-    if (hay === undefined) folded.set(e, (hay = fold(`${e.name}\n${e.shortcut}\n${e.category}\n${textOf(e.content, Infinity)}`)));
+    if (hay === undefined) folded.set(e, (hay = fold(`${e.name}\n${e.shortcut}\n${folderOf(e).join('\n')}\n${textOf(e.content, Infinity)}`)));
     return words.every((w) => hay.includes(w));
   });
 }

@@ -35,9 +35,10 @@ once a frame at most.
 - A press on the bar leaves the focus where it is, so the panel must close on Escape anywhere
   (`popover`). By keyboard the focus goes into the panel and back to the button.
 
-- An **AutoText category** (`autoTextIn-<name>`, `storage/autoTextCategories.ts`) has no control: its
-  button, with icon and name, opens `AutoTextCategoryMenu.svelte`. It is on offer while an entry names
-  the category; a new name or a deletion goes into both lists. The command search leaves it out.
+- An **AutoText folder** (`autoTextIn-<name>`, a subfolder `autoTextAt-<JSON path>`,
+  `storage/autoTextCategories.ts`) has no control: its button, with icon and name, opens
+  `AutoTextCategoryMenu.svelte`, where its subfolders unfold in place. It is on offer while the folder
+  is there; renaming, moving or deleting one goes into both lists. The command search leaves it out.
 
 ## Pieces
 

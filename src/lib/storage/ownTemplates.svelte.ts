@@ -5,14 +5,19 @@
 
 import { embedded } from '../embed/mode';
 import { loadRetention } from './docScope';
+import { relocation, samePath, type FolderPath } from './folders';
 import { templateOffer, templatesEnabled } from './hostConfig.svelte';
 import {
-  OWN_TEMPLATES_DB, copyTemplate, deleteTemplate, putTemplate, readTemplates, renameTemplate,
+  OWN_TEMPLATES_DB, addTemplateFolder, copyTemplate, deleteTemplate, moveTemplate, moveTemplateFolder, putTemplate, readTemplateLibrary, renameTemplate,
   type OwnTemplate, type OwnTemplateDraft, type Refusal, type Stored,
 } from './ownTemplates';
+import { moveFolded } from './textLibrary.svelte';
 
 let list = $state.raw<OwnTemplate[]>([]);
+let folders = $state.raw<FolderPath[]>([]);
 export const ownTemplates = (): OwnTemplate[] => list;
+/** Every folder of theirs, empty ones included, in the order of the tree. */
+export const templateFolders = (): FolderPath[] => folders;
 
 // Settings ▸ Storage "Off" promises that nothing is saved in the browser. As there, a change
 // of the setting holds from the next start.
@@ -24,7 +29,7 @@ export function ownTemplateOffer(): { gallery: boolean; shown: boolean; save: bo
   const host = templateOffer();
   const allowed = !embedded && templatesEnabled();
   const save = allowed && host.save && !keepsNothing;
-  const shown = save || (allowed && list.length > 0);
+  const shown = save || (allowed && (list.length > 0 || folders.length > 0));
   return { gallery: host.gallery || (allowed && list.length > 0), shown, save };
 }
 /** Whether the AutoText and Templates pane has templates; without them it is named after AutoText alone. */
@@ -40,7 +45,7 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
   return next;
 }
 async function load(): Promise<void> {
-  try { list = await readTemplates(); } catch { /* blocked: said when something is to be stored */ }
+  try { ({ list, folders } = await readTemplateLibrary()); } catch { /* blocked: said when something is to be stored */ }
 }
 const loaded = embedded || typeof indexedDB === 'undefined' ? Promise.resolve() : inTurn(load);
 /** Resolves once the stored templates are listed. */
@@ -61,6 +66,15 @@ export const saveOwnTemplate = (draft: OwnTemplateDraft, replace: string | null 
 export const copyOwnTemplate = (id: string): Promise<Stored> => change(() => copyTemplate(id), (r) => r.ok);
 export const renameOwnTemplate = (id: string, name: string): Promise<Refusal | null> => change(() => renameTemplate(id, name), (why) => !why);
 export const deleteOwnTemplate = (id: string): Promise<Refusal | null> => change(() => deleteTemplate(id), (why) => !why);
+export const moveOwnTemplate = (id: string, folder: FolderPath): Promise<Refusal | null> => change(() => moveTemplate(id, folder), (why) => !why);
+export const addOwnFolder = (path: FolderPath): Promise<Refusal | null> => change(() => addTemplateFolder(path), (why) => !why);
+/** As `moveFolder` for AutoText: null deletes the folder, and what it holds moves one level up. */
+export async function moveOwnFolder(from: FolderPath, to: FolderPath | null): Promise<Refusal | null> {
+  const move = relocation(folders, from, to ?? from.slice(0, -1));
+  const why = await change(() => moveTemplateFolder(from, move), (w) => !w);
+  if (!why) moveFolded('forms', from, (path) => (to === null && samePath(path, from) ? null : move(path)));
+  return why;
+}
 
 if (channel) {
   // Node's keeps a process alive for a listening channel.

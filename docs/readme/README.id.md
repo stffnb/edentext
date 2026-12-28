@@ -72,7 +72,7 @@ EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, 
 - **Formulir, pencetakan, dan aksesibilitas** — kotak centang, daftar tarik-turun, dan pemilih tanggal
   yang dipahami Word dan LibreOffice; pratinjau cetak dengan rentang halaman, ekspor PDF dengan penanda
   dan tautan, serta pemeriksaan aksesibilitas
-- **Mengikuti cara kerja Anda** — Teks Otomatis dengan kategori dan pencarian, Bilah Akses Cepat
+- **Mengikuti cara kerja Anda** — Teks Otomatis dengan folder dan pencarian, Bilah Akses Cepat
   dan tab Favorit berisi perintah pilihan Anda, serta templat Anda sendiri;
   panel samping membuat teks dan templat selalu terlihat
 - **Alat peninjauan** — lacak perubahan dan utas komentar dalam balon di margin,

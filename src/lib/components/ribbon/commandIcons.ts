@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { categoryOfCommand } from '../../storage/autoTextCategories';
+import { folderOfCommand } from '../../storage/autoTextCategories';
 import { FILLED, STROKED, type IconName } from './icons';
 
 // The icon a command has where its own control is not there to look at: on the quick access
@@ -146,7 +146,7 @@ export type CommandFace = { icon: IconName } | { text: string; style?: string; s
 
 /** What stands for a command, or null: then its name does (`CommandFace` draws `textEffects`). */
 export function commandFace(id: string, glyphs: Record<string, string>): CommandFace | null {
-  if (categoryOfCommand(id) !== null) return { icon: 'autoTextCategory' };
+  if (folderOfCommand(id) !== null) return { icon: 'autoTextCategory' };
   const icon = ICON_OF.get(id) ?? (id in STROKED || id in FILLED ? (id as IconName) : null);
   if (icon) return { icon };
   if (id in LOCAL) return { text: glyphs[id], style: LOCAL[id] };

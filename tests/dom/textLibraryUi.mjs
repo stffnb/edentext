@@ -207,13 +207,13 @@ async function inPage(context, url, check, shots) {
     await is(async () => await greyed() === want && await text() === was, `text library: ${mode ? `restricted to ${mode}, nothing can be inserted` : 'unrestricted, everything can again'} (${await greyed()})`);
   }
   await act('Letters', 'category');
-  await page.locator('.cm-menu').getByText('Rename category', { exact: true }).click();
+  await page.locator('.cm-menu').getByText('Rename folder', { exact: true }).click();
   await typed('Mail');
   await is(async () => (await pins()).join() === 'Mail', 'text library: the button follows the new name');
   await load();
   await is(async () => (await pins()).join() === 'Mail', 'text library: and is there after a reload');
   await act('Mail', 'category');
-  await page.locator('.cm-menu').getByText('Delete category', { exact: true }).click();
+  await page.locator('.cm-menu').getByText('Delete folder', { exact: true }).click();
   await is(async () => !(await pins()).length && !await row('Mail').count() && await row('Greeting').isVisible(), 'text library: a deleted category leaves the bar, its entries stay');
 
   // The text's context menu saves the selection.

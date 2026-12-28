@@ -72,7 +72,7 @@ O EdenText é um processador de texto poderoso que funciona no navegador, das no
 - **Formulários, impressão e acessibilidade** — caixas de verificação, listas pendentes e seletores de
   data que o Word e o LibreOffice reconhecem; pré-visualização da impressão com intervalos de páginas,
   exportação para PDF com marcadores e ligações, verificação de acessibilidade
-- **Adapta-se à sua forma de trabalhar** — texto automático com categorias e pesquisa, uma barra de
+- **Adapta-se à sua forma de trabalhar** — texto automático com pastas e pesquisa, uma barra de
   acesso rápido e um separador Favoritos com os comandos que escolher, e os seus próprios modelos;
   um painel lateral mantém textos e modelos à mão
 - **Revisão** — registo de alterações e conversas de comentários em balões na margem,

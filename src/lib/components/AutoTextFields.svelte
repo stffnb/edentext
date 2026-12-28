@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { autoTextClash, groupEntries } from '../storage/autoText';
-  import { autoTextEntries } from '../storage/autoText.svelte';
+  import { autoTextClash } from '../storage/autoText';
+  import { autoTextEntries, autoTextFolders } from '../storage/autoText.svelte';
+  import { MAX_FOLDER_DEPTH, folderLabel, folderNamed } from '../storage/folders';
   import { t } from '../i18n/i18n.svelte';
 
-  // An AutoText entry's name, shortcut and category, with what another entry already uses
+  // An AutoText entry's name, shortcut and folder (as `folderLabel` spells it), with what another entry already uses
   // said under the field. `own` is the entry being edited; `ok` whether it can be stored.
   let { name = $bindable(''), shortcut = $bindable(''), category = $bindable(''), ok = $bindable(false), own = null, nameEl = $bindable(null) }: {
     name?: string; shortcut?: string; category?: string; ok?: boolean; own?: string | null; nameEl?: HTMLInputElement | null;
@@ -13,8 +14,9 @@
 
   const uid = $props.id();
   const clash = $derived(autoTextClash(autoTextEntries(), name, shortcut, own));
-  const categories = $derived(groupEntries(autoTextEntries()).map((g) => g.category).filter(Boolean));
-  $effect(() => { ok = !!name.trim() && !clash.name && !clash.shortcut; });
+  const categories = $derived([...new Set(autoTextFolders().map(folderLabel))]);
+  const tooDeep = $derived(folderNamed(category, autoTextFolders()).length > MAX_FOLDER_DEPTH);
+  $effect(() => { ok = !tooDeep && !!name.trim() && !clash.name && !clash.shortcut; });
 </script>
 
 <div class="fields">
@@ -29,7 +31,9 @@
     aria-invalid={!!clash.shortcut} aria-describedby={clash.shortcut ? `${uid}-key-taken` : undefined} />
   {#if clash.shortcut}<p class="warn" id="{uid}-key-taken" role="alert">{t().autoText.shortcutTaken(clash.shortcut.name)}</p>{/if}
   <label for="{uid}-cat">{t().autoText.category}</label>
-  <input id="{uid}-cat" data-field="category" bind:value={category} dir="auto" autocomplete="off" list="{uid}-cats" placeholder={t().autoText.noCategory} />
+  <input id="{uid}-cat" data-field="category" bind:value={category} dir="auto" autocomplete="off" list="{uid}-cats" placeholder={t().autoText.noCategory}
+    aria-invalid={tooDeep} aria-describedby={tooDeep ? `${uid}-cat-deep` : undefined} />
+  {#if tooDeep}<p class="warn" id="{uid}-cat-deep" role="alert">{t().folders.tooDeep(MAX_FOLDER_DEPTH)}</p>{/if}
   <datalist id="{uid}-cats">{#each categories as c (c)}<option value={c}></option>{/each}</datalist>
 </div>
 

@@ -6,7 +6,7 @@
   import RibbonScroll from './RibbonScroll.svelte';
   import type { RibbonCommand } from './commands';
   import type { CommandState } from './commandStates.svelte';
-  import { categoryOfCommand } from '../../storage/autoTextCategories';
+  import { folderOfCommand } from '../../storage/autoTextCategories';
   import { t } from '../../i18n/i18n.svelte';
 
   // The user's own commands in one row, above the tabs or below the band. It scrolls
@@ -43,7 +43,7 @@
   <div class="quick-row" role="toolbar" aria-label={t().quickAccess.title} bind:this={row} {onkeydown}
     onfocusin={(e) => { if (e.target instanceof HTMLButtonElement) stop = idOf(e.target); }}>
     {#each commands as cmd (cmd.id)}
-      <CommandButton {cmd} state={stateOf(cmd.id)} {onRun} tabindex={at === cmd.id ? 0 : -1} named={categoryOfCommand(cmd.id) !== null} />
+      <CommandButton {cmd} state={stateOf(cmd.id)} {onRun} tabindex={at === cmd.id ? 0 : -1} named={folderOfCommand(cmd.id) !== null} />
     {:else}
       <span class="hint">{t().quickAccess.empty}</span>
     {/each}

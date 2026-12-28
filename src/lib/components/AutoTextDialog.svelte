@@ -3,9 +3,10 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import { tick, untrack } from 'svelte';
-  import { autoTextPreview, categoryNamed, groupEntries, searchEntries } from '../storage/autoText';
-  import { addAutoText, autoTextEntries, autoTextLimited, autoTextLoaded, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
-  import { moveCategory } from '../storage/autoTextCategories';
+  import { autoTextPreview, folderOf, groupEntries, inFolderOf, searchEntries } from '../storage/autoText';
+  import { addAutoText, autoTextEntries, autoTextFolders, autoTextLimited, autoTextLoaded, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
+  import { moveFolder } from '../storage/autoTextCategories';
+  import { folderKey, folderLabel, folderNamed, type FolderPath } from '../storage/folders';
   import { AUTOTEXT_FILE_MAX } from '../storage/autoTextLimits';
   import { autoTextFile, readAutoTextFile } from '../storage/autoTextFile';
   import { autoTextFromSelection, insertAutoTextEntry } from '../editor/autoTextContent';
@@ -13,9 +14,9 @@
   import Icon from './ribbon/Icon.svelte';
   import AutoTextFields from './AutoTextFields.svelte';
   import { askAutoText, refusedText } from './AutoTextSaveDialog.svelte';
-  import { askText } from './PromptDialog.svelte';
+  import { askFolderRename } from './libraryFolders';
 
-  // The AutoText library: found by any word, by category on the left, the picked entry on the
+  // The AutoText library: found by any word, by folder on the left, the picked entry on the
   // right. Inserts into the open editor; a file is read against `bodyEditor`, which knows notes.
   let { open = $bindable(false), editor, bodyEditor }: { open?: boolean; editor: Editor | null; bodyEditor: Editor | null } = $props();
 
@@ -38,7 +39,7 @@
   const hasSelection = $derived(open && !!editor && !editor.state.selection.empty);
   const editable = $derived(open && !!editor?.isEditable);
   const shown = $derived(open ? searchEntries(autoTextEntries(), query) : []);
-  const groups = $derived(groupEntries(shown));
+  const groups = $derived(groupEntries(shown, open && !query.trim() ? autoTextFolders() : []));
   // As listed: the order the arrow keys walk.
   const rows = $derived(groups.flatMap((g) => g.entries));
   const current = $derived(autoTextEntries().find((e) => e.id === picked) ?? null);
@@ -65,12 +66,12 @@
       if (next !== picked || !same(entry)) load(next);
     });
   });
-  const same = (e: typeof current) => !e || (e.name === base.name && e.shortcut === base.shortcut && e.category === base.category);
+  const same = (e: typeof current) => !e || (e.name === base.name && e.shortcut === base.shortcut && folderLabel(folderOf(e)) === base.category);
 
   function load(id: string | null) {
     const e = autoTextEntries().find((x) => x.id === id);
     picked = e?.id ?? null;
-    base = { name: e?.name ?? '', shortcut: e?.shortcut ?? '', category: e?.category ?? '' };
+    base = { name: e?.name ?? '', shortcut: e?.shortcut ?? '', category: e ? folderLabel(folderOf(e)) : '' };
     form = { ...base };
     confirming = confirmingCategory = null;
   }
@@ -90,10 +91,13 @@
     if (!dirty) return true;
     if (!ok) return false;
     const id = current.id;
-    const others = autoTextEntries().filter((e) => e.id !== id);
-    const next = { name: form.name.trim(), shortcut: form.shortcut.trim(), category: categoryNamed(others, form.category) };
+    const name = form.name.trim(), shortcut = form.shortcut.trim();
     // Only what was changed here: another tab may have changed the rest meanwhile.
-    const patch = Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== base[key as keyof typeof base]));
+    const patch = {
+      ...(name !== base.name && { name }),
+      ...(shortcut !== base.shortcut && { shortcut }),
+      ...(form.category !== base.category && inFolderOf(folderNamed(form.category, autoTextFolders()))),
+    };
     if (!await stored(updateAutoText([id], patch))) return false;
     load(id);
     reveal(id);
@@ -175,23 +179,22 @@
     reveal(entry.id);
   }
 
-  async function moveAll(from: string, to: string) {
-    if (await stored(moveCategory(from, to)) && picked) reveal(picked);
+  async function moveAll(from: FolderPath, to: FolderPath | null) {
+    if (await stored(moveFolder(from, to)) && picked) reveal(picked);
     await tick();
     if (!dialogEl?.contains(document.activeElement)) searchEl?.focus();
   }
-  async function renameCategory(category: string) {
+  async function renameCategory(folder: FolderPath) {
     if (!await commit()) return;
     confirmingCategory = null;
-    const typed = (await askText(t().autoText.renameCategory, category))?.trim();
-    if (!typed || typed === category) return;
-    await moveAll(category, categoryNamed(autoTextEntries().filter((e) => e.category !== category), typed));
+    const to = await askFolderRename(autoTextFolders(), folder);
+    if (to) await moveAll(folder, to);
   }
-  async function deleteCategory(category: string) {
-    if (confirmingCategory !== category) { confirming = null; confirmingCategory = category; return; }
+  async function deleteCategory(folder: FolderPath) {
+    if (confirmingCategory !== folderKey(folder)) { confirming = null; confirmingCategory = folderKey(folder); return; }
     if (!await commit()) return;
     confirmingCategory = null;
-    await moveAll(category, '');
+    await moveAll(folder, null);
   }
 
   async function importFile(file: File | undefined) {
@@ -200,9 +203,9 @@
     const refused = (text: string) => { notice = { text: `${text} ${t().autoText.importNothing}`, warn: true }; };
     if (file.size > AUTOTEXT_FILE_MAX) return refused(refusedText('total'));
     await autoTextLoaded();
-    const read = await file.text().then((text) => readAutoTextFile(text, autoTextEntries(), bodyEditor.schema)).catch(() => null);
+    const read = await file.text().then((text) => readAutoTextFile(text, autoTextEntries(), bodyEditor.schema, autoTextFolders())).catch(() => null);
     if (!read) { notice = { text: t().autoText.importFailed(file.name), warn: true }; return; }
-    const done = read.add.length ? await addAutoText(read.add) : 'stored';
+    const done = read.add.length || read.folders.length ? await addAutoText(read.add, read.folders) : 'stored';
     if (done !== 'stored') return refused(refusedText(done));
     const m = t().autoText;
     notice = {
@@ -211,6 +214,7 @@
         read.skipped && m.importSkipped(read.skipped),
         read.noShortcut && m.importNoShortcut(read.noShortcut),
         read.unreadable && m.importUnreadable(read.unreadable),
+        read.raised && t().folders.raised(read.raised),
       ].filter(Boolean).join(' · '),
     };
     query = '';
@@ -220,7 +224,7 @@
 
   async function exportFile() {
     if (!await commit()) return;
-    const url = URL.createObjectURL(new Blob([autoTextFile(autoTextEntries())], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([autoTextFile(autoTextEntries(), autoTextFolders())], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'autotext.json';
@@ -248,21 +252,23 @@
     <div class="cols">
       <div class="side">
         <div class="list" role="group" aria-label={t().autoText.title} bind:this={listEl}>
-          {#each groups as group (group.category)}
-            <div role="group" aria-label={group.category || t().autoText.noCategory}>
-              {#if group.category || groups.length > 1}
+          {#each groups as group (folderKey(group.folder))}
+            {@const label = folderLabel(group.folder)}
+            {@const asking = confirmingCategory === folderKey(group.folder)}
+            <div role="group" aria-label={label || t().autoText.noCategory}>
+              {#if label || groups.length > 1}
                 <div class="cat">
-                  <span class="cat-name" title={group.category || undefined}><bdi>{group.category || t().autoText.noCategory}</bdi></span>
-                  {#if confirmingCategory !== group.category}<span class="muted">{group.entries.length}</span>{/if}
-                  {#if group.category}
-                    {#if confirmingCategory !== group.category}
-                      <button class="icon" data-category="rename" title={t().autoText.renameCategory} aria-label={`${t().autoText.renameCategory}: ${group.category}`}
-                        onclick={() => renameCategory(group.category)}><Icon name="pencil" size={14} /></button>
+                  <span class="cat-name" title={label || undefined}><bdi>{label || t().autoText.noCategory}</bdi></span>
+                  {#if !asking}<span class="muted">{group.entries.length}</span>{/if}
+                  {#if label}
+                    {#if !asking}
+                      <button class="icon" data-category="rename" title={t().autoText.renameCategory} aria-label={`${t().autoText.renameCategory}: ${label}`}
+                        onclick={() => renameCategory(group.folder)}><Icon name="pencil" size={14} /></button>
                     {/if}
-                    <button class="icon" class:danger={confirmingCategory === group.category} data-category="delete" title={t().autoText.deleteCategory}
-                      aria-label={confirmingCategory === group.category ? undefined : `${t().autoText.deleteCategory}: ${group.category}`}
-                      onclick={() => deleteCategory(group.category)}>
-                      {#if confirmingCategory === group.category}{t().autoText.deleteCategoryConfirm}{:else}<Icon name="trash" size={14} />{/if}
+                    <button class="icon" class:danger={asking} data-category="delete" title={t().autoText.deleteCategory}
+                      aria-label={asking ? undefined : `${t().autoText.deleteCategory}: ${label}`}
+                      onclick={() => deleteCategory(group.folder)}>
+                      {#if asking}{t().autoText.deleteCategoryConfirm}{:else}<Icon name="trash" size={14} />{/if}
                     </button>
                   {/if}
                 </div>
@@ -275,9 +281,10 @@
                 </button>
               {/each}
             </div>
-          {:else}
-            <p class="empty">{query.trim() ? t().autoText.noMatch : t().autoText.empty}</p>
           {/each}
+          {#if !rows.length}
+            <p class="empty">{query.trim() ? t().autoText.noMatch : t().autoText.empty}</p>
+          {/if}
         </div>
         <button class="new" data-autotext="new" disabled={!hasSelection} title={hasSelection ? undefined : t().autoText.needsSelection} onclick={addNew}>+ {t().autoText.newEntry}</button>
       </div>
@@ -309,7 +316,7 @@
     <div class="actions">
       <input bind:this={fileEl} type="file" hidden accept=".json,application/json" onchange={(e) => importFile(e.currentTarget.files?.[0])} />
       <button data-autotext="import" disabled={!bodyEditor} onclick={() => fileEl?.click()}>{t().autoText.importFile}</button>
-      <button data-autotext="export" disabled={!autoTextEntries().length} onclick={exportFile}>{t().autoText.exportFile}</button>
+      <button data-autotext="export" disabled={!autoTextEntries().length && !autoTextFolders().length} onclick={exportFile}>{t().autoText.exportFile}</button>
       <span class="spacer"></span>
       <button onclick={close}>{t().common.close}</button>
     </div>

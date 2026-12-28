@@ -2,12 +2,13 @@
 
 import type { Editor } from '@tiptap/core';
 import { chapterLabels, copyPage } from '../components/pageCopy';
-import { askText } from '../components/PromptDialog.svelte';
+import { askFolder, askText } from '../components/PromptDialog.svelte';
 import { isProtected } from '../crypto/protect';
 import { renderPages } from '../export/pdf';
 import { t } from '../i18n/i18n.svelte';
 import { unzipWithinLimits } from '../import/importLimits';
-import { ownTemplates, renameOwnTemplate, saveOwnTemplate } from '../storage/ownTemplates.svelte';
+import { MAX_FOLDERS, type FolderPath } from '../storage/folders';
+import { ownTemplates, renameOwnTemplate, saveOwnTemplate, templateFolders } from '../storage/ownTemplates.svelte';
 import {
   MAX_TEMPLATE_MB, MAX_TEMPLATES, MAX_TEMPLATES_MB, extensionOf, templateNamed, type OwnTemplate, type OwnTemplateDraft, type Refusal,
   type Picture,
@@ -32,34 +33,37 @@ export function refusalText(why: Refusal): string {
     case 'gone': return t().templates.loadFailed;
     case 'full': return m.storageFull;
     case 'blocked': return m.storageBlocked;
+    case 'folders': return t().folders.tooMany(MAX_FOLDERS);
   }
 }
 
-// A name, and where one has it the reader's yes to replacing it; null = cancelled.
-async function askName(suggested: string): Promise<{ name: string; replace: string | null } | null> {
+// A name and a folder, and where a template has the name the reader's yes to replacing it; null = cancelled.
+type Named = { name: string; folder: FolderPath; replace: string | null };
+async function askName(suggested: string, folder: FolderPath): Promise<Named | null> {
   for (let value = suggested; ;) {
-    const typed = await askText(t().ownTemplates.name, value);
+    const typed = await askFolder(t().ownTemplates.name, templateFolders(), folder, t().autoText.noCategory, value);
     if (typed === null) return null;
-    const name = typed.trim();
+    const name = typed.name.trim();
+    folder = typed.folder;
     if (!name) continue;
     const there = templateNamed(ownTemplates(), name);
-    if (!there || confirm(t().ownTemplates.confirmReplace(isolated(there.name)))) return { name, replace: there?.id ?? null };
+    if (!there || confirm(t().ownTemplates.confirmReplace(isolated(there.name)))) return { name, folder, replace: there?.id ?? null };
     value = name;
   }
 }
 
-/** Asks for the name, then stores what `build` makes; the name it is stored under, or null. */
-export async function keepAsOwnTemplate(suggested: string, build: () => Promise<Omit<OwnTemplateDraft, 'name'> | null>): Promise<string | null> {
-  let named = await askName(suggested);
+/** Asks for name and folder, then stores what `build` makes; the name it is stored under, or null. */
+export async function keepAsOwnTemplate(suggested: string, build: () => Promise<Omit<OwnTemplateDraft, 'name'> | null>, folder: FolderPath = []): Promise<string | null> {
+  let named = await askName(suggested, folder);
   if (!named) return null;
   const made = await build();
   if (!made) return null;
   for (;;) {
-    const stored = await saveOwnTemplate({ ...made, name: named.name }, named.replace);
+    const stored = await saveOwnTemplate({ ...made, name: named.name, folder: named.folder }, named.replace);
     if (stored.ok) return named.name;
     // Another tab took the name meanwhile: asked again, without building anew.
     if (stored.why !== 'name') { alert(refusalText(stored.why)); return null; }
-    named = await askName(named.name);
+    named = await askName(named.name, named.folder);
     if (!named) return null;
   }
 }

@@ -6,31 +6,33 @@
   import { localeTag } from '../utils/dateTime';
   import type { AutoTextOutcome } from '../storage/autoText.svelte';
   import { AUTOTEXT_LIMITS } from '../storage/autoTextLimits';
+  import { MAX_FOLDERS, folderLabel, folderNamed, type FolderPath } from '../storage/folders';
 
   // Save as AutoText, wherever the content comes from (a selection, a copied item, a form
   // control): asks for name, shortcut and category and stores the entry itself.
-  let request = $state.raw<{ capture: AutoTextCapture | null; name: string; done: (name: string | null) => void } | null>(null);
+  let request = $state.raw<{ capture: AutoTextCapture | null; name: string; folder: FolderPath; done: (name: string | null) => void } | null>(null);
 
   /** Resolves to the name it was saved under, or null. Take the capture before anything moves the focus. */
-  export async function askAutoText(from: Promise<AutoTextCapture | null>, name = ''): Promise<string | null> {
+  export async function askAutoText(from: Promise<AutoTextCapture | null>, name = '', folder: FolderPath = []): Promise<string | null> {
     let capture: AutoTextCapture | null = null;
     try { capture = await from; } catch { /* the dialog says there is nothing to keep */ }
     request?.done(null);
-    return new Promise((done) => (request = { capture, name, done }));
+    return new Promise((done) => (request = { capture, name, folder, done }));
   }
 
   /** What refused a change, and what to do about it. */
   export function refusedText(by: Exclude<AutoTextOutcome, 'stored'>): string {
     const m = t().autoText;
     if (by === 'storage') return m.saveFailed;
+    if (by === 'folders') return t().folders.tooMany(MAX_FOLDERS);
     if (by === 'count') return m.limitCount(AUTOTEXT_LIMITS.count.toLocaleString(localeTag(locale())));
     return by === 'entry' ? m.limitEntry(AUTOTEXT_LIMITS.entry / 1e6) : m.limitTotal(AUTOTEXT_LIMITS.total / 1e6);
   }
 </script>
 
 <script lang="ts">
-  import { autoTextPreview, categoryNamed, freeName } from '../storage/autoText';
-  import { addAutoText, autoTextEntries, autoTextLoaded } from '../storage/autoText.svelte';
+  import { autoTextPreview, freeName, inFolderOf } from '../storage/autoText';
+  import { addAutoText, autoTextEntries, autoTextFolders, autoTextLoaded } from '../storage/autoText.svelte';
   import AutoTextFields from './AutoTextFields.svelte';
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -59,7 +61,7 @@
     shown = request;
     name = suggested(request!.name.trim() || preview);
     shortcut = '';
-    category = '';
+    category = folderLabel(request!.folder);
     refused = '';
     busy = false;
     if (!el.open) el.showModal();
@@ -86,7 +88,7 @@
     if (!r?.capture || r.capture.missing || !ok || busy) return;
     busy = true;
     await autoTextLoaded();
-    const entry = { name: name.trim(), shortcut: shortcut.trim(), category: categoryNamed(autoTextEntries(), category), content: r.capture.content };
+    const entry = { name: name.trim(), shortcut: shortcut.trim(), ...inFolderOf(folderNamed(category, autoTextFolders())), content: r.capture.content };
     const stored = await addAutoText([entry]);
     busy = false;
     if (request !== r) return;

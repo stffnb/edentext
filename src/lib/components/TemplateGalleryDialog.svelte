@@ -7,7 +7,8 @@
   import { pickText, templateOffer, type HostTemplate } from '../storage/hostConfig.svelte';
   import { hostTemplatePreview } from '../templates/host';
   import { ownTemplateOffer, ownTemplates, deleteOwnTemplate } from '../storage/ownTemplates.svelte';
-  import type { OwnTemplate } from '../storage/ownTemplates';
+  import { folderLabel } from '../storage/folders';
+  import { templateFolder, type OwnTemplate } from '../storage/ownTemplates';
   import { TEMPLATE_ACCEPT, addTemplateFile, askRename, isolated, refusalText } from '../templates/own';
 
   let { open = $bindable(false), onPick, onPickHost, onPickOwn, onDownloadOwn }: {
@@ -28,7 +29,7 @@
   const total = $derived((own.shown ? ownTemplates().length : 0) + offer.items.length + (offer.builtIn ? TEMPLATES.length : 0));
   const searching = $derived(total >= SEARCH_FROM && query.trim() !== '');
   const hit = (...texts: string[]) => !searching || texts.some((s) => s.toLocaleLowerCase(locale()).includes(query.trim().toLocaleLowerCase(locale())));
-  const mine = $derived(own.shown ? ownTemplates().filter((e) => hit(e.name)) : []);
+  const mine = $derived(own.shown ? ownTemplates().filter((e) => hit(e.name, ...templateFolder(e))) : []);
   const items = $derived(offer.items.filter((e) => hit(pickText(e.name, locale()), pickText(e.description, locale()))));
   const builtIn = $derived(offer.builtIn ? TEMPLATES.filter((e) => hit(e.name(), e.description())) : []);
 
@@ -135,7 +136,7 @@
           <div class="grid" data-own="list">
             {#each mine as entry (entry.id)}
               <div class="own" data-own-name={entry.name}>
-                <button class="tpl" title={entry.name} onclick={() => pickOwn(entry)}>
+                <button class="tpl" title={[entry.name, folderLabel(templateFolder(entry))].filter(Boolean).join('\n')} onclick={() => pickOwn(entry)}>
                   {#if pictures[entry.id]}
                     <img class="thumb" src={pictures[entry.id]} alt="" width="84" height="118" />
                   {:else}
@@ -146,6 +147,7 @@
                     </span>
                   {/if}
                   <span class="name doc-quote" dir="auto">{entry.name}</span>
+                  {#if entry.folder}<span class="desc in"><bdi>{folderLabel(entry.folder)}</bdi></span>{/if}
                 </button>
                 <div class="acts">
                   {#snippet act(id: string, label: string, run: () => void, d: string)}
@@ -318,6 +320,7 @@
   /* Within the frame the ring would lie on its line. */
   .own .tpl:focus-visible { outline-offset: -2px; }
   /* Chromium lets the ellipsis of a line aligned to its end stand out of the line a little. */
+  .in { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .own .name {
     width: 100%;
     padding-inline-end: 6px;

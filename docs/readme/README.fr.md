@@ -73,7 +73,7 @@ EdenText est un traitement de texte puissant qui s’utilise dans le navigateur,
 - **Formulaires, impression et accessibilité** – cases à cocher, listes déroulantes et sélecteurs de
   date que Word et LibreOffice comprennent ; aperçu avant impression avec choix des pages, export PDF
   avec signets et liens, vérification de l’accessibilité
-- **S’adapte à votre façon de travailler** – AutoTexte avec catégories et recherche, barre d’outils
+- **S’adapte à votre façon de travailler** – AutoTexte avec dossiers et recherche, barre d’outils
   Accès rapide et onglet Favoris avec les commandes de votre choix, et vos propres modèles ;
   un volet latéral garde textes et modèles à portée de main
 - **Outils de révision** – suivi des modifications et fils de commentaires dans des bulles

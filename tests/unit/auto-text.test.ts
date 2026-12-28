@@ -20,10 +20,10 @@ import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { AutoText } from '../../src/lib/editor/extensions/autoText';
 import { entryForShortcut, readEntry } from '../../src/lib/storage/autoText';
 import { addAutoText, autoTextEntries, removeAutoText } from '../../src/lib/storage/autoText.svelte';
-import { categoryCommand, moveCategory } from '../../src/lib/storage/autoTextCategories';
+import { folderCommand, moveFolder } from '../../src/lib/storage/autoTextCategories';
 import { changeFavorites, favorites } from '../../src/lib/storage/favorites.svelte';
 import { changeQuickAccess, quickAccess } from '../../src/lib/storage/quickAccess.svelte';
-import { categoryGroup, foldedGroups, setFoldedGroups } from '../../src/lib/storage/textLibrary.svelte';
+import { folderGroup, foldedGroups, setFoldedGroups } from '../../src/lib/storage/textLibrary.svelte';
 import { allOf } from '../../src/lib/components/ribbon/commandLists';
 import { autoTextFile, readAutoTextFile } from '../../src/lib/storage/autoTextFile';
 import { IDB_SRC, putImages } from '../../src/lib/storage/imageStore';
@@ -48,18 +48,18 @@ describe('a category', () => {
   it('keeps its button and its fold under a new name and loses them when deleted', async () => {
     await removeAutoText(autoTextEntries().map((e) => e.id));
     await addAutoText([{ ...entry, category: 'Letters' }, { ...entry, name: 'Terms', shortcut: '', category: 'Contracts' }]);
-    const [letters, mail, contracts] = ['Letters', 'Mail', 'Contracts'].map(categoryCommand);
+    const [letters, mail, contracts] = ['Letters', 'Mail', 'Contracts'].map((name) => folderCommand([name]));
     changeQuickAccess(() => ({ position: 'above', commands: ['bold', letters, contracts] }));
     changeFavorites(() => [{ name: '', commands: [letters] }, { name: 'More', commands: ['italic'] }]);
-    setFoldedGroups([categoryGroup('Letters')]);
-    expect(await moveCategory('Letters', 'Mail')).toBe('stored');
+    setFoldedGroups([folderGroup('text', ['Letters'])]);
+    expect(await moveFolder(['Letters'], ['Mail'])).toBe('stored');
     expect(quickAccess().commands).toEqual(['bold', mail, contracts]);
     expect(favorites().map((g) => g.commands)).toEqual([[mail], ['italic']]);
-    expect(foldedGroups()).toEqual([categoryGroup('Mail')]);
+    expect(foldedGroups()).toEqual([folderGroup('text', ['Mail'])]);
     // Into one that has a button already: one button stays.
-    await moveCategory('Mail', 'Contracts');
+    await moveFolder(['Mail'], ['Contracts']);
     expect(quickAccess().commands).toEqual(['bold', contracts]);
-    await moveCategory('Contracts', '');
+    await moveFolder(['Contracts'], null);
     expect(quickAccess().commands).toEqual(['bold']);
     expect(allOf(favorites())).toEqual(['italic']);
     expect(autoTextEntries().map((e) => e.category)).toEqual(['', '']);
