@@ -153,6 +153,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
       - if: contains(format(',{0},', matrix.part), ',2,')
         run: npm run test:monkey
+      # Several tabs sharing the browser's storage, half a minute.
+      - if: contains(format(',{0},', matrix.part), ',5,')
+        run: npm run test:tabs
 
   # Shared sessions on the dev server: undo per client and the relay end to end. Its own
   # job, since it takes 20 minutes; deploy waits for it, as the site offers sessions.
