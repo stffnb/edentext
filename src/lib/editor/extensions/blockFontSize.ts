@@ -106,6 +106,8 @@ declare module '@tiptap/core' {
   }
 }
 
+const CSS_SIZE = /^\d*\.?\d+[a-z%]+$/i;
+
 export const BlockFontSize = Extension.create({
   name: 'blockFontSize',
 
@@ -122,11 +124,13 @@ export const BlockFontSize = Extension.create({
         attributes: {
           fontSize: {
             default: null,
-            parseHTML: (element: HTMLElement) =>
-              element.getAttribute('data-block-font-size') || null,
+            parseHTML: (element: HTMLElement) => {
+              const v = element.getAttribute('data-block-font-size') ?? '';
+              return CSS_SIZE.test(v) ? v : null;
+            },
             renderHTML: (attributes: Record<string, unknown>) => {
-              if (!attributes.fontSize) return {};
-              const size = String(attributes.fontSize);
+              const size = String(attributes.fontSize ?? '');
+              if (!CSS_SIZE.test(size)) return {};
               return {
                 'data-block-font-size': size,
                 style: `font-size: ${size}`,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect, vi } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { generateHTML, getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
@@ -244,6 +244,21 @@ describe('a copy pasted back into the editor', () => {
       const back = PMDOMParser.fromSchema(schema).parse(dom).firstChild!.firstChild!;
       expect([JSON.stringify(attrs), back.marks.map((m) => m.toJSON())]).toEqual([JSON.stringify(attrs), [schema.marks.textStyle.create(attrs).toJSON()]]);
     }
+  });
+});
+
+describe('a pasted value that ends up in a style', () => {
+  it.each([
+    ['line spacing', '<p data-line-height="1; position: fixed">x</p>'],
+    ['block font size', '<p data-block-font-size="9pt; position: fixed">x</p>'],
+    ['bullet', `<ul data-bullet='x"; position: fixed; --e: "'><li><p>x</p></li></ul>`],
+  ])('adds no declaration of its own: %s', (_name, html) => {
+    const dom = document.createElement('div');
+    dom.innerHTML = html;
+    const back = document.createElement('div');
+    back.innerHTML = generateHTML(PMDOMParser.fromSchema(schema).parse(dom).toJSON(), extensions);
+    expect([...back.querySelectorAll<HTMLElement>('*')].map((el) => el.style.position).join('')).toBe('');
+    expect(back.textContent).toBe('x');
   });
 });
 

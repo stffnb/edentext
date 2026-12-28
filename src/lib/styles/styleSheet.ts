@@ -20,7 +20,7 @@ const MAX_STYLE_NAME_LENGTH = 256;
 // A style's values reach a <style> in the page, so each passes a shape check first:
 // a stored or imported sheet must not end a rule or load a URL.
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const LINE_SPACING = /^(min:)?\d+(\.\d+)?(pt)?$/;
+export const LINE_SPACING = /^(min:)?\d+(\.\d+)?(pt)?$/;
 const ALIGNS = new Set(['left', 'center', 'right', 'justify']);
 const CAPS = new Set(['uppercase', 'lowercase', 'capitalize', 'smallCaps']);
 

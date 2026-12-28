@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension } from '@tiptap/core';
-import { lineSpacingDeclarations } from '../../styles/styleSheet';
+import { LINE_SPACING, lineSpacingDeclarations } from '../../styles/styleSheet';
 
 // A line spacing is proportional to the font's natural line height, not to the font
 // size like CSS unitless line-height. The factor rides as a variable editor.css
@@ -32,13 +32,15 @@ export const LineHeight = Extension.create({
         attributes: {
           lineHeight: {
             default: null,
-            parseHTML: (element: HTMLElement) =>
-              element.getAttribute('data-line-height') || null,
+            parseHTML: (element: HTMLElement) => {
+              const v = element.getAttribute('data-line-height') ?? '';
+              return LINE_SPACING.test(v) ? v : null;
+            },
             // A factor editor.css multiplies by the block's font's natural line height,
             // which is what a proportional spacing is proportional to — or a fixed height.
             renderHTML: (attributes: Record<string, unknown>) => {
-              if (!attributes.lineHeight) return {};
-              const raw = String(attributes.lineHeight);
+              const raw = String(attributes.lineHeight ?? '');
+              if (!LINE_SPACING.test(raw)) return {};
               return {
                 'data-line-height': raw,
                 style: lineSpacingDeclarations(raw).join('; '),

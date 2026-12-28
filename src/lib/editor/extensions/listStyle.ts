@@ -109,7 +109,7 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
         if (!node.attrs.bulletChar && eff.bulletChar) {
           // data-bullet too: editor.css keys the var()-reading marker rule on it.
           attrs['data-bullet'] = eff.bulletChar;
-          css.push(`--bullet: "${eff.bulletChar}"`);
+          css.push(`--bullet: ${cssString(eff.bulletChar)}`);
         }
       }
       if (!node.attrs.markerAlign && eff.markerAlign) attrs['data-marker-align'] = eff.markerAlign;

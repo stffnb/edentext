@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import BulletListBase from '@tiptap/extension-bullet-list';
-import { listLevelAt, matchShownKind, toggleShown } from './listStyle';
+import { cssString, listLevelAt, matchShownKind, toggleShown } from './listStyle';
 import { bulletCharAttr } from '../../utils/bulletListTypes';
 import { inNote } from './notes';
 import { pictureBulletAttr, type PictureBullet } from '../../utils/pictureBullet';
@@ -33,7 +33,7 @@ export const BulletList = BulletListBase.extend({
           const ch = attributes.bulletChar;
           // The marker is the item block's ::before, whose attr() would read that block,
           // not the list — so the char travels as an inherited custom property instead.
-          return ch ? { 'data-bullet': ch, style: `--bullet: "${ch}"` } : {};
+          return ch ? { 'data-bullet': ch, style: `--bullet: ${cssString(String(ch))}` } : {};
         },
       },
       // A picture marker (utils/pictureBullet.ts); drawn as the marker's background, sized
