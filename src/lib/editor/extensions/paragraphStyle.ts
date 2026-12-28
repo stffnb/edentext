@@ -6,7 +6,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Transform } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { asianLang, westLang } from '../../storage/documentLanguage';
-import { DEFAULT_STYLE, headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
+import { DEFAULT_STYLE, headingOf, headingStyleName, resolveStyle, type ResolvedStyle, type StyleSheet } from '../../styles/styleSheet';
 import { SHEET_CHANGED } from './listMarker';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { inNote } from './notes';
@@ -73,12 +73,13 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
       // heading and is none (no outline entry, no text:h on export).
       { types: ['heading'], attributes: { styleName: { ...styleName, keepOnSplit: false } } },
       { types: ['heading'], attributes: {
-        // The chapter numbering level it counts on where not its own; 0 = no number, uncounted.
+        // The numbering level it counts on where not its own: 0 = no number, uncounted; past
+        // the chapters' ten one of a further list (OutlineNumbering).
         numLevel: {
           default: null,
           parseHTML: (el: HTMLElement) => {
             const n = el.getAttribute('data-num-level');
-            return n && /^(10|[0-9])$/.test(n) ? Number(n) : null;
+            return n && /^([0-9]|[1-9][0-9])$/.test(n) ? Number(n) : null;
           },
           renderHTML: (a: Record<string, unknown>) => (typeof a.numLevel === 'number' ? { 'data-num-level': String(a.numLevel) } : {}),
         },
@@ -94,14 +95,14 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
       // and a later updateAttributes looks for the *new* type in the pre-chain state,
       // where the block still has the old one — leaving the previous name in place.
       setParagraphStyle: (name: string) => ({ editor, chain }) => {
-        const level = this.options.sheet().paragraph[name]?.outlineLevel;
-        const heading = !!level && !!editor.schema.nodes.heading;
+        const made = headingOf(this.options.sheet(), name);
+        const heading = !!made && !!editor.schema.nodes.heading;
         // A note is its own text block, so it takes the style itself: setNode would fit
         // the note into a paragraph and drop its text.
         if (inNote(editor.state)) return chain().focus().updateAttributes('note', { styleName: name }).run();
         return chain()
           .focus()
-          .setNode(heading ? 'heading' : 'paragraph', heading ? { level, numLevel: null, styleName: name } : { styleName: name })
+          .setNode(heading ? 'heading' : 'paragraph', heading ? { ...made, styleName: name } : { styleName: name })
           .run();
       },
 
@@ -117,11 +118,11 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         const $pos = tr.selection.$from;
         const block = $pos.parent;
         if (!this.options.types.includes(block.type.name) || blockStyleName(block) === target) return false;
-        const level = styles[target]?.outlineLevel;
-        const type = tr.doc.type.schema.nodes[level ? 'heading' : 'paragraph'];
+        const made = headingOf(this.options.sheet(), target);
+        const type = tr.doc.type.schema.nodes[made ? 'heading' : 'paragraph'];
         if (!type || !$pos.node(-1).canReplaceWith($pos.index(-1), $pos.index(-1) + 1, type)) return false;
-        const styleName = target === DEFAULT_STYLE && !level ? null : target;
-        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...(level ? { level, numLevel: null } : {}) });
+        const styleName = target === DEFAULT_STYLE && !made ? null : target;
+        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...made });
         return true;
       },
 
@@ -144,7 +145,7 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
           const styleName = level == null && named === DEFAULT_STYLE ? null : named;
           const attrs = level == null
             ? { ...a, styleName, keepNext: a.keepNext === false ? null : true }
-            : was == null ? { ...a, styleName, level, keepNext: a.keepNext === true ? null : false } : { ...a, styleName, level, numLevel: keptNumLevel(a) };
+            : was == null ? { ...a, styleName, level, keepNext: a.keepNext === true ? null : false } : { ...a, styleName, level, numLevel: keptNumLevel(a, level - was, this.options.sheet().outline) };
           tr.setNodeMarkup(pos, level == null ? paragraph : heading, attrs);
           changed = true;
           return false;

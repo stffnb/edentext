@@ -43,7 +43,7 @@ import {
 } from '../styles/tableStyles';
 import { fileListSpacing, jsonStyleName, type ListJson } from '../editor/listSpacing';
 import { clampListLevels, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, MAX_LIST_LEVELS, type ListStyle } from '../styles/listStyles';
-import { labelAlignOf, numberingLevel, outlineIsEmpty, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { labelAlignOf, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLists, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 
 // A table's named style plus the conditional areas it opts into (Word's Table Style
 // Options), collected by exportTable in document order.
@@ -3225,7 +3225,9 @@ function stampMarkRuns(node: TiptapNode): TiptapNode {
   const content = node.content?.map(stampMarkRuns);
   const run = !node.content?.length ? emptyMarkRun(node.attrs?.markRun as MarkJson[] | null)
     : Array.isArray(node.attrs?.markRun) ? (node.attrs.markRun as NonNullable<TiptapNode['marks']>).filter((m) => m.type !== 'formatChange') : null;
-  const counts = node.type === 'heading' && typeof node.attrs?.numLevel === 'number' ? [{ type: 'text', text: `${HNM}${node.attrs.numLevel}${HNM}` }] : [];
+  // A chapter in a style counting in a list of its own says so as well.
+  const own = node.type !== 'heading' ? null : node.attrs?.numLevel ?? (exportListedStyles.has(odfStyleName(String(node.attrs?.styleName))) ? node.attrs?.level ?? 1 : null);
+  const counts = typeof own === 'number' ? [{ type: 'text', text: `${HNM}${own}${HNM}` }] : [];
   if ((node.type === 'paragraph' || node.type === 'heading') && run?.length) {
     return { ...node, content: [...(content ?? []), { type: 'text', text: `${MKR}${MKR}`, marks: run as TiptapNode['marks'] }, ...counts] };
   }
@@ -3251,22 +3253,24 @@ function withTextProps(def: string, props: string): string {
 }
 
 // Resolves HNM: a heading without a number gets a style naming no list, one counting on
-// another level that outline level, its own kept beside it.
-function applyHeadingNumbers(odtBytes: Uint8Array): Uint8Array {
+// another level that outline level, its own kept beside it, one of a further list that list.
+function applyHeadingNumbers(odtBytes: Uint8Array, sheet: StyleSheet): Uint8Array {
   const files = unzipSync(odtBytes);
   let content = files['content.xml'] ? strFromU8(files['content.xml']) : '';
   if (!content.includes(HNM)) return odtBytes;
   const open: { at: number; tag: string; item: boolean }[] = [], edits: { at: number; to: number; text: string }[] = [];
   const minted = new Map<string, string>();
-  const unlisted = (style: string): string => {
-    const name = minted.has(style) ? null : `HN${minted.size + 1}`, source = name ? findAutoStyle(content, style) : null;
+  // The heading's style, naming that list ('' = none).
+  const listed = (style: string, list: string): string => {
+    const key = `${list}\0${style}`, name = minted.has(key) ? null : `HN${minted.size + 1}`, source = name ? findAutoStyle(content, style) : null;
     if (name) {
-      minted.set(style, source ? source.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) => setTagAttrs(tag, { 'style:name': name, 'style:list-style-name': '' }))
-        : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${style}" style:list-style-name=""/>`);
+      minted.set(key, source ? source.replace(/^<style:style\b[^>]*?(\/?)>/, (tag) => setTagAttrs(tag, { 'style:name': name, 'style:list-style-name': list }))
+        : `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="${style}" style:list-style-name="${list}"/>`);
     }
-    return `HN${[...minted.keys()].indexOf(style) + 1}`;
+    return `HN${[...minted.keys()].indexOf(key) + 1}`;
   };
   let items = 0;
+  const begun = new Set<string>();
   for (const m of content.matchAll(new RegExp(`<text:(p|h|list-item)\\b[^>]*?(/?)>|</text:(p|h|list-item)>|${HNM}(\\d+)${HNM}`, 'g'))) {
     if (m[1] === 'list-item' || m[3] === 'list-item') items += m[1] ? (m[2] ? 0 : 1) : -1;
     else if (m[1]) { if (!m[2]) open.push({ at: m.index, tag: m[0], item: items > 0 }); }
@@ -3276,8 +3280,23 @@ function applyHeadingNumbers(odtBytes: Uint8Array): Uint8Array {
       const h = open[open.length - 1];
       if (!h?.tag.startsWith('<text:h') || h.item) continue;
       const level = /text:outline-level="(\d+)"/.exec(h.tag)?.[1] ?? '1';
+      const worn = /text:style-name="([^"]*)"/.exec(h.tag)?.[1] ?? `Heading_20_${level}`;
+      // The further list the style itself counts in.
+      const named = furtherListName(sheet, exportListedStyles.get(/style:parent-style-name="([^"]*)"/.exec(findAutoStyle(content, worn) ?? '')?.[1] ?? worn) ?? 1);
+      // A chapter in such a style has to stand in the outline's list.
+      const counts = Number(m[4]), further = furtherListName(sheet, counts), list = further ?? (counts && named ? 'Outline' : null), depth = counts - listBase(counts);
+      if (list) {
+        // Each heading in a list of its own that goes on counting, as LibreOffice writes it.
+        const id = !further ? ' text:continue-numbering="true"' : ` ${begun.has(list) ? 'text:continue-list' : 'xml:id'}="hl${listBase(counts) / MAX_OUTLINE_LEVELS}"`, end = content.indexOf('</text:h>', m.index) + '</text:h>'.length;
+        begun.add(list);
+        const tag = named === list ? h.tag : setTagAttrs(h.tag, { 'text:style-name': listed(worn, escapeXml(list)),
+          ...(further || m[4] === level ? {} : { 'text:outline-level': m[4], 'edentext:heading-level': level }) });
+        edits.push({ at: h.at, to: h.at + h.tag.length, text: `<text:list text:style-name="${escapeXml(list)}"${id}><text:list-item>${'<text:list><text:list-item>'.repeat(depth - 1)}${tag}` });
+        edits.push({ at: end, to: end, text: '</text:list-item></text:list>'.repeat(depth) });
+        continue;
+      }
       edits.push({ at: h.at, to: h.at + h.tag.length, text: setTagAttrs(h.tag, m[4] === '0'
-        ? { 'text:style-name': unlisted(/text:style-name="([^"]*)"/.exec(h.tag)?.[1] ?? `Heading_20_${level}`) }
+        ? { 'text:style-name': listed(worn, '') }
         : { 'text:outline-level': m[4], 'edentext:heading-level': level }) });
     }
   }
@@ -3726,23 +3745,27 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<str
     if (style.parent) attrs['style:parent-style-name'] = odfStyleName(style.parent);
     if (style.next) attrs['style:next-style-name'] = odfStyleName(style.next);
     if (exportChapterStyles.has(style.name)) attrs['style:list-style-name'] = 'Outline';
+    if (style.numLevel && furtherListName(sheet, style.numLevel)) {
+      const level = style.numLevel - listBase(style.numLevel);
+      attrs['style:list-style-name'] = escapeXml(furtherListName(sheet, style.numLevel)!);
+      if (level > 1) attrs['style:list-level'] = String(level);
+    }
     let block = `${setTagAttrs('<style:style/>', attrs).replace('/>', '>')}</style:style>`;
     block = withStyleTabStops(upsertProps(upsertProps(block, 'paragraph', para), 'text', text), style.para.tabStops);
     added.push(block);
   }
-  const outline = outlineStyleXml(sheet);
-  if (outline) added.push(outline);
+  outlineLists(sheet.outline).forEach((levels, list) => { if (levels) added.push(outlineStyleXml(sheet, levels, list)); });
   return added.length ? styles.replace('</office:styles>', `${added.join('')}</office:styles>`) : styles;
 }
 
 // The document's chapter numbering. LibreOffice keeps it in one <text:outline-style>
 // beside the named styles, and numbers a text:h from it with no markup on the heading.
-function outlineStyleXml(sheet: StyleSheet): string {
-  const { outline } = sheet;
-  if (outlineIsEmpty(outline)) return '';
+// A further list (`list` > 0) is a list style the headings' own styles name.
+function outlineStyleXml(sheet: StyleSheet, outline: OutlineNumbering, list: number): string {
+  const el = list ? 'text:list-level-style-number' : 'text:outline-level-style';
   const levels: string[] = [];
   let labels = '';
-  outline!.forEach((level, i) => {
+  outline.forEach((level, i) => {
     if (!showsLabel(level)) return;
     const attrs: Record<string, string> = {
       'text:level': String(i + 1),
@@ -3765,17 +3788,27 @@ function outlineStyleXml(sheet: StyleSheet): string {
     const look = labelTextAttrs(level.labelText ?? {});
     const named = level.charStyle ? labelTextAttrs(resolveStyle(sheet, level.charStyle, 'character').text) : {};
     if (Object.entries(look).some(([key, value]) => named[key] !== value)) {
-      attrs['text:style-name'] = `LMK_Outline_${i + 1}`;
+      attrs['text:style-name'] = `LMK_Outline_${list * MAX_OUTLINE_LEVELS + i + 1}`;
       labels += upsertProps(`${setTagAttrs('<style:style/>', {
         'style:name': attrs['text:style-name'], 'style:family': 'text',
         ...(level.charStyle ? { 'style:parent-style-name': escapeXml(odfStyleName(level.charStyle)) } : {}),
       }).replace('/>', '>')}</style:style>`, 'text', look);
     }
-    const tag = setTagAttrs('<text:outline-level-style/>', attrs);
+    const tag = setTagAttrs(`<${el}/>`, attrs);
     const pos = outlineLevelPositionXml(level);
-    levels.push(pos ? `${tag.replace('/>', '>')}${pos}</text:outline-level-style>` : tag);
+    levels.push(pos ? `${tag.replace('/>', '>')}${pos}</${el}>` : tag);
   });
-  return levels.length ? `${labels}<text:outline-style style:name="Outline">${levels.join('')}</text:outline-style>` : '';
+  return list ? `${labels}<text:list-style style:name="${escapeXml(furtherListName(sheet, list * MAX_OUTLINE_LEVELS + 1)!)}">${levels.join('')}</text:list-style>`
+    : `${labels}<text:outline-style style:name="Outline">${levels.join('')}</text:outline-style>`;
+}
+
+// The list style of the further list a level belongs to: the file's name for it, unless a
+// list style of the document has that one. Null for a level nothing defines.
+function furtherListName(sheet: StyleSheet, level: number): string | null {
+  const base = listBase(level), first = sheet.outline?.[base];
+  if (!base || !first) return null;
+  const taken = (n: string) => n === 'Outline' || Object.keys(sheet.list).some((l) => odfStyleName(l) === n);
+  return first.listName && !taken(first.listName) ? first.listName : `HeadingList${base / MAX_OUTLINE_LEVELS}`;
 }
 
 const labelTextAttrs = (text: TextProps): Record<string, string> =>
@@ -5726,13 +5759,14 @@ let exportTabsFromMargin = false;
 let exportPageRtl = false;
 let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
 let exportChapterStyles = new Set<string>();
+let exportListedStyles = new Map<string, number>(); // those counting in a further list, and where
 // The styles of one's own under a heading's that only numbered chapters wear. LibreOffice
 // numbers those only where the style names the outline's list (probed).
 function chapterStylesOf(doc: TiptapNode, sheet: StyleSheet): Set<string> {
   const chapters = new Set<string>(), others = new Set<string>();
   const walk = (n: TiptapNode) => {
     const name = n.attrs?.styleName;
-    if (typeof name === 'string' && (n.type !== 'heading' || numberingLevel(n.attrs))) (n.type === 'heading' ? chapters : others).add(name);
+    if (typeof name === 'string' && (n.type !== 'heading' || numberingLevel(n.attrs))) (n.type === 'heading' && !sheet.paragraph[name]?.numLevel ? chapters : others).add(name);
     n.content?.forEach(walk);
   };
   if (!outlineIsEmpty(sheet.outline)) walk(doc);
@@ -8050,6 +8084,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportPageRtl = rtl;
   exportIndexDirs = indexStyleDirs([docJson]);
   exportChapterStyles = chapterStylesOf(docJson, styles);
+  exportListedStyles = new Map(Object.values(styles.paragraph).flatMap((s) => (s.numLevel ? [[odfStyleName(s.name), s.numLevel] as const] : [])));
   exportLefts = leftMargins(margins, hf?.sections);
   exportSpacingModel = spacingModel;
   exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);
@@ -8352,7 +8387,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withEmptyFontSizes = applyEmptyLineFontSizes(withPageBreaks);
   const withParaBoxes = applyParagraphBoxes(withEmptyFontSizes);
   // Effects first: applyCharacterStyles then clones the style that already carries them.
-  const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyHeadingNumbers(applyParagraphStyles(withParaBoxes)))));
+  const withNamedStyles = applyMarkerStyles(applyCharacterStyles(applyTextEffects(applyHeadingNumbers(applyParagraphStyles(withParaBoxes), styles))));
   const usedTables = new Set(tableStyleNames.filter((t): t is TableStyleRef => !!t).map(t => t.name));
   const withStyles = rewriteStylesXml(withNamedStyles, language ?? null, pageFormat, orientation, styles, usedTables, usedLists, tabIntervalCm, margins.mirrored === true, rtl, notesSettings, hyphenate, pageNumbering, decor, shownLines, lineGrid, gutterOf(margins));
   const withBib = applyBibliographyConfig(withStyles, tocs.find((t) => t.kind === 'bibliography'));

@@ -4,8 +4,8 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { headingStyleName } from '../../styles/styleSheet';
-import { countHeading, isBulletLabel, keptNumLevel, numberingLevel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { builtinStyleSheet, movedHeading, type StyleSheet } from '../../styles/styleSheet';
+import { countHeading, isBulletLabel, listBase, numberingLevel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
@@ -101,7 +101,7 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
     const boxed = inTextBox(doc, pos), counts = boxed ? boxes : body;
     const opened = openedCounters(levels, countHeading(levels, counts, level), boxed);
     const parts: string[] = [];
-    for (let l = 1; l <= level; l++) {
+    for (let l = listBase(level) + 1; l <= level; l++) {
       const at = levels[l - 1];
       if (!at || at.format === 'none') continue;
       parts.push(formatOrdinal(counts[l - 1] ?? at.start, at.format));
@@ -241,11 +241,11 @@ function openedDecos(doc: PMNode, numbering: OutlineNumbering | null | undefined
 const HEADING_TYPES = new Set(['heading']);
 const openedKey = new PluginKey<DecorationSet>('outlineOpened');
 
-export const Outline = Extension.create<{ maxLevel: number; numbering: () => OutlineNumbering | null | undefined }>({
+export const Outline = Extension.create<{ maxLevel: number; numbering: () => OutlineNumbering | null | undefined; sheet: () => StyleSheet }>({
   name: 'outline',
 
   addOptions() {
-    return { maxLevel: 6, numbering: () => null };
+    return { maxLevel: 6, numbering: () => null, sheet: builtinStyleSheet };
   },
 
   addProseMirrorPlugins() {
@@ -273,12 +273,12 @@ export const Outline = Extension.create<{ maxLevel: number; numbering: () => Out
         const plan = chapterLevels(outline(state.doc), pos, delta, this.options.maxLevel);
         if (!plan) return false;
         if (!dispatch) return true;
-        for (const { pos: at, level } of plan) {
+        for (const { pos: at } of plan) {
           const node = state.doc.nodeAt(at);
           if (!node) continue;
           // The style follows the level: a heading's own is what both word processors
           // switch, and the level alone would leave the paragraph looking unchanged.
-          tr.setNodeMarkup(at, undefined, { ...node.attrs, level, numLevel: keptNumLevel(node.attrs), styleName: headingStyleName(level) });
+          tr.setNodeMarkup(at, undefined, { ...node.attrs, ...movedHeading(this.options.sheet(), node.attrs, delta) });
         }
         return true;
       },

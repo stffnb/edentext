@@ -25,6 +25,8 @@ export type OutlineLevel = {
   start: number;
   // Every number of this level's label in digits, whatever its level counts in (w:isLgl).
   legal?: boolean;
+  // On the first level of a further list: the name of its ODF list style.
+  listName?: string;
   // The character style the label takes, where the file names one.
   charStyle?: string | null;
   // That style resolved, plus Word's w:lvl/w:rPr, which names no style: a chapter
@@ -42,9 +44,37 @@ export type OutlineLevel = {
   docx?: string;
 };
 
+// Past the chapters' ten levels, ten more for each further list that headings count in by their
+// style ("Appendix A", "A.1"): level 11 is the first level of the first such list.
 export type OutlineNumbering = OutlineLevel[];
 
 export const MAX_OUTLINE_LEVELS = 10;
+/** Further lists beside the chapters': a level stays a number of two digits. */
+export const MAX_FURTHER_LISTS = 8;
+
+/** The levels before the list a level belongs to: 0 for the chapters' own ten. */
+export const listBase = (level: number): number => Math.floor((level - 1) / MAX_OUTLINE_LEVELS) * MAX_OUTLINE_LEVELS;
+
+/** The numbering list by list, the chapters' first; a list without a label is null. */
+export function outlineLists(outline: OutlineNumbering | null | undefined): (OutlineNumbering | null)[] {
+  const lists = Array.from({ length: Math.max(1, Math.ceil((outline?.length ?? 0) / MAX_OUTLINE_LEVELS)) }, (_, i) =>
+    (outline ?? []).slice(i * MAX_OUTLINE_LEVELS, (i + 1) * MAX_OUTLINE_LEVELS));
+  return lists.map((l) => (outlineIsEmpty(l) ? null : l));
+}
+
+/** The reverse of `outlineLists`; null where nothing is numbered. */
+export function joinOutline(lists: (OutlineNumbering | null)[]): OutlineNumbering | null {
+  const out = lists.flatMap((l) => Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => l?.[i] ?? { ...DEFAULT_OUTLINE_LEVEL }));
+  while (out.length && !showsLabel(out[out.length - 1])) out.pop();
+  return out.length ? out : null;
+}
+
+/** The numbering with the list `level` belongs to replaced, the others as they were. */
+export function withOutlineList(outline: OutlineNumbering | null | undefined, list: OutlineNumbering | null, level = 1): OutlineNumbering | null {
+  const lists = outlineLists(outline);
+  lists[listBase(level) / MAX_OUTLINE_LEVELS] = list;
+  return joinOutline(Array.from(lists, (l) => l ?? null));
+}
 
 export const DEFAULT_OUTLINE_LEVEL: OutlineLevel = {
   format: 'none', prefix: '', suffix: '', displayLevels: 1, start: 1,
@@ -109,8 +139,13 @@ export function numberingLevel(attrs: Record<string, unknown> | null | undefined
   return typeof own === 'number' ? own : Math.min(MAX_OUTLINE_LEVELS, Math.max(1, Number(attrs?.level) || 1));
 }
 
-/** What a heading put on another level keeps of its `numLevel`: that it has no number. */
-export const keptNumLevel = (attrs: Record<string, unknown>): 0 | null => (attrs.numLevel === 0 ? 0 : null);
+/** What a heading put on another level (`by` levels down) keeps of its `numLevel`: that it has
+ *  no number, or its place in a further list, where that has the level. */
+export function keptNumLevel(attrs: Record<string, unknown>, by = 0, outline?: OutlineNumbering | null): number | null {
+  const own = attrs.numLevel;
+  if (typeof own !== 'number' || (own > 0 && own <= MAX_OUTLINE_LEVELS)) return null;
+  return !own || (listBase(own + by) === listBase(own) && outlineLevelAt(outline, own + by)) ? own && own + by : null;
+}
 
 /** The attribute an importer sets on a heading of `level` that counts on `counts`. */
 export const numLevelFor = (outline: OutlineNumbering | null | undefined, level: number, counts: number): number | null =>
@@ -137,9 +172,10 @@ export const CSS_STYLE: Record<OutlineFormat, string> = {
 // The levels a numbered level's label shows; one switched off in the middle of a chain
 // contributes nothing, as in both products — "1..3" is never rendered.
 function shownLevels<T>(outline: OutlineNumbering, level: number, own: OutlineLevel, at: (l: number, format: OutlineFormat) => T): (T | string)[] {
-  return chainParts(ownChain(own.numChain, level) ?? chainOf(Math.max(1, level - Math.max(1, own.displayLevels) + 1), level), (l) => {
-    const format = outline[l - 1]?.format;
-    return !format || format === 'none' ? null : at(l, own.legal ? '1' : format);
+  const base = listBase(level), depth = level - base;
+  return chainParts(ownChain(own.numChain, depth) ?? chainOf(Math.max(1, depth - Math.max(1, own.displayLevels) + 1), depth), (l) => {
+    const format = outline[base + l - 1]?.format;
+    return !format || format === 'none' ? null : at(base + l, own.legal ? '1' : format);
   });
 }
 
@@ -164,7 +200,8 @@ const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 export const TEXT_BOX = ':is(.textbox-node, [data-textbox])';
 // The headings counting on a level; the attribute adds nothing to the selector's weight.
 const HEADINGS = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => `h${i + 1}`).join(', ');
-const counting = (level: number) => `:is(h${level}:where(:not([data-num-level])), :is(${HEADINGS}):where([data-num-level="${level}"]))`;
+const counting = (level: number) => (level > MAX_OUTLINE_LEVELS ? `:is(${HEADINGS}):where([data-num-level="${level}"])`
+  : `:is(h${level}:where(:not([data-num-level])), :is(${HEADINGS}):where([data-num-level="${level}"]))`);
 const LOOSE = `:not(:is(li, ${TEXT_BOX}) *)`;
 // A list item around the box says nothing about the headings in it.
 const BOXED = `:not(${TEXT_BOX} li *)`;
@@ -186,7 +223,8 @@ function labelContent(outline: OutlineNumbering, level: number, boxed: boolean):
 }
 
 // Whether a heading of `by` restarts the deeper level `l`: one may count on over it (w:lvlRestart).
-const restartedBy = (outline: OutlineNumbering, l: number, by: number): boolean => by <= restartLevel(outline[l - 1]?.docx, l);
+const restartedBy = (outline: OutlineNumbering, l: number, by: number): boolean =>
+  listBase(l) === listBase(by) && by - listBase(by) <= restartLevel(outline[l - 1]?.docx, l - listBase(l));
 
 /** Counts a heading of `level` in `counts`, the number in force per level, and returns the
  *  levels above it that no heading had yet: each stands at its start from here on, and the
@@ -194,7 +232,7 @@ const restartedBy = (outline: OutlineNumbering, l: number, by: number): boolean 
 export function countHeading(outline: OutlineNumbering, counts: number[], level: number): number[] {
   const start = (l: number) => outline[l - 1]?.start ?? 1;
   const opened: number[] = [];
-  for (let l = 1; l < level; l++) if (counts[l - 1] == null) { counts[l - 1] = start(l); opened.push(l); }
+  for (let l = listBase(level) + 1; l < level; l++) if (counts[l - 1] == null) { counts[l - 1] = start(l); opened.push(l); }
   counts[level - 1] = counts[level - 1] == null ? start(level) : counts[level - 1] + 1;
   for (let l = level + 1; l <= counts.length; l++) if (restartedBy(outline, l, level)) delete counts[l - 1];
   return opened;
@@ -251,7 +289,7 @@ export function outlineCss(
     .map((l, i) => (l.format === 'none' ? '' : `${COUNTER(i + 1, boxed)} ${Math.max(0, (l.start ?? 1) - 1)}`)))
     .filter(Boolean).join(' ');
   if (resets) rules.push(`.paper .tiptap {\n  counter-reset: ${resets};\n}`);
-  for (let level = 1; level <= Math.min(MAX_OUTLINE_LEVELS, levels.length); level++) {
+  for (let level = 1; level <= levels.length; level++) {
     const own = levels[level - 1];
     if (!own || !showsLabel(own)) continue;
     const head = `.paper .tiptap ${counting(level)}${LOOSE}`, drawn = `.paper .tiptap ${TEXT_BOX} ${counting(level)}${BOXED}`;
@@ -263,7 +301,7 @@ export function outlineCss(
       // the headings after it do not increment (probed in Chromium), a set rewinds theirs.
       const count = own.format === 'none' ? [] : [`counter-increment: ${COUNTER(level, boxed)}`];
       // Before them the levels a heading skips (outline.ts puts the property on it).
-      if (level > 1 && own.format !== 'none') count.push(`counter-set: var(${openedProperty(boxed)}${deeper ? ',' : ', none'}) ${deeper}`.trimEnd());
+      if (level - listBase(level) > 1 && own.format !== 'none') count.push(`counter-set: var(${openedProperty(boxed)}${deeper ? ',' : ', none'}) ${deeper}`.trimEnd());
       else if (deeper) count.push(`counter-set: ${deeper}`);
       if (count.length) rules.push(`${boxed ? drawn : head} {\n  ${count.join(';\n  ')};\n}`);
     }

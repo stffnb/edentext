@@ -18,8 +18,8 @@
     putStyle, putTableStyle, renameStyle, resetStyle, setOutline, setStyleSheet, styleSheet,
   } from '../styles/sheet.svelte';
   import {
-    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, showsLabel,
-    type OutlineFormat, type OutlineLevel,
+    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, outlineLists, showsLabel, withOutlineList,
+    type OutlineFormat, type OutlineLevel, type OutlineNumbering,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
   import { levelInChain, listLevelMarker, listStyleMarginCm, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -199,7 +199,7 @@
 
   // ---- chapter numbering: one document-wide definition, a level at a time.
   let outlineIdx = $state(0);
-  let outline = $derived(sheet.outline ?? []);
+  let outline = $derived(outlineLists(sheet.outline)[0] ?? []); // a further list stays as the file has it
   let oLevel = $derived<OutlineLevel>(outline[outlineIdx] ?? DEFAULT_OUTLINE_LEVEL);
   // One entry per number format; the current one stays even where its script is hidden.
   let outlineFormats = $derived.by(() => {
@@ -209,6 +209,8 @@
     return [...seen];
   });
   const outlineLabelAt = (level: number) => outlineLabel(outline, level, [], formatOrdinal).trim();
+
+  const setChapters = (levels: OutlineNumbering | null) => setOutline(withOutlineList(sheet.outline, levels));
 
   // An undefined patch value clears the level's own property.
   function editOutline(patch: Partial<OutlineLevel>) {
@@ -220,7 +222,7 @@
     if (!('start' in patch)) delete next.docx;
     levels[outlineIdx] = next;
     while (levels.length && !showsLabel(levels[levels.length - 1])) levels.pop();
-    setOutline(outlineIsEmpty(levels) ? null : levels);
+    setChapters(levels);
   }
 
   // The label hangs out of the title by the indent, which both formats can state.
@@ -1178,11 +1180,11 @@
       <input bind:this={styleFile} type="file" hidden accept=".odt,.ott,.docx,.dotx,.docm,.dotm"
         onchange={(e) => { void loadStyles(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
       {#if outlineTab}
-        <button onclick={() => setOutline(decimalOutline())}>{t().styles.outline.decimal}</button>
-        <button onclick={() => setOutline(romanOutline())}>I, A, 1, a)</button>
-        <button onclick={() => setOutline(chapterOutline(t().styles.outline.chapter))}>{t().styles.outline.chapter.before}1{t().styles.outline.chapter.after}</button>
+        <button onclick={() => setChapters(decimalOutline())}>{t().styles.outline.decimal}</button>
+        <button onclick={() => setChapters(romanOutline())}>I, A, 1, a)</button>
+        <button onclick={() => setChapters(chapterOutline(t().styles.outline.chapter))}>{t().styles.outline.chapter.before}1{t().styles.outline.chapter.after}</button>
         <span class="spacer"></span>
-        <button class="danger" onclick={() => setOutline(null)} disabled={outlineIsEmpty(outline)}>{t().styles.outline.off}</button>
+        <button class="danger" onclick={() => setChapters(null)} disabled={outlineIsEmpty(outline)}>{t().styles.outline.off}</button>
       {:else if isList}
         <button onclick={newListStyle}>{t().styles.newStyle}</button>
         <span class="spacer"></span>

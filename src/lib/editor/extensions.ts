@@ -147,6 +147,7 @@ import { BlockSelect } from './extensions/blockSelect';
 import { AutoText } from './extensions/autoText';
 import { HEADING_LEVELS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { setOutline, styleSheet } from '../styles/sheet.svelte';
+import { headingOf } from '../styles/styleSheet';
 import { noteSettings } from '../storage/notes.svelte';
 import { recordChanges, recordLock } from '../storage/trackChanges.svelte';
 import { modeInForce } from '../storage/editRestriction.svelte';
@@ -356,8 +357,8 @@ export const extensions = [
   TableOfContents,
   // The document's chapters for the Navigator pane, plus LibreOffice's move and
   // promote/demote of a whole chapter.
-  Outline.configure({ maxLevel: MAX_HEADING_LEVEL, numbering: () => styleSheet().outline }),
-  BlockMove.configure({ maxLevel: MAX_HEADING_LEVEL }),
+  Outline.configure({ maxLevel: MAX_HEADING_LEVEL, numbering: () => styleSheet().outline, sheet: styleSheet }),
+  BlockMove.configure({ maxLevel: MAX_HEADING_LEVEL, sheet: styleSheet }),
   // Footnotes and endnotes: the anchor rides the text, the note text lives in the one
   // noteSection at the document end. pageBreaks.ts lifts a footnote to the foot of its
   // anchor's page. Round-trips to ODF <text:note> and DOCX word/footnotes.xml.
@@ -413,7 +414,7 @@ export const extensions = [
   AutoList,
   Overwrite,
   TypeOver,
-  OrderedList.extend({ addInputRules: () => [] }).configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline } }),
+  OrderedList.extend({ addInputRules: () => [] }).configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline, styleLevel: (name) => headingOf(styleSheet(), String(name ?? ''))?.numLevel ?? null } }),
   // The tail is narrower than `block*`: neither file keeps a table (or a table of
   // contents) in a list item, and a list toggle over one would wrap it in silently.
   // Indenting stops at the ninth level, as at any other limit: deeper has no .docx form.

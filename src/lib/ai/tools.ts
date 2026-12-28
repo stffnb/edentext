@@ -20,7 +20,7 @@ import { trackedFormat, trackedReplace } from '../editor/extensions/trackChanges
 import { applyFormat, FORMAT_MARKS, type FormatSpec } from '../editor/extensions/searchReplace';
 import { comments } from '../editor/extensions/comment';
 import { putStyle, setOutline, styleSheet } from '../styles/sheet.svelte';
-import { decimalOutline, romanOutline } from '../styles/outlineNumbering';
+import { decimalOutline, romanOutline, withOutlineList } from '../styles/outlineNumbering';
 import { DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH_PT, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { normalizeColor } from '../utils/color';
 import { parseSize } from '../utils/fontSize';
@@ -1022,7 +1022,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       }
       putStyle({ ...base, ...(known || !parent ? {} : { parent }), para, text });
       const numbers = a.heading_numbers == null || a.heading_numbers === '' ? null : String(a.heading_numbers);
-      if (numbers) setOutline(numbers === 'none' ? null : /^i/i.test(numbers) ? romanOutline() : decimalOutline());
+      if (numbers) setOutline(withOutlineList(styleSheet().outline, numbers === 'none' ? null : /^i/i.test(numbers) ? romanOutline() : decimalOutline()));
       return { result: 'ok', summary: m.style(styleLabel(known ?? name)) };
     }
     case 'insert_frame': {

@@ -11,7 +11,7 @@ import { markupView } from '../../storage/markup.svelte';
 import { highlightPlugin } from './highlights';
 import { HIDDEN_SHOWN, hiddenTextShown, paraHides, runHidden } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
-import type { StyleSheet } from '../../styles/styleSheet';
+import { headingOf, type StyleSheet } from '../../styles/styleSheet';
 import { MultiRangeSelection } from '../multiSelection';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { EDITING, trackedReplace } from './trackChanges';
@@ -296,8 +296,8 @@ export function applyFormat(tr: Transaction, schema: Schema, from: number, to: n
   if (!fmt.style) return;
   // A heading style also switches the node type, as setParagraphStyle does; anything
   // else turns a heading back into a paragraph.
-  const level = sheet.paragraph[fmt.style]?.outlineLevel;
-  const type = level && schema.nodes.heading ? schema.nodes.heading : schema.nodes.paragraph;
+  const made = headingOf(sheet, fmt.style);
+  const type = made && schema.nodes.heading ? schema.nodes.heading : schema.nodes.paragraph;
   const blocks: { pos: number; node: PmNode }[] = [];
   tr.doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true;
@@ -305,7 +305,7 @@ export function applyFormat(tr: Transaction, schema: Schema, from: number, to: n
     return false;
   });
   for (const b of blocks) {
-    tr.setNodeMarkup(b.pos, type, { ...b.node.attrs, styleName: fmt.style, ...(level ? { level, numLevel: null } : {}) });
+    tr.setNodeMarkup(b.pos, type, { ...b.node.attrs, styleName: fmt.style, ...made });
   }
 }
 

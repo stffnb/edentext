@@ -6,7 +6,7 @@
 
 import type { DocxStyleFlags } from './docxStyleFlags';
 import { builtinTableStyles, tableStyleCss, type TableStyle } from './tableStyles';
-import { outlineCss, type OutlineNumbering } from './outlineNumbering';
+import { joinOutline, keptNumLevel, listBase, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, outlineCss, outlineLists, type OutlineNumbering } from './outlineNumbering';
 import { builtinListStyles, type ListStyle } from './listStyles';
 import { effectCss, emphasisCss, EMPHASIS_OFF_CSS, isEmphasis, type CapsMode, type Emphasis, type LineStyle, type Relief, type TextGlow, type TextOutline, type TextShadow, type W14El } from '../editor/extensions/textEffects';
 import { AUTO_COLOR, cssColor, inkClass, normalizeColor } from '../utils/color';
@@ -177,6 +177,9 @@ export type Style = {
   next: string | null;
   // 1–5 makes it a heading style: assigning it switches the node type (ODF outline level).
   outlineLevel?: number;
+  // A heading style counting in a list of its own (`OutlineNumbering` past the chapters' levels);
+  // it has no `outlineLevel` then, its heading level is its parents' (`headingOf`).
+  numLevel?: number;
   builtin?: boolean;
   // Nothing uses it and its author keeps it out of the style list (DOCX w:semiHidden, ODF
   // style:hidden); "show all styles" lists it.
@@ -186,6 +189,26 @@ export type Style = {
   para: ParaProps;
   text: TextProps;
 };
+
+/** The heading a style makes of its block: the level, and where it counts if not with the chapters. */
+export function headingOf(sheet: StyleSheet, name: string): { level: number; numLevel: number | null } | null {
+  const style = sheet.paragraph[name], numLevel = style?.numLevel ?? null;
+  if (!style?.outlineLevel && numLevel == null) return null;
+  const seen = new Set<string>();
+  for (let s: Style | undefined = style; s && !seen.has(s.name); s = sheet.paragraph[s.parent ?? '']) {
+    if (s.outlineLevel) return { level: s.outlineLevel, numLevel };
+    seen.add(s.name);
+  }
+  return { level: numLevel! - listBase(numLevel!), numLevel };
+}
+
+/** What a heading moved `by` levels takes: the level's heading style, or in a list of its own
+ *  that list's next level and the style counting there. */
+export function movedHeading(sheet: StyleSheet, attrs: Record<string, unknown>, by: number): { level: number; numLevel: number | null; styleName: string } {
+  const level = (Number(attrs.level) || 1) + by, numLevel = keptNumLevel(attrs, by, sheet.outline);
+  const own = numLevel && Object.values(sheet.paragraph).find((s) => s.numLevel === numLevel)?.name;
+  return { level, numLevel, styleName: own || headingStyleName(level) };
+}
 
 // Four families, as in LibreOffice/Word: paragraph styles govern whole blocks, character
 // styles a run of text inside one (same Style shape; a character style only uses `text`),
@@ -293,6 +316,15 @@ export function mergeLoadedStyles(into: StyleSheet, from: StyleSheet): { sheet: 
   const base = builtinStyleSheet();
   const sheet: StyleSheet = { ...into, paragraph: { ...into.paragraph }, character: { ...into.character }, table: { ...into.table }, list: { ...into.list } };
   let count = 0;
+  // The further lists of headings the styles taken over count in, behind this document's.
+  const lists = outlineLists(into.outline), theirs = outlineLists(from.outline);
+  const takenLevel = (level: number): number | undefined => {
+    const list = theirs[listBase(level) / MAX_OUTLINE_LEVELS];
+    if (!list) return undefined;
+    let at = lists.findIndex((l, i) => i > 0 && sorted(l) === sorted(list));
+    if (at < 0) at = lists.push(list) - 1;
+    return at <= MAX_FURTHER_LISTS ? at * MAX_OUTLINE_LEVELS + level - listBase(level) : undefined;
+  };
   for (const family of ['paragraph', 'character', 'table', 'list'] as const) {
     const own = sheet[family] as Record<string, unknown>;
     const builtin = base[family] as Record<string, unknown>;
@@ -300,9 +332,12 @@ export function mergeLoadedStyles(into: StyleSheet, from: StyleSheet): { sheet: 
       if (builtin[name] && (sorted(builtin[name]) === sorted(style)
         || ((family === 'paragraph' || family === 'character') && look(base, builtin[name] as Style, family) === look(base, style as Style, family)))) continue;
       own[name] = structuredClone(style);
+      const taken = own[name] as Style;
+      if (family === 'paragraph' && taken.numLevel) taken.numLevel = takenLevel(taken.numLevel);
       count++;
     }
   }
+  if (lists.length > 1) sheet.outline = joinOutline(lists.slice(0, MAX_FURTHER_LISTS + 1));
   if (from.fontClasses) sheet.fontClasses = { ...into.fontClasses, ...from.fontClasses };
   return { sheet, count };
 }

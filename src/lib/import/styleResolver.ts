@@ -344,16 +344,16 @@ export class StyleResolver {
     return null;
   }
 
-  // Whether the nearest list a paragraph style names is none ("").
-  unlisted(styleName: string | null): boolean {
+  // The nearest list a paragraph style names, an automatic one's included: "" is none, null not said.
+  nearestList(styleName: string | null): string | null {
     const seen = new Set<string>();
     for (let cur = styleName; cur && !seen.has(cur);) {
       seen.add(cur);
       const entry = this.styles.get(`paragraph\0${cur}`), list = entry?.misc['style:list-style-name'];
-      if (list != null) return !list;
+      if (list != null) return list;
       cur = entry?.parent ?? null;
     }
-    return false;
+    return null;
   }
 
   // The indents a paragraph in a list sets over the list level's: its direct ones, and

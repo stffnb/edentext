@@ -33,7 +33,7 @@ import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, numLevelsFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -551,6 +551,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // Another list's item is no chapter: it takes its number from the list around it.
   const chapters = headings.filter((p) => !paragraphNum(p, ctx));
   ctx.outline = outlineFromDocx(ctx, chapters.flatMap((p) => headingNum(fc(p, 'pPr'), ctx) ?? []));
+  ctx.outline = withFurtherLists(ctx, chapters);
   const numLevels = numLevelsFor(ctx.outline, chapters.map((p) => ({ level: headingLevelOf(fc(p, 'pPr'), ctx)!, counts: headingCountsOn(fc(p, 'pPr'), headingLevelOf(fc(p, 'pPr'), ctx)!, ctx) })));
   chapters.forEach((p, i) => { if (numLevels[i] != null) ctx.numLevels.set(p, numLevels[i]!); });
 
@@ -1635,7 +1636,9 @@ function paragraphNum(el: Element, ctx: Ctx): { numId: number; ilvl: number } | 
   const level = headingLevelOf(ppr, ctx);
   if (level != null) {
     if (!np || np.numId === 0) return null;
-    const bullet = ctx.styles.level(np.numId, np.ilvl).numFmt === 'bullet';
+    const { numFmt, pStyle } = ctx.styles.level(np.numId, np.ilvl), bullet = numFmt === 'bullet';
+    // Another list than the style's that heading styles count in is no list of its own either.
+    if (styleNp?.numId && pStyle && (ctx.styles.headingStyleLevel(pStyle) || isHeadingStyle(pStyle, ctx)) && ctx.styles.counterKey(np.numId) !== ctx.styles.counterKey(styleNp.numId)) return null;
     if (styleNp && styleNp.numId !== 0 ? styleNp.numId !== np.numId : bullet || ctx.bodyNumLevels.has(`${np.numId}:${np.ilvl}`)
       || ctx.styles.isPlainList(np.numId, np.ilvl)) return np;
     if (!ctx.headingNumPr.has(level)) ctx.headingNumPr.set(level, np);
@@ -2267,42 +2270,65 @@ function outlineFromDocx(ctx: Ctx, used: { numId: number; ilvl: number }[]): Out
     // A level no heading counts on gives way to one of the chapters' list that some do.
     if (!np || !used.some((u) => sameNum(u, np, ctx))) np = used.find((u) => u.ilvl === level - 1 && ctx.outlineNums.some((o) => sameNum(o, { ...u, ilvl: o?.ilvl ?? 0 }, ctx))) ?? np;
     ctx.outlineNums[level - 1] = np;
-    const def = np ? ctx.styles.level(np.numId, np.ilvl) : null;
-    // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
-    const fixed = def ? fixedLabel(def) : null;
-    const sign = def && fixed == null && /^(bullet|none)$/.test(def.numFmt ?? '') ? bulletCharFromDocx(def.lvlText, def.bulletFont) ?? '•' : null;
-    const format = sign ? 'none' : def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
-      // An empty label still sets the heading's indent.
-      : fixed || (fixed === '' && (def?.leftTwip || def?.hangingTwip)) ? 'none' : null;
-    if (!def || !format) { out.push({ ...DEFAULT_OUTLINE_LEVEL }); continue; }
-    numbered = true;
-    const text = def.lvlText ?? '';
-    const holders = [...text.matchAll(/%\d/g)];
-    const last = holders[holders.length - 1];
-    // The label's own run, and where Word hangs it: the level's indent is the stop its
-    // tab runs to, the first line the place the label itself starts.
-    const labelText = def.run ? runTextProps(def.run) : null;
-    const carried = def.carried && withLevelTab(def.carried, null); // the stop is tabCm
-    const indentCm = def.leftTwip != null ? round2(twipToCm(def.leftTwip)) : 0;
-    const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
-    out.push({
-      format,
-      prefix: fixed ?? (holders.length ? text.slice(0, holders[0].index) : ''),
-      suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
-      ...(fixed != null ? { displayLevels: 0 } : chainLook(chainOfFormat(text, true), level, out)),
-      start: ctx.styles.startOverride(np!.numId, np!.ilvl) ?? def.start ?? 1,
-      ...(def.legal ? { legal: true } : {}),
-      ...(carried ? { docx: carried } : {}),
-      ...(def.rightAligned ? { labelAlign: 'right' as const } : {}),
-      ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
-      ...(indentCm ? { indentCm } : {}),
-      ...(firstCm ? { firstIndentCm: firstCm } : {}),
-      ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: levelTabsCm(def.carried)[0] ?? indentCm }),
-    });
+    const def = np ? outlineLevelFromDocx(np, level, out, ctx) : null;
+    if (def) numbered = true;
+    out.push(def ?? { ...DEFAULT_OUTLINE_LEVEL });
   }
   // Trailing unnumbered levels carry nothing — a definition ends at its last number.
   while (out.length && !showsLabel(out[out.length - 1])) out.pop();
   return numbered ? out : null;
+}
+
+// The lists apart from the chapters' that headings count in by their style, behind those levels.
+// A list is known by its levels in `outlineNums`; one of the chapters' own never joins twice.
+function withFurtherLists(ctx: Ctx, chapters: Element[]): OutlineNumbering | null {
+  const lists = [ctx.outline], key = (np: { numId: number } | null | undefined) => np && ctx.styles.counterKey(np.numId);
+  const styled = [...ctx.styles.namedParagraphStyles().keys()].filter((id) => !ctx.styles.headingStyleLevel(id) && isHeadingStyle(id, ctx)).map((id) => ctx.styles.styleNumPr(id));
+  for (const np of [...chapters.map((p) => headingNum(fc(p, 'pPr'), ctx)), ...styled]) {
+    if (!np?.numId || lists.length > MAX_FURTHER_LISTS || ctx.outlineNums.some((o) => key(o) === key(np))) continue;
+    const levels: OutlineNumbering = [];
+    for (let l = 1; l <= 9; l++) levels.push(outlineLevelFromDocx({ numId: np.numId, ilvl: l - 1 }, l, levels, ctx) ?? { ...DEFAULT_OUTLINE_LEVEL });
+    if (!levels.some(showsLabel)) continue;
+    levels.forEach((_, i) => { ctx.outlineNums[lists.length * MAX_OUTLINE_LEVELS + i] = { numId: np.numId, ilvl: i }; });
+    lists.push(levels);
+  }
+  return lists.length > 1 ? joinOutline(lists) : ctx.outline;
+}
+const isHeadingStyle = (id: string, ctx: Ctx): boolean => { const l = ctx.styles.styleOutlineLvl(id); return l != null && l >= 0 && l <= 8; };
+
+// One level of a numbering as a heading's; null where it sets no label. `above`: the levels before it.
+function outlineLevelFromDocx(np: { numId: number; ilvl: number }, level: number, above: OutlineNumbering, ctx: Ctx): OutlineNumbering[number] | null {
+  const def = ctx.styles.level(np.numId, np.ilvl);
+  // A format the editor lacks counts 1, 2, 3, as in a list; a bullet is a label without a number.
+  const fixed = def ? fixedLabel(def) : null;
+  const sign = def && fixed == null && /^(bullet|none)$/.test(def.numFmt ?? '') ? bulletCharFromDocx(def.lvlText, def.bulletFont) ?? '•' : null;
+  const format = sign ? 'none' : def?.numFmt && !/^(bullet|none)$/.test(def.numFmt) ? knownNumFormat(wordFmtChar(def.numFmt))
+    // An empty label still sets the heading's indent.
+    : fixed || (fixed === '' && (def?.leftTwip || def?.hangingTwip)) ? 'none' : null;
+  if (!format) return null;
+  const text = def.lvlText ?? '';
+  const holders = [...text.matchAll(/%\d/g)];
+  const last = holders[holders.length - 1];
+  // The label's own run, and where Word hangs it: the level's indent is the stop its
+  // tab runs to, the first line the place the label itself starts.
+  const labelText = def.run ? runTextProps(def.run) : null;
+  const carried = def.carried && withLevelTab(def.carried, null); // the stop is tabCm
+  const indentCm = def.leftTwip != null ? round2(twipToCm(def.leftTwip)) : 0;
+  const firstCm = def.hangingTwip != null ? round2(-twipToCm(def.hangingTwip)) : 0;
+  return {
+    format,
+    prefix: fixed ?? (holders.length ? text.slice(0, holders[0].index) : ''),
+    suffix: (last ? text.slice((last.index ?? 0) + 2) : '') + (def.suffix === 'space' ? ' ' : ''),
+    ...(fixed != null ? { displayLevels: 0 } : chainLook(chainOfFormat(text, true), level, above)),
+    start: ctx.styles.startOverride(np.numId, np.ilvl) ?? def.start ?? 1,
+    ...(def.legal ? { legal: true } : {}),
+    ...(carried ? { docx: carried } : {}),
+    ...(def.rightAligned ? { labelAlign: 'right' as const } : {}),
+    ...(sign ? bulletLabel(sign, labelText) : labelText && Object.keys(labelText).length ? { labelText } : {}),
+    ...(indentCm ? { indentCm } : {}),
+    ...(firstCm ? { firstIndentCm: firstCm } : {}),
+    ...(def.suffix === 'space' || def.suffix === 'nothing' ? {} : { tabCm: levelTabsCm(def.carried)[0] ?? indentCm }),
+  };
 }
 
 // A heading's numbering: the paragraph's own w:numId and w:ilvl, each over its style's; null = none.
@@ -2402,6 +2428,10 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
     const level = /^Heading (\d+)$/.exec(name);
     if (level) style.outlineLevel = Number(level[1]);
+    else if (isHeadingStyle(id, ctx)) {
+      const np = ctx.styles.styleNumPr(id), at = ctx.outlineNums.findIndex((o) => sameNum(o, np, ctx)) + 1;
+      if (at > MAX_OUTLINE_LEVELS) style.numLevel = at;
+    }
     const flags = ctx.styles.flags(id, (other) => ctx.charStyleNames.get(other));
     if (flags) style.docx = flags;
     sheet.paragraph[name] = style;

@@ -5,7 +5,7 @@ import { mergeAttributes } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
-import { decimalOutline, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLevelAt, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { decimalOutline, DEFAULT_OUTLINE_LEVEL, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLevelAt, withOutlineList, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
 import { cssString, leaveListStyle, listStyleNameAt, matchShownKind, toggleShown } from './listStyle';
 import { levelTabsOf } from '../../utils/docxLevel';
@@ -69,7 +69,9 @@ export function effectiveOrderedTypeAt(state: EditorState): OrderedListType | nu
 }
 
 // The chapter numbering the list commands switch on a heading, the sheet's (extensions.ts).
-export type HeadingNumbering = { get: () => OutlineNumbering | null | undefined; set: (outline: OutlineNumbering | null) => void };
+export type HeadingNumbering = { get: () => OutlineNumbering | null | undefined; set: (outline: OutlineNumbering | null) => void;
+  /** The `numLevel` a heading of a style has from it. */
+  styleLevel: (styleName: unknown) => number | null };
 
 // A heading the list commands set the chapter numbering on: in a cell or a frame they make a list.
 const LOOSE_PARENTS = new Set(['listItem', 'tableCell', 'tableHeader', 'textBox']);
@@ -95,9 +97,10 @@ function chapterHeadings(doc: PMNode, from = 0, to = doc.content.size): { pos: n
   return out;
 }
 
-function setNumLevel(tr: Transaction, headings: { pos: number; node: PMNode }[], numLevel: 0 | null): void {
+// Takes the headings' numbers off, or gives each its style's back.
+function setNumbered(tr: Transaction, headings: { pos: number; node: PMNode }[], on: boolean, numbering: HeadingNumbering): void {
   for (const { pos, node } of headings) {
-    if (numLevel === 0 ? node.attrs.numLevel !== 0 : node.attrs.numLevel === 0) tr.setNodeMarkup(pos, undefined, { ...node.attrs, numLevel });
+    if (on === (node.attrs.numLevel === 0)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, numLevel: on ? numbering.styleLevel(node.attrs.styleName) : 0 });
   }
 }
 
@@ -108,15 +111,15 @@ function toggleChapterNumbers(state: EditorState, tr: Transaction, numbering: He
   const picked = chapterHeadings(state.doc, from, to), numbered = (h: { node: PMNode }) => !!outlineLevelAt(outline, numberingLevel(h.node.attrs));
   if (chapterNumbered(state, outline)) {
     const taken = new Set(picked.map((h) => h.pos));
-    if (chapterHeadings(state.doc).some((h) => !taken.has(h.pos) && numbered(h))) setNumLevel(tr, picked, 0);
-    else numbering.set(null);
+    if (listBase(numberingLevel($from.parent.attrs)) || chapterHeadings(state.doc).some((h) => !taken.has(h.pos) && numbered(h))) setNumbered(tr, picked, false, numbering);
+    else numbering.set(withOutlineList(outline, null));
     return;
   }
-  setNumLevel(tr, picked, null);
+  setNumbered(tr, picked, true, numbering);
   if (outlineIsEmpty(outline)) return numbering.set(decimalOutline());
   // A level the numbering leaves out gets the usual number.
   const level = Number($from.parent.attrs.level) || 1;
-  if (outlineLevelAt(outline, level)) return;
+  if (outlineLevelAt(outline, numberingLevel(tr.doc.nodeAt($from.before())?.attrs))) return;
   numbering.set(Array.from({ length: Math.max(level, outline!.length) }, (_, i) => (i === level - 1 ? decimalOutline()[i] : outline![i] ?? { ...DEFAULT_OUTLINE_LEVEL })));
 }
 
@@ -247,8 +250,8 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
         ({ state, tr, dispatch }) => {
           if (numbering && inChapterHeading(state)) {
             if (dispatch) {
-              setNumLevel(tr, chapterHeadings(state.doc, state.selection.from, state.selection.to), null);
-              numbering.set(outlineFor(key));
+              setNumbered(tr, chapterHeadings(state.doc, state.selection.from, state.selection.to), true, numbering);
+              numbering.set(withOutlineList(numbering.get(), outlineFor(key), numberingLevel(tr.doc.nodeAt(state.selection.$from.before())?.attrs)));
             }
             return true;
           }

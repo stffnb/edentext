@@ -23,11 +23,15 @@ const DOC = { type: 'doc', content: [
   item(p(text('item'), box({}, h(1, 'in item')))), h(2, 'body'),
   { ...p(box({}, h(1, 'page two'))), attrs: { pageBreakBefore: true } }, h(1, 'body'),
   h(2, 'plain', 0), h(1, 'on level 3', 3), h(2, 'body'), p(box({ height: 80 }, h(1, 'plain', 0), h(2, 'on level 1', 1))),
+  h(1, 'appendix', 11), h(2, 'section', 12), p(box({ height: 80 }, h(2, 'box section', 12), h(1, 'box appendix', 11))), h(2, 'section', 12), h(1, 'appendix', 11), h(2, 'section', 12), h(1, 'body'),
 ] };
 // '-': a heading of its own without a number, '' one a list numbers.
-const NUMBERS = ['-', '1', '1', '1.1', '2', '1.2', '1.3', '2', '2.1', '2.2', '', '2.3', '2.3.1.1', '3', '2.1', '4', '3', '-', '3.1.1', '3.2', '-', '5'];
+const NUMBERS = ['-', '1', '1', '1.1', '2', '1.2', '1.3', '2', '2.1', '2.2', '', '2.3', '2.3.1.1', '3', '2.1', '4', '3', '-', '3.1.1', '3.2', '-', '5',
+  'Appendix A', 'A.1', 'A.1', 'Appendix B', 'A.2', 'Appendix B', 'B.1', '4'];
 const HEADER = { type: 'doc', content: [h(1, 'header'), p(box({}, h(1, 'header box')))] };
 const LEVELS = Array.from({ length: 10 }, (_, i) => ({ format: '1', prefix: '', suffix: ' ', displayLevels: i + 1, start: 1 }));
+// A list of its own beside the chapters.
+LEVELS.push({ format: 'A', prefix: 'Appendix ', suffix: ' ', displayLevels: 1, start: 1 }, { format: '1', prefix: '', suffix: ' ', displayLevels: 2, start: 1 });
 
 // The pixels two pictures clearly differ in; a turned text's edges are never quite the same twice.
 const differing = (page, a, b) => page.evaluate(async (pair) => {
@@ -69,7 +73,9 @@ async function wrongNumbers(page, root, numbers) {
     }, path);
     const drawn = await page.screenshot({ clip });
     // Set on the label itself, so it is shaped as the page's own.
-    const set = numbers[i].split('.').flatMap((n, l) => [`edt-outline-${l + 1} ${n}`, `edt-box-outline-${l + 1} ${n}`]).join(' ');
+    const letter = /^(?:Appendix )?([A-Z])/.exec(numbers[i])?.[1], base = letter ? 11 : 1;
+    const set = numbers[i].replace(/^(Appendix )?[A-Z]/, String((letter ?? 'A').charCodeAt(0) - 64)).split('.')
+      .flatMap((n, l) => [`edt-outline-${base + l} ${n}`, `edt-box-outline-${base + l} ${n}`]).join(' ');
     await page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [s]; },
       `:root ${path}::before { counter-set: ${set} !important; }`);
     const other = await differing(page, drawn, await page.screenshot({ clip }));

@@ -9,7 +9,7 @@ import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
-import { chainLook, DEFAULT_OUTLINE_LEVEL, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, DEFAULT_OUTLINE_LEVEL, listBase, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { fixedLabel } from './docxStyles';
 import { bulletCharAttr, bulletCharFromDocx } from '../utils/bulletListTypes';
@@ -1232,20 +1232,30 @@ class Reader {
   private outlineLists: ListRef[] = [];
   private headings: { attrs: Record<string, unknown>; level: number; list: ListRef | null }[] = [];
 
-  /** Reads the chapter numbering off the headings: each level's is the list level most of its
-   *  headings stand in, else one of the same list that others count on. */
+  /** Reads the chapter numbering off the headings: each level's is one of the list above it,
+   *  else the list level most of its headings stand in, else one that others count on. */
   readChapters(): void {
     const id = (l: ListRef) => `${l.key}:${l.level}`;
     const listed = this.headings.flatMap(({ level, list }) => (list ? [{ level, list }] : []));
-    const picked = Array.from({ length: 9 }, (_, i): ListRef | undefined => {
+    const picked: (ListRef | undefined)[] = [];
+    for (let i = 0; i < 9; i++) {
       const tally = new Map<string, { list: ListRef; n: number }>();
       for (const { level, list } of listed) if (level === i + 1) tally.set(id(list), { list, n: (tally.get(id(list))?.n ?? 0) + 1 });
-      return [...tally.values()].sort((a, b) => b.n - a.n)[0]?.list;
-    });
+      const by = [...tally.values()].sort((a, b) => b.n - a.n), above = picked.findLast((p) => p);
+      picked.push((by.find((t) => t.list.key === above?.key) ?? by[0])?.list);
+    }
     for (const { list } of listed) {
       if (!picked[list.level] && !picked.some((p) => p && id(p) === id(list)) && picked.some((p) => p?.key === list.key)) picked[list.level] = list;
     }
     picked.forEach((l, i) => { if (l) this.chapterLevel(i + 1, l); });
+    // The lists headings count in apart from the chapters', behind those levels.
+    const keys = new Set(picked.map((p) => p?.key));
+    for (const { list } of listed) {
+      if (keys.has(list.key) || keys.size > MAX_FURTHER_LISTS) continue;
+      const base = Math.max(MAX_OUTLINE_LEVELS, listBase(this.outlineLists.length) + MAX_OUTLINE_LEVELS);
+      keys.add(list.key);
+      for (let l = 0; l < 9; l++) { const at = list.atLevel?.(l); if (at) this.chapterLevel(base + l + 1, at); }
+    }
   }
 
   /** Notes the headings without a number and those counting on another level. */
@@ -1262,7 +1272,7 @@ class Reader {
     const indentCm = cm(l.li ?? 0), firstCm = cm(l.fi ?? 0);
     this.outline[level - 1] = l.bullet ? { ...DEFAULT_OUTLINE_LEVEL } : {
       format: knownNumFormat(l.fmt) ?? '1', prefix: l.fixed ?? l.prefix, suffix: (l.fixed != null ? '' : l.suffix) + (l.follow === 1 ? ' ' : ''),
-      ...(l.fixed != null ? { displayLevels: 0 } : chainLook(l.shown ?? null, level, this.outline)), start: l.start,
+      ...(l.fixed != null ? { displayLevels: 0 } : chainLook(l.shown ?? null, level - listBase(level), this.outline.slice(listBase(level)))), start: l.start,
       ...(indentCm ? { indentCm } : {}), ...(firstCm ? { firstIndentCm: firstCm } : {}),
       ...(l.follow ? {} : { tabCm: indentCm }),
     };

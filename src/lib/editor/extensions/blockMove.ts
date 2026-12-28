@@ -9,8 +9,7 @@ import { closeGroup } from '../undo';
 import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { moveTableRow } from './tableReorder';
-import { headingStyleName } from '../../styles/styleSheet';
-import { keptNumLevel } from '../../styles/outlineNumbering';
+import { builtinStyleSheet, movedHeading, type StyleSheet } from '../../styles/styleSheet';
 
 // Alt+Shift+Up/Down moves the selected paragraphs past the block before (after) them; in a
 // list the items, in a table the rows. Alt+Shift+Left/Right promotes or demotes headings,
@@ -90,11 +89,11 @@ function headingLevels(state: EditorState, delta: -1 | 1, max: number): { pos: n
   return out;
 }
 
-export const BlockMove = Extension.create<{ maxLevel: number }>({
+export const BlockMove = Extension.create<{ maxLevel: number; sheet: () => StyleSheet }>({
   name: 'blockMove',
 
   addOptions() {
-    return { maxLevel: 6 };
+    return { maxLevel: 6, sheet: builtinStyleSheet };
   },
 
   addCommands() {
@@ -105,7 +104,7 @@ export const BlockMove = Extension.create<{ maxLevel: number }>({
         if (plan) {
           // The style follows the level, as the navigator's promote does.
           if (dispatch) closeGroup(tr);
-          if (dispatch) for (const h of plan) tr.setNodeMarkup(h.pos, undefined, { ...h.node.attrs, level: h.level, numLevel: keptNumLevel(h.node.attrs), styleName: headingStyleName(h.level) });
+          if (dispatch) for (const h of plan) tr.setNodeMarkup(h.pos, undefined, { ...h.node.attrs, ...movedHeading(this.options.sheet(), h.node.attrs, delta) });
           return true;
         }
         if (!inListItem(state.selection.$from)) return false;

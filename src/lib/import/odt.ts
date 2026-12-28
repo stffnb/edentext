@@ -25,7 +25,7 @@ import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, MAX_OUTLINE_LEVELS, numLevelFor, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelFor, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -220,6 +220,8 @@ type Ctx = {
   resolver: StyleResolver;
   // The chapter numbering, for the headings that stand outside it.
   outline?: OutlineNumbering | null;
+  // The level each style's headings count on in a list of their own.
+  numberedStyles: Map<string, number>;
   // The last list of each look in the cells of the table being read (cellListsBefore).
   cellLists?: Map<string, { list: Node; el: Element }>;
   // The list level a paragraph of it is read in: its style and where its text stands.
@@ -1681,6 +1683,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
   if (!body) throw new Error(en.importError.odtNoBody);
   resolver.chapterLevels = readChapterLevels(resolver, body);
+  addFurtherLists(resolver, body);
 
   const styleNames = new Map<string, string>();
   for (const [name, def] of resolver.namedParagraphStyles()) styleNames.set(name, displayStyleName(name, def.display));
@@ -1696,7 +1699,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
-  const ctx: Ctx = { resolver, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, numberedStyles: new Map(), styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   ctx.outline = outlineFromOdf(resolver.chapterLevels, ctx);
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
@@ -2339,9 +2342,9 @@ function convertBlocks(elements: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       } else if (el.localName === 'list') {
         // Chapter numbering wrapping only headings is no real list — unwrap it to plain
         // headings instead of empty nested list levels.
-        const headingEls = kind === 'body' ? outlineHeadingEls(el, ctx.resolver) : null;
+        const headingEls = outlineHeadingEls(el, ctx.resolver);
         if (headingEls) {
-          for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, 'body')));
+          for (const h of headingEls) out.push(...blocksOf(convertParaLike(h, ctx, kind, boldByDefault)));
         } else {
           for (const list of raiseParts(convertList(el, ctx, null, 1, false, ROOT_ORDERED_CYCLE, !isChapterList(el, ctx.resolver)))) {
             for (const part of liftListTables(list, true, ctx.styleStarts)) out.push(isListNode(part) ? keepContinuation(out, part, ctx, el) : part);
@@ -3200,7 +3203,10 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       para: {}, text: parent ? ownProps(own, charStyleProps(parentOdf!)) : own,
     };
   }
+  // What only headings count in is the numbering's (outlineFromOdf).
+  const headingLists = new Set<Element | null | undefined>(outlineLevels.slice(MAX_OUTLINE_LEVELS).map((l) => l?.parentElement));
   const loose = [...resolver.namedListStyles()].filter((n) => {
+    if (headingLists.has(resolver.listStyle(n) ?? undefined)) return false;
     const name = displayStyleName(n, resolver.listStyleDisplayName(n));
     return sheet.list[name] || !isProductStyle('list', name);
   });
@@ -3211,6 +3217,7 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
     sheet.list[name] = listStyleFromOdf(name, el, sheet.list[name]?.builtin, resolver);
   }
   sheet.outline = outlineFromOdf(outlineLevels, ctx);
+  for (const [name, level] of ctx.numberedStyles) if (sheet.paragraph[name] && !sheet.paragraph[name].outlineLevel) sheet.paragraph[name].numLevel = level;
   if (Object.keys(resolver.fontClasses).length) sheet.fontClasses = resolver.fontClasses;
   return sheet;
 }
@@ -3234,10 +3241,26 @@ function listPlaceOf(h: Element): { depth: number; name: string | null; top: Ele
 // a list header, one whose style names no list, or one outside the list that counts the chapters.
 function headingCountsOn(h: Element, level: number, resolver: StyleResolver): number {
   if (h.getAttributeNS(NS.text, 'is-list-header') === 'true' || h.parentElement?.localName === 'list-header') return 0;
-  const def = resolver.chapterLevels[level - 1];
-  if (!def || def.localName === 'outline-level-style') return resolver.unlisted(h.getAttributeNS(NS.text, 'style-name')) ? 0 : level;
-  const { depth, name } = listPlaceOf(h), own = name && listLevelDef(resolver.listStyle(name), depth);
-  return own === def ? level : own ? resolver.chapterLevels.indexOf(own) + 1 : 0;
+  const def = resolver.chapterLevels[level - 1], style = h.getAttributeNS(NS.text, 'style-name');
+  const { depth, name, top } = listPlaceOf(h), own = name && listLevelDef(resolver.listStyle(name), depth);
+  const at = own ? resolver.chapterLevels.indexOf(own) + 1 : 0;
+  if (at > MAX_OUTLINE_LEVELS) return at;
+  // Outside a list, a style naming another than the outline's gives no number (LibreOffice).
+  const list = resolver.nearestList(style);
+  if (!def || def.localName === 'outline-level-style') return list === '' || (!top && !!resolver.listStyle(list)) ? 0 : level;
+  return own === def ? level : at;
+}
+
+// The lists apart from the chapters' whose style headings bring along, behind the chapter levels.
+function addFurtherLists(resolver: StyleResolver, body: Element): void {
+  const levels = resolver.chapterLevels;
+  for (const h of Array.from(body.getElementsByTagNameNS(NS.text, 'h'))) {
+    const { name, top } = listPlaceOf(h), style = name && resolver.listStyle(name);
+    if (!top || !style || levels.length > MAX_FURTHER_LISTS * MAX_OUTLINE_LEVELS || levels.some((l) => l?.parentElement === style)) continue;
+    if (resolver.paraListStyle(h.getAttributeNS(NS.text, 'style-name')) !== name || !headingLeaves(top)) continue;
+    const own = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => listLevelDef(style, i + 1));
+    if (own.some((d) => labelledLevel(d))) levels.push(...own);
+  }
 }
 
 // The definition numbering the headings of each level, level 1 first: the outline style's,
@@ -3302,6 +3325,15 @@ const knownLabelStyle = (style: string, { charStyleNames, resolver }: Ctx) =>
 // The levels' definitions → the chapter-numbering definition, level 1 first. A level the
 // file leaves out is unnumbered, which is how both products switch one off.
 function outlineFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
+  const lists = [chapterLevelsFromOdf(levels, ctx)];
+  for (let at = MAX_OUTLINE_LEVELS; at < levels.length; at += MAX_OUTLINE_LEVELS) {
+    const list = chapterLevelsFromOdf(levels.slice(at, at + MAX_OUTLINE_LEVELS), ctx), style = levels.slice(at).find((l) => l)?.parentElement;
+    const listName = style?.getAttributeNS(NS.style, 'name');
+    lists.push(list && listName ? [{ ...list[0], listName }, ...list.slice(1)] : list);
+  }
+  return lists.length > 1 ? joinOutline(lists) : lists[0];
+}
+function chapterLevelsFromOdf(levels: (Element | null)[], ctx: Ctx): OutlineNumbering | null {
   const out: OutlineNumbering = [];
   let numbered = false;
   for (let level = 1; level <= MAX_OUTLINE_LEVELS; level++) {
@@ -3676,6 +3708,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     const display = ctx.styleNames.get(named) ?? named;
     ctx.usedStyles.add(named);
     if (display !== (isHeading ? `Heading ${level}` : DEFAULT_STYLE)) attrs.styleName = display;
+    if (counts > MAX_OUTLINE_LEVELS && !ctx.numberedStyles.has(display)) ctx.numberedStyles.set(display, counts);
   } else if (levelStyled) {
     // The level's style renders it, so the sheet needs the file's definition of it.
     ctx.usedStyles.add(named!);
@@ -5285,12 +5318,14 @@ function sectionSource(el: Element): string | null {
 }
 
 // Whether a <text:list> around headings is chapter numbering rather than a list: it is
-// the outline style, the list a heading's named style carries, or no style at all. A list
+// the outline style, the list a heading style carries, or no style at all. A list
 // on the heading alone is a real one — LibreOffice's bullet on a heading (probed) — but
 // for the chain readChapterLevels takes over.
 function isChapterList(listEl: Element, resolver: StyleResolver): boolean {
   const name = listEl.getAttributeNS(NS.text, 'style-name');
   if (!name || name === resolver.outlineStyle()?.getAttributeNS(NS.style, 'name')) return true;
+  const style = resolver.listStyle(name);
+  if (style && resolver.chapterLevels?.some((l, i) => i >= MAX_OUTLINE_LEVELS && l?.parentElement === style)) return true;
   for (const h of Array.from(listEl.getElementsByTagNameNS(NS.text, 'h'))) {
     if (resolver.paraListStyle(h.getAttributeNS(NS.text, 'style-name')) === name) return true;
   }

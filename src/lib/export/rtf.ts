@@ -18,7 +18,7 @@ import { headerRowCount } from '../utils/headerRows';
 import { keptPictureFor, svgToPngDataUrl } from '../import/imageFormats';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, docxPicture, findFormat } from '../utils/dateTime';
 import { headingNumbers } from '../editor/extensions/outline';
-import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, numberingLevel, outlineIsEmpty, type OutlineLevel } from '../styles/outlineNumbering';
+import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLists, type OutlineLevel } from '../styles/outlineNumbering';
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
@@ -289,13 +289,14 @@ const sameLevel = (a: ListLevel, b: ListLevel) => {
   return look(a) === look(b);
 };
 
+type ChapterLevel = OutlineLevel & { id: number; look: ListLevel; props: string };
 class RtfWriter {
   private fonts = new Map<string, number>([[BODY_FONT, 0], [HEADING_FONT, 1]]);
   private colors = new Map<string, number>();
   readonly lists: ListDef[] = [];
   // The ordered list before in the same parent.
   private prevList: ListDef | null = null;
-  private chapters: { id: number; levels: (OutlineLevel & { look: ListLevel; props: string })[]; labels: Map<PMNode, string> } | null = null;
+  private chapters: { levels: ChapterLevel[]; labels: Map<PMNode, string> } | null = null;
   mathPictures?: Map<string, MathPicture>;
   private notes = new Map<string, PMNode[]>();
   // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
@@ -943,7 +944,7 @@ class RtfWriter {
       style = `\\s${level}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
       const label = this.chapters?.labels.get(n);
       if (label != null) {
-        const counts = Math.min(9, numberingLevel(n.attrs));
+        const at = numberingLevel(n.attrs), counts = Math.min(listBase(at) + 9, at);
         style += this.chapterProps(counts);
         lead = `{\\listtext\\pard\\plain ${rtfText(label)}${this.chapters!.levels[counts - 1].tabCm == null ? '' : '\\tab'}}${lead}`;
       } else if (this.chapters && !extra.includes('\\ls')) style += '\\ls0';
@@ -1000,26 +1001,32 @@ class RtfWriter {
     if (outlineIsEmpty(outline)) return;
     const labels = new Map([...headingNumbers(doc, outline)].map(([pos, n]) => [doc.nodeAt(pos)!, n.bullet ?? n.label]));
     if (![...labels.values()].some(Boolean)) return;
-    const levels = Array.from({ length: 9 }, (_, i) => {
-      const l = outline![i] ?? DEFAULT_OUTLINE_LEVEL;
+    const levels = outlineLists(outline).flatMap((list, k) => this.chapterList(list ?? [], k + 1));
+    this.chapters = { levels, labels };
+  }
+
+  // One list of the numbering, its ten levels as RTF's nine.
+  private chapterList(outline: OutlineLevel[], id: number): ChapterLevel[] {
+    const levels = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => {
+      const l = outline[i] ?? DEFAULT_OUTLINE_LEVEL;
       const from = Math.max(1, i + 2 - Math.max(1, l.displayLevels));
-      const shown = Array.from({ length: i + 2 - from }, (_, k) => from + k).filter((n) => outline![n - 1]?.format !== 'none');
+      const shown = Array.from({ length: i + 2 - from }, (_, k) => from + k).filter((n) => outline[n - 1]?.format !== 'none');
       const numbered = l.format !== 'none' && l.displayLevels > 0;
       const look: ListLevel = {
         marginCm: l.indentCm ?? 0, hangCm: -(l.firstIndentCm ?? 0), bullet: isBulletLabel(l) ? l.prefix : null, numFormat: numbered ? l.format as ListLevel['numFormat'] : '',
         formatBelow: l.legal ? '1' : l.format === 'none' ? '1' : l.format, prefix: l.prefix, suffix: l.suffix, start: l.start, parents: [], outer: [],
         chain: l.format !== 'none', numChain: ownChain(l.numChain, i + 1) ?? shown.map((n) => `%${n}%`).join('.'),
       };
-      return { ...l, look, props: l.labelText ? this.textProps(l.labelText) : '' };
+      return { ...l, id, look, props: l.labelText ? this.textProps(l.labelText) : '' };
     });
-    this.lists.push({ id: 1, base: 1, levels: levels.map((l) => l.look), reached: levels.map(() => true) });
-    this.chapters = { id: 1, levels, labels };
+    const written = levels.slice(0, 9);
+    this.lists.push({ id, base: id, levels: written.map((l) => l.look), reached: written.map(() => true) });
+    return levels;
   }
 
   private chapterProps(level: number): string {
-    const { id, levels } = this.chapters!;
-    const { indentCm = 0, firstIndentCm = 0 } = levels[level - 1];
-    return `\\ls${id}\\ilvl${level - 1}${indentCm || firstIndentCm ? `\\li${twips(indentCm)}\\fi${twips(firstIndentCm)}` : ''}`;
+    const { id, indentCm = 0, firstIndentCm = 0 } = this.chapters!.levels[level - 1];
+    return `\\ls${id}\\ilvl${level - listBase(level) - 1}${indentCm || firstIndentCm ? `\\li${twips(indentCm)}\\fi${twips(firstIndentCm)}` : ''}`;
   }
 
   // The list a sub-list is written in: its level's look or start may differ from the one

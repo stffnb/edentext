@@ -172,6 +172,19 @@ heading style clears it. DOCX: `w:numId` 0 or another `w:ilvl` of the same list,
 style's; ODT: a style with an empty `style:list-style-name` (read: `text:is-list-header` too), or
 `text:outline-level` with the heading's own level in `edentext:heading-level`; RTF: `\ls0` or `\ilvl`.
 
+**A list of its own beside the chapters** ("Appendix A", "A.1"): `StyleSheet.outline` goes on past the
+chapters' ten levels, ten more for each further list (`outlineLists`, `withOutlineList`, at most eight).
+`numLevel` 11 is the first level of the first one, so counters, labels, contents and PDF need nothing of
+their own; a level's chain, resets and the caption's chapter are relative to its list (`listBase`). A style
+counting there has `Style.numLevel` and no `outlineLevel`; `headingOf` gives the heading level (its parents')
+and `numLevel` of any heading style. Promoting stays in the list where it has the level (`movedHeading`).
+The Chapters tab edits the first list only; the numbering button takes the number off such a heading and
+gives it back. Loading styles from a file brings their list along.
+DOCX: one `w:abstractNum` per list, tied to its styles by `w:pStyle` and `w:numPr`. A list counts as further
+only if heading styles name it; one a paragraph alone names stays a list. ODT: a `text:list-style` (its name kept in `listName`)
+named by the style, and each heading in a `text:list` continuing the first one: without it LibreOffice
+shows no number, so a heading outside its style's list reads as `numLevel` 0. RTF: one list per `\ls`.
+
 **Digits below another format** (`w:isLgl`, LibreOffice's `loext:is-legal`: "Article I." over "1.1"):
 an outline level carries `legal`; a list's `multilevel` chain counts in digits anyway, so its top list
 carries `chainTop` (the numbering its own level shows). Without the flag each level's number keeps its

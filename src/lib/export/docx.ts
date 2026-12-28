@@ -86,7 +86,7 @@ import { charStyleProps, listMarkerFormat, styleLevelMarker, type MarkerFormat }
 import { cellListsBefore, chainLevels, chainNumFormat, chainOf, ownChain, effectiveOrderedDefAt, NO_NUMBER, numAffixes, formatOrdinal, childCycle, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../utils/orderedListTypes';
 import { fileListSpacing, jsonStyleName } from '../editor/listSpacing';
 import { clampListLevels, DOCX_LIST_LEVELS, effectiveListLevel, levelInChain, listStyleMarginCm, listStyleOverridden, type ListStyle as ListStyleDef } from '../styles/listStyles';
-import { isBulletLabel, numberingLevel, outlineIsEmpty, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { isBulletLabel, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLists, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletBytes, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
@@ -126,7 +126,7 @@ const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
 } as const;
-import { builtinStyleSheet, DEFAULT_STYLE, fontClass, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -146,8 +146,11 @@ let docLangTag = 'en-US';
 // table style without threading it through every helper (mirrors odt.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
 let exportSpacingModel: SpacingModel = 'add';
-// Whether the export in flight has chapter numbering (`num-outline`).
-let exportOutline = false;
+// The chapter numbering of the export in flight and the further lists headings count in.
+let exportOutline: (OutlineNumbering | null)[] | null = null;
+// Each one's w:numId, for the text boxes, which are written into the finished package.
+const outlineNumIds = new Map<string, string>();
+const outlineReference = (list: number) => (list ? `num-outline-${list + 1}` : 'num-outline');
 // The paragraph style a level's headings wear where it is not that level's Heading style.
 let exportChapterStyles = new Map<number, string>();
 // The page's direction, which the document defaults carry as w:bidi: a block is
@@ -729,8 +732,7 @@ class Numbering {
 
   // Chapter numbering: one multilevel abstract the heading styles are bound to
   // post-pack (Word's own shape — w:pStyle per level, w:numPr on the style).
-  outlineRef(outline: OutlineNumbering): number {
-    const reference = 'num-outline';
+  outlineRef(outline: OutlineNumbering, reference: string): number {
     const levels: ILevelsOptions[] = [];
     for (let l = 0; l < 9; l++) {
       const def = outline[l];
@@ -2433,22 +2435,23 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
 const txbxNumPr = (num: Numbering, reference: string, level: number) =>
   `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${TXBX_NUM}${num.config.findIndex((c) => c.reference === reference)}${TXBX_NUM}"/></w:numPr>`;
 // A box's heading that carries no number, or another level's, as `outlineItemOf` in the body.
-function txbxHeadingNum(node: TiptapNode, num: Numbering): string {
-  if (!exportOutline || node.type !== 'heading' || typeof node.attrs?.numLevel !== 'number') return '';
-  return node.attrs.numLevel ? txbxNumPr(num, 'num-outline', Math.min(9, node.attrs.numLevel) - 1) : FURTHER_NUMPR;
+function txbxHeadingNum(node: TiptapNode): string {
+  // It is written in its level's heading style.
+  const item = node.type === 'heading' ? headingItemOf({ ...node, attrs: { ...node.attrs, styleName: null } }) : undefined;
+  return item ? `<w:numPr><w:ilvl w:val="${item.level}"/><w:numId w:val="${outlineNumIds.get(item.reference) ?? 0}"/></w:numPr>` : item === false ? FURTHER_NUMPR : '';
 }
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
   node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
   const attrs = node.attrs ?? {};
   const format = attrs.revFormat as RevFormat | null | undefined, { was, sameList, unwritten } = formerLists(node, lists);
   if (!was?.length && !numPr && !lists.length) parts.num.leaveLists();
-  const pPr = [txbxBlockPPr(node, indentTwip, numPr || txbxHeadingNum(node, parts.num))];
+  const pPr = [txbxBlockPPr(node, indentTwip, numPr || txbxHeadingNum(node))];
   if (format && !unwritten) {
     const item = !sameList && was!.length ? parts.num.oldItem(was!, lists, format.old!.edge === 'joined').numbering! : null;
     const oldNum = item ? txbxNumPr(parts.num, item.reference, item.level) : '';
     // CT_PPrBase: the earlier properties have no paragraph mark of their own.
     const before = { ...node, ...format.old } as TiptapNode;
-    const old = txbxBlockPPr(before, sameList ? indentTwip : 0, (sameList ? numPr : oldNum) || txbxHeadingNum(before, parts.num)).replace(/<w:rPr>.*<\/w:rPr>$/, '');
+    const old = txbxBlockPPr(before, sameList ? indentTwip : 0, (sameList ? numPr : oldNum) || txbxHeadingNum(before)).replace(/<w:rPr>.*<\/w:rPr>$/, '');
     pPr.push(`<w:pPrChange ${txbxRevAttrs(format)}><w:pPr>${old}</w:pPr></w:pPrChange>`);
   }
   const runProps = (marks: TiptapNode['marks'], rtl = false) => txbxRunPropsXml(marks, [attrs.lang, attrs.langAsian], attrs, rtl);
@@ -3226,8 +3229,7 @@ function applyListStylesDocx(bytes: Uint8Array, links: { name: string; configInd
 // Bind the outline abstract to the heading styles: each level names the style it
 // numbers (w:pStyle) and each style points back at the numbering (w:numPr) — which is
 // how Word writes chapter numbering, and what makes a new heading count on its own.
-function applyOutlineNumberingDocx(bytes: Uint8Array, configIndex: number): Uint8Array {
-  if (configIndex < 0) return bytes;
+function applyOutlineNumberingDocx(bytes: Uint8Array, { reference, configIndex, styles }: { reference: string; configIndex: number; styles: string[][] }): Uint8Array {
   const files = unzipSync(bytes);
   const numberingBytes = files['word/numbering.xml'];
   const stylesBytes = files['word/styles.xml'];
@@ -3243,7 +3245,7 @@ function applyOutlineNumberingDocx(bytes: Uint8Array, configIndex: number): Uint
     // w:pStyle sits between w:lvlRestart and w:suff in the element's fixed order.
     .replace(/<w:lvl\b[\s\S]*?<\/w:lvl>/g, (lvl) => {
       level += 1;
-      return lvl.replace(/(<w:numFmt[^>]*\/>)/, `$1<w:pStyle w:val="Heading${level + 1}"/>`);
+      return styles[level]?.[0] ? lvl.replace(/(<w:numFmt[^>]*\/>)/, `$1<w:pStyle w:val="${styles[level][0]}"/>`) : lvl;
     });
   numbering = numbering.replace(abstract!, bound);
   // No paragraph references the abstract — the styles do — so the library writes no
@@ -3256,12 +3258,13 @@ function applyOutlineNumberingDocx(bytes: Uint8Array, configIndex: number): Uint
   }
   // w:numPr has its place in w:pPr's fixed order: after the keep/break flags, before
   // the borders, shading and tabs.
-  for (let n = 1; n <= 9; n++) {
-    const numPr = `<w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="${numId}"/></w:numPr>`;
+  for (const [l, id] of styles.flatMap((ids, l) => ids.map((id) => [l, id] as const))) {
+    const numPr = `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${numId}"/></w:numPr>`;
     stylesXml = stylesXml.replace(
-      new RegExp(`(<w:style w:type="paragraph"[^>]*w:styleId="Heading${n}"[\\s\\S]*?<w:pPr>(?:<w:(?:pStyle|keepNext|keepLines|pageBreakBefore|framePr|widowControl)\\b[^>]*/>)*)`),
+      new RegExp(`(<w:style w:type="paragraph"[^>]*w:styleId="${id}"[\\s\\S]*?<w:pPr>(?:<w:(?:pStyle|keepNext|keepLines|pageBreakBefore|framePr|widowControl)\\b[^>]*/>)*)`),
       `$1${numPr}`);
   }
+  outlineNumIds.set(reference, numId);
   files['word/numbering.xml'] = strToU8(numbering);
   files['word/styles.xml'] = strToU8(stylesXml);
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
@@ -4975,12 +4978,17 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
 // is still numbered with the chapters, as the editor and LibreOffice number it; the
 // numbering's style binding cannot reach it, so it names the list itself.
 function outlineItemOf(node: TiptapNode, opts: ParaOpts): ParaOpts['numbering'] {
-  if (!exportOutline || opts.further || node.type !== 'heading') return undefined;
-  const style = node.attrs?.styleName, counts = numberingLevel(node.attrs ?? {});
+  return opts.further || node.type !== 'heading' ? undefined : headingItemOf(node);
+}
+// Undefined where the heading's style says it already.
+function headingItemOf(node: TiptapNode): { reference: string; level: number } | false | undefined {
+  if (!exportOutline) return undefined;
+  const style = exportSheet.paragraph[String(node.attrs?.styleName ?? '')], own = node.attrs?.numLevel, counts = numberingLevel(node.attrs);
   if (!counts) return false;
-  if (typeof node.attrs?.numLevel === 'number') return { reference: 'num-outline', level: Math.min(9, counts) - 1 };
-  if (typeof style !== 'string' || !style || exportSheet.paragraph[style]?.outlineLevel) return undefined;
-  return { reference: 'num-outline', level: Math.min(9, Number(node.attrs?.level) || 1) - 1 };
+  if (typeof own === 'number' ? own === style?.numLevel : !node.attrs?.styleName || style?.outlineLevel) return undefined;
+  const base = listBase(counts);
+  if (!exportOutline[base / MAX_OUTLINE_LEVELS]) return style?.numLevel ? false : undefined;
+  return { reference: outlineReference(base / MAX_OUTLINE_LEVELS), level: Math.min(9, counts - base) - 1 };
 }
 
 // A block's w:pPr; a recorded format change writes the earlier one with the same builder.
@@ -6353,7 +6361,8 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   // A false flag and widow control go in post-pack (styleFlowXml).
   if (style.outlineLevel ? resolveStyle(sheet, style.name).para.keepNext !== false : p.keepNext) paragraph.keepNext = true;
   // A style based on a heading without being one says so, as TOC Heading does.
-  if (!style.outlineLevel && underHeading(style, sheet)) paragraph.outlineLevel = 9;
+  if (style.numLevel) paragraph.outlineLevel = Math.min(9, headingOf(sheet, style.name)!.level) - 1;
+  else if (!style.outlineLevel && underHeading(style, sheet)) paragraph.outlineLevel = 9;
   if (p.keepLines) paragraph.keepLines = true;
   if (p.pageBreakBefore) paragraph.pageBreakBefore = true;
   const tabs = docxTabStops(p.tabStops, style.parent ? resolveStyle(sheet, style.parent).para.tabStops : undefined);
@@ -6701,8 +6710,10 @@ export async function buildDocx(
   docSources = [];
   const num = new Numbering();
   // Registered before the body walk, so its abstract keeps a stable place in the config.
-  const outlineIndex = outlineIsEmpty(styles.outline) ? -1 : num.outlineRef(styles.outline!);
-  exportOutline = outlineIndex >= 0;
+  exportOutline = outlineIsEmpty(styles.outline) ? null : outlineLists(styles.outline);
+  const outlineBinds = (exportOutline ?? []).flatMap((levels, k) => (levels ? [{ reference: outlineReference(k), configIndex: num.outlineRef(levels, outlineReference(k)),
+    // The style of each level, whose own the heading styles are.
+    styles: Array.from({ length: 9 }, (_, l) => (k ? Object.values(styles.paragraph).filter((s) => s.numLevel === k * MAX_OUTLINE_LEVELS + l + 1).map((s) => docxStyleId(s.name, styles)) : [`Heading${l + 1}`])) }] : []));
   const { w: pageWidthCm, h: pageHeightCm } = pageDimsCm(pageFormat, orientation);
   const contentWidthCm = pageWidthCm - margins.left - margins.right;
 
@@ -7040,7 +7051,7 @@ export async function buildDocx(
     Object.values(styles.paragraph)
       .filter((st) => st.para.keepNext === false || st.para.keepLines === false || st.para.widowControl != null || st.para.pageBreakBefore === false || !!framePrPayload(st.para.framePr))
       .map((st) => [docxStyleId(st.name), styleFlowXml(st, styles)])));
-  const linked = applyListRestartsDocx(applyCarriedLevelsDocx(applyOutlineNumberingDocx(applyListStylesDocx(styled, num.styleLinks()), outlineIndex), num), num);
+  const linked = applyListRestartsDocx(applyCarriedLevelsDocx(outlineBinds.reduce((file, bind) => applyOutlineNumberingDocx(file, bind), applyListStylesDocx(styled, num.styleLinks())), num), num);
   const formulas = applyPictureBulletsDocx(applyFormulasDocx(applyTextBoxesDocx(applyLinkDetailsDocx(linked, docLinkDetails), docTextBoxes), docFormulas));
   const packed = applyObjectsDocx(applyRawPartsDocx(applyKeptPicturesDocx(applyChartsDocx(docPictureMarks ? applyPictureMarksDocx(formulas) : formulas, docCharts), docKept), docRawParts));
   const cited = applyBibliographyDocx(applyContentControlsDocx(applyPlaceholdersDocx(applyRubyDocx(packed, docRubies), docPlaceholders), docControls), docSources, docCitationStyle(docJson), docCiteBrackets(docJson));

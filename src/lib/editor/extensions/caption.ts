@@ -6,7 +6,7 @@ import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } 
 import type { EditorView } from '@tiptap/pm/view';
 import { blockText, headingNumbers, inListItem } from './outline';
 import { styleSheet } from '../../styles/sheet.svelte';
-import { numberingLevel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { listBase, numberingLevel, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import type { NoteNumFormat } from '../../storage/noteSettings';
@@ -83,7 +83,7 @@ export function sequenceFields(doc: PMNode, numbering?: OutlineNumbering | null)
     if (node.type.name === 'heading') {
       if (inListItem(doc, pos)) return false;
       // An unnumbered chapter counts its captions afresh, without a number of its own.
-      const counts = numberingLevel(node.attrs), level = counts || Number(node.attrs.level) || 1;
+      const counts = numberingLevel(node.attrs), level = counts ? counts - listBase(counts) : Number(node.attrs.level) || 1;
       seen[level - 1] = (seen[level - 1] ?? 0) + 1;
       seen.length = level;
       parts[level - 1] = counts ? numbers?.get(pos)?.parts : [];
