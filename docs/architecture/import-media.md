@@ -49,10 +49,22 @@ watermark (`PictureMark.original`) keep them the same way and go out as `w:numPi
 `text:list-level-style-image` and the watermark's picture; an undrawable one shows as a
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
 as it does a picture, and a WebP, AVIF or ICO picture too (its own bytes where no canvas can);
-ODT writes them as they are. Not kept: the address of a linked picture outside the file, a
-picture whose part is missing, RTF's Macintosh pictures and bare bitmaps, and an ODT shape's
+ODT writes them as they are. Not kept: a picture whose part is missing, the address of a linked
+picture bullet, watermark or shape fill, RTF's Macintosh pictures and bare bitmaps, and an ODT shape's
 bitmap fill the browser cannot show. The editor has no picture page, paragraph,
 cell or shape fill, so no other place holds a picture.
+
+**Linked pictures.** A picture the file only links to (`r:link` or VML's `r:href` with an external
+relationship, an ODF `xlink:href` outside the package) shows as the placeholder and is never
+loaded; its address rides the node as text (`linked`, `utils/linkedPicture.ts`) and goes out as the
+same relationship or href, with no media. `linkedPicture` takes http, https, file and relative
+addresses up to 4096 characters, on reading, on paste and again on every write, since a session's
+peer can set the attribute. A relative address counts from the document's folder; ODF writes it a
+level deeper (`../`), as LibreOffice reads both. A DOCX blip with an embedded copy beside its link
+shows the copy and keeps both; an ODF frame holds one picture, so an ODT gets the copy only. The
+editor's clipboard has the address as `data-linked`, read back only with the placeholder, so a
+pasted page cannot hide one behind a picture. HTML, RTF, EPUB and both PDFs do not name it
+(`tests/dom/linkedPicture.mjs` watches that nothing asks for it).
 
 ## DrawingML carried across a DOCX save
 

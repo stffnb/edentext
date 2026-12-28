@@ -24,7 +24,8 @@ import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, Fra
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
 import { asEmbeddedObject } from '../../utils/embeddedObject';
-import { keptPictureFor } from '../../import/imageFormats';
+import { isPlaceholderImage, keptPictureFor } from '../../import/imageFormats';
+import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
@@ -812,7 +813,7 @@ export function atomAttrTr(state: EditorState, pos: number, attrs: Record<string
 }
 
 /**
- * `base` with each picture carrying what it keeps for a save (`original`, `object`) as data
+ * `base` with each picture carrying what it keeps for a save (`original`, `linked`, `object`) as data
  * attributes, for the editor's own clipboard: a paste here keeps them, other applications
  * ignore them, and neither the HTML export nor the assistant's view of the document has them.
  */
@@ -826,7 +827,8 @@ export function withKeptPictures(base: DOMSerializer): DOMSerializer {
   if (image) nodes.image = (node: PMNode): DOMOutputSpec => {
     const [tag, attrs] = image(node) as [string, Record<string, string>];
     const original = shownSrc(node.attrs.original), object = asEmbeddedObject(mapSrcs(node.attrs.object, shownSrc));
-    return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-original': original } : {}),
+    const linked = linkedPicture(node.attrs.linked);
+    return [tag, { ...attrs, ...(original.startsWith('data:') ? { 'data-original': original } : {}), ...(linked ? { 'data-linked': linked } : {}),
       ...(object ? { 'data-object': JSON.stringify(object) } : {}), ...drawingData(node) }];
   };
   if (textBox) nodes.textBox = (node: PMNode): DOMOutputSpec => {
@@ -868,6 +870,14 @@ export const Image = Node.create({
       original: {
         default: null,
         parseHTML: (el) => { const v = el.getAttribute('data-original'); return v && (keptPictureFor({ original: v }, 'docx') || keptPictureFor({ original: v }, 'odt')) ? v : null; },
+        renderHTML: () => ({}),
+      },
+      // The address of a picture the file links to (utils/linkedPicture.ts), written back on save
+      // as text and never loaded. Clipboard as `object`, taken only where the placeholder shows
+      // it, so no pasted page can hide one behind a picture; replacing the picture drops it.
+      linked: {
+        default: null,
+        parseHTML: (el) => (isPlaceholderImage(el.getAttribute('src')) ? linkedPicture(el.getAttribute('data-linked')) : null),
         renderHTML: () => ({}),
       },
       // What a DOCX says of the picture and no attribute does (utils/docxDrawing.ts), for its

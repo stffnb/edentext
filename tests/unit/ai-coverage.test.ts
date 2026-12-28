@@ -184,6 +184,8 @@ const SCHEMA: Record<string, Entry> = {
   'frameGroup.docxDrawing': na('DrawingML of a grouped picture carried to the next DOCX save'),
   'textBox.docxDrawing': na('DrawingML of a shape carried to the next DOCX save; nothing to edit'),
   'image.original': na('the file\'s own metafile bytes, written back on save; nothing to edit'),
+  'image.linked': na('the address of a picture the file only links to, written back on save; never loaded, nothing to edit'),
+  'frameGroup.linked': na('the address of a linked picture, which a group has only through its members'),
   'frameGroup.original': na('the file\'s own metafile bytes of a grouped picture, written back on save'),
   'image.chart': todo('a chart\'s data table (Insert ▸ Chart); no tool builds or edits one yet'),
   'image.alt': check(frame({ alt: 'A red logo' }), attr('image', 'alt', 'A red logo'), FRAME),

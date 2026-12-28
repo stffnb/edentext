@@ -31,6 +31,7 @@ import { boundDataShower, controlPartEntries } from '../utils/docxControlParts';
 import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
+import { linkedPicture } from '../utils/linkedPicture';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
@@ -4574,6 +4575,14 @@ function keptPicture(attrs: Record<string, unknown>, path: string | undefined, c
   if (original) attrs.original = original;
 }
 
+// The address of a picture outside the file, by the first of its relationships that is external.
+function keepLinked(attrs: Record<string, unknown>, ctx: Ctx, ...ids: (string | null | undefined)[]): void {
+  const rel = ids.map((id) => (id ? ctx.rels.get(id) : undefined)).find((r) => r?.external);
+  const linked = linkedPicture(rel?.target);
+  if (linked) attrs.linked = linked;
+}
+const blipIds = (blip: Element) => [blip.getAttributeNS(R, 'link'), blip.getAttributeNS(R, 'embed')];
+
 // A frame's link, DrawingML's a:hlinkClick on its docPr, rides the node as a link mark.
 function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   const node = drawingNode(drawing, ctx);
@@ -4642,6 +4651,7 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
 
   const attrs: Record<string, unknown> = { src };
   keptPicture(attrs, blipPaths(blip, ctx)[0], ctx);
+  keepLinked(attrs, ctx, ...blipIds(blip));
   const extent = root.getElementsByTagNameNS(WP, 'extent')[0];
   const cx = intAttr(extent, '', 'cx');
   const cy = intAttr(extent, '', 'cy');
@@ -4971,7 +4981,10 @@ function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, 
       // One that cannot be drawn is a placeholder of its size, as a picture on its own is.
       if (!src) ctx.warnings.add(box.w && box.h ? WARN.imagesPlaceholder : WARN.imagesSkipped);
       node = src || (box.w && box.h) ? frameNode(src ?? placeholderImage('Image', box.w, box.h), box, kid.getElementsByTagNameNS(PIC_NS, 'cNvPr')[0]?.getAttribute('descr') ?? '', anchor, ctx) : null;
-      if (node && blip) keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
+      if (node && blip) {
+        keptPicture(node.attrs!, blipPaths(blip, ctx)[0], ctx);
+        keepLinked(node.attrs!, ctx, ...blipIds(blip));
+      }
       const crop = srcRectCrop(kid);
       if (node) node.attrs = { ...node.attrs, ...(crop ? { crop } : {}), ...(leaf.flipH ? { flipH: true } : {}), ...(leaf.flipV ? { flipV: true } : {}) };
       const mode = blip && blipColorMode(blip);
@@ -5977,6 +5990,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     }
     const imgAttrs: Record<string, unknown> = { src };
     keptPicture(imgAttrs, path ?? undefined, ctx);
+    keepLinked(imgAttrs, ctx, imagedata.getAttributeNS(R, 'href'), imagedata.getAttributeNS(R, 'id'));
     if (w) imgAttrs.width = w;
     if (h) imgAttrs.height = h;
     const alt = shape.getAttribute('alt'), href = shape.getAttribute('href');

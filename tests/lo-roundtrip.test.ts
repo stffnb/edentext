@@ -4,9 +4,10 @@
 // re-save -> importOdt -> compare. Requires soffice on PATH; the whole suite self-skips
 // when it is absent (so plain `npm test` / CI stay green).
 import { describe, it, expect } from 'vitest';
-import { writeFileSync, readFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { execFileSync, execSync } from 'node:child_process';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildOdt } from '../src/lib/export/odt';
@@ -1090,6 +1091,36 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
       const members = group ? group.content.map((m: N) => m.type) : [];
       check(`LO ${ext}: the group keeps its box and its chart's picture`, JSON.stringify(members) === '["textBox","image"]', members);
       if (ext === 'docx') check('LO docx: the grouped chart stays one', !!find(group, 'image')[0]?.attrs.chart);
+    }
+  });
+
+  // A picture the file only links to (utils/linkedPicture.ts): one LibreOffice can load beside
+  // one it cannot, and one a level below the folder the re-save goes to.
+  it('survives a `soffice` re-save of linked pictures, both formats', { timeout: 240000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const { placeholderImage } = await import('../src/lib/import/imageFormats');
+    mkdirSync(RT, { recursive: true });
+    writeFileSync(`${RT}/beside.png`, Buffer.from(PNG.split(',')[1], 'base64'));
+    const local = pathToFileURL(`${realpathSync(RT)}/beside.png`).href;
+    const pic = (linked: string, attrs: N = {}): N => ({ type: 'image', marks: [{ type: 'link', attrs: { href: 'https://example.org/' } }],
+      attrs: { src: placeholderImage('Image', 160, 80), width: 160, height: 80, alt: 'Alt text', linked, ...attrs } });
+    const doc: N = { type: 'doc', content: [P(null, pic(local)), P(null, pic('https://pictures.invalid/a.png?x=1&y=2', { crop: { l: 0.1, t: 0.2, r: 0, b: 0 } })), P(null, pic('beside.png'))] };
+    for (const ext of ['odt', 'docx'] as const) {
+      writeFileSync(`${RT}/linked.${ext}`, ext === 'odt' ? await buildOdt(doc, margins, 'portrait') : await buildDocx(doc, margins, 'portrait'));
+      execSync(`soffice --headless --convert-to ${ext} --outdir ${RT}/linkedout ${RT}/linked.${ext}`, { stdio: 'pipe', timeout: 120000 });
+      const bytes = new Uint8Array(readFileSync(`${RT}/linkedout/linked.${ext}`));
+      const found: N[] = [];
+      (function walk(n: N) { if (n?.type === 'image') found.push(n); for (const c of n?.content ?? []) walk(c); })((ext === 'odt' ? importOdt(bytes) : importDocx(bytes)).content);
+      // It saves file addresses relative or whole, so they count by where they lead.
+      const lead = found.map((n) => new URL(n.attrs.linked ?? 'x:', pathToFileURL(`${RT}/linkedout/`)).href.replace('/private/', '/'));
+      const beside = local.replace('/private/', '/');
+      check(`LO ${ext}: every address`, JSON.stringify(lead) === JSON.stringify([beside, 'https://pictures.invalid/a.png?x=1&y=2', beside]), found.map((n) => n.attrs.linked));
+      check(`LO ${ext}: size, alt text and link`, found.every((n) => Math.abs(n.attrs.width - 160) < 1 && Math.abs(n.attrs.height - 80) < 1 && n.attrs.alt === 'Alt text'
+        && n.marks?.[0]?.attrs.href === 'https://example.org/'), found);
+      const crop = found[1]?.attrs.crop;
+      // Its DOCX writer needs the picture's size for a crop, which one out of reach has not.
+      if (ext === 'odt') check(`LO ${ext}: the crop`, Math.abs(crop?.l - 0.1) < 0.01 && Math.abs(crop?.t - 0.2) < 0.01, crop);
     }
   });
 

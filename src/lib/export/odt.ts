@@ -62,6 +62,7 @@ import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook
 import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
+import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
 import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -668,7 +669,7 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
-type ImageExport = { inCell?: boolean; contour: ReturnType<typeof contourOf>; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
+type ImageExport = { linked: string | null; inCell?: boolean; contour: ReturnType<typeof contourOf>; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
@@ -700,14 +701,18 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
   // A metafile the editor only shows converted goes out as the file had it.
   const kept = keptPictureFor(node.attrs, 'odt');
   const shown = bytes;
+  // Only the placeholder of a linked picture gives way to its address: a frame holds one picture.
+  const linked = !kept && isPlaceholderImage(src) ? linkedPicture(node.attrs?.linked) : null;
   if (kept) { bytes = kept.bytes as Uint8Array<ArrayBuffer>; mimeType = kept.mime; }
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
   const pxToCm = (px: number) => round3((px * 2.54) / 96);
   const w = typeof node.attrs?.width === 'number' ? node.attrs.width : 0;
   const h = typeof node.attrs?.height === 'number' ? node.attrs.height : 0;
+  const object = chartObjectFor(node.attrs, 'odt', asEmbeddedObject(node.attrs?.object)) ?? oleObjectFor(node.attrs, 'odt');
   const wrapAttr = node.attrs?.wrap;
   const wrap: WrapMode = wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline';
   return {
+    linked: object ? null : linked,
     path: `Pictures/${namePrefix}${index + 1}.${kept?.ext ?? EXT_BY_MIME[mimeType] ?? 'png'}`,
     bytes,
     mimeType,
@@ -731,11 +736,11 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     vAlign: typeof node.attrs?.vAlign === 'string' ? node.attrs.vAlign : null,
     inFront: node.attrs?.inFront === true,
     zIndex: frameRank(node.attrs?.zIndex),
-    clip: foClip(cropOf(node.attrs?.crop), imageSizeCm(bytes) ?? (isPlaceholderImage(src) && kept ? null : imageSizeCm(shown)), { w: pxToCm(w), h: pxToCm(h) }),
+    clip: foClip(cropOf(node.attrs?.crop), (linked ? null : imageSizeCm(bytes)) ?? (isPlaceholderImage(src) && (kept || linked) ? null : imageSizeCm(shown)), { w: pxToCm(w), h: pxToCm(h) }),
     colorMode: colorModeOf(node.attrs?.colorMode),
     mirror: [node.attrs?.flipH ? 'horizontal' : '', node.attrs?.flipV ? 'vertical' : ''].filter(Boolean).join(' ') || null,
     look: pictureLookOdf(node.attrs ?? {}),
-    object: chartObjectFor(node.attrs, 'odt', asEmbeddedObject(node.attrs?.object)) ?? oleObjectFor(node.attrs, 'odt'),
+    object,
   };
 }
 
@@ -6864,7 +6869,7 @@ function imageFrameXml(img: ImageExport, index: number): string {
   // A kept chart goes first, the picture after it as its replacement.
   const object = img.objectDir ? `<draw:object xlink:href="./${img.objectDir}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` : '';
   const outline = img.contour ? contourSize(img.bytes) : null;
-  const inner = `${object}<draw:image xlink:href="${img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`
+  const inner = `${object}<draw:image xlink:href="${img.linked ? escapeXml(odfPictureHref(img.linked)) : img.path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${altXml(img.alt)}`
     + (outline && img.contour?.points && contourProps(img) ? `<draw:contour-polygon svg:width="${outline.w}" svg:height="${outline.h}" svg:viewBox="0 0 21600 21600" draw:points="${img.contour.points}" draw:recreate-on-edit="false"/>` : '');
   const floats = img.anchorPage != null || img.wrap !== 'inline';
   const anchor = img.anchorPage != null
@@ -6920,11 +6925,12 @@ function applyImages(odtBytes: Uint8Array, images: ImageExport[]): Uint8Array {
   content = injectAutomaticStyles(content, images.map((img, i) => imageGraphicStyle(img, i)).join(''));
   files['content.xml'] = strToU8(content);
 
-  for (const img of images) files[img.path] = img.bytes;
+  const embedded = images.filter((img) => !img.linked);
+  for (const img of embedded) files[img.path] = img.bytes;
 
   const manifestBytes = files['META-INF/manifest.xml'];
   if (manifestBytes) {
-    const entries = images
+    const entries = embedded
       .map(img => `<manifest:file-entry manifest:full-path="${img.path}" manifest:media-type="${img.mimeType}"/>`)
       .join('');
     const manifest = strFromU8(manifestBytes).replace('</manifest:manifest>', `${entries}</manifest:manifest>`);

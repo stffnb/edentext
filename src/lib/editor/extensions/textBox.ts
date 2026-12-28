@@ -28,6 +28,8 @@ import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, typ
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { inkClass, normalizeColor } from '../../utils/color';
+import { isPlaceholderImage } from '../../import/imageFormats';
+import { linkedPicture } from '../../utils/linkedPicture';
 import { asTextWarp, fontworkScale, isDrawnWarp, warpPath, type TextWarp } from '../../utils/textWarp';
 
 // cm attribute value → number, for the frame offsets (px ones use parsePx).
@@ -220,7 +222,9 @@ function boxPath(kind: ShapeKind, w: number, h: number): string {
 // The blocks a copied box carries, read back off the span the clipboard form is.
 function clipboardContent(dom: HTMLElement, schema: Schema): Fragment {
   try {
-    return Fragment.fromJSON(schema, JSON.parse(dom.getAttribute('data-tbx') || 'null'));
+    // A pasted linked picture is taken as outside a box: with its placeholder only (`linked`, image.ts).
+    return Fragment.fromJSON(schema, JSON.parse(dom.getAttribute('data-tbx') || 'null', (k, v) =>
+      (v && typeof v === 'object' && v.linked != null && !(isPlaceholderImage(v.src) && linkedPicture(v.linked)) ? { ...v, linked: null } : v)));
   } catch {
     return Fragment.empty;
   }

@@ -48,6 +48,7 @@ import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { hostilePaste } from './hostilePaste.mjs';
+import { linkedPicture } from './linkedPicture.mjs';
 import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
@@ -4671,6 +4672,8 @@ try {
     await emptyMark(browser, PORT, check, pageErrors).catch((err) => check(false, `empty mark threw: ${err.message ?? err}`));
     // Pasted HTML made to do harm brings its text and nothing that runs, loads or restyles (hostilePaste.mjs).
     await hostilePaste(browser, PORT, check, pageErrors).catch((err) => check(false, `hostile paste threw: ${err.message ?? err}`));
+    // A picture the file only links to is never asked for and keeps its address (linkedPicture.mjs).
+    await linkedPicture(browser, PORT, check, pageErrors).catch((err) => check(false, `linked picture threw: ${err.message ?? err}`));
     // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
     await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));

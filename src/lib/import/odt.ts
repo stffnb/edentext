@@ -24,6 +24,7 @@ import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
+import { linkedPictureOfOdf } from '../utils/linkedPicture';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelFor, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
@@ -788,6 +789,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   const kept = chartObject(objEl, ctx) ?? odfObject(objEl, ctx);
   if (object && !kept) ctx.warnings.add(WARN.objectsAsPictures);
   const href = hrefs.find(h => loadImageDataUrl(h, ctx)) ?? hrefs[0];
+  const linked = hrefs.filter((h) => !ctx.files[h]).map(linkedPictureOfOdf).find(Boolean);
   let src = href ? loadImageDataUrl(href, ctx) : null;
   const wCm = lengthToCm(frame.getAttributeNS(NS.svg, 'width'));
   const hCm = lengthToCm(frame.getAttributeNS(NS.svg, 'height'));
@@ -795,7 +797,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
     // The frame still occupies its box, so an undrawable picture comes in as a
     // placeholder of that size rather than collapsing the layout around it.
     // One without a size (relative to the text, say) takes the picture's own, or an inch.
-    const own = href && ctx.files[href] ? imageSizeCm(ctx.files[href]) ?? { w: 2.54, h: 2.54 } : null;
+    const own = href && ctx.files[href] ? imageSizeCm(ctx.files[href]) ?? { w: 2.54, h: 2.54 } : linked ? { w: 2.54, h: 2.54 } : null;
     const w = wCm ?? own?.w, h = hCm ?? own?.h;
     if (w == null || h == null) {
       ctx.warnings.add(href ? WARN.imagesSkipped : WARN.drawingsRemoved);
@@ -809,6 +811,7 @@ function convertFrame(frame: Element, ctx: Ctx): Node | null {
   // One shown converted, as a placeholder or by its fallback is kept, the frame's first choice.
   const original = hrefs.slice(0, hrefs.indexOf(href) + 1).map((h) => keptPictureOf(ctx.files[h], h, !!loadImageDataUrl(h, ctx))).find(Boolean);
   if (original) attrs.original = original;
+  if (linked) attrs.linked = linked;
   if (wCm != null) attrs.width = framePx(cmToPx(wCm));
   if (hCm != null) attrs.height = framePx(cmToPx(hCm));
   frameAlt(frame, attrs);

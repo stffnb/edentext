@@ -70,7 +70,7 @@ export function applyOleObjects(files: Record<string, Uint8Array>, xml: string, 
     if (!obj?.ole || !image) { xml = xml.slice(0, from) + drawing + xml.slice(to); continue; }
     const rel = writeOleObject(files, obj);
     const rid = `rId${++next}`;
-    rels = rels.replace('</Relationships>', `<Relationship Id="${rid}" Type="${rel.type}" Target="${escape(rel.target)}"${rel.external ? ' TargetMode="External"' : ''}/></Relationships>`);
+    rels = rels.replace('</Relationships>', () => `<Relationship Id="${rid}" Type="${rel.type}" Target="${escape(rel.target)}"${rel.external ? ' TargetMode="External"' : ''}/></Relationships>`);
     const { ole } = obj;
     const p = vmlPicture(drawing);
     // One number per object of the whole package, clear of the ids the other VML here uses.

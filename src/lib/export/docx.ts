@@ -28,6 +28,7 @@ import { strFromU8, strToU8 } from 'fflate';
 import { unzipSync, zipSync } from './zipParts';
 import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
 import { isPlaceholderImage, isSvgDataUrl, keptPictureFor, pictureTypeOf, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
+import { linkedPicture } from '../utils/linkedPicture';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
@@ -496,14 +497,15 @@ const HREF = '\uE035';
 // picture's name; applyChartsDocx writes the chart's parts and points the frame at them.
 const CHART = '\uE036';
 let docCharts: EmbeddedObject[] = [];
-// Wraps the index of a picture's kept metafile (`keptPictureFor`) in its name, which
-// applyKeptPicturesDocx turns into a media part of its own under the picture's blip.
+// Wraps the index of a picture's kept file (`keptPictureFor`) and address (`linkedPicture`) in
+// its name, which applyKeptPicturesDocx turns into a media part and a relationship of its blip.
 const KEPT = '\uE037';
 // Wraps the index of a kept embedded object in its picture's name, which applyObjectsDocx
 // (export/docxOle.ts) turns into a w:object of the object and that picture.
 const OLE = '\uE046';
 let docOle: EmbeddedObject[] = [];
-let docKept: { bytes: Uint8Array; mime: string; ext: string }[] = [];
+type OwnPicture = { bytes: Uint8Array; mime: string; ext: string };
+let docKept: { pic: OwnPicture | null; link: string | null; alone: boolean }[] = [];
 // Wraps the index of a picture's attributes in its name where it keeps DrawingML of its own
 // (utils/docxDrawing.ts), which the picture pass writes in; the media that names waits here.
 const RAW = '\uE039';
@@ -1678,12 +1680,19 @@ function decodeDataUri(src: string): { bytes: Uint8Array; type: 'png' | 'jpg' | 
 
 // A picture that goes out as a part of its own: its kept one, else a shown one of a type the
 // packing library has not, which no canvas could draw to PNG (`rasterizeSvgImages`).
-function ownPicture(attrs: Record<string, unknown> | undefined): { bytes: Uint8Array; mime: string; ext: string } | null {
+function ownPicture(attrs: Record<string, unknown> | undefined): OwnPicture | null {
   const kept = keptPictureFor(attrs, 'docx');
   return kept ?? (needsPng(attrs?.src) && !isPlaceholderImage(attrs.src) ? pictureBulletBytes(attrs.src) : null);
 }
 const needsPng = (src: unknown): src is string =>
   typeof src === 'string' && !DOCX_IMG_TYPE[/^data:(image\/[^;,]+)/.exec(src)?.[1] ?? 'image/png'];
+
+// The address a picture links to. `alone`: nothing but the placeholder stands for it here, so
+// the blip names the address and no embedded picture.
+function linkedBlip(attrs: Record<string, unknown> | undefined): { link: string; alone: boolean } | null {
+  const link = linkedPicture(attrs?.linked);
+  return link ? { link, alone: isPlaceholderImage(attrs!.src) && !keptPictureFor(attrs, 'docx') } : null;
+}
 
 // A picture's bytes as a box or group writes them: its own part's, else what it shows.
 function docxPictureBytes(attrs: Record<string, unknown> | undefined, src: string): { bytes: Uint8Array; type: string } | null {
@@ -1904,7 +1913,7 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
 // .docx, and a WebP or AVIF only in some versions, so it is drawn to PNG first. One that
 // cannot be drawn (damaged, or no canvas) goes out as it is (`ownPicture`).
 async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
-  if (node.type === 'image' && needsPng(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx')) {
+  if (node.type === 'image' && needsPng(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx') && !linkedBlip(node.attrs)?.alone) {
     const w = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200;
     const h = typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150;
     const png = await svgToPngDataUrl(node.attrs!.src as string, w, h, !isSvgDataUrl(node.attrs!.src));
@@ -1952,7 +1961,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
   const kept = chart ? null : ole ? keptPictureFor(node.attrs, 'docx') : ownPicture(node.attrs);
   // A kept chart goes out even where its picture cannot (an SVG no canvas drew): the
   // picture is only the frame the chart replaces; a kept metafile likewise.
-  const src = kept ? SPACER_IMAGE
+  const linked = chart || ole ? null : linkedBlip(node.attrs);
+  const src = kept || linked?.alone ? SPACER_IMAGE
     : typeof node.attrs?.src === 'string' && (!(chart || ole) || decodeDataUri(node.attrs.src)) ? node.attrs.src : chart || ole ? SPACER_IMAGE : null;
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
@@ -1975,7 +1985,7 @@ function imageRun(node: TiptapNode): ImageRun | null {
     + (href ? `${HREF}${b64(href)}${HREF}` : '')
     + (chart ? `${CHART}${docCharts.push(chart) - 1}${CHART}` : '')
     + (ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : '')
-    + (kept ? `${KEPT}${docKept.push(kept) - 1}${KEPT}` : '')
+    + (kept || linked ? `${KEPT}${docKept.push({ pic: kept, link: linked?.link ?? null, alone: !!linked?.alone }) - 1}${KEPT}` : '')
     + (raw ? `${RAW}${docRaw.push(raw) - 1}${RAW}` : '');
   // Word has no page anchor: a frame on a page of its own is placed from that page's
   // corner, out of the text, in the paragraph that holds it.
@@ -2270,7 +2280,9 @@ type TxbxParts = {
   media: { path: string; bytes: Uint8Array; rid: string; type: string }[];
   num: Numbering;
   // External hyperlink targets of box runs, each a relationship to mint.
-  links: { rid: string; href: string }[];
+  links: { rid: string; href: string; picture?: true }[];
+  // Numbers the pictures of the whole package; a linked one adds no media.
+  nextPicture: () => number;
   nextRid: () => string;
   // w:bookmarkStart ids minted for box content — offset clear of the package's own.
   nextBookmarkId: () => number;
@@ -2280,16 +2292,32 @@ type TxbxParts = {
   diagram: (obj: SmartArtObject) => string;
 };
 
+// The relationships a picture's blip names in a box or group: its file's and its address's.
+function blipAttrs(attrs: Record<string, unknown> | undefined, parts: TxbxParts): string {
+  // An object's preview is written by its own pass, which reads the embedded picture.
+  const linked = oleObjectFor(attrs, 'docx') ? null : linkedBlip(attrs);
+  const file = !linked?.alone && typeof attrs?.src === 'string' ? docxPictureBytes(attrs, attrs.src) : null;
+  let out = '';
+  if (file) {
+    const ext = file.type === 'jpg' ? 'jpeg' : file.type, rid = parts.nextRid();
+    parts.media.push({ path: `word/media/tbx${parts.media.length + 1}.${ext}`, bytes: file.bytes, rid, type: ext });
+    out += ` r:embed="${rid}"`;
+  }
+  if (linked) {
+    const rid = parts.nextRid();
+    parts.links.push({ rid, href: linked.link, picture: true });
+    out += ` r:link="${rid}"`;
+  }
+  return out;
+}
+
 // One picture inside a box, as an as-char <wp:inline> drawing.
 function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const src = node.attrs?.src;
   if (typeof src !== 'string') return '';
-  const decoded = docxPictureBytes(node.attrs, src);
-  if (!decoded) return '';
-  const n = parts.media.length + 1;
-  const ext = decoded.type === 'jpg' ? 'jpeg' : decoded.type;
-  const rid = parts.nextRid();
-  parts.media.push({ path: `word/media/tbx${n}.${ext}`, bytes: decoded.bytes, rid, type: ext });
+  const n = parts.nextPicture();
+  const blip = blipAttrs(node.attrs, parts);
+  if (!blip) return '';
   const cx = Math.round((typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200) * EMU_PER_PX);
   const cy = Math.round((typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150) * EMU_PER_PX);
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
@@ -2304,7 +2332,7 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
     (href ? `><a:hlinkClick xmlns:a="${A_NS}" xmlns:r="${R_NS}" r:id="${link}"/></wp:docPr>` : '/>') +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:blipFill><a:blip${blip} xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
     `<pic:spPr><a:xfrm${typeof node.attrs?.rotation === 'number' && node.attrs.rotation ? ` rot="${Math.round(node.attrs.rotation * 60000)}"` : ''}${node.attrs?.flipH ? ' flipH="1"' : ''}${node.attrs?.flipV ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>` +
     `</a:graphicData></a:graphic></wp:inline></w:drawing>`;
@@ -2713,12 +2741,8 @@ function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, 
     return `<wpg:graphicFrame><wpg:cNvPr id="${id}" name="Chart ${id}" descr="${escapeXml(typeof a.alt === 'string' ? a.alt : '')}"/><wpg:cNvFrPr/><wpg:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${ext(a.width, 200)}" cy="${ext(a.height, 150)}"/></wpg:xfrm>`
       + `<a:graphic><a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${CHART}${docCharts.push(chart) - 1}${CHART}"/></a:graphicData></a:graphic></wpg:graphicFrame>`;
   }
-  const decoded = typeof node.attrs?.src === 'string' ? docxPictureBytes(node.attrs, node.attrs.src) : null;
-  if (!decoded) return '';
-  const n = parts.media.length + 1;
-  const ext = decoded.type === 'jpg' ? 'jpeg' : decoded.type;
-  const rid = parts.nextRid();
-  parts.media.push({ path: `word/media/tbx${n}.${ext}`, bytes: decoded.bytes, rid, type: ext });
+  const blip = blipAttrs(node.attrs, parts);
+  if (!blip) return '';
   const a = node.attrs ?? {};
   const cx = Math.round((typeof a.width === 'number' && a.width > 0 ? a.width : 200) * EMU_PER_PX);
   const cy = Math.round((typeof a.height === 'number' && a.height > 0 ? a.height : 150) * EMU_PER_PX);
@@ -2726,7 +2750,7 @@ function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, 
   const look = pictureLookXml(pictureLookOf(a), mode);
   const alt = escapeXml(typeof a.alt === 'string' ? a.alt : '');
   const xml = `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr>`
-    + `<pic:blipFill><a:blip r:embed="${rid}" xmlns:r="${R_NS}">${BLIP_EFFECT[mode!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(a.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:blipFill><a:blip${blip} xmlns:r="${R_NS}">${BLIP_EFFECT[mode!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(a.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
     + `<pic:spPr><a:xfrm${typeof a.rotation === 'number' && a.rotation ? ` rot="${Math.round(a.rotation * 60000)}"` : ''}${a.flipH ? ' flipH="1"' : ''}${a.flipV ? ' flipV="1"' : ''}>`
     + `<a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${look.sp}</pic:spPr></pic:pic>`;
   return DrawingWriter.of('image', a, docRawParts)?.picture(xml) ?? xml;
@@ -2927,7 +2951,7 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
       }
       return d.replace(new RegExp(`${CROP}[\\d.,e-]+${CROP}|${COLOR}[a-z]+${COLOR}|${LOOK}[A-Za-z0-9+/=]*${LOOK}|${HREF}[A-Za-z0-9+/=]*${HREF}`, 'g'), '');
     }));
-    if (links.length) files[relsPath] = strToU8(rels.replace('</Relationships>', `${links.join('')}</Relationships>`));
+    if (links.length) files[relsPath] = strToU8(rels.replace('</Relationships>', () => `${links.join('')}</Relationships>`));
   }
   if (!hit) return bytes;
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
@@ -2989,8 +3013,9 @@ function applyObjectsDocx(bytes: Uint8Array): Uint8Array {
   return zipSync(zipped);
 }
 
-// Post-pack pass: a picture naming a kept metafile gets it as a media part of its own,
-// related from the part holding it; the stand-in picture goes where nothing names it.
+// Post-pack pass: a picture naming a kept file gets it as a media part of its own, one naming
+// an address an external relationship, from the part holding it; the stand-in picture goes
+// where nothing names it.
 function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Array {
   if (!kept.length) return bytes;
   const files = unzipSync(bytes);
@@ -3006,14 +3031,26 @@ function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Ar
     const replaced = new Set<string>();
     const out = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
       const i = mark.exec(d)?.[1];
-      const pic = i != null ? kept[Number(i)] : undefined;
+      const own = i != null ? kept[Number(i)] : undefined;
       d = d.replace(new RegExp(`${KEPT}\\d+${KEPT}`, 'g'), '');
-      if (!pic) return d;
-      const target = `media/kept${Number(i) + 1}.${pic.ext}`;
-      files[`word/${target}`] = pic.bytes;
-      const rid = `rId${++nextRid}`;
-      added.push(`<Relationship Id="${rid}" Type="${R_NS}/image" Target="${target}"/>`);
-      return d.replace(/(<a:blip\b[^>]*?\br:embed=")([^"]*)"/, (_m, open: string, old: string) => { replaced.add(old); return `${open}${rid}"`; });
+      if (!own) return d;
+      const { pic, link, alone } = own;
+      const names: string[] = [];
+      if (pic) {
+        const target = `media/kept${Number(i) + 1}.${pic.ext}`;
+        files[`word/${target}`] = pic.bytes;
+        added.push(`<Relationship Id="rId${++nextRid}" Type="${R_NS}/image" Target="${target}"/>`);
+        names.push(`r:embed="rId${nextRid}"`);
+      }
+      if (link) {
+        added.push(`<Relationship Id="rId${++nextRid}" Type="${R_NS}/image" Target="${escapeXml(link)}" TargetMode="External"/>`);
+        names.push(`r:link="rId${nextRid}"`);
+      }
+      return d.replace(/(<a:blip\b[^>]*?)\br:embed="([^"]*)"/, (m, open: string, old: string) => {
+        if (!pic && !alone) return `${m} ${names[0]}`;
+        replaced.add(old);
+        return open + names.join(' ');
+      });
     });
     files[part] = strToU8(out);
     // The stand-in's relationship goes where nothing in the part names it any more.
@@ -3023,11 +3060,11 @@ function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Ar
       if (t) standIns.add(`word/${t.replace(/^\/+/, '')}`);
       return '';
     });
-    files[relsPath] = strToU8(pruned.replace('</Relationships>', `${added.join('')}</Relationships>`));
+    files[relsPath] = strToU8(pruned.replace('</Relationships>', () => `${added.join('')}</Relationships>`));
   }
   const named = Object.keys(files).filter((p) => p.endsWith('.rels')).map((p) => strFromU8(files[p])).join('');
   for (const p of standIns) if (!named.includes(`"media/${p.split('/').pop()}"`)) delete files[p];
-  for (const k of kept) ensureImageType(files, k.ext, k.mime);
+  for (const { pic } of kept) if (pic) ensureImageType(files, pic.ext, pic.mime);
   const zipped: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) zipped[path] = [data, { level: 6 }];
   return zipSync(zipped);
@@ -3107,6 +3144,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
       (_m, i: string, inner: string) => { tables.set(Number(i), inner); return ''; }));
   }
 
+  let drawn = 0;
   for (const part of textParts(files)) {
     let xml = strFromU8(files[part]);
     if (!xml.includes(TBX)) continue;
@@ -3116,7 +3154,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     const from = media.length;
     const diagramRels: string[] = [];
     const parts: TxbxParts = {
-      media, num, links: [], nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm,
+      media, num, links: [], nextPicture: () => ++drawn, nextRid: () => `rId${++nextRid}`, nextBookmarkId: () => ++nextBm,
       tables: part === bodyPath ? tables : rehomed(tables, bodyRels, () => `rId${++nextRid}`, diagramRels),
       diagram: (obj) => {
         const out = writeDocxDiagram(files, obj, part.slice(0, part.lastIndexOf('/') + 1), parts.nextRid);
@@ -3142,10 +3180,10 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
 
     const added = media.slice(from);
     if (added.length || parts.links.length || diagramRels.length) {
-      files[relsPath] = strToU8(rels.replace('</Relationships>', diagramRels.join('') + added.map((m) =>
+      files[relsPath] = strToU8(rels.replace('</Relationships>', () => diagramRels.join('') + added.map((m) =>
         `<Relationship Id="${m.rid}" Type="${R_NS}/image" Target="media/${m.path.split('/').pop()}"/>`).join('') +
         parts.links.map((l) =>
-          `<Relationship Id="${l.rid}" Type="${R_NS}/hyperlink" Target="${escapeXml(l.href)}" TargetMode="External"/>`).join('') +
+          `<Relationship Id="${l.rid}" Type="${R_NS}/${l.picture ? 'image' : 'hyperlink'}" Target="${escapeXml(l.href)}" TargetMode="External"/>`).join('') +
         '</Relationships>'));
     }
   }

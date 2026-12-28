@@ -6,6 +6,13 @@ import { convertUnsupportedImages, keptPictureFor, keptPictureOf } from '../../s
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importRtf } from '../../src/lib/import/rtf';
+import { getSchema } from '@tiptap/core';
+import { DOMParser as PMDOMParser } from '@tiptap/pm/model';
+import { extensions } from '../../src/lib/editor/extensions';
+import { boxClipboardSerializer } from '../../src/lib/editor/extensions/textBox';
+import { htmlDocument } from '../../src/lib/export/textExport';
+import { epubPackage } from '../../src/lib/export/epub';
+import { rtfDocument } from '../../src/lib/export/rtf';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 
@@ -185,4 +192,152 @@ describe('a picture the editor shows', () => {
 it('takes no pasted original of a kind the package uses for something else', () => {
   for (const mime of ['image/x-xml', 'image/x-rels', 'image/x-png', 'text/html', 'image/x-a"b'])
     expect(keptPictureFor({ original: `data:${mime};base64,AAAA`, src: '' }, 'odt')).toBeNull();
+});
+
+// A picture whose file holds only its address: one of `docx()`'s, its media taken out.
+const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+function linkedDocx(address: string, run = anchored, header = '', embedded?: Media): Uint8Array {
+  const files = unzipSync(docx(embedded ?? ['a.png', text('x')], run, { header }));
+  if (!embedded) delete files['word/media/a.png'];
+  for (const path of Object.keys(files)) {
+    const xml = strFromU8(files[path], path.includes('media'));
+    if (path.endsWith('.rels')) files[path] = strToU8(xml.replace(/<Relationship Id="rP"[^>]*>/, (rel) => `${embedded ? rel : ''}<Relationship Id="rK" Type="x/image" Target="${escapeAttr(address)}" TargetMode="External"/>`));
+    else if (path.endsWith('.xml')) files[path] = strToU8(xml.replace(/r:embed="rP"/g, embedded ? 'r:embed="rP" r:link="rK"' : 'r:link="rK"').replace(/imagedata r:id="rP"/g, 'imagedata r:href="rK"'));
+  }
+  return zipSync(files);
+}
+const linkedOdt = (address: string, size?: string) => odt([], `<draw:image xlink:href="${escapeAttr(address)}"/>`, size);
+// The addresses a package links a picture to, and that every part of it is well-formed.
+const addresses = (file: Uint8Array): string[] => {
+  const files = unzipSync(file), out: string[] = [];
+  for (const [path, bytes] of Object.entries(files)) {
+    if (!/\.(xml|rels)$/.test(path)) continue;
+    const doc = new DOMParser().parseFromString(strFromU8(bytes), 'application/xml');
+    expect(doc.getElementsByTagName('parsererror')).toHaveLength(0);
+    for (const e of Array.from(doc.getElementsByTagName('*'))) {
+      if (e.localName === 'Relationship' && /\/image$/.test(e.getAttribute('Type')!) && e.getAttribute('TargetMode') === 'External') out.push(e.getAttribute('Target')!);
+      const href = e.localName === 'image' ? e.getAttribute('xlink:href') : null;
+      if (href && !/^(\.\/)?Pictures\//.test(href)) out.push(href);
+    }
+  }
+  return out;
+};
+
+describe('a picture the file only links to', () => {
+  const URL_ = 'https://example.com/a b/pic.png?x=1&y="<2>"&z=$&$`$1#f';
+  it.each([
+    [URL_, URL_], ['http://example.com/p.jpg', 'http://example.com/p.jpg'],
+    ['file:///C:/Pictures/p.png', 'file:///C:/Pictures/p.png'], ['file:///C:\\Pictures\\p.png', 'file:///C:\\Pictures\\p.png'],
+    ['pics/p%20q.png', '../pics/p%20q.png'], ['../p.png', '../../p.png'], ['\\\\server\\share\\p.png', 'file://server/share/p.png'],
+  ])('keeps its address and its look through both formats: %s', async (address, inOdf) => {
+    for (const [from, source] of [['docx', linkedDocx(address)], ['odt', linkedOdt(inOdf)]] as const) {
+      let res = await open(from, source);
+      const first = all(res.content, 'image')[0];
+      expect(first.attrs.src).toMatch(/^data:image\/svg\+xml/);
+      expect(looks(first)).toMatchObject({ alt: 'Alt text', link: 'https://example.org/', at: ['left', 2, 1] });
+      expect(looks(first).crop).not.toEqual([]);
+      for (const to of ['docx', 'odt', 'odt', 'docx'] as const) {
+        const saved = await save(to, res);
+        // A server's share is a file URL in ODF, which a DOCX then takes as it is.
+        const want = to === 'odt' ? [inOdf] : inOdf.startsWith('file:') ? [address, inOdf] : [address];
+        const got = addresses(saved);
+        expect(got).toHaveLength(1);
+        expect(want).toContain(got[0]);
+        expect(media(saved)).toEqual([]);
+        res = await open(to, saved);
+        expect(looks(all(res.content, 'image')[0])).toEqual(looks(first));
+      }
+    }
+  });
+
+  it('keeps it in a text box, a group, a VML picture and a header', async () => {
+    for (const [run, header] of [[box, ''], [group, ''], [vml('p'), ''], [inline, inline]]) {
+      const res = await open('docx', linkedDocx(URL_, run, header));
+      const first = looks(all(res.content, 'image')[0]);
+      for (const to of ['docx', 'odt'] as const) {
+        const saved = await save(to, res);
+        expect(addresses(saved)).toEqual(header ? [URL_, URL_] : [URL_]);
+        expect(looks(all((await open(to, saved)).content, 'image')[0])).toMatchObject({ alt: 'Alt text', crop: [10, 20, 0, 0], link: first.link });
+      }
+    }
+  });
+
+  it('shows the embedded copy beside it, and a DOCX keeps both', async () => {
+    for (const file of [['a.png', text('\x89PNG')], ['a.tif', TIFF]] as Media[]) for (const run of [anchored, box, group]) {
+      const res = await open('docx', linkedDocx(URL_, run, '', file));
+      expect(all(res.content, 'image')[0].attrs.linked).toBe(URL_);
+      const saved = await save('docx', res);
+      expect(addresses(saved)).toEqual([URL_]);
+      expect(media(saved).map((m) => m.bytes)).toEqual([file[1]]);
+      const inOdt = await save('odt', res);
+      expect(addresses(inOdt)).toEqual([]);
+      expect(media(inOdt).map((m) => m.bytes)).toEqual([file[1]]);
+    }
+  });
+
+  it('comes in at a size of its own where the frame states none', async () => {
+    expect(addresses(await save('odt', await open('odt', linkedOdt('../p.png', 'style:rel-width="50%"'))))).toEqual(['../p.png']);
+  });
+
+  const BAD = ['javascript:alert(1)', ' java script:alert(1)', 'data:image/png;base64,AA==', 'vbscript:x', 'mailto:a@example.com', 'idb:abc', 'https://example.com/\u0001', 'https://example.com/\ue037' + '0\ue037', '\ud800', '#x', '', `https://example.com/${'a'.repeat(5000)}`, 7, { a: 1 }];
+  it('writes no other address, whoever put it on the node', async () => {
+    for (const bad of BAD) for (const run of [anchored, box]) {
+      const res = await open('docx', linkedDocx(URL_, run));
+      all(res.content, 'image')[0].attrs.linked = bad;
+      for (const to of ['docx', 'odt'] as const) expect(addresses(await save(to, res))).toEqual([]);
+    }
+    // eslint-disable-next-line no-control-regex
+    for (const bad of BAD.filter((b): b is string => typeof b === 'string' && !!b && !/[\u0000-\u001f\ud800]/.test(b))) {
+      for (const [from, source] of [['docx', linkedDocx(bad)], ['odt', linkedOdt(bad)]] as const)
+        expect(all((await open(from, source)).content, 'image')[0].attrs.linked).toBeUndefined();
+    }
+  });
+
+  it('is text in the editor’s own clipboard and in no other output', async () => {
+    const schema = getSchema(extensions);
+    const doc = schema.nodeFromJSON((await open('docx', linkedDocx(URL_))).content);
+    const host = document.createElement('div');
+    host.appendChild(boxClipboardSerializer(schema).serializeFragment(doc.content));
+    const loads = [...host.querySelectorAll('*')].flatMap((e) => [...e.attributes]).filter((a) => a.value.includes('example.com'));
+    expect(loads.map((a) => a.name)).toEqual(['data-linked']);
+    const linkedOf = (html: string) => {
+      const out: unknown[] = [];
+      PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(html, 'text/html').body).descendants((n) => { if (n.type.name === 'image') out.push(n.attrs.linked); });
+      return out;
+    };
+    expect(linkedOf(host.innerHTML)).toEqual([URL_]);
+    const img = host.querySelector('img')!;
+    for (const bad of BAD) { img.setAttribute('data-linked', String(bad)); expect(linkedOf(host.innerHTML).filter((v) => v && v !== '7' && v !== '[object Object]')).toEqual([]); }
+    // Behind a picture that shows, a pasted page's address would go unseen.
+    img.setAttribute('data-linked', URL_); img.setAttribute('src', 'data:image/png;base64,AA==');
+    expect(linkedOf(host.innerHTML)).toEqual([null]);
+    // A copied box holds its picture as JSON, which is checked alike.
+    const boxed = async (attrs: Record<string, unknown>) => {
+      const res = await open('docx', linkedDocx(URL_, box));
+      Object.assign(all(res.content, 'image')[0].attrs, attrs);
+      const out = document.createElement('div');
+      out.appendChild(boxClipboardSerializer(schema).serializeFragment(schema.nodeFromJSON(res.content).content));
+      return linkedOf(out.innerHTML);
+    };
+    expect(await boxed({})).toEqual([URL_]);
+    expect(await boxed({ linked: 'javascript:alert(1)' })).toEqual([null]);
+    expect(await boxed({ src: 'data:image/png;base64,AA==' })).toEqual([null]);
+
+    const look = { vars: () => null, body: { fontFamily: 'Arial', fontSize: '12pt' }, headings: {} };
+    const meta = { title: 't', lang: 'en', rtl: false };
+    const texts = [rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } }, meta), htmlDocument(doc, look, meta),
+      ...Object.values(unzipSync(epubPackage(doc, look, meta))).map((b) => strFromU8(b, true))];
+    for (const t of texts) expect(t).not.toContain('example.com');
+  });
+});
+
+it('keeps a dollar sign in the address a picture opens', async () => {
+  const href = 'https://example.org/?a=$&b=$`$1';
+  for (const run of [anchored, box]) {
+    const res = await open('docx', docx(['a.tif', TIFF], run));
+    all(res.content, 'image')[0].marks = [{ type: 'link', attrs: { href } }];
+    const saved = await save('docx', res);
+    expect(addresses(saved)).toEqual([]);
+    expect(looks(all((await open('docx', saved)).content, 'image')[0]).link).toBe(href);
+  }
 });
