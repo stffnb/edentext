@@ -10,6 +10,8 @@ written back to its own format only; `src/lib/editor/extensions/CLAUDE.md`).
 - **Variables** are document properties: `DocProperties.variables` (`storage/docProperties.ts`),
   a list of `{ name, value }`, the value always text. They travel with the other properties
   (localStorage, import result, both exporters' `props`). Absent when there are none.
+  Each may have a `description`, one line of at most 300 characters (`cleanVariables` cuts
+  and cleans what a file holds), shown as the tooltip of its fields.
 - **`variableField`** (`name`, `text`): shows the variable's value; `text` is the result the
   file cached, shown only where the variable is not defined.
 - **`conditionalText`** (`condition`, `then`, `else`, `text`): shows `then` while the
@@ -44,6 +46,7 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   a number as `office:value-type="float"`, anything else as a string. Every variable is
   declared, read by a field or not (`buildOdt` seeds the foreign-field declarations).
   Import reads string, float, percentage, currency, date, time and boolean values as text.
+- A description is `edentext:description` on the declaration; LibreOffice drops it on saving.
 - `text:user-field-get` of a declared user field → `variableField`; `text:conditional-text`
   whose condition reads only declared user fields (at least one) → `conditionalText`;
   `text:hidden-paragraph` likewise → `hiddenParagraph` (its runs are then not hidden text).
@@ -64,6 +67,8 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   it in schema order). LibreOffice maps its user fields to the same (probed). Its DOCX
   import drops the variable from an IF's condition (`ooow:> 2`, probed with 26.2), so via
   LibreOffice conditional text comes back foreign; its bug, lo-fuzz leaves it out.
+- Descriptions: a custom XML part of the editor's own (`variableNotesDocx`), matched by name;
+  a variable another program renamed loses its own.
 - `DOCVARIABLE name` (quoted where the name holds a space or quote) ↔ `variableField`.
 - Conditional text ↔ Word's `IF` field with nested fields:
   one comparison as `IF { DOCVARIABLE a } = "x" "A" "B"` (`!=` is `<>`), several as
@@ -100,7 +105,7 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
 ## UI
 
 Insert ▸ Field (both chromes, the header/footer tab's field menu): Variables…
-(`VariablesDialog.svelte`: rows of name and value, Insert puts a field for that row at the
+(`VariablesDialog.svelte`: rows of name, value and description, Insert puts a field for that row at the
 caret), Conditional Text… and Hidden Paragraph… (`ConditionalTextDialog.svelte`, the
 second in its `hidden` mode: condition only, empty removes it). The dialog checks the
 condition as it is typed and says whether it holds now. Double-click and Edit Field on a

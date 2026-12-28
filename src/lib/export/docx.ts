@@ -71,7 +71,7 @@ import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
 import { controlPartEntry } from '../utils/docxControlParts';
-import { applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
+import { addCustomXml, applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { docxLinkAttrs } from '../utils/linkDetails';
@@ -101,7 +101,7 @@ import { isWordStyle } from '../styles/productStyles';
 import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { NEST_CLOSE, NEST_OPEN, NEST_SEP, isUserField, undeclaredConditionVars, userFieldAsForeign, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
-import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties } from '../storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, customPropsDocx, type DocProperties, VARIABLE_NOTES_ID, VARIABLE_NOTES_NS, variableNotesDocx } from '../storage/docProperties';
 import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { borderPaddings, borderSides, EMPTY_PAGE_DECOR, isEmptyPageDecor, pictureMarkSize, watermarkSize, type MarkSet, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, hasMark, markOf, withDocumentMarks, type MarkKind } from '../storage/pageMarks';
@@ -4222,6 +4222,8 @@ function applyDocVarsDocx(bytes: Uint8Array, props: DocProperties, doc: TiptapNo
   if (!settings) return bytes;
   const vars = all.map((v) => `<w:docVar w:name="${escapeXml(v.name)}" w:val="${escapeXml(v.value)}"/>`).join('');
   files['word/settings.xml'] = strToU8(strFromU8(settings).replace('</w:settings>', () => `<w:docVars>${vars}</w:docVars></w:settings>`));
+  const notes = variableNotesDocx(declared);
+  if (notes) addCustomXml(files, VARIABLE_NOTES_ID, VARIABLE_NOTES_NS, notes);
   return zipSync(files);
 }
 

@@ -15,7 +15,8 @@ import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseC
 // where a variable is not defined. `hiddenParagraph` hides the paragraph holding it while
 // its condition holds (ODF text:hidden-paragraph). See docs/architecture/fields.md.
 
-export type UserVariable = { name: string; value: string };
+// `description` says what the variable is for: plain text, bounded by `cleanVariables`.
+export type UserVariable = { name: string; value: string; description?: string };
 
 // Insert ▸ Field ▸ Variables… and Conditional Text…: App.svelte opens the dialogs.
 export const OPEN_VARIABLES_EVENT = 'odf-open-variables';
@@ -26,6 +27,7 @@ export const openUserFieldDialog = (kind: 'variables' | 'conditional' | 'hidden'
 };
 
 let current = new Map<string, string>();
+let described = new Map<string, string>();
 
 export const variableMap = (list: UserVariable[] | undefined | null): Map<string, string> =>
   new Map((list ?? []).map((v) => [v.name, v.value]));
@@ -50,6 +52,7 @@ export function conditionalResult(attrs: Record<string, unknown>, vars: Readonly
 
 /** The variables now in force; every field on the page (zone copies too) shows them. */
 export function setVariables(list: UserVariable[] | undefined, editor?: Editor | null): void {
+  described = new Map((list ?? []).map((v) => [v.name, v.description ?? '']));
   const next = variableMap(list);
   if (next.size === current.size && [...next].every(([k, v]) => current.get(k) === v)) return;
   current = next;
@@ -109,9 +112,11 @@ const numeric = (v: string) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(v);
 
 /** ODF's declaration of one user field: a number as a float, anything else as a string. */
 export function userFieldDecl(v: UserVariable): string {
+  // ODF has no description on it: an attribute of the editor's own, which LibreOffice ignores.
+  const note = v.description ? ` edentext:description="${xmlEsc(v.description)}"` : '';
   return numeric(v.value)
-    ? `<text:user-field-decl office:value-type="float" office:value="${Number(v.value)}" text:name="${xmlEsc(v.name)}"/>`
-    : `<text:user-field-decl office:value-type="string" office:string-value="${xmlEsc(v.value)}" text:name="${xmlEsc(v.name)}"/>`;
+    ? `<text:user-field-decl office:value-type="float" office:value="${Number(v.value)}" text:name="${xmlEsc(v.name)}"${note}/>`
+    : `<text:user-field-decl office:value-type="string" office:string-value="${xmlEsc(v.value)}" text:name="${xmlEsc(v.name)}"${note}/>`;
 }
 
 // Nested fields of a DOCX instruction ride private-use sentinels, which the export's
@@ -244,6 +249,23 @@ export const VariableField = Node.create({
 
   renderText({ node }) {
     return variableText(node.attrs);
+  },
+
+  // The description as a tooltip, set under the pointer so that no export or copy carries it.
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      props: {
+        handleDOMEvents: {
+          mouseover: (_view, event) => {
+            const el = (event.target as Element | null)?.closest?.<HTMLElement>('[data-variable-field]');
+            const note = el && described.get(el.dataset.variableField ?? '');
+            if (note) el.title = note;
+            else el?.removeAttribute('title');
+            return false;
+          },
+        },
+      },
+    })];
   },
 
   addCommands() {

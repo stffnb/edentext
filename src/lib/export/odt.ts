@@ -944,6 +944,9 @@ function applyForeignFields(odtBytes: Uint8Array, fields: ForeignFieldExport[]):
     const at = before ?? '<office:text>';
     content = content.replace(at, () => `${at}<text:${kind}-decls>${own}</text:${kind}-decls>`);
   });
+  if (content.includes(' edentext:description=') && !content.includes('xmlns:edentext=')) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
   files['content.xml'] = strToU8(keepSpacesAcross(content, 'text:toc-mark'));
   return rezipOdt(files);
 }

@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { cleanVariables } from '../storage/docProperties';
+  import { cleanVariables, VARIABLE_DESCRIPTION_MAX } from '../storage/docProperties';
   import type { UserVariable } from '../editor/extensions/userFields';
   import { t } from '../i18n/i18n.svelte';
 
   // The document's user variables (LibreOffice's user fields, Word's document variables):
-  // name and value, applied on OK; Insert applies and puts a field showing that one at
+  // name, value and what it is for, applied on OK; Insert applies and puts a field showing that one at
   // the caret. Mounted by App.svelte, which owns the document's properties.
   let { open = $bindable(false), variables, onApply, onInsert }: {
     open?: boolean;
@@ -58,10 +58,12 @@
     <div class="grid">
       <span class="head">{t().userFields.name}</span>
       <span class="head">{t().userFields.value}</span>
+      <span class="head">{t().userFields.description}</span>
       <span></span><span></span>
       {#each rows as v, i}
         <input aria-label={t().userFields.name} value={v.name} oninput={(e) => (rows[i].name = e.currentTarget.value)} />
         <input aria-label={t().userFields.value} value={v.value} oninput={(e) => (rows[i].value = e.currentTarget.value)} />
+        <input aria-label={t().userFields.description} maxlength={VARIABLE_DESCRIPTION_MAX} title={v.description} value={v.description ?? ''} oninput={(e) => (rows[i].description = e.currentTarget.value)} />
         <button class="small" title={t().userFields.insertTitle} disabled={!v.name.trim() || duplicate} onclick={() => insert(i)}>{t().userFields.insert}</button>
         <button class="small remove" title={t().userFields.remove} aria-label={t().userFields.remove} onclick={() => (rows = rows.filter((_, j) => j !== i))}>×</button>
       {/each}
@@ -81,7 +83,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    width: 460px;
+    width: min(680px, 90vw);
     max-height: calc(80vh / var(--zoomed, 1));
     overflow-y: auto;
     padding: 18px 20px 16px;
@@ -91,7 +93,7 @@
   h2 { font-size: 1rem; }
   .hint { color: var(--color-text-muted); margin: 0; }
   .error { color: var(--color-danger); margin: 0; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr auto 26px; gap: 6px; align-items: center; }
+  .grid { display: grid; grid-template-columns: 3fr 3fr 5fr auto 26px; gap: 6px; align-items: center; }
   .grid .head { color: var(--color-text-muted); }
   input {
     min-width: 0;

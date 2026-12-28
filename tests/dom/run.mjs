@@ -46,6 +46,7 @@ import { languageMenu } from './languageMenu.mjs';
 import { spellingButton } from './spellingButton.mjs';
 import { wordKeys } from './wordKeys.mjs';
 import { spokenLanguages } from './spokenLanguages.mjs';
+import { variableNotes } from './variableNotes.mjs';
 import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
@@ -4666,6 +4667,8 @@ try {
     await wordKeys(browser, PORT, check, pageErrors).catch((err) => check(false, `word keys threw: ${err.message ?? err}`));
     // The dictation menu's languages, Telugu among them (spokenLanguages.mjs).
     await spokenLanguages(browser, PORT, check, pageErrors).catch((err) => check(false, `spoken languages threw: ${err.message ?? err}`));
+    // A variable's description, in the dialog and as its field's tooltip (variableNotes.mjs).
+    await variableNotes(browser, PORT, check, pageErrors).catch((err) => check(false, `variable descriptions threw: ${err.message ?? err}`));
     // Both reach the app's own modules, which only a dev server hands out.
     const modules = await devServer(PORT + 1);
     // The paragraph fields show the values in force and change nothing unasked (paragraphFields.mjs).

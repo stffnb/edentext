@@ -318,6 +318,7 @@ const zhHant: Messages = {
     variablesHint: "可透過變數欄位顯示在文件任何位置、並可在條件文字中判斷的值。在這裡修改後，所有欄位都會顯示新值。",
     name: "名稱",
     value: "值",
+    description: "說明",
     add: "新增變數",
     remove: "移除變數",
     insert: "插入",

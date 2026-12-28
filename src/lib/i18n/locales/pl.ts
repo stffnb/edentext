@@ -328,6 +328,7 @@ const pl: Messages = {
     variablesHint: "Wartości, które możesz pokazać w dowolnym miejscu dokumentu polem zmiennej i sprawdzać w tekście warunkowym. Gdy zmienisz wartość tutaj, wszystkie pola pokażą nową.",
     name: "Nazwa",
     value: "Wartość",
+    description: "Opis",
     add: "Dodaj zmienną",
     remove: "Usuń zmienną",
     insert: "Wstaw",

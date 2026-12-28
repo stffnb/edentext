@@ -11,7 +11,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setVariables } from '../../src/lib/editor/extensions/userFields';
-import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../../src/lib/storage/docProperties';
+import { EMPTY_DOC_PROPERTIES, cleanVariables, VARIABLE_DESCRIPTION_MAX, type DocProperties } from '../../src/lib/storage/docProperties';
 import { evalCondition, formatCondition, parseCondition } from '../../src/lib/utils/fieldCondition';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
@@ -259,5 +259,34 @@ describe('in the editor', () => {
     expect(editor.getText()).toBe('xJonesno');
     setVariables([]);
     editor.destroy();
+  });
+});
+
+describe('variable descriptions', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'variableField', attrs: { name: 'client', text: '' } }] }] };
+  const props = { ...EMPTY_DOC_PROPERTIES, variables: [
+    { name: 'client', value: 'Smith', description: 'Who the "contract" is <with> & for' }, { name: 'count', value: '3', description: 'ఎన్ని' }, { name: 'plain', value: 'v' },
+  ] };
+
+  it('keep through ODT and DOCX, the variables as they were', async () => {
+    const { viaOdt, viaDocx } = await roundTrip(doc, props);
+    expect(viaOdt.props.variables).toEqual(props.variables);
+    expect(viaDocx.props.variables).toEqual(props.variables);
+    // Saved again, one part and no leftover of a removed description.
+    const again = unzipSync(await buildDocx(viaDocx.content as N, ...exportArgs({ ...props, variables: [{ name: 'plain', value: 'v' }] })));
+    expect(Object.keys(again).filter((p) => p.startsWith('customXml/'))).toEqual([]);
+  });
+
+  it.runIf(hasXmllint)('leave both files valid', async () => {
+    expect(validateDocx(unzipSync(await buildDocx(doc as N, ...exportArgs(props))))).toEqual([]);
+    expect(validateOdt(unzipSync(await buildOdt(doc as N, ...exportArgs(props))))).toEqual([]);
+  });
+
+  it('are one bounded line of text, whatever a file holds', () => {
+    const [a, b, c] = cleanVariables([{ name: 'a', value: '', description: ' x\n\u0000y\t z ' }, { name: 'b', value: '', description: '😀'.repeat(5000) }, { name: 'c', value: '', description: { x: 1 } }]);
+    expect(a.description).toBe('x y z');
+    expect(Array.from(b.description!)).toHaveLength(VARIABLE_DESCRIPTION_MAX);
+    expect(b.description).toMatch(/^😀+$/u);
+    expect(c).toEqual({ name: 'c', value: '' });
   });
 });

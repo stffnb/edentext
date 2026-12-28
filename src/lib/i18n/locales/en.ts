@@ -317,6 +317,7 @@ const en = {
     variablesHint: "Values you can show anywhere in the document with a variable field, and test in conditional text. Change one here and every field shows the new value.",
     name: "Name",
     value: "Value",
+    description: "Description",
     add: "Add Variable",
     remove: "Remove variable",
     insert: "Insert",

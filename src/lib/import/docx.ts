@@ -72,7 +72,8 @@ import { EMPTY_HF_SET, HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, wrapBlankZones, 
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { docInfoOfDocx } from '../editor/extensions/docInfoField';
 import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fieldCondition';
-import { EMPTY_DOC_PROPERTIES, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
+import type { UserVariable } from '../editor/extensions/userFields';
+import { EMPTY_DOC_PROPERTIES, VARIABLE_NOTES_NS, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
 import { pageFieldFormatOf } from '../utils/pageFieldFormat';
@@ -7314,12 +7315,26 @@ function docxComments(files: Record<string, Uint8Array>): Map<string, Record<str
   return out;
 }
 
+function variableNotes(files: Record<string, Uint8Array>): Map<string, string> | null {
+  for (const path of Object.keys(files)) {
+    if (!/^customXml\/item\d+\.xml$/.test(path) || !strFromU8(files[path]).includes(VARIABLE_NOTES_NS)) continue;
+    let root: Element;
+    try { root = parseXml(strFromU8(files[path])).documentElement; } catch { continue; }
+    if (root.localName !== 'variables' || root.namespaceURI !== VARIABLE_NOTES_NS) continue;
+    return new Map(Array.from(root.getElementsByTagNameNS(VARIABLE_NOTES_NS, 'variable'), (v) => [v.getAttribute('name') ?? '', v.textContent ?? '']));
+  }
+  return null;
+}
+
 // settings.xml's w:docVars → the user variables DOCVARIABLE fields read.
-function docxVariables(files: Record<string, Uint8Array>): { name: string; value: string }[] {
+// Their descriptions stand in a custom XML part of the editor's own (variableNotesDocx).
+function docxVariables(files: Record<string, Uint8Array>): UserVariable[] {
   const bytes = files['word/settings.xml'];
   if (!bytes) return [];
   try {
-    return Array.from(parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'docVar'), (v) => ({ name: v.getAttributeNS(W, 'name') ?? '', value: v.getAttributeNS(W, 'val') ?? '' }));
+    const vars = Array.from(parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'docVar'), (v): UserVariable => ({ name: v.getAttributeNS(W, 'name') ?? '', value: v.getAttributeNS(W, 'val') ?? '' }));
+    const notes = vars.length ? variableNotes(files) : null;
+    return notes ? vars.map((v) => ({ ...v, description: notes.get(v.name) })) : vars;
   } catch { return []; }
 }
 

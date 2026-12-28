@@ -318,6 +318,7 @@ const ko: Messages = {
     variablesHint: "변수 필드로 문서 어디에나 표시하고 조건부 텍스트에서 확인할 수 있는 값입니다. 여기서 값을 바꾸면 모든 필드에 새 값이 표시됩니다.",
     name: "이름",
     value: "값",
+    description: "설명",
     add: "변수 추가",
     remove: "변수 삭제",
     insert: "삽입",

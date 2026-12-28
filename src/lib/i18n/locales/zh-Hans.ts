@@ -317,6 +317,7 @@ const zhHans: Messages = {
     variablesHint: "可通过变量字段显示在文档任意位置、并可在条件文本中判断的值。在这里修改后，所有字段都会显示新值。",
     name: "名称",
     value: "值",
+    description: "说明",
     add: "添加变量",
     remove: "删除变量",
     insert: "插入",

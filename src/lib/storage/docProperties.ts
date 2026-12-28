@@ -86,6 +86,12 @@ const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const numberOf = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0);
 const dateOf = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v : new Date().toISOString().slice(0, 10));
 
+export const VARIABLE_DESCRIPTION_MAX = 300;
+
+// One bounded line of plain text, whatever a file or the storage held.
+const cleanDescription = (v: unknown): string => typeof v !== 'string' ? ''
+  : Array.from(v.slice(0, 4 * VARIABLE_DESCRIPTION_MAX).replace(/[\s\p{Cc}\p{Cs}\uFFFE\uFFFF]+/gu, ' ').trim()).slice(0, VARIABLE_DESCRIPTION_MAX).join('').trim();
+
 /** The user variables worth keeping: named, each name once, the value as text. */
 export function cleanVariables(list: unknown): UserVariable[] {
   if (!Array.isArray(list)) return [];
@@ -95,9 +101,21 @@ export function cleanVariables(list: unknown): UserVariable[] {
     const name = typeof v?.name === 'string' ? v.name.trim() : '';
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    out.push({ name, value: typeof v.value === 'string' ? v.value : String(v.value ?? '') });
+    const description = cleanDescription(v.description);
+    out.push({ name, value: typeof v.value === 'string' ? v.value : String(v.value ?? ''), ...(description ? { description } : {}) });
   }
   return out;
+}
+
+// Word's document variables have no description: a custom XML part of the editor's own holds
+// them by name, which Word and LibreOffice carry along unread.
+export const VARIABLE_NOTES_NS = 'urn:edenoffice:names:edentext:variables:1.0';
+export const VARIABLE_NOTES_ID = '{6D0B7C52-3E0F-4B7B-9C5B-7B1E6F2A9D41}';
+
+/** The descriptions as that part's XML; empty where no variable has one. */
+export function variableNotesDocx(list: UserVariable[] = []): string {
+  const rows = cleanVariables(list).filter((v) => v.description).map((v) => `<variable name="${esc(v.name)}">${esc(v.description!)}</variable>`);
+  return rows.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<variables xmlns="${VARIABLE_NOTES_NS}">${rows.join('')}</variables>` : '';
 }
 
 /** `{ variables }` where a file holds any, else nothing. */

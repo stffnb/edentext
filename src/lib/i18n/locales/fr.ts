@@ -320,6 +320,7 @@ const fr: Messages = {
     variablesHint: "Des valeurs que vous pouvez afficher partout dans le document avec un champ variable et tester dans un texte conditionnel. Modifiez-en une ici et tous les champs affichent la nouvelle valeur.",
     name: "Nom",
     value: "Valeur",
+    description: "Description",
     add: "Ajouter une variable",
     remove: "Supprimer la variable",
     insert: "Insérer",

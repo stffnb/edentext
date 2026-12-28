@@ -316,6 +316,7 @@ const de: Messages = {
     variablesHint: "Werte, die Sie mit einem Variablenfeld überall im Dokument zeigen und in bedingtem Text abfragen können. Ändern Sie einen Wert hier, zeigen alle Felder den neuen.",
     name: "Name",
     value: "Wert",
+    description: "Beschreibung",
     add: "Variable hinzufügen",
     remove: "Variable entfernen",
     insert: "Einfügen",

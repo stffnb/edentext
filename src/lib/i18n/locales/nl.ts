@@ -318,6 +318,7 @@ const nl: Messages = {
     variablesHint: "Waarden die u overal in het document kunt tonen met een variabeleveld en kunt testen in voorwaardelijke tekst. Wijzig er hier een en elk veld toont de nieuwe waarde.",
     name: "Naam",
     value: "Waarde",
+    description: "Beschrijving",
     add: "Variabele toevoegen",
     remove: "Variabele verwijderen",
     insert: "Invoegen",

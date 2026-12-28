@@ -1702,6 +1702,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
+  const descriptions = new Map(Array.from(body.getElementsByTagNameNS(NS.text, 'user-field-decl'), (d) => [d.getAttributeNS(NS.text, 'name'), d.getAttributeNS(EDENTEXT_NS, 'description') ?? undefined]));
   const ctx: Ctx = { resolver, numberedStyles: new Map(), styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   ctx.outline = outlineFromOdf(resolver.chapterLevels, ctx);
   // Whole-document columns declared on the page layout instead of a
@@ -1833,7 +1834,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     fonts,
     styles: collectStyleSheet(resolver, ctx),
     notes: resolver.noteSettings(),
-    props: { ...odfDocProperties(files), ...withVariables(Array.from(ctx.userVars, ([name, value]) => ({ name, value }))) },
+    props: { ...odfDocProperties(files), ...withVariables(Array.from(ctx.userVars, ([name, value]) => ({ name, value, description: descriptions.get(name) }))) },
     warnings: [...warnings],
   };
   pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);

@@ -318,6 +318,7 @@ const ja: Messages = {
     variablesHint: "変数フィールドで文書のどこにでも表示でき、条件付きテキストで判定に使える値です。ここで値を変えると、すべてのフィールドに新しい値が表示されます。",
     name: "名前",
     value: "値",
+    description: "説明",
     add: "変数を追加",
     remove: "変数を削除",
     insert: "挿入",

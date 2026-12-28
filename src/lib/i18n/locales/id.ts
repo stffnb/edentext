@@ -316,6 +316,7 @@ const id: Messages = {
     variablesHint: "Nilai yang bisa Anda tampilkan di mana saja dalam dokumen dengan kolom variabel dan diuji dalam teks bersyarat. Ubah nilainya di sini, dan semua kolom menampilkan nilai baru.",
     name: "Nama",
     value: "Nilai",
+    description: "Deskripsi",
     add: "Tambah Variabel",
     remove: "Hapus variabel",
     insert: "Sisipkan",

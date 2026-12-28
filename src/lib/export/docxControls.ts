@@ -383,7 +383,12 @@ function typed(files: Record<string, Uint8Array>, part: string, type: string): v
   files[path] = strToU8(strFromU8(files[path]).replace('</Types>', `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.${type}+xml"/></Types>`));
 }
 
-function addDataPart(files: Record<string, Uint8Array>, part: DataPart, xml: string): string {
+/** Adds a custom XML part to the package and links it to the document. */
+export function addCustomXml(files: Record<string, Uint8Array>, id: string, schema: string, xml: string): void {
+  link(files, 'word/_rels/document.xml.rels', [addDataPart(files, { id, schemas: [schema] }, xml)]);
+}
+
+function addDataPart(files: Record<string, Uint8Array>, part: Pick<DataPart, 'id' | 'schemas'>, xml: string): string {
   let n = 1;
   while (files[`customXml/item${n}.xml`]) n++;
   files[`customXml/item${n}.xml`] = strToU8(xml);

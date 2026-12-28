@@ -316,6 +316,7 @@ const es: Messages = {
     variablesHint: "Valores que puede mostrar en cualquier parte del documento con un campo de variable y comprobar en un texto condicional. Si cambia uno aquí, todos los campos muestran el nuevo valor.",
     name: "Nombre",
     value: "Valor",
+    description: "Descripción",
     add: "Añadir variable",
     remove: "Quitar variable",
     insert: "Insertar",
