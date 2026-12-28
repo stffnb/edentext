@@ -292,19 +292,44 @@ function rgbaToPngDataUrl(rgba: Uint8Array, w: number, h: number): string | null
   return canvas.toDataURL('image/png');
 }
 
+type TiffResult = { pixels: number; png: Blob | null };
+// One worker for a document's TIFFs, started with the first: unpacking takes up to 0.13 s
+// per million pixels. `convert` gives null where no worker runs, and the caller does it itself.
+class TiffWorker {
+  private worker: Worker | null | undefined;
+  convert(bytes: Uint8Array, maxPixels: number): Promise<TiffResult | null> {
+    if (this.worker === undefined) {
+      try {
+        this.worker = typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' ? null
+          : new Worker(new URL('./tiffWorker.ts', import.meta.url), { type: 'module' });
+      } catch { this.worker = null; }
+    }
+    const worker = this.worker;
+    if (!worker) return Promise.resolve(null);
+    return new Promise((done) => {
+      worker.onmessage = (e: MessageEvent<TiffResult>) => done(e.data);
+      worker.onerror = () => { this.close(); done(null); };
+      worker.postMessage({ bytes, maxPixels });
+    });
+  }
+  close(): void { this.worker?.terminate(); this.worker = null; }
+}
+
 // Decode a convertible format to a PNG data-URI, lazy-loading the decoder so it never
 // enters the baseline bundle. null when it isn't convertible, decoding fails or `budget`
 // has too few pixels left for it.
-export async function convertImageToDataUrl(bytes: Uint8Array, path: string, budget: { pixels: number }): Promise<string | null> {
+export async function convertImageToDataUrl(bytes: Uint8Array, path: string, budget: { pixels: number }, tiffs?: TiffWorker): Promise<string | null> {
   try {
     if (isTiff(bytes, path)) {
-      const { tiffFrame, tiffRgba } = await import('./tiff');
-      const frame = tiffFrame(bytes);
-      const pixels = frame ? frame.width * frame.height : 0;
-      if (!frame || pixels > budget.pixels) return null;
-      budget.pixels -= pixels;
-      const rgba = tiffRgba(frame);
-      return rgba && rgbaToPngDataUrl(rgba, frame.width, frame.height);
+      const inWorker = await tiffs?.convert(bytes, budget.pixels);
+      if (inWorker) {
+        budget.pixels -= inWorker.pixels;
+        return inWorker.png && `data:image/png;base64,${bytesToBase64(new Uint8Array(await inWorker.png.arrayBuffer()))}`;
+      }
+      const got = (await import('./tiff')).unpackTiff(bytes, budget.pixels);
+      if (!got) return null;
+      budget.pixels -= got.width * got.height;
+      return got.rgba && rgbaToPngDataUrl(got.rgba, got.width, got.height);
     }
     if (isEmf(bytes, path)) {
       const svg = (await import('./emf')).emfToSvg(bytes);
@@ -334,11 +359,13 @@ export async function convertUnsupportedImages(bytes: Uint8Array, maxPixels: num
   const budget = { pixels: maxPixels };
   let files: Record<string, Uint8Array>;
   try { files = unzipArchive(bytes); } catch { return out; }
+  const tiffs = new TiffWorker();
   for (const [path, data] of Object.entries(files)) {
     if (!looksLikeMedia(path) || !isConvertibleImage(data, path)) continue;
-    const url = await convertImageToDataUrl(data, path, budget);
+    const url = await convertImageToDataUrl(data, path, budget, tiffs);
     if (url) out.set(path, url);
   }
+  tiffs.close();
   return out;
 }
 

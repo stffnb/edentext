@@ -24,7 +24,8 @@ reads it; a metafile is not converted there.
 import. `convertedTotalPixels` (2 billion) bounds them together: about 230 A4 scans at 300 dpi, or
 50 pictures of the largest size taken. Photos cannot reach it, since the archive limits end a file
 at some 250 million TIFF photo pixels; it is black-and-white scans that pack this small. Unpacking
-costs up to 0.13 s per million pixels (Chromium on a laptop). A picture beyond the total comes in as the placeholder with the import notice.
+costs up to 0.13 s per million pixels (Chromium on a laptop) and runs in `tiffWorker.ts`, one
+picture after the other, on the page itself where no worker starts. A picture beyond the total comes in as the placeholder with the import notice.
 JPEG, PNG and the other formats the browser reads are handed over packed and decoded when painted,
 so hundreds of phone photos count nothing here, and metafiles become SVG text.
 

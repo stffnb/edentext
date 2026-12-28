@@ -98,3 +98,14 @@ export function tiffRgba(frame: TiffFrame): Uint8Array | null {
   UTIF.decodeImage(frame.buffer, first);
   return UTIF.toRGBA8(first);
 }
+
+/** A picture's first frame within `maxPixels`: its pixels, null where they cannot be read.
+ *  Null altogether where the frame is refused, before anything of it is unpacked. */
+export function unpackTiff(bytes: Uint8Array, maxPixels: number): { width: number; height: number; rgba: Uint8Array | null } | null {
+  const frame = tiffFrame(bytes);
+  if (!frame || frame.width * frame.height > maxPixels) return null;
+  let rgba: Uint8Array | null = null;
+  try { rgba = tiffRgba(frame); } catch { /* damaged pixels still count as tried */ }
+  const bytesNeeded = frame.width * frame.height * 4;
+  return { width: frame.width, height: frame.height, rgba: rgba && rgba.length >= bytesNeeded ? rgba.subarray(0, bytesNeeded) : null };
+}
