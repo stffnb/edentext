@@ -160,3 +160,16 @@ it('the button, the styles, promoting, undo and a tracked change keep the list',
   editor.destroy();
   setStyleSheet(before);
 });
+
+// LibreOffice's file of a DOCX whose chapters are numbered on level 1 only.
+it('takes the list the built-in heading styles name for the chapters, not for one beside them', async () => {
+  const files = unzipSync(await odt({ content: { type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'x' }] }] }, styles: builtinStyleSheet() }));
+  const edit = (name: string, change: (xml: string) => string) => { files[name] = strToU8(change(strFromU8(files[name]))); };
+  edit('styles.xml', (xml) => xml.replace(/(<style:style style:name="Heading_20_2")(?![^>]*list-style-name)/, '$1 style:list-style-name="WWNum2" style:list-level="2"')
+    .replace('</office:styles>', '<text:list-style style:name="WWNum2"><text:list-level-style-number text:level="1" style:num-format="I"/><text:list-level-style-number text:level="2" style:num-format=""/></text:list-style></office:styles>'));
+  edit('content.xml', (xml) => xml.replace(/<text:h [\s\S]*<\/text:h>/, '<text:list text:style-name="WWNum2"><text:list-item><text:list><text:list-item><text:h text:style-name="Heading_20_2" text:outline-level="2">x</text:h></text:list-item></text:list></text:list-item></text:list>'));
+  expect(strFromU8(files['styles.xml'])).toContain('style:list-style-name="WWNum2"');
+  const read = importOdt(zipSync(files));
+  expect(read.content.content[0].attrs.numLevel ?? null).toBeNull();
+  expect(labels(read)).toEqual(['']);
+});

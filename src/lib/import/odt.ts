@@ -3261,6 +3261,8 @@ function addFurtherLists(resolver: StyleResolver, body: Element): void {
     const { name, top } = listPlaceOf(h), style = name && resolver.listStyle(name);
     if (!top || !style || levels.length > MAX_FURTHER_LISTS * MAX_OUTLINE_LEVELS || levels.some((l) => l?.parentElement === style)) continue;
     if (resolver.paraListStyle(h.getAttributeNS(NS.text, 'style-name')) !== name || !headingLeaves(top)) continue;
+    // The list the built-in heading styles name is the chapters', also where this level shows no number.
+    if (resolver.paraListStyle(`Heading_20_${h.getAttributeNS(NS.text, 'outline-level') ?? 1}`) === name) continue;
     const own = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => listLevelDef(style, i + 1));
     if (own.some((d) => labelledLevel(d))) levels.push(...own);
   }

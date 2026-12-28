@@ -158,32 +158,22 @@ The visible label and table-of-contents label use the same counting rules. ODF w
 definition as an outline style; DOCX writes matching numbering referenced by heading styles.
 Keep the heading level explicit so import does not mistake a numbered heading for a list item.
 
-The style manager's Chapters tab edits it level by level (`setOutline`); its presets are
-`decimalOutline` (1 / 1.1 / 1.1.1), `romanOutline` (I. / A. / 1. / a) / (1)) and
-`chapterOutline` (level 1 only, "Chapter 1" or 第1章 from the UI language). Its one indent field sets
-indent, hanging first line and tab together, the only label position DOCX can state.
-The numbering button on a heading takes the number off the selected headings and gives it back
-(`orderedList.ts`); on a document without chapter numbers it switches them on, on the last
-numbered heading off.
+The style manager's Chapters tab edits it by level (`setOutline`); presets: `decimalOutline`,
+`romanOutline` and `chapterOutline` ("Chapter 1" or 第1章). Its one indent field sets indent, hanging
+first line and tab together. The numbering button toggles it on the selected headings (`orderedList.ts`).
 
-**A heading's own place in it** (`numLevel`, `data-num-level`): null counts on the heading's level,
-0 has no number and leaves the count alone, 1–10 counts on that level (`numberingLevel`). Applying a
-heading style clears it. DOCX: `w:numId` 0 or another `w:ilvl` of the same list, the paragraph's over the
-style's; ODT: a style with an empty `style:list-style-name` (read: `text:is-list-header` too), or
-`text:outline-level` with the heading's own level in `edentext:heading-level`; RTF: `\ls0` or `\ilvl`.
+**A heading's own place in it** (`numLevel`): null counts on the heading's level, 0 has no number and
+leaves the count alone, 1–10 counts on that level (`numberingLevel`); a heading style clears it.
+DOCX: `w:numId` 0 or another `w:ilvl`; ODT: an empty `style:list-style-name`, `text:is-list-header`,
+or `text:outline-level` beside `edentext:heading-level`; RTF: `\ls0` or `\ilvl`.
 
-**A list of its own beside the chapters** ("Appendix A", "A.1"): `StyleSheet.outline` goes on past the
-chapters' ten levels, ten more for each further list (`outlineLists`, `withOutlineList`, at most eight).
-`numLevel` 11 is the first level of the first one, so counters, labels, contents and PDF need nothing of
-their own; a level's chain, resets and the caption's chapter are relative to its list (`listBase`). A style
-counting there has `Style.numLevel` and no `outlineLevel`; `headingOf` gives the heading level (its parents')
-and `numLevel` of any heading style. Promoting stays in the list where it has the level (`movedHeading`).
-The Chapters tab edits the first list only; the numbering button takes the number off such a heading and
-gives it back. Loading styles from a file brings their list along.
-DOCX: one `w:abstractNum` per list, tied to its styles by `w:pStyle` and `w:numPr`. A list counts as further
-only if heading styles name it; one a paragraph alone names stays a list. ODT: a `text:list-style` (its name kept in `listName`)
-named by the style, and each heading in a `text:list` continuing the first one: without it LibreOffice
-shows no number, so a heading outside its style's list reads as `numLevel` 0. RTF: one list per `\ls`.
+**A list of its own beside the chapters** ("Appendix A", "A.1"): `StyleSheet.outline` goes on past ten
+levels, ten more per further list (`outlineLists`, `withOutlineList`, at most eight); `numLevel` 11 is
+the first level of the first one. Chains, resets and the caption's chapter are relative to the list
+(`listBase`). Its style has `Style.numLevel` and no `outlineLevel` (`headingOf` gives both); the Chapters
+tab edits the first list only. DOCX: one `w:abstractNum` per list, further only if heading styles name it.
+ODT: a `text:list-style` named by the style (`listName`), each heading in a `text:list`: outside one
+LibreOffice shows no number, so it reads as 0; the list the built-in heading styles name is the chapters'.
 
 **Digits below another format** (`w:isLgl`, LibreOffice's `loext:is-legal`: "Article I." over "1.1"):
 an outline level carries `legal`; a list's `multilevel` chain counts in digits anyway, so its top list
