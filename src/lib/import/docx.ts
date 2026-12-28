@@ -59,7 +59,7 @@ import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } 
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { bytesToBase64, imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { groupJson, memberJson } from '../utils/frameGroups';
-import { parseImportXml } from './importLimits';
+import { cellSpan, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -6123,6 +6123,11 @@ function floatTableWidthCm(tbl: Element, contentCm: number): number | null {
   return twip > 0 ? twipToCm(twip) : null;
 }
 
+const gridSpan = (tcPr: Element | null): number => cellSpan(fc(tcPr, 'gridSpan')?.getAttributeNS(W, 'val'));
+// w:gridBefore/w:gridAfter: grid columns a row leaves without a cell.
+const gridSkip = (tr: Element, side: 'gridBefore' | 'gridAfter'): number =>
+  Math.max(0, Math.min(IMPORT_LIMITS.tableSpan, intAttr(fc(fc(tr, 'trPr'), side), W, 'val') ?? 0));
+
 // The grid's column widths in twips, null without a grid. A column it gives none (w:w is 0
 // then, ECMA-376 17.4.16) takes the widest w:tcW in it, as a fixed layout does
 // (17.18.87); what no cell states either shares the rest of the table.
@@ -6135,9 +6140,9 @@ function gridWeights(tbl: Element, contentCm: number): number[] | null {
   const stated: { col: number; span: number; w: number }[] = [];
   let count = cols.length;
   for (const tr of fcAll(tbl, 'tr')) {
-    let col = intAttr(fc(fc(tr, 'trPr'), 'gridBefore'), W, 'val') ?? 0;
+    let col = gridSkip(tr, 'gridBefore');
     for (const tc of fcAll(tr, 'tc')) {
-      const tcPr = fc(tc, 'tcPr'), tcW = fc(tcPr, 'tcW'), span = intAttr(fc(tcPr, 'gridSpan'), W, 'val') ?? 1;
+      const tcPr = fc(tc, 'tcPr'), tcW = fc(tcPr, 'tcW'), span = gridSpan(tcPr);
       const share = tblWidthFraction(tcW);
       const w = share != null ? share * total : tcW && (tcW.getAttributeNS(W, 'type') ?? 'dxa') === 'dxa' ? intAttr(tcW, W, 'w') ?? 0 : 0;
       if (w > 0) stated.push({ col, span, w });
@@ -6265,10 +6270,8 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
   const look = docxTableLook(fc(tbl, 'tblPr'));
   const regStyle = !conds.size && named ? builtinTableStyles()[named] : undefined;
   const regLook = parseTableLook(look);
-  // w:gridBefore/w:gridAfter: grid columns a row leaves without a cell.
-  const gridSkip = (tr: Element, side: 'gridBefore' | 'gridAfter') => intAttr(fc(fc(tr, 'trPr'), side), W, 'val') ?? 0;
   const gridCols = useWeights?.length
-    ?? Math.max(1, ...trs.map((tr) => fcAll(tr, 'tc').reduce((n, tc) => n + (intAttr(fc(fc(tc, 'tcPr'), 'gridSpan'), W, 'val') ?? 1),
+    ?? Math.max(1, ...trs.map((tr) => fcAll(tr, 'tc').reduce((n, tc) => n + gridSpan(fc(tc, 'tcPr')),
       gridSkip(tr, 'gridBefore') + gridSkip(tr, 'gridAfter'))));
   // Where a row has no cell nothing is drawn: an empty cell without borders stands in, so
   // the grid stays rectangular without a normalizer adding a bordered one.
@@ -6292,11 +6295,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     const lead = Math.min(gridSkip(tr, 'gridBefore'), gridCols - 1);
     // A row's first and last cell take the table's left and right border, where
     // w:gridBefore/w:gridAfter leave grid columns empty too (probed in LibreOffice).
-    const rowCols = fcAll(tr, 'tc').reduce((n, tc) => n + (intAttr(fc(fc(tc, 'tcPr'), 'gridSpan'), W, 'val') ?? 1), lead);
+    const rowCols = fcAll(tr, 'tc').reduce((n, tc) => n + gridSpan(fc(tc, 'tcPr')), lead);
     let col = lead;
     for (const tc of fcAll(tr, 'tc')) {
       const tcPr = fc(tc, 'tcPr');
-      const colspan = intAttr(fc(tcPr, 'gridSpan'), W, 'val') ?? 1;
+      const colspan = gridSpan(tcPr);
       const vMergeEl = fc(tcPr, 'vMerge');
       const vMerge = vMergeEl ? wVal(vMergeEl) ?? 'continue' : null;
       if (vMerge && vMerge !== 'restart') {

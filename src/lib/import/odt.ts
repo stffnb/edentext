@@ -52,7 +52,7 @@ import { isPresetName, presetAdjust } from '../utils/shapePresets';
 import type { DrawingMlPreset } from '../utils/shapes';
 import { imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { dissolveGroup, groupJson, memberJson } from '../utils/frameGroups';
-import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
+import { boundedInt, cellSpan, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { astToLatex } from '../math/latex';
 import { parseMathml } from '../math/mathml';
 import { formulaTextMode, readFormulaFonts } from '../math/formulaFonts';
@@ -5800,7 +5800,7 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
       const rep = Math.min(256, parseInt(c.getAttributeNS(NS.table, 'number-columns-repeated') ?? '1', 10) || 1);
       if (c.localName === 'covered-table-cell') gridCols += rep;
       else if (c.localName === 'table-cell') {
-        gridCols += rep * (parseInt(c.getAttributeNS(NS.table, 'number-columns-spanned') ?? '1', 10) || 1);
+        gridCols += rep * cellSpan(c.getAttributeNS(NS.table, 'number-columns-spanned'));
       }
     }
   }
@@ -5833,8 +5833,8 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
       }
       if (cellEl.localName !== 'table-cell') continue;
 
-      const colspan = parseInt(cellEl.getAttributeNS(NS.table, 'number-columns-spanned') ?? '1', 10) || 1;
-      const rowspan = parseInt(cellEl.getAttributeNS(NS.table, 'number-rows-spanned') ?? '1', 10) || 1;
+      const colspan = cellSpan(cellEl.getAttributeNS(NS.table, 'number-columns-spanned'));
+      const rowspan = cellSpan(cellEl.getAttributeNS(NS.table, 'number-rows-spanned'));
       const cellStyleName = cellEl.getAttributeNS(NS.table, 'style-name');
       // ODF has no table-level cell margin: it sits on each cell's style, and fo:padding
       // defaults to 0, so a side nobody declares really is zero — left open, the cell
@@ -6144,7 +6144,7 @@ function odfControl(e: Element): Record<string, unknown> | null {
       const value = li.getAttributeNS(NS.loext, 'value') ?? '';
       items.push({ display: display || value, value: value || display });
     } else if (c.nodeType === 1 && (c as Element).localName === 's') {
-      shown += ' '.repeat(Number((c as Element).getAttributeNS(NS.text, 'c')) || 1);
+      shown += ' '.repeat(boundedInt((c as Element).getAttributeNS(NS.text, 'c'), 1, IMPORT_LIMITS.textRunChars) ?? 1);
     } else {
       shown += c.textContent ?? '';
     }

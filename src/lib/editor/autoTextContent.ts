@@ -7,6 +7,7 @@ import { createNodeFromContent, type Editor, type JSONContent } from '@tiptap/co
 import { DOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode, type ResolvedPos, type Schema } from '@tiptap/pm/model';
 import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import * as pmView from '@tiptap/pm/view';
+import { cellSpan } from '../import/importLimits';
 import { repairContent } from '../import/repairNode';
 import type { AutoTextContent } from '../storage/autoText';
 import { mapSrcs, storedImagesOf, withHeldImages } from '../storage/imageStore';
@@ -83,13 +84,8 @@ export async function autoTextFromClip(editor: Editor, item: { html: string; tex
   return slice && keepable(slice, editor.schema);
 }
 
-// A table lays out a slot for every column a cell spans, so an absurd span would hang the
-// editor: no more than HTML allows a cell.
-const MAX_SPAN = 1000;
-function boundedSpans(attrs: Record<string, unknown>): Record<string, unknown> {
-  const over = ['colspan', 'rowspan'].filter((k) => k in attrs && !(Number(attrs[k]) <= MAX_SPAN));
-  return over.length ? { ...attrs, ...Object.fromEntries(over.map((k) => [k, Number(attrs[k]) > MAX_SPAN ? MAX_SPAN : 1])) } : attrs;
-}
+const boundedSpans = (attrs: Record<string, unknown>): Record<string, unknown> =>
+  ({ ...attrs, ...Object.fromEntries(['colspan', 'rowspan'].filter((k) => k in attrs).map((k) => [k, cellSpan(attrs[k])])) });
 
 // What the schema knows of `nodes`; an unknown node leaves its children.
 function known(nodes: unknown, schema: Schema, depth = 0): JSONContent[] {

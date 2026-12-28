@@ -14,6 +14,28 @@ import { docxOf } from '../docxFixture';
 
 type N = any;
 
+// The editor lays out a slot for every column a cell spans; unbounded, one cell of a
+// broken file takes all of the tab's memory.
+describe('a span beyond any real table', () => {
+  const HUGE = '50000000';
+  const odt = (cell: string) => zipSync({ 'content.xml': strToU8(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:text><table:table><table:table-row><table:table-cell ${cell}><text:p>x</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>`) });
+  const docx = (trPr: string, tcPr: string) => docxOf(`<w:tbl><w:tr><w:trPr>${trPr}</w:trPr><w:tc><w:tcPr>${tcPr}</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`);
+  it.each<[string, () => N]>([
+    ['ODT columns', () => importOdt(odt(`table:number-columns-spanned="${HUGE}" table:number-rows-spanned="${HUGE}"`)).content],
+    ['DOCX w:gridSpan', () => importDocx(docx('', `<w:gridSpan w:val="${HUGE}"/>`)).content],
+    ['DOCX w:gridAfter', () => importDocx(docx(`<w:gridAfter w:val="${HUGE}"/>`, '')).content],
+    ['DOCX w:gridBefore', () => importDocx(docx(`<w:gridBefore w:val="${HUGE}"/>`, '')).content],
+    ['pasted HTML', () => `<table><tr><td colspan="${HUGE}" rowspan="-1">x</td></tr></table>`],
+  ])('is cut to 1000: %s', (_name, content) => {
+    const editor = new Editor({ extensions, content: content() });
+    editor.state.doc.descendants((n) => {
+      if (n.type.name !== 'tableCell') return;
+      for (const span of ['colspan', 'rowspan']) { expect(n.attrs[span]).toBeGreaterThan(0); expect(n.attrs[span]).toBeLessThanOrEqual(1000); }
+    });
+    expect(editor.getText()).toContain('x');
+  });
+});
+
 // table:align="margins" is a table stretched between the text margins. Its style:width is
 // the width the producing page had, so deriving a margin from it against ours would leave
 // the table narrow.

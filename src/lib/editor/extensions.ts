@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import './decorationLookup';
-import type { CommandProps, Editor } from '@tiptap/core';
+import type { Attributes, CommandProps, Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -32,6 +32,7 @@ import ListItem from '@tiptap/extension-list-item';
 import { ListMarker } from './extensions/listMarker';
 import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
+import { cellSpan } from '../import/importLimits';
 import { tableRepair } from './extensions/tableRepair';
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, CellSelection, deleteCellSelection } from '@tiptap/pm/tables';
 import { CoreFormats, onTableParts, wholeColumns, wholeColumnsPlugin, withFormatsOverParts } from './extensions/tableParts';
@@ -204,6 +205,10 @@ const CELL_CONTENT = '(paragraph | heading | bulletList | orderedList | table)+'
 // An item opening with a sub-list is ODF's item without a paragraph of its own: no label,
 // no count — what a list continued past a table opens with below its first level.
 const LIST_ITEM_CONTENT = '(paragraph | heading | bulletList | orderedList) (paragraph | heading | bulletList | orderedList)*';
+
+const boundedSpans = (own: Attributes = {}): Attributes => ({
+  ...own, ...Object.fromEntries(['colspan', 'rowspan'].map((k) => [k, { ...own[k], parseHTML: (el: HTMLElement) => cellSpan(el.getAttribute(k)) }])),
+});
 
 export const extensions = [
   CoreFormats,
@@ -536,8 +541,8 @@ export const extensions = [
   }).configure({ resizable: false, View: TableView, allowTableNodeSelection: true }),
   ResizableTableRow,
   // A cell holds what both exporters can write into one, a nested table included.
-  TableHeader.extend({ content: CELL_CONTENT }),
-  TableCell.extend({ content: CELL_CONTENT }),
+  TableHeader.extend({ content: CELL_CONTENT, addAttributes() { return boundedSpans(this.parent?.()); } }),
+  TableCell.extend({ content: CELL_CONTENT, addAttributes() { return boundedSpans(this.parent?.()); } }),
   TableColumnResize,
   TableRowResize,
   // "Split Cells…" (N×M); merge uses extension-table's built-in mergeCells.

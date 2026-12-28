@@ -71,6 +71,13 @@ export function boundedInt(value: string | null | undefined, min: number, max: n
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 
+/** The columns or rows a cell spans as a file or a paste states it: the editor lays out a
+ *  slot for each, so an absurd number would take all memory. */
+export const cellSpan = (value: unknown): number => {
+  const n = parseInt(String(value ?? ''), 10);
+  return n > 0 ? Math.min(n, IMPORT_LIMITS.tableSpan) : 1;
+};
+
 const TAG_END = /"[^"]*"|'[^']*'|>/g;
 
 export function parseImportXml(xml: string, format: 'odt' | 'docx'): Document {
