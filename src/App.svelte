@@ -129,6 +129,7 @@
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
   import { askComposer } from './lib/components/CommentComposer.svelte';
+  import { draftPlace, keepCommentTexts, setDraftPlace } from './lib/storage/commentDrafts.svelte';
   import CommentsPane from './lib/components/CommentsPane.svelte';
   import ChatPane from './lib/components/ChatPane.svelte';
   import { chatMentions, chatOpen, chatUnread, setChatOpen } from './lib/collab/chat.svelte';
@@ -161,7 +162,7 @@
   import { bindDictation, dictationAvailable, stopDictation, toggleDictation } from './lib/dictation/session.svelte';
   import DictationConsent from './lib/components/DictationConsent.svelte';
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
-  import { commentDraft, commentIdAt, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
+  import { commentDraft, commentIdAt, comments, findDraftPlace, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
@@ -1518,6 +1519,8 @@
     documentHasFile = false;
     cleanFromFile = false;
     setMacros(null);
+    setDraftPlace(null);
+    keepCommentTexts(new Set());
     docPassword = null;
     passwordLost = false;
     lossNoticed = false;
@@ -2072,6 +2075,23 @@
     editor.commands.startCommentDraft();
     askComposer(fresh);
   }
+
+  // A comment being written survives a reload: taken up once, then its place is followed.
+  let draftsTaken = false;
+  $effect(() => {
+    if (tick < 0 || !editor) return;
+    const ed = editor;
+    untrack(() => {
+      if (!draftsTaken) {
+        draftsTaken = true;
+        keepCommentTexts(new Set(comments(ed.state.doc).map((c) => c.id)));
+        const place = draftPlace();
+        const at = place && showComments() ? findDraftPlace(ed.state.doc, place) : null;
+        if (at) ed.commands.startCommentDraft(at);
+      }
+      setDraftPlace(commentDraft(ed.state));
+    });
+  });
 
   // The page grid has no balloons: a card being written needs the pane there.
   let draftInPane = $derived.by(() => tick >= 0 && !!editor && gridColumns > 1 && !!commentDraft(editor.state));

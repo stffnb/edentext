@@ -14,6 +14,7 @@
   import { authorColor, authorInk } from '../editor/authorColors';
   import { autosize, isSubmitKey } from '../utils/autosize';
   import MentionSuggest from './MentionSuggest.svelte';
+  import { answerKey, commentText, dropCommentTexts, editKey, replyKey, setCommentText } from '../storage/commentDrafts.svelte';
 
   // One comment thread as both reviewing views show it: its quote, text, answers and a reply
   // box, with resolve, edit and remove in the head. Shared by the pane and the balloon; its
@@ -29,67 +30,83 @@
     compact?: boolean;
   } = $props();
 
-  let editing = $state(false);
-  let draft = $state('');
-  let replying = $state(false);
-  let reply = $state('');
+  // What is being written lives in the draft store, so a box is open where it holds a text.
+  let draft = $derived(commentText(editKey(c.id)) ?? '');
+  let editing = $derived(commentText(editKey(c.id)) !== undefined);
+  let reply = $derived(commentText(replyKey(c.id)) ?? '');
+  let replying = $derived(commentText(replyKey(c.id)) !== undefined);
   let replyBox = $state<HTMLTextAreaElement | null>(null);
   // The answer being rewritten, by its place in the thread; -1 for none.
-  let editingReply = $state(-1);
-  let replyDraft = $state('');
+  let editingReply = $derived(c.replies.findIndex((_, i) => commentText(answerKey(c.id, i)) !== undefined));
+  let replyDraft = $derived(commentText(answerKey(c.id, editingReply)) ?? '');
+  // A box opened here takes the keys; one from before a reload, or of the other view, does not.
+  let opened = false;
   // Anything being done in the card shows all of it; a resolved one not in use only its
   // head and first line, as both word processors fold a handled comment.
   let full = $derived(!compact || editing || replying || editingReply >= 0);
   let folded = $derived(!full && c.resolved);
 
   function toggleEdit() {
-    draft = c.text;
-    editing = !editing;
-    editingReply = -1;
+    const text = editing ? null : c.text;
+    closeEdits();
+    opened = text !== null;
+    setCommentText(editKey(c.id), text);
+  }
+
+  function closeEdits() {
+    setCommentText(editKey(c.id), null);
+    if (editingReply >= 0) setCommentText(answerKey(c.id, editingReply), null);
+  }
+
+  async function openReply() {
+    if (!(await ensureUserName())) return;
+    opened = true;
+    setCommentText(replyKey(c.id), '');
   }
 
   function toggleReplyEdit(i: number) {
-    replyDraft = c.replies[i]?.text ?? '';
-    editingReply = editingReply === i ? -1 : i;
-    editing = false;
+    const text = editingReply === i ? null : c.replies[i]?.text ?? '';
+    closeEdits();
+    opened = text !== null;
+    setCommentText(answerKey(c.id, i), text);
   }
 
   function commitReply() {
-    if (editor) { editor.chain().editCommentReply(c.id, editingReply, replyDraft).run(); focusInPlace(editor.view); }
-    editingReply = -1;
+    const [index, text] = [editingReply, replyDraft];
+    closeEdits();
+    if (editor) { editor.chain().editCommentReply(c.id, index, text).run(); focusInPlace(editor.view); }
   }
 
   function removeReply(i: number) {
+    closeEdits();
     if (editor) { editor.chain().removeCommentReply(c.id, i).run(); focusInPlace(editor.view); }
-    editingReply = -1;
   }
 
   // Leaving the card's box without a change hands the keys back to the text, as a change does.
   function stopEditing() {
-    editing = false;
-    replying = false;
-    editingReply = -1;
-    reply = '';
+    dropCommentTexts(c.id);
     if (editor) focusInPlace(editor.view);
   }
 
   function commit() {
-    if (editor) { editor.chain().updateComment(c.id, { text: draft.trim() }).run(); focusInPlace(editor.view); }
-    editing = false;
+    const text = draft.trim();
+    closeEdits();
+    if (editor) { editor.chain().updateComment(c.id, { text }).run(); focusInPlace(editor.view); }
   }
 
   function sendReply() {
-    if (!reply.trim()) return;
-    if (editor) { editor.chain().replyToComment(c.id, { author, text: reply }).run(); focusInPlace(editor.view); }
-    if (aiEnabled() && mentionsAi(reply)) window.dispatchEvent(new CustomEvent(AI_COMMENT_EVENT, { detail: { id: c.id } }));
-    reply = '';
-    replying = false;
+    const text = reply;
+    if (!text.trim()) return;
+    setCommentText(replyKey(c.id), null);
+    if (editor) { editor.chain().replyToComment(c.id, { author, text }).run(); focusInPlace(editor.view); }
+    if (aiEnabled() && mentionsAi(text)) window.dispatchEvent(new CustomEvent(AI_COMMENT_EVENT, { detail: { id: c.id } }));
   }
 
   // The stored ISO date, in the reader's locale — an imported file may carry any format.
 
   function focus(node: HTMLTextAreaElement) {
-    node.focus();
+    if (opened) node.focus();
+    opened = false;
   }
 </script>
 
@@ -135,7 +152,7 @@
     rows="2"
     use:focus
     use:autosize={draft}
-    bind:value={draft}
+    bind:value={() => draft, (v) => setCommentText(editKey(c.id), v)}
     onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commit(); }}
   ></textarea>
   <div class="actions">
@@ -176,7 +193,7 @@
           rows="1"
           use:focus
           use:autosize={replyDraft}
-          bind:value={replyDraft}
+          bind:value={() => replyDraft, (v) => setCommentText(answerKey(c.id, i), v)}
           onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commitReply(); }}
         ></textarea>
         <div class="actions">
@@ -208,7 +225,7 @@
     use:focus
     use:autosize={reply}
     bind:this={replyBox}
-    bind:value={reply}
+    bind:value={() => reply, (v) => setCommentText(replyKey(c.id), v)}
     placeholder={t().comments.reply}
     onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) sendReply(); }}
   ></textarea>
@@ -219,7 +236,7 @@
   </div>
 {:else if !editing && editingReply < 0 && !folded && !editsHeld(true)}
   <div class="actions">
-    <button onclick={async () => (replying = await ensureUserName())}>{t().comments.reply}</button>
+    <button onclick={openReply}>{t().comments.reply}</button>
   </div>
 {/if}
 

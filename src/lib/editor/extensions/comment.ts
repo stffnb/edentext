@@ -56,6 +56,27 @@ export function commentDraft(state: EditorState): CommentDraft | null {
   return sel ? { from: sel.from, to: sel.to, quote: state.doc.textBetween(sel.from, sel.to, ' ', ' ') } : null;
 }
 
+/** Where a stored draft's text is now: at its place, else the nearest same text, else the block there. */
+export function findDraftPlace(doc: PMNode, { from, to, quote }: CommentDraft): { from: number; to: number } | null {
+  const size = doc.content.size;
+  if (from < to && to <= size && doc.textBetween(from, to, ' ', ' ') === quote
+    && doc.resolve(from).parent.inlineContent && doc.resolve(to).parent.inlineContent) return { from, to };
+  let best: { from: number; to: number } | null = null;
+  if (quote) doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const text = node.textBetween(0, node.content.size, ' ', ' ');
+    for (let i = text.indexOf(quote); i >= 0; i = text.indexOf(quote, i + 1)) {
+      const at = pos + 1 + i;
+      if ((!best || Math.abs(at - from) < Math.abs(best.from - from)) && at + quote.length <= size
+        && doc.textBetween(at, at + quote.length, ' ', ' ') === quote) best = { from: at, to: at + quote.length };
+    }
+    return true;
+  });
+  if (best) return best;
+  const { $from } = TextSelection.near(doc.resolve(Math.max(0, Math.min(from, size))));
+  return $from.parent.content.size ? { from: $from.start(), to: $from.end() } : null;
+}
+
 function commentMarks(marks: readonly PMMark[]): PMMark[] {
   return marks.filter((m) => m.type.name === 'comment' && typeof m.attrs.id === 'string' && m.attrs.id);
 }
@@ -214,8 +235,8 @@ declare module '@tiptap/core' {
       resolveComments: (ids: string[], resolved: boolean) => ReturnType;
       /** Takes these comments off their text as one step. */
       removeComments: (ids: string[]) => ReturnType;
-      /** Opens a comment on the selection, else the caret's word, for writing; nothing changes in the document. */
-      startCommentDraft: () => ReturnType;
+      /** Opens a comment on the selection, else the caret's word, for writing; nothing changes in the document. `at` leaves the selection alone. */
+      startCommentDraft: (at?: { from: number; to: number }) => ReturnType;
       cancelCommentDraft: () => ReturnType;
       /** Comments the text the draft was opened on, which has followed every edit since. */
       submitCommentDraft: (opts: { author: string; text: string }) => ReturnType;
@@ -354,8 +375,12 @@ export const Comment = Mark.create({
         },
       // At a bare caret the word it stands in or touches is commented, and selected.
       startCommentDraft:
-        () =>
+        (at) =>
         ({ tr, state, dispatch }) => {
+          if (at) {
+            if (dispatch) tr.setMeta(draftKey, TextSelection.create(state.doc, at.from, at.to).getBookmark());
+            return true;
+          }
           let sel = state.selection;
           if (sel.empty) {
             const word = wordRangeAt(state, sel.from);

@@ -1,14 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts" module>
+  import { commentText, NEW_COMMENT, setCommentText } from '../storage/commentDrafts.svelte';
+
   // Module-level: the card remounts when comments move between margin and pane, and the
-  // two panes of a split view each show one.
-  let text = $state('');
+  // two panes of a split view each show one. Zero: a draft from before a reload, which leaves
+  // the focus alone.
   let asked = $state(0);
 
   /** Brings the box to the writer; a fresh comment starts empty. */
   export function askComposer(fresh: boolean): void {
-    if (fresh) text = '';
+    if (fresh) setCommentText(NEW_COMMENT, '');
     asked++;
   }
 </script>
@@ -37,10 +39,10 @@
 
   const moment = formatMoment(new Date().toISOString());
   let box = $state<HTMLTextAreaElement | null>(null);
+  const text = $derived(commentText(NEW_COMMENT) ?? '');
 
   $effect(() => {
-    void asked;
-    if (untrack(() => takeFocus)) box?.focus();
+    if (asked && untrack(() => takeFocus)) box?.focus();
   });
 
   function cancel() {
@@ -64,7 +66,7 @@
   rows="3"
   bind:this={box}
   use:autosize={text}
-  bind:value={text}
+  bind:value={() => text, (v) => setCommentText(NEW_COMMENT, v)}
   aria-label={t().comments.prompt}
   onkeydown={(e) => { if (e.key === 'Escape') cancel(); else if (isSubmitKey(e)) add(); }}
 ></textarea>

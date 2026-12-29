@@ -54,6 +54,8 @@ export async function phoneSafety(browser, port, check, pageErrors) {
     const alt = await page.evaluate((b) => { let a; document.querySelector(b).editor.state.doc.descendants((n) => { a ??= n.attrs.alt || undefined; }); return a; }, BODY);
     check(alt === 'A red square', `phone, an alternative text just written outlives a killed tab (${alt})`);
 
+    await commentDrafts(page, check);
+
     // Put away and brought back, the page goes on as it was.
     await setDoc(page, { type: 'doc', content: [p()] }, 1);
     k = await phoneKeyboard(page);
@@ -80,6 +82,46 @@ export async function phoneSafety(browser, port, check, pageErrors) {
     const got = (await lines(page)).join();
     check(!page.dialogs.length && got.includes('Eins zwei'), `phone, an app put away while it opened starts without a question (${got}; ${page.dialogs})`);
   } finally { await context.close(); }
+}
+
+// A comment and a reply not posted yet are open again after a reload, and gone once posted.
+async function commentDrafts(page, check) {
+  const cmd = (name, ...args) => page.evaluate(([b, name, args]) => document.querySelector(b).editor.commands[name](...args), [BODY, name, args]);
+  const reload = async () => { await hide(page); await killAndRestore(page); };
+  const texts = () => page.evaluate((b) => {
+    const out = [];
+    document.querySelector(b).editor.state.doc.descendants((n) => { for (const m of n.marks) if (m.type.name === 'comment') out.push([n.text, m.attrs.text, ...m.attrs.replies.map((r) => r.text)].join(':')); });
+    return out.join();
+  }, BODY);
+  const box = page.locator('.balloon textarea, .comments-pane textarea');
+  const shown = async () => Promise.all((await box.all()).map((b) => b.inputValue()));
+  await page.evaluate(() => localStorage.setItem('edentext-user-name', 'Ada'));
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+
+  await setDoc(page, { type: 'doc', content: [p({ type: 'text', text: 'one two three' })] });
+  await cmd('setTextSelection', { from: 5, to: 8 });
+  await page.evaluate(() => { const b = document.querySelector('[data-cmd="comment"]'); b?.click(); });
+  if (!(await box.count())) await page.keyboard.press('ControlOrMeta+Alt+M');
+  await box.first().fill('why two?');
+  // Text put in before it moves the place along.
+  await cmd('insertContentAt', 1, 'zero ');
+  await reload();
+  check((await shown())[0] === 'why two?', `phone, a comment being written outlives a killed tab (${await shown()})`);
+  if (!(await box.count())) return;
+  await page.locator('.actions .primary:visible').first().click();
+  check(await texts() === 'two:why two?', `phone, the comment taken up lands on its text (${await texts()})`);
+  await reload();
+  check(!(await box.count()), `phone, a posted comment leaves no draft (${await shown()})`);
+
+  await page.locator('.balloon .actions button, .comments-pane .actions button').first().click();
+  await box.first().fill('because');
+  await reload();
+  check((await shown())[0] === 'because', `phone, a reply being written outlives a killed tab (${await shown()})`);
+  if (!(await box.count())) return;
+  await page.locator('.actions .primary:visible').first().click();
+  await reload();
+  check(await texts() === 'two:why two?:because' && !(await box.count()), `phone, the reply is posted once and leaves no draft (${await texts()}; ${await shown()})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

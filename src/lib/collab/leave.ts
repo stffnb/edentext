@@ -16,8 +16,8 @@ import type { Parts } from '../storage/snapshots';
 /** Set right before a reload the reader chose, so the unload warning stays out of it. */
 export const unload = { quiet: false };
 
-// Not a document's own: a broken or half-loaded copy, what the storage refused, and the file a joiner never had.
-const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-behind', 'edentext-doc-file']);
+// Not a document's own: a broken or half-loaded copy, what the storage refused, a comment still being written, and the file a joiner never had.
+const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-behind', 'edentext-doc-file', 'edentext-comment-drafts']);
 
 /** Stores the open document, its stores, pictures (held ones too) and fonts as a new document for this tab. */
 export function keepSessionCopy(editor: Editor): Promise<boolean> {
