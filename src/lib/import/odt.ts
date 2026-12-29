@@ -2976,7 +2976,7 @@ function lineSpacing(lh: string | undefined): string | null {
   if (!lh || lh === 'normal') return null;
   if (lh.endsWith('%')) {
     const p = parseFloat(lh);
-    return Number.isFinite(p) ? String(Math.round(p) / 100) : null;
+    return p >= 0 ? String(Math.round(p) / 100) : null;
   }
   const pt = lengthToPt(lh);
   return pt != null && pt > 0 ? `${snapPt(pt)}pt` : null;

@@ -2107,7 +2107,7 @@ function tocLevelStyles(ctx: Ctx, maxLevel: number, kind: IndexKind = 'toc'): (s
 // "auto", a fixed height in pt under "exact", a least one under "atLeast".
 function lineSpacing(line: number | null, rule: string | null): string | null {
   if (line == null) return null;
-  if (!rule || rule === 'auto') return String(round2(line / 240));
+  if (!rule || rule === 'auto') return line < 0 ? null : String(round2(line / 240));
   if (rule === 'atLeast') return line > 0 ? atLeastValue(snapPt(twipToPt(line))) : '1';
   return rule === 'exact' && line > 0 ? `${snapPt(twipToPt(line))}pt` : null;
 }
@@ -6271,7 +6271,7 @@ function gridWeights(tbl: Element, contentCm: number): number[] | null {
       if (w > 0) stated.push({ col, span, w });
       col += span;
     }
-    if (!cols.length) count = Math.max(count, col + (intAttr(fc(fc(tr, 'trPr'), 'gridAfter'), W, 'val') ?? 0));
+    if (!cols.length) count = Math.max(count, col + gridSkip(tr, 'gridAfter'));
   }
   if (!stated.length) return cols.length ? cols.map((w) => w || 1) : null;
   const out = Array.from({ length: count }, (_, i) => cols[i] ?? 0);

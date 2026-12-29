@@ -3,6 +3,7 @@
 import { docKey, docStore } from './docScope';
 import { normalizeColor } from '../utils/color';
 import { carriedFormat } from '../utils/docxLevel';
+import { MAX_NUMBER } from '../utils/orderedListTypes';
 
 const KEY = docKey('edentext-notes');
 
@@ -100,7 +101,7 @@ export const ODF_CHICAGO = '*, \u2020, \u2021, \u00a7, **, \u2020\u2020, ...';
 
 // The n-th (1-based) mark of the symbol sequence: *, †, ‡, §, **, ††, ‡‡, §§, ***, …
 export function chicagoMark(n: number): string {
-  if (n < 1) return String(n);
+  if (n < 1 || n > MAX_NUMBER) return String(n);
   return CHICAGO[(n - 1) % 4].repeat(Math.floor((n - 1) / 4) + 1);
 }
 

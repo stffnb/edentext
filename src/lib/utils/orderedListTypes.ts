@@ -284,6 +284,9 @@ export function effectiveOrderedDefAt(key: string | null | undefined, cycle: Ord
   return orderedTypeDef(key ?? defaultOrderedTypeAt(cycle));
 }
 
+/** Letters and marks grow with the number; past the largest a DOCX list counts to, digits stand. */
+export const MAX_NUMBER = 32767;
+
 function toRoman(n: number): string {
   const map: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
   let s = '';
@@ -439,6 +442,7 @@ export function storedListJson<T>(json: T): T {
 // The ordinal body an item renders for a num-format (no suffix): 3/'a' → "c".
 
 export function formatOrdinal(n: number, numFormat: OrderedTypeDef['numFormat']): string {
+  if (numFormat && n > MAX_NUMBER) return String(n);
   switch (numFormat) {
     case '': return '';
     case 'a': return toLetters(n, LATIN);
