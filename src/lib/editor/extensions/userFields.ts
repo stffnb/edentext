@@ -7,7 +7,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { LINES_CHANGED, mergeColumns, shownRecord } from './mergeField';
-import { NO_MERGE_SOURCE, bindColumns, columnsOfOdf, conditionHolds, conditionVars, docVariableInstr, formatCondition, parseCondition, readsColumn, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
+import { NO_MERGE_SOURCE, bindColumns, columnParts, columnsOfOdf, conditionColumns, conditionHolds, conditionVars, docVariableInstr, fieldToken, formatCondition, odfColumn, parseCondition, readsColumn, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
 
 // User variables (LibreOffice's user fields, Word's document variables) and the fields
 // reading them: `variableField` shows a variable's value, `conditionalText` one of two
@@ -51,13 +51,30 @@ const holds = (c: Condition, vars: ReadonlyMap<string, string>): boolean => cond
 export function conditionalResult(attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): string {
   const c = conditionOf(attrs.condition, vars);
   if (!c) return String(attrs.text ?? '');
-  return String((holds(c, vars) ? attrs.then : attrs.else) ?? '');
+  return withColumns(attrs, holds(c, vars));
 }
 
-/** What conditional text shows by the mail merge's record; null where it reads no column. */
+// The text the condition chose, its columns as the record shown has them, else their names.
+const withColumns = (attrs: Record<string, unknown>, held: boolean): string =>
+  columnParts(String((held ? attrs.then : attrs.else) ?? ''), attrs.columns as string[] | null)
+    .map((p) => (typeof p === 'string' ? p : shownRecord()?.get(p.column.toLowerCase()) ?? fieldToken(p.column))).join('');
+
+/** What conditional text shows by the mail merge's record; null where neither its condition nor its texts read a column. */
 export function columnOutcome(attrs: Record<string, unknown>): string | null {
   const c = conditionOf(attrs.condition, current);
-  return c && readsColumn(c) ? String((holds(c, current) ? attrs.then : attrs.else) ?? '') : null;
+  return c && (readsColumn(c) || (attrs.columns as string[] | null)?.length) ? withColumns(attrs, holds(c, current)) : null;
+}
+
+// The columns two typed texts name as «Column»: the source's, the condition's and those the
+// field had. With no source open, a condition over a column makes any such name one.
+function namedColumns(a: { condition: string; then: string; else: string; columns?: string[] | null }): string[] | null {
+  const c = parseCondition(a.condition);
+  const own = c ? conditionColumns(c) : [];
+  const typed = [...`${a.then} ${a.else}`.matchAll(/«(\S|\S[^»]*\S)»/g)].map((m) => m[1]);
+  const known = [...mergeColumns(), ...own, ...(a.columns ?? []), ...(own.length && !mergeColumns().length ? typed : [])];
+  const byName = new Map(known.reverse().map((n) => [fieldToken(n).toLowerCase(), n]));
+  const named = [a.then, a.else].flatMap((t) => columnParts(t, [...byName.values()])).flatMap((p) => (typeof p === 'string' ? [] : [p.column]));
+  return named.length ? [...new Set(named)] : null;
 }
 export const shownVariables = (): ReadonlyMap<string, string> => current;
 
@@ -70,6 +87,10 @@ export function setVariables(list: UserVariable[] | undefined, editor?: Editor |
   refreshUserFields(editor);
 }
 
+const jsonNames = (v: string | null | undefined): string[] | null => {
+  try { const a: unknown = JSON.parse(v ?? 'null'); return Array.isArray(a) && a.every((n) => typeof n === 'string') ? a : null; } catch { return null; }
+};
+
 export function refreshUserFields(editor?: Editor | null): void {
   if (typeof document === 'undefined') return;
   let changed = false;
@@ -77,7 +98,7 @@ export function refreshUserFields(editor?: Editor | null): void {
     const d = el.dataset;
     const text = d.variableField !== undefined
       ? variableText({ name: d.variableField, text: el.textContent ?? '' })
-      : conditionalResult({ condition: d.conditionalText, then: d.then ?? '', else: d.else ?? '', text: el.textContent ?? '' });
+      : conditionalResult({ condition: d.conditionalText, then: d.then ?? '', else: d.else ?? '', columns: jsonNames(d.columns), text: el.textContent ?? '' });
     if (el.textContent !== text) { el.textContent = text; changed = true; }
   }
   if (!editor || editor.isDestroyed) return;
@@ -170,13 +191,38 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
   }
   const c = conditionOf(a.condition, vars);
   const then = String(a.then ?? ''), otherwise = String(a.else ?? '');
+  const columns = a.columns as string[] | null | undefined;
   const held = !!c && conditionHolds(c, vars);
   const text = c ? (held ? then : otherwise) : String(a.text ?? '');
   if (!c) return text ? { type: 'text', text, ...marks } : null;
-  if (format === 'docx') return { type: 'foreignField', attrs: { format, code: nestedInstr(wordIfField(c, then, otherwise, vars, text)), text }, ...marks };
-  const code = `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf', table))}" text:string-value-if-true="${xmlEsc(then)}"`
-    + ` text:string-value-if-false="${xmlEsc(otherwise)}" text:current-value="${held}">${xmlEsc(text)}</text:conditional-text>`;
+  if (format === 'docx') return { type: 'foreignField', attrs: { format, code: nestedInstr(wordIfField(c, then, otherwise, vars, text, columns)), text }, ...marks };
+  // A text there is all words or one column, so a mixed one is several fields in a row.
+  const yes = columnParts(then, columns), no = columnParts(otherwise, columns);
+  const value = (p: typeof yes[number] | undefined) => (typeof p === 'object' ? odfColumn(`${table}.${p.column}`) : odfText(p ?? ''));
+  const shown = (p: typeof yes[number] | undefined) => (typeof p === 'object' ? fieldToken(p.column) : p ?? '');
+  const code = Array.from({ length: Math.max(1, yes.length, no.length) }, (_, i) =>
+    `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf', table))}" text:string-value-if-true="${xmlEsc(value(yes[i]))}"`
+    + ` text:string-value-if-false="${xmlEsc(value(no[i]))}" text:current-value="${held}">${xmlEsc(shown((held ? yes : no)[i]))}</text:conditional-text>`).join('');
   return { type: 'foreignField', attrs: { format, code, text }, ...marks };
+}
+
+// LibreOffice takes the quotes around a whole text off, so one that has its own gets a pair.
+const odfText = (v: string) => (/^".*"$/s.test(v) ? `"${v}"` : v);
+
+/** Conditional text in a row under one condition, a column in its texts → one field: what the ODF export splits. */
+export function joinConditionalTexts<T extends { type: string; attrs?: Record<string, unknown>; marks?: unknown }>(nodes: T[]): T[] {
+  const out: T[] = [];
+  for (const n of nodes) {
+    const last = out[out.length - 1], a = last?.attrs, b = n.attrs;
+    const same = n.type === 'conditionalText' && last?.type === n.type && a!.condition === b!.condition && (a!.source ?? b!.source) === (b!.source ?? a!.source)
+      && JSON.stringify(last.marks ?? []) === JSON.stringify(n.marks ?? []);
+    const columns = same ? [...new Set([...(a!.columns as string[] | null ?? []), ...(b!.columns as string[] | null ?? [])])] : [];
+    if (!columns.length) { out.push(n); continue; }
+    const both = (key: string) => `${a![key] ?? ''}${b![key] ?? ''}`;
+    const source = a!.source ?? b!.source;
+    out[out.length - 1] = { ...last, attrs: { ...a, then: both('then'), else: both('else'), text: both('text'), columns, ...(source ? { source } : {}) } };
+  }
+  return out;
 }
 
 export const isUserField = (type: string | undefined): boolean => type === 'variableField' || type === 'conditionalText' || type === 'hiddenParagraph';
@@ -229,7 +275,8 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     userFields: {
       insertVariableField: (name: string) => ReturnType;
-      insertConditionalText: (attrs: { condition: string; then: string; else: string }) => ReturnType;
+      /** A text names a column as «Column»; `columns` those it is to know besides the source's. */
+      insertConditionalText: (attrs: { condition: string; then: string; else: string; columns?: string[] | null }) => ReturnType;
       updateConditionalText: (pos: number, attrs: { condition: string; then: string; else: string }) => ReturnType;
       setHiddenParagraph: (condition: string | null) => ReturnType;
     };
@@ -325,6 +372,12 @@ export const ConditionalText = Node.create({
         parseHTML: (el) => el.getAttribute('data-else') ?? '',
         renderHTML: (attrs) => ({ 'data-else': attrs.else }),
       },
+      // The columns the two texts name as «Column»; other quoted words are just words.
+      columns: {
+        default: null,
+        parseHTML: (el) => jsonNames(el.getAttribute('data-columns')),
+        renderHTML: (attrs) => (attrs.columns?.length ? { 'data-columns': JSON.stringify(attrs.columns) } : {}),
+      },
       source: sourceAttr,
       text: { default: '', parseHTML: (el) => el.textContent ?? '', renderHTML: () => ({}) },
     };
@@ -349,14 +402,14 @@ export const ConditionalText = Node.create({
         const condition = normalCondition(attrs.condition);
         if (condition === null) return false;
         const marks = runMarks(state);
-        const full = { ...attrs, condition };
+        const full = { ...attrs, condition, columns: namedColumns({ ...attrs, condition }) };
         return commands.insertContent({ type: this.name, attrs: { ...full, text: conditionalResult(full) }, ...(marks.length ? { marks } : {}) } as JSONContent);
       },
       updateConditionalText: (pos, attrs) => ({ tr, state, dispatch }) => {
         const node = state.doc.nodeAt(pos);
         const condition = normalCondition(attrs.condition);
         if (node?.type.name !== this.name || condition === null) return false;
-        const full = { ...node.attrs, ...attrs, condition };
+        const full = { ...node.attrs, ...attrs, condition, columns: namedColumns({ ...attrs, condition, columns: node.attrs.columns }) };
         if (dispatch) tr.setNodeMarkup(pos, undefined, { ...full, text: conditionalResult(full) });
         return true;
       },

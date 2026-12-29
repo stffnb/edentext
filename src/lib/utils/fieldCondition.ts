@@ -124,7 +124,24 @@ const rank = (c: Condition) => (c.op === 'or' || c.op === 'and' || c.op === 'not
 
 const quote = (v: string) => `"${v.replace(/[\\"]/g, '\\$&')}"`;
 const columnText = (name: string) => (name.includes('»') ? `[${name}]` : `«${name}»`);
-const odfColumn = (path: string) => (/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(path) ? path : `[${path}]`);
+export const odfColumn = (path: string) => (/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(path) ? path : `[${path}]`);
+
+/** A column as a text names it, on one line. */
+export const fieldToken = (name: string): string => `«${name.replace(/\s+/g, ' ')}»`;
+
+/** A text's words and the columns named in them (`«Name»`, any case), which `columns` holds. */
+export function columnParts(text: string, columns: readonly string[] | null | undefined): (string | { column: string })[] {
+  if (!columns?.length) return text ? [text] : [];
+  const names = new Map(columns.map((c) => [fieldToken(c).toLowerCase(), c]));
+  const out: (string | { column: string })[] = [];
+  for (const part of text.split(/(«[^»]*»+)/)) {
+    const column = names.get(part.toLowerCase()), last = out.length - 1;
+    if (column !== undefined) out.push({ column });
+    else if (part && typeof out[last] === 'string') out[last] += part;
+    else if (part) out.push(part);
+  }
+  return out;
+}
 
 /** The table a column is written under where none is known: LibreOffice reads database.table.column. */
 export const NO_MERGE_SOURCE = 'Database.Table';
@@ -153,6 +170,12 @@ export function conditionVars(c: Condition): string[] {
   return [...conditionVars(c.a), ...conditionVars(c.b)];
 }
 
+/** Every column of the data source the condition reads. */
+export function conditionColumns(c: Condition): string[] {
+  if (isCompare(c)) return [c.l, c.r].flatMap((o) => (o.kind === 'col' ? [o.name] : []));
+  return [...conditionColumns(c.a), ...(c.op === 'not' ? [] : conditionColumns(c.b))];
+}
+
 // Every operand replaced by what `f` makes of it.
 function mapOperands(c: Condition, f: (o: Operand) => Operand): Condition {
   if (isCompare(c)) return { ...c, l: f(c.l), r: f(c.r) };
@@ -160,10 +183,7 @@ function mapOperands(c: Condition, f: (o: Operand) => Operand): Condition {
 }
 
 /** Whether the condition reads a column of the data source. */
-export function readsColumn(c: Condition): boolean {
-  if (isCompare(c)) return c.l.kind === 'col' || c.r.kind === 'col';
-  return readsColumn(c.a) || (c.op !== 'not' && readsColumn(c.b));
-}
+export const readsColumn = (c: Condition): boolean => conditionColumns(c).length > 0;
 
 /** Bare names as the document means them: its variable, else a column of the source. An empty
  *  variable gives way too, as a save declares one for each name it does not know. */
@@ -187,6 +207,18 @@ export function columnsOfOdf(c: Condition, variables: ReadonlySet<string>): { co
     return { kind: 'col', name: path[2] };
   });
   return { condition, source };
+}
+
+/** A text of LibreOffice's conditional text as the editor holds it, and the column it is, if it
+ *  names one of these tables ("database.table"). */
+export function textOfOdf(v: string, tables: Iterable<string>): { text: string; column?: string; source?: string } {
+  if (/^".*"$/s.test(v)) return { text: v.slice(1, -1) };
+  const path = /^\[(.*)\]$/s.exec(v)?.[1] ?? v;
+  for (const source of [NO_MERGE_SOURCE, ...tables]) {
+    const column = path.startsWith(`${source}.`) ? path.slice(source.length + 1) : '';
+    if (column) return { text: fieldToken(column), column, ...(source === NO_MERGE_SOURCE ? {} : { source }) };
+  }
+  return { text: v };
 }
 
 const numeric = (v: string) => v.trim() !== '' && Number.isFinite(Number(v.trim().replace(',', '.')));
@@ -246,26 +278,31 @@ export function mergeFieldOf(instr: string): { name: string; rest: string } | nu
 
 /**
  * Conditional text as Word's IF field: one comparison as `IF {DOCVARIABLE a} = "x" "A" "B"`,
- * more as `IF {= AND({COMPARE …}, …)} = 1 "A" "B"`; a column is a MERGEFIELD. Nested fields carry their result.
+ * more as `IF {= AND({COMPARE …}, …)} = 1 "A" "B"`; a column, in the texts too, is a MERGEFIELD. Nested fields carry their result.
  */
-export function wordIfField(c: Condition, then: string, otherwise: string, vars: ReadonlyMap<string, string>, result: string): WordField {
+export function wordIfField(c: Condition, then: string, otherwise: string, vars: ReadonlyMap<string, string>, result: string, columns?: readonly string[] | null): WordField {
+  const merge = (name: string): WordField => ({ instr: [mergeFieldInstr(name)], result: `«${name}»` });
   const side = (o: Operand): (string | WordField)[] => (o.kind === 'var'
     ? [{ instr: [docVariableInstr(o.name)], result: vars.get(o.name) ?? '' }]
-    : o.kind === 'col' ? [{ instr: [mergeFieldInstr(o.name)], result: `«${o.name}»` }]
+    : o.kind === 'col' ? [merge(o.name)]
     : [o.kind === 'str' ? wordQuote(o.value) : String(o.value)]);
   const compare = (c: Compare) => [...side(c.l), ` ${WORD_OP[c.op]} `, ...side(c.r)];
-  const tail = ` ${wordQuote(then)} ${wordQuote(otherwise)}`;
-  if (isCompare(c)) return { instr: ['IF ', ...compare(c), tail], result };
+  const text = (v: string) => [' "', ...columnParts(v, columns).map((p) => (typeof p === 'string' ? wordQuote(p).slice(1, -1) : merge(p.column))), '"'];
+  const tail = [...text(then), ...text(otherwise)];
+  if (isCompare(c)) return { instr: ['IF ', ...compare(c), ...tail], result };
   const formula = (c: Condition): (string | WordField)[] => {
     if (isCompare(c)) return [{ instr: ['COMPARE ', ...compare(c)], result: conditionHolds(c, vars) ? '1' : '0' }];
     if (c.op === 'not') return ['NOT(', ...formula(c.a), ')'];
     return [`${c.op.toUpperCase()}(`, ...formula(c.a), ', ', ...formula(c.b), ')'];
   };
   const held = conditionHolds(c, vars);
-  return { instr: ['IF ', { instr: ['= ', ...formula(c)], result: held ? '1' : '0' }, ` = 1${tail}`], result };
+  return { instr: ['IF ', { instr: ['= ', ...formula(c)], result: held ? '1' : '0' }, ' = 1', ...tail], result };
 }
 
-type WTok = { t: 'field'; code: string } | { t: 'str'; v: string } | { t: 'word'; v: string };
+type WTok = { t: 'field'; code: string } | { t: 'str'; v: string; columns?: string[] } | { t: 'word'; v: string };
+
+// A merge field standing in a quoted text, of no switches but those keeping its formatting.
+const NESTED_MERGE = /^\{ (MERGEFIELD\s+(?:"(?:[^"\\]|\\.)*"|[^\s"{}]+))\s*(?:\\\*\s*(?:MERGE|CHAR)FORMAT\s*)?\}/i;
 
 // A DOCX instruction with its nested fields in braces → its tokens; a quoted string keeps its
 // spaces, `\"` is a quote inside one and `\\` a backslash.
@@ -291,10 +328,17 @@ function wordTokens(code: string): WTok[] | null {
     }
     if (c === '"') {
       let v = '';
+      const columns: string[] = [];
       i++;
-      while (i < code.length && code[i] !== '"') { if (code[i] === '\\' && (code[i + 1] === '"' || code[i + 1] === '\\')) i++; v += code[i++]; }
+      while (i < code.length && code[i] !== '"') {
+        const merge = code[i] === '{' ? NESTED_MERGE.exec(code.slice(i)) : null;
+        const column = merge && mergeFieldOf(merge[1])?.name;
+        if (column) { v += fieldToken(column); columns.push(column); i += merge[0].length; continue; }
+        if (code[i] === '\\' && (code[i + 1] === '"' || code[i + 1] === '\\')) i++;
+        v += code[i++];
+      }
       i++;
-      out.push({ t: 'str', v });
+      out.push({ t: 'str', v, ...(columns.length ? { columns } : {}) });
       continue;
     }
     const m = /^(?:==|!=|<>|<=|>=|[=<>(),]|[^\s{}"(),=<>]+)/.exec(code.slice(i));
@@ -360,18 +404,22 @@ function wordBoolField(code: string): Condition | null {
 /**
  * Word's IF field (nested fields in braces) → its condition and two texts, where every
  * operand is a DOCVARIABLE or MERGEFIELD field or a literal; LibreOffice's export of its own condition
- * (`IF a == "x" "A" "B"`, bare names) is read too. Anything else: null.
+ * (`IF a == "x" "A" "B"`, bare names) is read too. Anything else: null. `columns`: those
+ * the texts name (a MERGEFIELD in them, `«Name»` in the string).
  */
-export function conditionFromWordIf(code: string): { condition: Condition; then: string; otherwise: string } | null {
+export function conditionFromWordIf(code: string): { condition: Condition; then: string; otherwise: string; columns?: string[] } | null {
   const toks = wordTokens(code);
   if (!toks || toks.length < 3 || toks[0].t !== 'word' || !/^IF$/i.test(toks[0].v)) return null;
-  // Its texts: the last two tokens, or one where the false text is left out. One holding a
-  // field of its own is no plain text.
+  // Its texts: the last two tokens, or one where the false text is left out. One holding any
+  // field but a plain merge field is no text to keep.
   const text = (t: WTok | undefined) => (t?.t === 'str' ? (/\{ [A-Z]{2,}\b[^}]*\}/.test(t.v) ? null : t.v) : t?.t === 'word' && !fromWordOp[t.v] ? t.v : null);
   const rest = toks.slice(1);
   const attempt = (n: number) => {
     const head = rest.slice(0, rest.length - n);
-    const texts = rest.slice(rest.length - n).map(text);
+    const tail = rest.slice(rest.length - n).map((t) => (t.t === 'field' ? wordTokens(`"{ ${t.code} }"`)?.[0] ?? t : t));
+    const texts = tail.map(text);
+    const named = [...new Set(tail.flatMap((t) => (t.t === 'str' ? t.columns ?? [] : [])))];
+    const columns = named.length ? { columns: named } : {};
     if (texts.some((x) => x === null)) return null;
     const [then = '', otherwise = ''] = texts as string[];
     if (head.length === 3) {
@@ -381,17 +429,22 @@ export function conditionFromWordIf(code: string): { condition: Condition; then:
         const lit = wordOperand(head[2]);
         if (boolField && lit?.kind === 'num' && (op.v === '=' || op.v === '<>')) {
           const holds = (lit.value === 1) === (op.v === '=');
-          return { condition: holds ? boolField : { op: 'not' as const, a: boolField }, then, otherwise };
+          return { condition: holds ? boolField : { op: 'not' as const, a: boolField }, then, otherwise, ...columns };
         }
         const l = wordOperand(head[0]), r = wordOperand(head[2]);
-        if (l && r && (l.kind !== 'str' && l.kind !== 'num' || r.kind !== 'str' && r.kind !== 'num')) return { condition: { op: fromWordOp[op.v], l, r }, then, otherwise };
+        if (l && r && (l.kind !== 'str' && l.kind !== 'num' || r.kind !== 'str' && r.kind !== 'num')) return { condition: { op: fromWordOp[op.v], l, r }, then, otherwise, ...columns };
       }
     }
     // LibreOffice's own spelling, written without nested fields.
     if (head.length && head.every((t) => t.t !== 'field')) {
       const src = head.map((t) => (t.t === 'str' ? wordQuote(t.v) : (t as { v: string }).v)).join(' ');
       const condition = /==|!=|&&|\|\||\b(?:AND|OR|EQ|NEQ)\b/i.test(src) ? parseCondition(src) : null;
-      if (condition) return { condition: columnsOfOdf(condition, new Set()).condition, then, otherwise };
+      if (condition) {
+        const read = columnsOfOdf(condition, new Set());
+        const [yes, no] = [then, otherwise].map((v) => textOfOdf(v, read.source ? [read.source] : []));
+        const own = [yes, no].flatMap((v) => v.column ?? []);
+        return { condition: read.condition, then: yes.text, otherwise: no.text, ...(own.length ? { columns: own } : columns) };
+      }
     }
     return null;
   };

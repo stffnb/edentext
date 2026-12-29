@@ -8,7 +8,8 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
   import type { TemplateData } from '../templates/types';
-  import { fieldToken, labelDocument, labelsTooFull, sheetFits, LABEL_SHEETS, MAX_LABEL_LINES, MAX_LABEL_MARGIN, type LabelSheet } from '../utils/labels';
+  import { fieldToken } from '../utils/fieldCondition';
+  import { labelDocument, labelsTooFull, sheetFits, LABEL_SHEETS, MAX_LABEL_LINES, MAX_LABEL_MARGIN, type LabelSheet } from '../utils/labels';
   import { mailMerge } from '../storage/mailMerge.svelte';
   import { pickMergeSource } from './mailMerge';
   import { formatDecimal } from '../i18n/number';

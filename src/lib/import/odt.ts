@@ -71,7 +71,8 @@ import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, 
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
-import { conditionOfOdf } from '../editor/extensions/userFields';
+import { conditionOfOdf, joinConditionalTexts } from '../editor/extensions/userFields';
+import { textOfOdf } from '../utils/fieldCondition';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering, type PageNumFormat } from '../storage/pageNumbering';
@@ -256,6 +257,8 @@ type Ctx = {
   fieldDecls: Map<string, string>;
   // The user fields of content.xml (text:user-field-decl), name → value.
   userVars: Map<string, string>;
+  /** The "database.table" names of the file's merge fields. */
+  mergeTables: Set<string>;
   files: Record<string, Uint8Array>;
   imageCache: Map<string, string>;
   convertedImages: ConvertedImages;
@@ -1827,7 +1830,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
   const descriptions = new Map(Array.from(body.getElementsByTagNameNS(NS.text, 'user-field-decl'), (d) => [d.getAttributeNS(NS.text, 'name'), d.getAttributeNS(EDENTEXT_NS, 'description') ?? undefined]));
-  const ctx: Ctx = { resolver, numberedStyles: new Map(), styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
+  const ctx: Ctx = { resolver, numberedStyles: new Map(), styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), usedListStyles: new Set(), listEnds: new Map(), styleStarts: new Map(), warnings, seqRefNames: sequenceRefNames(body), fieldDecls: fieldDecls(body), userVars: userFieldValues(body), mergeTables: mergeTables(body), files, imageCache: new Map(), convertedImages, contentWidthCm, docContentWidthCm: contentWidthCm, leftMarginCm: geo?.margins.left ?? 0, mirrored: geo?.margins.mirrored, ...heightsOf(geo), pageRtl: geo?.rtl ?? false, rowHeightInclBorder: /MinRowHeightInclBorder"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), wrapSmall: /SurroundTextWrapSmall"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''), markerStyles: odfMarkerStyles(files), masterPages: [], leadingMaster: masters.leading ?? 'Standard', masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, bodyBlocks: 0, openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentReplies: odfCommentReplies(body), revisions: odfRevisions(body), openInsertions: new Map(), openFormats: new Map(), notes: [], foldMarks: false };
   ctx.outline = outlineFromOdf(resolver.chapterLevels, ctx);
   // Whole-document columns declared on the page layout instead of a
   // text:section: the body's wrappable runs are wrapped the way a section's would be.
@@ -4389,6 +4392,13 @@ function userFieldValues(body: Element): Map<string, string> {
   return out;
 }
 
+function mergeTables(body: Element): Set<string> {
+  return new Set(Array.from(body.getElementsByTagNameNS(NS.text, 'database-display')).flatMap((e) => {
+    const { database, table } = mergeFieldOfOdf((a) => e.getAttributeNS(NS.text, a)) ?? {};
+    return database && table ? [`${database}.${table}`] : [];
+  }));
+}
+
 // The prefixes an exported content.xml declares on its root.
 const ROOT_PREFIXES: Record<string, string> = { text: NS.text, office: NS.office, style: NS.style, fo: NS.fo, xlink: NS.xlink, table: NS.table };
 
@@ -4482,9 +4492,12 @@ function userFieldOf(e: Element, text: string, ctx: Ctx): Node | null {
   const read = conditionOfOdf(e.getAttributeNS(NS.text, 'condition') ?? '', new Set(ctx.userVars.keys()));
   if (!read) return null;
   if (e.localName === 'hidden-paragraph') return { type: 'hiddenParagraph', attrs: read };
+  const tables = read.source ? [read.source] : ctx.mergeTables;
+  const [then, other] = ['string-value-if-true', 'string-value-if-false'].map((a) => textOfOdf(e.getAttributeNS(NS.text, a) ?? '', tables));
+  const columns = [then, other].flatMap((t) => t.column ?? []), source = then.source ?? other.source;
   return {
     type: 'conditionalText',
-    attrs: { ...read, then: e.getAttributeNS(NS.text, 'string-value-if-true') ?? '', else: e.getAttributeNS(NS.text, 'string-value-if-false') ?? '', text },
+    attrs: { ...(source ? { source } : {}), ...read, then: then.text, else: other.text, ...(columns.length ? { columns } : {}), text },
   };
 }
 
@@ -5132,7 +5145,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     if (target?.type !== 'text') continue;
     target.marks = [...(target.marks ?? []), { type: 'comment', attrs: p.attrs }];
   }
-  return mergeAdjacentText(out);
+  return mergeAdjacentText(joinConditionalTexts(out));
 }
 
 // Every answer in the file by the comment it answers (loext:parent-name), in document

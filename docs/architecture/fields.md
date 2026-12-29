@@ -15,7 +15,10 @@ written back to its own format only; `src/lib/editor/extensions/CLAUDE.md`).
 - **`variableField`** (`name`, `text`): shows the variable's value; `text` is the result the
   file cached, shown only where the variable is not defined.
 - **`conditionalText`** (`condition`, `then`, `else`, `text`): shows `then` while the
-  condition holds, else `else`. A variable the document does not declare reads as empty,
+  condition holds, else `else`. Either text may name columns of the mail merge as
+  «Column», those `columns` lists (other words in such quotes are words): the source's, the
+  condition's and, with no source open, any such name beside a condition over a column
+  (`namedColumns`). They show the record's value, else their name. A variable the document does not declare reads as empty,
   which is what a save declares it as (below), so reopening shows the same.
 - **`hiddenParagraph`** (`condition`): an empty atom at a paragraph's start; while its
   condition holds the paragraph collapses as hidden text does (`pm-hidden-block`, shown
@@ -65,6 +68,12 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   the field's own (`source` attr, from the file), else that of the document's first merge
   field naming one, else the placeholder `Database.Table`. LibreOffice keeps all of these
   (probed); a dotted name that is no declared user field reads back as a column.
+- A text there is all words or one column, `database.table.column` (LibreOffice's rule), so
+  a mixed one is written as conditional texts in a row under the same condition, the i-th
+  parts of both texts in each; the import joins such a row again where a column is in it
+  (`joinConditionalTexts`). LibreOffice's own merge fills them (probed: `Dear Dr. Ada`). It takes the
+  quotes around a whole text off, so a text with its own gets a pair. A column is read only under
+  the condition's table, the placeholder or that of a merge field: `www.example.com` is text.
 - A condition on anything else — `text:variable-set` variables, page or statistics names,
   a constant — keeps the element as a foreignField, as before.
 - LibreOffice does not re-evaluate conditional text on load (probed: a converted file
@@ -89,8 +98,10 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   turns it into a complex field with nested `w:fldChar` runs (before the revision pass, so
   a recorded field is wrapped whole).
 - A column is a nested `MERGEFIELD`, both ways; the saved result is that of empty columns.
-  An IF whose texts hold a field of their own keeps its result as text. LibreOffice loses
-  the column of such an IF on import (`FORMULA Herr`, probed); its fault.
+  One in a text is a MERGEFIELD inside the quotes (`"Dear {MERGEFIELD Title}"`), both ways.
+  An IF whose texts hold any other field, or a MERGEFIELD with switches of its own (`\b`, `\f`),
+  keeps its result as text. LibreOffice loses
+  the column of such an IF on import (`FORMULA Herr`, probed) and those in its texts; its fault.
 - Import keeps each complex field's instruction with its nested fields in braces
   (`FieldFrame.code`) beside the flattened one; `conditionFromWordIf` reads an IF whose
   operands are DOCVARIABLE fields or literals, `= AND/OR/NOT(…)` over COMPARE fields
@@ -122,6 +133,6 @@ Insert ▸ Field (both chromes, the header/footer tab's field menu): Variables�
 caret), Conditional Text… and Hidden Paragraph… (`ConditionalTextDialog.svelte`, the
 second in its `hidden` mode: condition only, empty removes it). The dialog checks the
 condition as it is typed and says whether it holds now, for a column only while the preview
-shows a record; it lists the source's columns as buttons that insert one. Double-click and Edit Field on a
+shows a record; it lists the source's columns as buttons that insert one into the field last typed in. Double-click and Edit Field on a
 variable field open the variables, on conditional text its dialog filled in
 (`App.svelte`, `openConditional`). Field codes (Alt+F9) show the DOCX instruction.

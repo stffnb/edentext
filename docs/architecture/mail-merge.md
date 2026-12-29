@@ -62,7 +62,7 @@ Merge to New Document (`mergeDocument`): the body once per record, each copy aft
 starting on a new page (`breakBefore: 'page'` on its first paragraph or heading, else an
 empty paragraph carrying it). Fields become their value as text in the field's marks, a
 value of several lines gets line breaks, an empty value leaves nothing. Conditional
-text over a column becomes its outcome, and a paragraph such a condition hides goes; one over
+text over a column, or naming one in its texts (fields.md), becomes its outcome, and a paragraph such a condition hides goes; one over
 variables alone stays a field. Comments are left
 out; each copy's bookmarks get a `_2`, `_3`, … suffix and its notes their own ids in the one
 note section. The result is stored as a closed document of this browser with this one's page
@@ -117,7 +117,7 @@ leading edge, the right one of a `w:bidiVisual` table, so the file is right and 
 - Sections: a section break inside the letter repeats per copy, and a copy starts with a page
   break, not a section break, so a letter of several sections keeps only the first's zones in
   later copies.
-- No record filter or sort, no merge field inside a conditional text's outcome and no NEXT/SKIPIF fields: one record per copy.
+- No record filter or sort and no NEXT/SKIPIF fields: one record per copy.
 - A cross-reference in a later copy still points at the first copy's bookmark.
 - Labels hold text alone: no pictures, no sheet of several designs, and no fields that stay fields.
 - The assistant reads a field as `{merge "Name"}` but cannot insert one.

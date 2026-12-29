@@ -4279,7 +4279,7 @@ function userFieldFromCode(code: string): Node | null {
   const name = docVariableOf(code);
   if (name !== null) return { type: 'variableField', attrs: { name, text: '' } };
   const cond = conditionFromWordIf(code);
-  return cond ? { type: 'conditionalText', attrs: { condition: formatCondition(cond.condition), then: cond.then, else: cond.otherwise, text: '' } } : null;
+  return cond ? { type: 'conditionalText', attrs: { condition: formatCondition(cond.condition), then: cond.then, else: cond.otherwise, ...(cond.columns && { columns: cond.columns }), text: '' } } : null;
 }
 
 function foreignFieldNode(instr: string, text: string, marks: Mark[]): Node {

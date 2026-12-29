@@ -161,6 +161,14 @@ describe('a condition over the record', () => {
     expect(everyWay([p(cond(condition))], source, [{ name: 'ort', value: 'Frau' }])).toEqual(want.map((w) => [w]));
   });
 
+  it.each<[string, string, string, string[]]>([
+    ['Anrede == "Herr"', 'Herr «first name»', 'Hallo «First Name»', ['Herr Max', 'Hallo Ida']],
+    ['ort == "Bonn"', '', '«Betrag» «Betrag» «Fremd»', ['100 100 «Fremd»', '20 20 «Fremd»']],
+  ])('%s: its text names columns', (condition, then, otherwise, want) => {
+    const attrs = { condition, then, else: otherwise, columns: ['First Name', 'Betrag'] };
+    expect(everyWay([p({ type: 'conditionalText', attrs })], source)).toEqual(want.map((w) => [w]));
+  });
+
   it('a document variable of the same name goes first, unless it is empty', () => {
     expect(everyWay([p(cond('Anrede == "Herr"')), p(cond('«Anrede» == "Herr"'))], source, [{ name: 'Anrede', value: 'Herr' }])).toEqual([['ja', 'ja'], ['ja', 'nein']]);
     expect(everyWay([p(cond('Anrede == "Herr"'))], source, [{ name: 'Anrede', value: '' }])).toEqual([['ja'], ['nein']]);

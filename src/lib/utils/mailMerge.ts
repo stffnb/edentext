@@ -2,7 +2,7 @@
 
 import { strFromU8 } from 'fflate';
 import { parseImportXml, unzipWithinLimits } from '../import/importLimits';
-import { bindColumns, conditionHolds, parseCondition, readsColumn } from './fieldCondition';
+import { bindColumns, columnParts, conditionHolds, parseCondition, readsColumn } from './fieldCondition';
 
 // Mail merge without a framework: a data source read from CSV, XLSX or ODS (first sheet,
 // first row the column names) and the merged document built from a template's JSON.
@@ -162,7 +162,7 @@ type Mark = { type?: string; attrs?: Record<string, unknown> };
 type Json = { type?: string; attrs?: Record<string, unknown>; marks?: Mark[]; content?: Json[]; text?: string };
 
 // One record's copy of a body: each merge field its value as text in the field's marks, a
-// condition over columns its outcome, comments left out, and bookmark names, the references
+// condition over columns, or with one in its texts, its outcome, comments left out, and bookmark names, the references
 // to them and recorded changes' ids made the copy's own.
 const REVISION = new Set(['insertion', 'deletion', 'formatChange']);
 // `missing`: what a merge field shows whose column the source lacks, where not nothing.
@@ -202,9 +202,14 @@ function columnCondition(node: Json, m: Merge) {
 
 // What the record puts for a merge field or a condition over columns; null for any other node.
 function filledWith(node: Json, m: Merge): string | null {
-  if (node.type === 'mergeField') return m.record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? m.missing ?? '';
-  const c = node.type === 'conditionalText' ? columnCondition(node, m) : null;
-  return c && String((conditionHolds(c, m.vars, m.record) ? node.attrs?.then : node.attrs?.else) ?? '');
+  const value = (name: string) => m.record.get(name.toLowerCase()) ?? m.missing ?? '';
+  if (node.type === 'mergeField') return value(String(node.attrs?.name ?? ''));
+  if (node.type !== 'conditionalText') return null;
+  const columns = node.attrs?.columns as string[] | null | undefined;
+  const c = columnCondition(node, m) ?? (columns?.length ? parseCondition(String(node.attrs?.condition ?? '')) : null);
+  if (!c) return null;
+  return columnParts(String((conditionHolds(c, m.vars, m.record) ? node.attrs?.then : node.attrs?.else) ?? ''), columns)
+    .map((p) => (typeof p === 'string' ? p : value(p.column))).join('');
 }
 
 // The children this record leaves out: the lines of a paragraph holding only empty merge

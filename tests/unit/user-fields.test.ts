@@ -10,6 +10,7 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { extensions } from '../../src/lib/editor/extensions';
+import { setMergeColumns } from '../../src/lib/editor/extensions/mergeField';
 import { setVariables } from '../../src/lib/editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, cleanVariables, VARIABLE_DESCRIPTION_MAX, type DocProperties } from '../../src/lib/storage/docProperties';
 import { evalCondition, formatCondition, parseCondition } from '../../src/lib/utils/fieldCondition';
@@ -250,13 +251,52 @@ describe('conditions over merge fields', () => {
   const conds = (doc: N) => inline(doc).filter((n) => n.type === 'conditionalText').map((n) => [n.attrs.condition, n.attrs.then, n.attrs.else]);
   const merge = (name: string, value: string) => field(instr(` MERGEFIELD ${name} `), value);
 
-  it('read Word\'s IF over a MERGEFIELD, and leave one whose text holds a field as its result', () => {
+  it('read Word\'s IF over a MERGEFIELD, those in its texts too, and leave one whose text holds any other field as its result', () => {
     const one = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" "Sehr geehrter" "Sehr geehrte" '), 'Sehr geehrter');
     const spaced = field(instr(' IF ') + merge('"First Name" \\* MERGEFORMAT', 'Ida') + instr(' &lt;&gt; "" "a" "b" '), 'a');
     const nested = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" "Herr ') + merge('Name', 'Max') + instr('" "Hallo" '), 'Herr Max');
-    const doc = importDocx(docxOf(`<w:p>${one}${t(' ')}${spaced}${t(' ')}${nested}</w:p>`)).content;
-    expect(conds(doc)).toEqual([['«Anrede» == "Herr"', 'Sehr geehrter', 'Sehr geehrte'], ['«First Name» != ""', 'a', 'b']]);
-    expect(inline(doc).map((n) => n.text ?? '').join('')).toContain('Herr Max');
+    const bare = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" ') + merge('"First Name" \\* MERGEFORMAT', 'Max') + instr(' "x" '), 'Max');
+    const own = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" "Herr ') + merge('Name \\b "von "', 'von Max') + instr('" "Hallo" '), 'Herr von Max');
+    const doc = importDocx(docxOf(`<w:p>${one}${t(' ')}${spaced}${t(' ')}${nested}${t(' ')}${bare}${t(' ')}${own}</w:p>`)).content;
+    expect(conds(doc)).toEqual([['«Anrede» == "Herr"', 'Sehr geehrter', 'Sehr geehrte'], ['«First Name» != ""', 'a', 'b'],
+      ['«Anrede» == "Herr"', 'Herr «Name»', 'Hallo'], ['«Anrede» == "Herr"', '«First Name»', 'x']]);
+    // LibreOffice's own spelling, where a text is one column of the condition's table.
+    const lo = field(instr(' IF Adr.T.Anrede == "Herr" "Adr.T.Name" "www.example.com" '), '');
+    expect(conds(importDocx(docxOf(`<w:p>${lo}</w:p>`)).content)).toEqual([['«Anrede» == "Herr"', '«Name»', 'www.example.com']]);
+    expect(inline(doc).map((n) => n.text ?? '').join('')).toContain('Herr von Max');
+  });
+
+  it.each([
+    ['«Title» != ""', 'Dear «Title» «First Name»', 'Dear Sir or Madam', ['Title', 'First Name']],
+    ['«Title» != ""', '«Title»', '', ['Title']],
+    ['«Title» != ""', '«Hello» a.b.c', '"To" «Title», "you"', ['Title']],
+    ['«Title» != ""', '"quoted"', '«Title»', null],
+    ['client == "x"', 'a \\ {«e"mail»}', '{ b', ['e"mail']],
+  ])('keep the columns their texts name through both formats: %s ? %s : %s', async (condition, then, otherwise, columns) => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'mergeField', attrs: { name: 'Ort', database: 'Adr', table: 'T1' } },
+      { type: 'conditionalText', attrs: { condition, then, else: otherwise, columns, text: '' } }] }] };
+    const { viaOdt, viaDocx } = await roundTrip(doc, EMPTY_DOC_PROPERTIES);
+    for (const back of [viaOdt, viaDocx]) {
+      expect(conds(back.content)).toEqual([[condition, then, otherwise]]);
+      expect(userFields(back.content)[0].columns ?? null).toEqual(columns);
+    }
+    if (!hasXmllint) return;
+    expect(validateDocx(unzipSync(await buildDocx(doc as N, ...exportArgs(EMPTY_DOC_PROPERTIES)))).join('\n')).toBe('');
+    expect(validateOdt(unzipSync(await buildOdt(doc as N, ...exportArgs(EMPTY_DOC_PROPERTIES)))).join('\n')).toBe('');
+  });
+
+  it('take a typed «Name» for a column only where it is one', () => {
+    const editor = new Editor({ extensions, content: '<p>x</p>' });
+    const columns = (condition: string, then: string) => {
+      editor.commands.insertConditionalText({ condition, then, else: '' });
+      return userFields(editor.getJSON()).at(-1)!.columns;
+    };
+    expect(columns('client == "x"', '«Guten Tag»')).toBeNull();
+    expect(columns('«Title» != ""', '«title» « Name » «Name»')).toEqual(['Title', 'Name']);
+    setMergeColumns(['Title', 'Name']);
+    expect(columns('client == "x"', '«Guten Tag» «name»')).toEqual(['Name']);
+    setMergeColumns([]);
+    editor.destroy();
   });
 
   it('read LibreOffice\'s database.table.column and write it back as it came', async () => {

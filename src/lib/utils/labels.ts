@@ -3,6 +3,7 @@
 import { PAGE_FORMAT_CM } from '../storage/pageFormat';
 import type { TemplateData } from '../templates/types';
 import { P, ROW, T, TBL, TC, type N } from '../templates/builders';
+import { columnParts } from './fieldCondition';
 import { mergeDocument, type MergeSource } from './mailMerge';
 
 // Address labels: a sheet format and one text (or one per record) → a new document whose
@@ -56,17 +57,9 @@ export function sheetFits(s: LabelSheet): boolean {
     && spanX(s) <= page.w * 10 + 0.11 && spanY(s) <= page.h * 10 + 0.11;
 }
 
-/** A column as the label's text names it, on one line. */
-export const fieldToken = (name: string): string => `«${name.replace(/\s+/g, ' ')}»`;
-
-// A line's words with the columns named in them (`«Name»`, any case) as merge fields.
-function lineNodes(line: string, fields: readonly string[]): N[] {
-  const names = new Map(fields.map((f) => [fieldToken(f).toLowerCase(), f]));
-  return line.split(/(«[^»]*»+)/).filter(Boolean).map((part) => {
-    const name = names.get(part.toLowerCase());
-    return name === undefined ? T(part) : { type: 'mergeField', attrs: { name } };
-  });
-}
+// A line's words with the columns named in them as merge fields.
+const lineNodes = (line: string, fields: readonly string[]): N[] =>
+  columnParts(line, fields).map((p) => (typeof p === 'string' ? T(p) : { type: 'mergeField', attrs: { name: p.column } }));
 
 // One label's paragraphs: the fields filled and the lines they leave empty dropped as a
 // merged letter's are, and a line starts at its first word (an empty title before a name).

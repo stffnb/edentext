@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { bindColumns, conditionVars, evalCondition, parseCondition, readsColumn } from '../utils/fieldCondition';
+  import { bindColumns, conditionVars, evalCondition, fieldToken, parseCondition, readsColumn } from '../utils/fieldCondition';
   import type { UserVariable } from '../editor/extensions/userFields';
   import { t } from '../i18n/i18n.svelte';
 
@@ -9,7 +9,7 @@
   // between. A new field, or (`initial` given) the one double-clicked; App.svelte applies.
   // As `hidden`, the condition that hides the paragraph at the caret: no texts, and an
   // empty condition shows the paragraph always. `columns` are the mail merge's, `record`
-  // the one its preview shows: a click on a column puts it into the condition.
+  // the one its preview shows: a click on a column puts it into the field last typed in.
   type Fields = { condition: string; then: string; else: string };
   let { open = $bindable(false), variables, columns = [], record = null, initial = null, hidden = false, onApply }: {
     open?: boolean;
@@ -27,7 +27,7 @@
   $effect(() => {
     const el = dialogEl;
     if (!el) return;
-    if (open && !el.open) { draft = initial ? { ...initial } : { condition: '', then: '', else: '' }; el.showModal(); }
+    if (open && !el.open) { draft = initial ? { ...initial } : { condition: '', then: '', else: '' }; lastEl = null; el.showModal(); }
     else if (!open && el.open) el.close();
   });
 
@@ -38,13 +38,14 @@
   const held = $derived(parsed ? readsColumn(parsed) && !record ? null
     : evalCondition(parsed, values, new Map(Object.entries(record ?? {}).map(([k, v]) => [k.toLowerCase(), v]))) : null);
 
-  // A column where the caret is in the condition, written as its field shows on the page.
+  // A column at the caret of the condition or of a text, written as its field shows on the page.
   let conditionEl = $state<HTMLInputElement | null>(null);
+  let lastEl: HTMLInputElement | null = null;
   function insertColumn(name: string) {
-    const el = conditionEl;
+    const el = lastEl?.isConnected ? lastEl : conditionEl;
     if (!el) return;
-    el.setRangeText(name.includes('»') ? `[${name}]` : `«${name}»`, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
-    draft.condition = el.value;
+    el.setRangeText(el !== conditionEl ? fieldToken(name) : name.includes('»') ? `[${name}]` : `«${name}»`, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
     el.focus();
   }
 
@@ -61,6 +62,7 @@
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}
+  onfocusin={(e) => e.target instanceof HTMLInputElement && (lastEl = e.target)}
   aria-label={hidden ? t().userFields.hiddenParagraphTitle : t().userFields.conditionalTitle}
 >
   <div class="body">

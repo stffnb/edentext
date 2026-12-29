@@ -49,7 +49,7 @@ export function fieldCode(node: PMNode): string | null {
       const c = parseCondition(String(a.condition ?? ''));
       if (!c) return 'IF';
       const code = (f: ReturnType<typeof wordIfField>): string => f.instr.map((p) => (typeof p === 'string' ? p : `{ ${code(p)} }`)).join('');
-      return code(wordIfField(c, String(a.then ?? ''), String(a.else ?? ''), new Map(), ''));
+      return code(wordIfField(c, String(a.then ?? ''), String(a.else ?? ''), new Map(), '', a.columns));
     }
     case 'mergeField': return `MERGEFIELD ${String(a.name ?? '')}`;
     case 'sequenceField': return `SEQ ${String(a.category ?? '')}`;
