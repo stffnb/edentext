@@ -246,6 +246,42 @@ describe('DOCX document variables and IF fields', () => {
   });
 });
 
+describe('conditions over merge fields', () => {
+  const conds = (doc: N) => inline(doc).filter((n) => n.type === 'conditionalText').map((n) => [n.attrs.condition, n.attrs.then, n.attrs.else]);
+  const merge = (name: string, value: string) => field(instr(` MERGEFIELD ${name} `), value);
+
+  it('read Word\'s IF over a MERGEFIELD, and leave one whose text holds a field as its result', () => {
+    const one = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" "Sehr geehrter" "Sehr geehrte" '), 'Sehr geehrter');
+    const spaced = field(instr(' IF ') + merge('"First Name" \\* MERGEFORMAT', 'Ida') + instr(' &lt;&gt; "" "a" "b" '), 'a');
+    const nested = field(instr(' IF ') + merge('Anrede', 'Herr') + instr(' = "Herr" "Herr ') + merge('Name', 'Max') + instr('" "Hallo" '), 'Herr Max');
+    const doc = importDocx(docxOf(`<w:p>${one}${t(' ')}${spaced}${t(' ')}${nested}</w:p>`)).content;
+    expect(conds(doc)).toEqual([['«Anrede» == "Herr"', 'Sehr geehrter', 'Sehr geehrte'], ['«First Name» != ""', 'a', 'b']]);
+    expect(inline(doc).map((n) => n.text ?? '').join('')).toContain('Herr Max');
+  });
+
+  it('read LibreOffice\'s database.table.column and write it back as it came', async () => {
+    const xml = (c: string) => `<text:conditional-text text:condition="ooow:${c}" text:string-value-if-true="a" text:string-value-if-false="b">a</text:conditional-text>`;
+    const doc = importOdt(odtOf(`<text:p>${xml('Adr.Sheet1.Anrede == &quot;Herr&quot;')}${xml('[Adr.Sheet1.First Name] == &quot;Ida&quot;')}</text:p>`)).content;
+    const want = [['«Anrede» == "Herr"', 'a', 'b'], ['«First Name» == "Ida"', 'a', 'b']];
+    expect(conds(doc)).toEqual(want);
+    const { viaOdt, viaDocx } = await roundTrip(doc, EMPTY_DOC_PROPERTIES);
+    for (const back of [viaOdt, viaDocx]) {
+      expect(conds(back.content)).toEqual(want);
+      expect(back.props.variables ?? []).toEqual([]);
+    }
+    expect(inline(viaOdt.content).map((n) => n.attrs?.source)).toEqual(['Adr.Sheet1', 'Adr.Sheet1']);
+    // Without a table of its own it takes that of the document's merge fields.
+    const own = (n: N) => ({ ...n, attrs: { ...n.attrs, source: null } });
+    const free = { type: 'doc', content: [{ type: 'paragraph', content: [...inline(doc).map(own), { type: 'mergeField', attrs: { name: 'Ort', database: 'Kunden', table: 'T1' } }] }] };
+    const again = importOdt(await buildOdt(free, ...exportArgs(EMPTY_DOC_PROPERTIES)));
+    expect(inline(again.content).map((n) => n.attrs?.source).slice(0, 2)).toEqual(['Kunden.T1', 'Kunden.T1']);
+    if (hasXmllint) {
+      expect(validateDocx(unzipSync(await buildDocx(doc as N, ...exportArgs(EMPTY_DOC_PROPERTIES)))).join('\n')).toBe('');
+      expect(validateOdt(unzipSync(await buildOdt(doc as N, ...exportArgs(EMPTY_DOC_PROPERTIES)))).join('\n')).toBe('');
+    }
+  });
+});
+
 describe('in the editor', () => {
   it('a field shows the variable\'s current value and conditional text follows it', () => {
     const editor = new Editor({ extensions, content: '<p>x</p>' });

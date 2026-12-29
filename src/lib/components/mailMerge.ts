@@ -5,6 +5,7 @@ import { t } from '../i18n/i18n.svelte';
 import { askText } from './PromptDialog.svelte';
 import { mailMerge, setMergeSource } from '../storage/mailMerge.svelte';
 import { readMergeSource, mergeDocument } from '../utils/mailMerge';
+import { loadDocProperties } from '../storage/docProperties';
 import { loadDocName } from '../storage/documentName';
 import { keepMergedCopy } from '../collab/leave';
 import { openDocument } from '../storage/docScope';
@@ -44,7 +45,7 @@ export async function mergeToNewDocument(editor: Editor | null): Promise<void> {
   if (!editor || !source?.records.length || merging) return;
   merging = true;
   const name = `${loadDocName() || t().app.untitled} (${t().mailMerge.merged})`;
-  const id = await keepMergedCopy(editor, mergeDocument(editor.getJSON(), source), name).finally(() => { merging = false; });
+  const id = await keepMergedCopy(editor, mergeDocument(editor.getJSON(), source, loadDocProperties().variables), name).finally(() => { merging = false; });
   if (id == null) alert(t().mailMerge.mergeFailed);
   else openDocument(id);
 }

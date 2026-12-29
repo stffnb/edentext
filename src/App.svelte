@@ -83,7 +83,7 @@
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
   import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
-  import { setMergeSource } from './lib/storage/mailMerge.svelte';
+  import { mailMerge, setMergeSource } from './lib/storage/mailMerge.svelte';
   import { EDIT_FIELD_EVENT, type EditFieldDetail } from './lib/editor/extensions/fieldEdit';
   import { loadDocProperties, saveDocProperties, EMPTY_DOC_PROPERTIES, type DocProperties } from './lib/storage/docProperties';
   import { authorName, userName, setUserName } from './lib/storage/userName.svelte';
@@ -4411,8 +4411,8 @@
     onPrint={(s, pages, device) => void printNow(s, pages, device)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
     onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
-  <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
-  <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
+  <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
+  <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
     onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />
   <DocPropertiesDialog bind:open={docPropsOpen} focus={docPropsFocus} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}

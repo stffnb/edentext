@@ -2,6 +2,7 @@
 
 import { strFromU8 } from 'fflate';
 import { parseImportXml, unzipWithinLimits } from '../import/importLimits';
+import { bindColumns, conditionHolds, parseCondition, readsColumn } from './fieldCondition';
 
 // Mail merge without a framework: a data source read from CSV, XLSX or ODS (first sheet,
 // first row the column names) and the merged document built from a template's JSON.
@@ -160,16 +161,20 @@ export function readMergeSource(name: string, bytes: Uint8Array): MergeSource {
 type Mark = { type?: string; attrs?: Record<string, unknown> };
 type Json = { type?: string; attrs?: Record<string, unknown>; marks?: Mark[]; content?: Json[]; text?: string };
 
-// One record's copy of a body: each merge field its value as text in the field's marks,
-// comments left out, and bookmark names, the references to them and recorded changes'
-// ids made the copy's own.
+// One record's copy of a body: each merge field its value as text in the field's marks, a
+// condition over columns its outcome, comments left out, and bookmark names, the references
+// to them and recorded changes' ids made the copy's own.
 const REVISION = new Set(['insertion', 'deletion', 'formatChange']);
-function fill(node: Json, record: Map<string, string>, copy: number, names: ReadonlySet<string>): Json | Json[] | null {
-  if (node.type === 'mergeField') {
-    const marks = node.marks?.length ? { marks: node.marks.map((m) => own(m, copy, names)) } : {};
+type Merge = { record: { get: (column: string) => string | undefined }; vars: ReadonlyMap<string, string>; fields: string[]; names: ReadonlySet<string> };
+function fill(node: Json, m: Merge, copy: number): Json | Json[] | null {
+  const { record, names } = m;
+  const cond = node.type === 'conditionalText' || node.type === 'hiddenParagraph' ? columnCondition(node, m) : null;
+  if (cond && node.type === 'hiddenParagraph') return null;
+  if (node.type === 'mergeField' || cond) {
+    const marks = node.marks?.length ? { marks: node.marks.map((k) => own(k, copy, names)) } : {};
+    const value = cond ? String((conditionHolds(cond, m.vars, record) ? node.attrs?.then : node.attrs?.else) ?? '') : valueOf(node, record);
     // A value of several lines keeps them as line breaks.
-    const lines = (record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? '').split(/\r\n?|\n/);
-    return lines.flatMap((text, i): Json[] => [...(i ? [{ type: 'hardBreak', ...marks }] : []), ...(text ? [{ type: 'text', text, ...marks }] : [])]);
+    return value.split(/\r\n?|\n/).flatMap((text, i): Json[] => [...(i ? [{ type: 'hardBreak', ...marks }] : []), ...(text ? [{ type: 'text', text, ...marks }] : [])]);
   }
   const out: Json = { ...node };
   if (copy > 0) {
@@ -177,11 +182,51 @@ function fill(node: Json, record: Map<string, string>, copy: number, names: Read
     if (node.type === 'crossRef' && names.has(String(node.attrs?.name))) out.attrs = { ...node.attrs, name: `${node.attrs?.name}_${copy + 1}` };
   }
   if (node.marks) {
-    const marks = node.marks.filter((m) => m.type !== 'comment').map((m) => own(m, copy, names));
+    const marks = node.marks.filter((k) => k.type !== 'comment').map((k) => own(k, copy, names));
     if (marks.length) out.marks = marks; else delete out.marks;
   }
-  if (node.content) out.content = node.content.flatMap((c) => fill(c, record, copy, names) ?? []);
+  if (node.content) {
+    const gone = goneOf(node, m);
+    out.content = node.content.some((c) => c.type === 'hiddenParagraph' && conditionHides(c, m)) ? []
+      : node.content.flatMap((c, i) => (gone.has(i) ? [] : fill(c, m, copy) ?? []));
+  }
   return out;
+}
+
+const valueOf = (node: Json, record: Merge['record']): string => record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? '';
+
+// A node's condition where it reads a column, which the record then settles; else null.
+function columnCondition(node: Json, m: Merge) {
+  const c = parseCondition(String(node.attrs?.condition ?? ''));
+  const bound = c && bindColumns(c, m.vars, m.fields);
+  return bound && readsColumn(bound) ? bound : null;
+}
+
+// The blocks this record leaves out: those a condition over its columns hides.
+function goneOf(node: Json, m: Merge): Set<number> {
+  const content = node.content ?? [];
+  return goneBlocks(node.type ?? '', content.map((c) => blockGone(c, m)));
+}
+function blockGone(node: Json, m: Merge): boolean {
+  if (!node.content?.length) return false;
+  if (node.type !== 'paragraph' && node.type !== 'heading') {
+    return LIST_PARTS.has(node.type ?? '') && goneOf(node, m).size === node.content.length;
+  }
+  if (node.attrs?.breakBefore === 'page' || node.attrs?.breakBefore === 'column' || node.attrs?.sectionBreak) return false;
+  return node.content.some((c) => c.type === 'hiddenParagraph' && conditionHides(c, m));
+}
+function conditionHides(node: Json, m: Merge): boolean {
+  const c = columnCondition(node, m);
+  return !!c && conditionHolds(c, m.vars, m.record);
+}
+
+const LIST_PARTS = new Set(['listItem', 'bulletList', 'orderedList']);
+/** Which of a node's blocks go, given those that hold nothing: a list part goes with all of
+ *  its own, an item keeps its first block before others, and any other node keeps one. */
+export function goneBlocks(type: string, empty: boolean[]): Set<number> {
+  const gone = new Set(empty.flatMap((e, i) => (e ? [i] : [])));
+  if (gone.size === empty.length ? !LIST_PARTS.has(type) : type === 'listItem') gone.delete(0);
+  return gone;
 }
 
 // A mark as the copy has it: its bookmark, its link to one, its recorded change its own.
@@ -205,22 +250,25 @@ function bookmarkNames(nodes: Json[], out = new Set<string>()): Set<string> {
 
 // Every record's copy of the document, one after another, each from a new page; each
 // copy's notes get ids of their own in the one note section at the end.
-export function mergeDocument(doc: Json, source: MergeSource): Json {
+export function mergeDocument(doc: Json, source: MergeSource, variables: { name: string; value: string }[] = []): Json {
   const body = doc.content ?? [];
   const notes = body.find((b) => b.type === 'noteSection')?.content ?? [];
   const content: Json[] = [];
   const merged: Json[] = [];
   const names = bookmarkNames(body);
+  const vars = new Map(variables.map((v) => [v.name, v.value]));
   source.records.forEach((rec, i) => {
     const record = new Map(Object.entries(rec).map(([k, v]) => [k.toLowerCase(), v]));
-    const copy = body.filter((b) => b.type !== 'noteSection').flatMap((b) => fill(b, record, i, names) ?? []);
+    const m: Merge = { record, vars, fields: source.fields, names };
+    const copy = fill({ type: 'doc', content: body.filter((b) => b.type !== 'noteSection') }, m, i) as Json;
+    copy.content ??= [];
     if (i > 0) {
-      const first = copy[0];
-      if (first && (first.type === 'paragraph' || first.type === 'heading')) copy[0] = { ...first, attrs: { ...first.attrs, breakBefore: 'page' } };
-      else copy.unshift({ type: 'paragraph', attrs: { breakBefore: 'page' } });
+      const first = copy.content[0];
+      if (first && (first.type === 'paragraph' || first.type === 'heading')) copy.content[0] = { ...first, attrs: { ...first.attrs, breakBefore: 'page' } };
+      else copy.content.unshift({ type: 'paragraph', attrs: { breakBefore: 'page' } });
     }
-    content.push(...copy);
-    merged.push(...notes.flatMap((n) => fill(n, record, i, names) ?? []));
+    content.push(...copy.content);
+    merged.push(...notes.flatMap((n) => fill(n, m, i) ?? []));
   });
   if (!content.length) content.push({ type: 'paragraph' });
   if (merged.length) content.push({ type: 'noteSection', content: merged });

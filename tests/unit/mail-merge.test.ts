@@ -3,10 +3,13 @@
 // Mail merge: a data source read from CSV, XLSX or ODS, and the merged document built from it.
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { IMPORT_LIMITS } from '../../src/lib/import/importLimits';
 import { mergeDocument, readMergeSource } from '../../src/lib/utils/mailMerge';
+import { goToRecord, setMergePreview, setMergeSource } from '../../src/lib/storage/mailMerge.svelte';
+import { conditionalResult, setVariables, variableMap } from '../../src/lib/editor/extensions/userFields';
+import { buildBodyHtml } from '../../src/lib/export/pdf';
 
 const WANT = { fields: ['Name', 'City'], records: [{ Name: 'Ada', City: 'London, UK' }, { Name: 'Zoë "Z"', City: 'Köln\nEast' }] };
 
@@ -94,5 +97,70 @@ describe('merging to a new document', () => {
       for (const m of n.marks) if (m.type.name === 'link') refs.push(m.attrs.href); else if (m.type.name === 'insertion') refs.push(m.attrs.id);
     });
     expect(refs).toEqual(['here', '#here', 'r1', 'here_2', '#here_2', 'r1_2']);
+  });
+});
+
+type N = any;
+const field = (name: string) => ({ type: 'mergeField', attrs: { name } });
+const text = (t: string) => ({ type: 'text', text: t });
+const br = { type: 'hardBreak' };
+const p = (...content: N[]) => ({ type: 'paragraph', content });
+const li = (...content: N[]) => ({ type: 'listItem', content });
+// Every textblock of a document as text, a line break as "/".
+const blocks = (n: N, vars = new Map<string, string>()): string[] => (n.type === 'paragraph' ? [(n.content ?? []).map((c: N) => (c.type === 'hardBreak' ? '/' : c.type === 'conditionalText' ? conditionalResult(c.attrs, vars) : c.text ?? '')).join('')] : (n.content ?? []).flatMap((c: N) => blocks(c, vars)));
+// The same as the page shows it: hidden blocks and lines left out.
+const shown = (root: Element): string[] => [...root.querySelectorAll('p')].filter((el) => !el.closest('.pm-merge-gone, .pm-hidden-block')).map((el) => {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('.pm-merge-gone, .ProseMirror-trailingBreak, .ProseMirror-separator').forEach((x) => x.remove());
+  copy.querySelectorAll('br').forEach((x) => x.replaceWith('/'));
+  return copy.textContent ?? '';
+});
+
+// Each record in the merged document, the preview and the preview's print, which must agree.
+function everyWay(content: N[], source: { name: string; fields: string[]; records: Record<string, string>[] }, variables: { name: string; value: string }[] = []) {
+  const doc = { type: 'doc', content };
+  const merged = source.records.map((_, i) => mergeDocument(doc, { ...source, records: [source.records[i]] }, variables));
+  for (const m of merged) getSchema(extensions).nodeFromJSON(m).check();
+  const element = document.body.appendChild(document.createElement('div'));
+  const editor = new Editor({ element, extensions, content: doc });
+  setVariables(variables, editor);
+  setMergeSource(source, editor);
+  setMergePreview(true, editor);
+  const preview = source.records.map((_, i) => { goToRecord(i, editor); return shown(editor.view.dom); });
+  const printed = source.records.map((_, i) => {
+    goToRecord(i, editor);
+    const host = document.createElement('div');
+    host.innerHTML = buildBodyHtml(editor.getJSON() as N);
+    return shown(host);
+  });
+  setMergeSource(null, editor);
+  setVariables([], editor);
+  editor.destroy();
+  element.remove();
+  expect(preview).toEqual(merged.map((m) => blocks(m, variableMap(variables))));
+  expect(printed).toEqual(preview);
+  return preview;
+}
+
+describe('a condition over the record', () => {
+  const source = { name: 's', fields: ['Anrede', 'First Name', 'Betrag'], records: [
+    { Anrede: 'Herr', 'First Name': 'Max', Betrag: '100' }, { Anrede: 'Frau', 'First Name': 'Ida', Betrag: '20' }] };
+  const cond = (condition: string) => ({ type: 'conditionalText', attrs: { condition, then: 'ja', else: 'nein' } });
+
+  it.each([
+    ['Anrede == "Herr"', ['ja', 'nein']], ['«First Name» == "Ida"', ['nein', 'ja']], ['[first name] == "Ida"', ['nein', 'ja']],
+    ['Betrag > 50 and anrede != "Frau"', ['ja', 'nein']], ['Anrede == ort', ['nein', 'ja']],
+  ])('%s chooses its text per record', (condition, want) => {
+    expect(everyWay([p(cond(condition))], source, [{ name: 'ort', value: 'Frau' }])).toEqual(want.map((w) => [w]));
+  });
+
+  it('a document variable of the same name goes first, unless it is empty', () => {
+    expect(everyWay([p(cond('Anrede == "Herr"')), p(cond('«Anrede» == "Herr"'))], source, [{ name: 'Anrede', value: 'Herr' }])).toEqual([['ja', 'ja'], ['ja', 'nein']]);
+    expect(everyWay([p(cond('Anrede == "Herr"'))], source, [{ name: 'Anrede', value: '' }])).toEqual([['ja'], ['nein']]);
+  });
+
+  it('hides a paragraph per record', () => {
+    const hide = { type: 'hiddenParagraph', attrs: { condition: 'Anrede == "Herr"' } };
+    expect(everyWay([p(hide, text('nur Damen')), p(text('Ende'))], source)).toEqual([['Ende'], ['nur Damen', 'Ende']]);
   });
 });

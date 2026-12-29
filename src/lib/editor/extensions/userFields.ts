@@ -6,11 +6,12 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
-import { conditionVars, docVariableInstr, evalCondition, formatCondition, parseCondition, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
+import { mergeColumns, shownRecord } from './mergeField';
+import { NO_MERGE_SOURCE, bindColumns, columnsOfOdf, conditionHolds, conditionVars, docVariableInstr, formatCondition, parseCondition, readsColumn, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
 
 // User variables (LibreOffice's user fields, Word's document variables) and the fields
 // reading them: `variableField` shows a variable's value, `conditionalText` one of two
-// texts as its condition over the variables holds. The values live in the document's
+// texts as its condition over the variables, or the mail merge's record, holds. The values live in the document's
 // properties (`DocProperties.variables`); `text` is the result the file cached, shown
 // where a variable is not defined. `hiddenParagraph` hides the paragraph holding it while
 // its condition holds (ODF text:hidden-paragraph). See docs/architecture/fields.md.
@@ -37,17 +38,20 @@ export function variableText(attrs: Record<string, unknown>, vars: ReadonlyMap<s
   return vars.get(String(attrs.name ?? '')) ?? String(attrs.text ?? '');
 }
 
-// A condition as the document reads it: a variable it does not declare is empty, as the
-// save then declares it (undeclaredConditionVars), so reopening shows the same.
-const holds = (c: Condition, vars: ReadonlyMap<string, string>): boolean =>
-  evalCondition(c, { get: (k: string) => vars.get(k) ?? '' } as unknown as ReadonlyMap<string, string>) === true;
+// A condition as the document reads it: a bare name is its variable, else a column of the
+// mail merge's source, read of the record shown. One without a value is empty, as the save
+// declares an unknown variable (undeclaredConditionVars), so reopening shows the same.
+const conditionOf = (src: unknown, vars: ReadonlyMap<string, string>): Condition | null => {
+  const c = parseCondition(String(src ?? ''));
+  return c && bindColumns(c, vars, mergeColumns());
+};
+const holds = (c: Condition, vars: ReadonlyMap<string, string>): boolean => conditionHolds(c, vars, shownRecord());
 
 /** What conditional text shows with these values: its cached result where it cannot tell. */
 export function conditionalResult(attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): string {
-  const c = parseCondition(String(attrs.condition ?? ''));
-  const held = c ? holds(c, vars) : null;
-  if (held === null) return String(attrs.text ?? '');
-  return String((held ? attrs.then : attrs.else) ?? '');
+  const c = conditionOf(attrs.condition, vars);
+  if (!c) return String(attrs.text ?? '');
+  return String((holds(c, vars) ? attrs.then : attrs.else) ?? '');
 }
 
 /** The variables now in force; every field on the page (zone copies too) shows them. */
@@ -78,7 +82,7 @@ export function refreshUserFields(editor?: Editor | null): void {
 
 /** Whether a hidden paragraph's condition hides it now; not where it cannot tell. */
 export const paragraphHidden = (attrs: Record<string, unknown>, vars: ReadonlyMap<string, string> = current): boolean => {
-  const c = parseCondition(String(attrs.condition ?? ''));
+  const c = conditionOf(attrs.condition, vars);
   return !!c && holds(c, vars);
 };
 
@@ -128,10 +132,12 @@ export const nestedInstr = (f: WordField): string =>
 /**
  * What an export writes for a variable field or conditional text: a foreign field in the
  * target format, carrying the result these values give. ODF a user-field-get (with its
- * declaration) or conditional-text, DOCX DOCVARIABLE or IF.
+ * declaration) or conditional-text, DOCX DOCVARIABLE or IF. A column reads as empty there,
+ * as a merge field is saved without a value; `source` is the table ODF names it under.
  */
-export function userFieldAsForeign(node: { type: string; attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf', vars: ReadonlyMap<string, string>) {
+export function userFieldAsForeign(node: { type: string; attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf', vars: ReadonlyMap<string, string>, source?: string | null) {
   const a = node.attrs ?? {};
+  const table = String(a.source || source || NO_MERGE_SOURCE);
   const marks = node.marks ? { marks: node.marks } : {};
   if (node.type === 'variableField') {
     const name = String(a.name ?? '');
@@ -150,18 +156,18 @@ export function userFieldAsForeign(node: { type: string; attrs?: Record<string, 
   }
   if (node.type === 'hiddenParagraph') {
     // DOCX has no paragraph a condition hides: the paragraph stays, shown.
-    const c = parseCondition(String(a.condition ?? ''));
+    const c = conditionOf(a.condition, vars);
     if (format === 'docx' || !c) return null;
-    const code = `<text:hidden-paragraph text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:is-hidden="${holds(c, vars)}"/>`;
+    const code = `<text:hidden-paragraph text:condition="${xmlEsc(formatCondition(c, 'odf', table))}" text:is-hidden="${conditionHolds(c, vars)}"/>`;
     return { type: 'foreignField', attrs: { format, code, text: '' }, ...marks };
   }
-  const text = conditionalResult(a, vars);
-  const c = parseCondition(String(a.condition ?? ''));
+  const c = conditionOf(a.condition, vars);
   const then = String(a.then ?? ''), otherwise = String(a.else ?? '');
+  const held = !!c && conditionHolds(c, vars);
+  const text = c ? (held ? then : otherwise) : String(a.text ?? '');
   if (!c) return text ? { type: 'text', text, ...marks } : null;
   if (format === 'docx') return { type: 'foreignField', attrs: { format, code: nestedInstr(wordIfField(c, then, otherwise, vars, text)), text }, ...marks };
-  const held = holds(c, vars);
-  const code = `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf'))}" text:string-value-if-true="${xmlEsc(then)}"`
+  const code = `<text:conditional-text text:condition="${xmlEsc(formatCondition(c, 'odf', table))}" text:string-value-if-true="${xmlEsc(then)}"`
     + ` text:string-value-if-false="${xmlEsc(otherwise)}" text:current-value="${held}">${xmlEsc(text)}</text:conditional-text>`;
   return { type: 'foreignField', attrs: { format, code, text }, ...marks };
 }
@@ -170,7 +176,7 @@ export const isUserField = (type: string | undefined): boolean => type === 'vari
 
 /** The condition in the editor's spelling, or null where it is none the editor reads. */
 export function normalCondition(src: string): string | null {
-  const c = parseCondition(src);
+  const c = conditionOf(src, current);
   return c ? formatCondition(c) : null;
 }
 
@@ -195,17 +201,21 @@ const LO_BUILTIN = new Set([
 export function undeclaredConditionVars(conditions: Iterable<string>, declared: ReadonlySet<string>): string[] {
   const out = new Set<string>();
   for (const src of conditions) {
-    const c = parseCondition(src);
+    const c = conditionOf(src, new Map());
     for (const n of c ? conditionVars(c) : []) if (!declared.has(n) && !LO_BUILTIN.has(n.toLowerCase())) out.add(n);
   }
   return [...out];
 }
 
-/** Whether the condition reads variables, all of them among these. */
-export function conditionKnown(src: string, names: ReadonlySet<string>): boolean {
+/** A condition of an ODF file over these variables or database columns alone, as the
+ *  editor spells it and with the table it names; null for any other. */
+export function conditionOfOdf(src: string, names: ReadonlySet<string>): { condition: string; source?: string } | null {
   const c = parseCondition(src);
-  const vars = c ? conditionVars(c) : [];
-  return vars.length > 0 && vars.every((n) => names.has(n));
+  if (!c) return null;
+  const { condition, source } = columnsOfOdf(c, names);
+  const vars = conditionVars(condition);
+  if ((!vars.length && !readsColumn(condition)) || !vars.every((n) => names.has(n))) return null;
+  return { condition: formatCondition(condition), ...(source ? { source } : {}) };
 }
 
 declare module '@tiptap/core' {
@@ -221,6 +231,13 @@ declare module '@tiptap/core' {
 
 const runMarks = (state: { storedMarks: readonly { type: { name: string }; attrs: unknown }[] | null; selection: { $to: { marks: () => readonly { type: { name: string }; attrs: unknown }[] } } }) =>
   (state.storedMarks ?? state.selection.$to.marks()).map((m) => ({ type: m.type.name, attrs: m.attrs }));
+
+// The "database.table" an ODF file names a condition's columns under, written back as it came.
+const sourceAttr = {
+  default: null,
+  parseHTML: (el: HTMLElement) => el.getAttribute('data-source'),
+  renderHTML: (attrs: Record<string, unknown>) => (attrs.source ? { 'data-source': attrs.source } : {}),
+};
 
 export const VariableField = Node.create({
   name: 'variableField',
@@ -301,6 +318,7 @@ export const ConditionalText = Node.create({
         parseHTML: (el) => el.getAttribute('data-else') ?? '',
         renderHTML: (attrs) => ({ 'data-else': attrs.else }),
       },
+      source: sourceAttr,
       text: { default: '', parseHTML: (el) => el.textContent ?? '', renderHTML: () => ({}) },
     };
   },
@@ -331,7 +349,7 @@ export const ConditionalText = Node.create({
         const node = state.doc.nodeAt(pos);
         const condition = normalCondition(attrs.condition);
         if (node?.type.name !== this.name || condition === null) return false;
-        const full = { ...attrs, condition };
+        const full = { ...node.attrs, ...attrs, condition };
         if (dispatch) tr.setNodeMarkup(pos, undefined, { ...full, text: conditionalResult(full) });
         return true;
       },
@@ -354,6 +372,7 @@ export const HiddenParagraph = Node.create({
         parseHTML: (el) => el.getAttribute('data-hidden-paragraph') ?? '',
         renderHTML: (attrs) => ({ 'data-hidden-paragraph': attrs.condition }),
       },
+      source: sourceAttr,
     };
   },
 
@@ -379,9 +398,10 @@ export const HiddenParagraph = Node.create({
         if (!dispatch) return true;
         const start = $from.start();
         const own: number[] = [];
-        $from.parent.forEach((child, offset) => { if (child.type.name === this.name) own.push(start + offset); });
+        let source: string | null = null;
+        $from.parent.forEach((child, offset) => { if (child.type.name === this.name) { own.push(start + offset); source ??= child.attrs.source; } });
         for (const at of own.reverse()) tr.delete(at, at + 1);
-        if (normal !== null) tr.insert(start, this.type.create({ condition: normal }));
+        if (normal !== null) tr.insert(start, this.type.create({ condition: normal, source }));
         dispatch(tr);
         return true;
       },

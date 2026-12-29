@@ -2,6 +2,7 @@
 
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
+import { mergeFieldInstr, mergeFieldOf } from '../../utils/fieldCondition';
 
 // A mail-merge field: a column of the data source by name, «Name» on the page, the column's
 // value in the open record while the preview is on (`setMergeRecord`, docs/architecture/mail-merge.md).
@@ -11,6 +12,13 @@ import { FORCE_PAGE_RECALC } from './pageBreaks';
 export type MergeRecord = Record<string, string>;
 
 let record: Map<string, string> | null = null;
+let columns: readonly string[] = [];
+
+/** The record shown, its columns in lower case, and the source's columns: what a condition
+ *  reads of the mail merge (userFields.ts). */
+export const shownRecord = (): ReadonlyMap<string, string> | null => record;
+export const mergeColumns = (): readonly string[] => columns;
+export function setMergeColumns(names: readonly string[]): void { columns = names; }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -32,7 +40,6 @@ export function setMergeRecord(next: MergeRecord | null, editor?: Editor | null)
   if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
 }
 
-const quoted = (name: string) => (/[\s"\\]/.test(name) || !name ? `"${name.replace(/[\\"]/g, '\\$&')}"` : name);
 
 // What an export writes: the target format's own field, its result the field's name.
 export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf') {
@@ -42,7 +49,7 @@ export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; mar
   const switches = typeof a.switches === 'string' ? a.switches : ' \\* MERGEFORMAT';
   // Always a database name: without one or a table LibreOffice drops the field (probed).
   const db = ` text:database-name="${esc(typeof a.database === 'string' ? a.database : '')}"`;
-  const code = format === 'docx' ? `MERGEFIELD ${quoted(name)}${switches}`
+  const code = format === 'docx' ? `${mergeFieldInstr(name)}${switches}`
     : `<text:database-display text:table-name="${esc(String(a.table ?? ''))}" text:table-type="${esc(String(a.tableType ?? 'table'))}" text:column-name="${esc(name)}"${db}>${esc(text)}</text:database-display>`;
   return { type: 'foreignField', attrs: { format, code, text }, ...(node.marks ? { marks: node.marks } : {}) };
 }
@@ -50,10 +57,9 @@ export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; mar
 // A DOCX MERGEFIELD instruction → the field's attrs, else null. The default switch the
 // export writes (\\* MERGEFORMAT) is no switch of the field's own, as for one inserted here.
 export function mergeFieldOfDocx(instr: string): { name: string; switches?: string } | null {
-  const m = /^\s*MERGEFIELD\s+(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))(.*)$/is.exec(instr);
-  if (!m) return null;
-  const name = m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2];
-  const switches = m[3].replace(/\s+$/, '');
+  const field = mergeFieldOf(instr);
+  if (!field) return null;
+  const { name, rest: switches } = field;
   return /^\s*\\\*\s*MERGEFORMAT$/i.test(switches) ? { name } : { name, switches };
 }
 

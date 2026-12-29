@@ -874,7 +874,7 @@ function replacePlaceholderFields(node: TiptapNode, labels: string[], foreign: F
   for (const raw of node.content) {
     const child = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'odf') as TiptapNode
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'odf') as TiptapNode
-      : isUserField(raw.type) ? userFieldAsForeign(raw, 'odf', exportVariables) as TiptapNode | null : raw;
+      : isUserField(raw.type) ? userFieldAsForeign(raw, 'odf', exportVariables, exportMergeSource) as TiptapNode | null : raw;
     // A condition over a variable the document does not declare: declared empty, which is
     // what the editor reads it as, so it comes back as the editor's own field.
     if (raw.type === 'conditionalText' || raw.type === 'hiddenParagraph') {
@@ -914,6 +914,14 @@ function tocMarkOdf(node: TiptapNode): string {
 // The user variables of the document being exported, which its variable fields and
 // conditional text read (set by buildOdt).
 let exportVariables: ReadonlyMap<string, string> = new Map();
+// The "database.table" of the document's first merge field that names one, for a condition's.
+let exportMergeSource: string | null = null;
+function mergeSourceOf(node: TiptapNode): string | null {
+  const a = node.type === 'mergeField' ? node.attrs : null;
+  if (a?.database && a.table) return `${a.database}.${a.table}`;
+  for (const c of node.content ?? []) { const s = mergeSourceOf(c); if (s) return s; }
+  return null;
+}
 
 // A field an ODF file brought: its element, and the variable declaration it reads.
 type ForeignFieldExport = { code: string; decl: string | null };
@@ -8131,6 +8139,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Every user variable is declared, read by a field or not; a field's own declaration
   // of the same name then adds nothing.
   exportVariables = variableMap(props.variables);
+  exportMergeSource = mergeSourceOf(docJson);
   const foreignFields: ForeignFieldExport[] = (props.variables ?? []).map((v) => ({ code: '', decl: userFieldDecl(v) }));
   const controls: ContentControlAttrs[] = [];
   const formulas: FormulaExport[] = [];

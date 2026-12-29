@@ -4273,7 +4273,7 @@ function lockedField(node: Node, cached: string): Node {
   return { type: 'text', text: cached, ...(node.marks?.length ? { marks: node.marks } : {}) };
 }
 
-// DOCVARIABLE → a variable field; an IF over variables and literals → conditional text
+// DOCVARIABLE → a variable field; an IF over variables, merge fields and literals → conditional text
 // (the code holds nested fields in braces). Its text is the result, filled in later.
 function userFieldFromCode(code: string): Node | null {
   const name = docVariableOf(code);

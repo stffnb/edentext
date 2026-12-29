@@ -2,7 +2,8 @@
 
 import type { Editor } from '@tiptap/core';
 import { docKey, docDisk } from './docScope';
-import { setMergeRecord } from '../editor/extensions/mergeField';
+import { setMergeColumns, setMergeRecord } from '../editor/extensions/mergeField';
+import { refreshUserFields } from '../editor/extensions/userFields';
 import type { MergeSource } from '../utils/mailMerge';
 
 // The open document's mail-merge data source and preview (docs/architecture/mail-merge.md).
@@ -20,18 +21,25 @@ function load(): MergeSource | null {
   }
 }
 
-let source = $state<MergeSource | null>(load());
+const stored = load();
+let source = $state<MergeSource | null>(stored);
 let preview = $state(false);
 let index = $state(0);
+setMergeColumns(stored?.fields ?? []);
 
 export const mailMerge = {
   get source() { return source; },
   get preview() { return preview; },
   get index() { return index; },
+  /** The record the preview shows, else null. */
+  get record() { return preview ? source?.records[index] ?? null : null; },
 };
 
+// The fields show the record, then the conditions reading its columns.
 function show(editor?: Editor | null): void {
+  setMergeColumns(source?.fields ?? []);
   setMergeRecord(preview && source ? source.records[index] ?? null : null, editor);
+  refreshUserFields(editor);
 }
 
 export function setMergeSource(next: MergeSource | null, editor?: Editor | null): void {

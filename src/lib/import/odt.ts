@@ -71,7 +71,7 @@ import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, 
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
-import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
+import { conditionOfOdf } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
 import { clampPageStart, type PageNumbering, type PageNumFormat } from '../storage/pageNumbering';
@@ -4470,7 +4470,7 @@ function foreignFieldOf(e: Element, ctx: Ctx, hidden = false): Node | null {
   return { type: 'foreignField', attrs: { format: 'odf', code: odfElementXml(e), text, ...(decl ? { decl } : {}) } };
 }
 
-// A user field's value, or conditional text over user fields → the editor's own field;
+// A user field's value, or conditional text over user fields and database columns → the editor's own field;
 // a condition reading anything else (a variable, a page count) stays a foreign field.
 function userFieldOf(e: Element, text: string, ctx: Ctx): Node | null {
   if (e.localName === 'user-field-get') {
@@ -4478,13 +4478,12 @@ function userFieldOf(e: Element, text: string, ctx: Ctx): Node | null {
     return name && ctx.userVars.has(name) ? { type: 'variableField', attrs: { name, text } } : null;
   }
   if (e.localName !== 'conditional-text' && e.localName !== 'hidden-paragraph') return null;
-  const raw = e.getAttributeNS(NS.text, 'condition') ?? '';
-  const condition = normalCondition(raw);
-  if (condition === null || !conditionKnown(raw, new Set(ctx.userVars.keys()))) return null;
-  if (e.localName === 'hidden-paragraph') return { type: 'hiddenParagraph', attrs: { condition } };
+  const read = conditionOfOdf(e.getAttributeNS(NS.text, 'condition') ?? '', new Set(ctx.userVars.keys()));
+  if (!read) return null;
+  if (e.localName === 'hidden-paragraph') return { type: 'hiddenParagraph', attrs: read };
   return {
     type: 'conditionalText',
-    attrs: { condition, then: e.getAttributeNS(NS.text, 'string-value-if-true') ?? '', else: e.getAttributeNS(NS.text, 'string-value-if-false') ?? '', text },
+    attrs: { ...read, then: e.getAttributeNS(NS.text, 'string-value-if-true') ?? '', else: e.getAttributeNS(NS.text, 'string-value-if-false') ?? '', text },
   };
 }
 
@@ -4643,8 +4642,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // A paragraph its text:hidden-paragraph field hides: its runs become hidden text, the
   // field (with its condition) a foreignField, so it collapses and goes back as it came.
   const hides = Array.from(root.children).find((c) => c.namespaceURI === NS.text && c.localName === 'hidden-paragraph');
-  // One whose condition reads only user fields is the editor's own, which hides it live.
-  const live = !!hides && conditionKnown(hides.getAttributeNS(NS.text, 'condition') ?? '', new Set(ctx.userVars.keys()));
+  // One whose condition reads only user fields and columns is the editor's own, which hides it live.
+  const live = !!hides && !!conditionOfOdf(hides.getAttributeNS(NS.text, 'condition') ?? '', new Set(ctx.userVars.keys()));
   if (!live && hides?.getAttributeNS(NS.text, 'is-hidden') === 'true') baseProps = { ...baseProps, 'text:display': 'none' };
   // Point comments, with the run index they were seen at — resolved after the walk.
   const points: { at: number; attrs: Record<string, unknown> }[] = [];

@@ -1,18 +1,21 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { conditionVars, evalCondition, parseCondition } from '../utils/fieldCondition';
+  import { bindColumns, conditionVars, evalCondition, parseCondition, readsColumn } from '../utils/fieldCondition';
   import type { UserVariable } from '../editor/extensions/userFields';
   import { t } from '../i18n/i18n.svelte';
 
   // Conditional text: a condition over the user variables and the two texts it chooses
   // between. A new field, or (`initial` given) the one double-clicked; App.svelte applies.
   // As `hidden`, the condition that hides the paragraph at the caret: no texts, and an
-  // empty condition shows the paragraph always.
+  // empty condition shows the paragraph always. `columns` are the mail merge's, `record`
+  // the one its preview shows: a click on a column puts it into the condition.
   type Fields = { condition: string; then: string; else: string };
-  let { open = $bindable(false), variables, initial = null, hidden = false, onApply }: {
+  let { open = $bindable(false), variables, columns = [], record = null, initial = null, hidden = false, onApply }: {
     open?: boolean;
     variables: UserVariable[];
+    columns?: string[];
+    record?: Record<string, string> | null;
     initial?: Fields | null;
     hidden?: boolean;
     onApply: (fields: Fields) => void;
@@ -28,9 +31,22 @@
     else if (!open && el.open) el.close();
   });
 
-  const parsed = $derived(parseCondition(draft.condition));
+  const values = $derived(new Map(variables.map((v) => [v.name, v.value])));
+  const read = $derived(parseCondition(draft.condition));
+  const parsed = $derived(read && bindColumns(read, values, columns));
   const unknown = $derived(parsed ? conditionVars(parsed).filter((n) => !variables.some((v) => v.name === n)) : []);
-  const held = $derived(parsed ? evalCondition(parsed, new Map(variables.map((v) => [v.name, v.value]))) : null);
+  const held = $derived(parsed ? readsColumn(parsed) && !record ? null
+    : evalCondition(parsed, values, new Map(Object.entries(record ?? {}).map(([k, v]) => [k.toLowerCase(), v]))) : null);
+
+  // A column where the caret is in the condition, written as its field shows on the page.
+  let conditionEl = $state<HTMLInputElement | null>(null);
+  function insertColumn(name: string) {
+    const el = conditionEl;
+    if (!el) return;
+    el.setRangeText(name.includes('»') ? `[${name}]` : `«${name}»`, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+    draft.condition = el.value;
+    el.focus();
+  }
 
   const ready = $derived(!!parsed || (hidden && !draft.condition.trim()));
 
@@ -52,7 +68,7 @@
     {#if hidden}<p class="note">{t().userFields.hiddenParagraphHint}</p>{/if}
     <label class="row">
       <span>{t().userFields.condition}</span>
-      <input dir="ltr" value={draft.condition} placeholder={t().userFields.conditionHint} oninput={(e) => (draft.condition = e.currentTarget.value)} />
+      <input bind:this={conditionEl} dir="ltr" value={draft.condition} placeholder={t().userFields.conditionHint} oninput={(e) => (draft.condition = e.currentTarget.value)} />
     </label>
     {#if !hidden}
     <label class="row">
@@ -73,6 +89,12 @@
     {/if}
     {#if variables.length}
       <p class="note">{t().userFields.available(variables.map((v) => v.name).join(', '))}</p>
+    {/if}
+    {#if columns.length}
+      <div class="columns">
+        <span class="note">{t().mailMerge.source}:</span>
+        {#each columns as name}<button type="button" onclick={() => insertColumn(name)}><bdi>{name}</bdi></button>{/each}
+      </div>
     {/if}
     <div class="actions">
       <span class="spacer"></span>
@@ -110,7 +132,8 @@
   }
   .actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
   .spacer { flex: 1; }
-  .actions button {
+  .columns { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-height: 96px; overflow-y: auto; }
+  .actions button, .columns button {
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background: var(--color-surface);
@@ -119,7 +142,8 @@
     font: inherit;
     cursor: pointer;
   }
-  .actions button:hover:not(:disabled) { background: var(--color-btn-hover); }
+  .columns button { padding: 2px 8px; }
+  .actions button:hover:not(:disabled), .columns button:hover { background: var(--color-btn-hover); }
   .actions button:disabled { opacity: 0.5; cursor: default; }
   .actions .primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
   .actions .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }

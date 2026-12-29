@@ -37,6 +37,12 @@ takes LibreOffice's spellings: an `ooow:` prefix, `AND`/`OR`/`NOT`, `&&`/`||`/`!
 numbers compare as numbers (`"10" > "9"`), anything else as text. A bare operand
 (`count`, truthiness) is not read: such a field stays foreign.
 
+A column of the mail merge's data source is `«First Name»` (`[First Name]` is read too), any
+case; its value is that of the record shown (`shownRecord`, mail-merge.md), else empty. A
+bare name is the document's variable, else a column of the open source (`bindColumns`): a
+bare name is a variable in LibreOffice, which spells a column database.table.column. An
+empty variable gives way to a column, since a save declares one for a name it does not know.
+
 The editor stores the condition in its own spelling (`formatCondition(c)`); ODF gets
 `ooow:` with upper-case keywords (`formatCondition(c, 'odf')`).
 
@@ -55,6 +61,10 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   editor's (LibreOffice keeps the declaration, lo-roundtrip). Never one of LibreOffice's
   own names (`page`, `word`, `char`, `user_*`, the default sequences, …: `LO_BUILTIN`).
   DOCX does the same with an empty `w:docVar` (Word then reads empty, not an error).
+- A column is `database.table.column`, in brackets where the name needs them. The table is
+  the field's own (`source` attr, from the file), else that of the document's first merge
+  field naming one, else the placeholder `Database.Table`. LibreOffice keeps all of these
+  (probed); a dotted name that is no declared user field reads back as a column.
 - A condition on anything else — `text:variable-set` variables, page or statistics names,
   a constant — keeps the element as a foreignField, as before.
 - LibreOffice does not re-evaluate conditional text on load (probed: a converted file
@@ -78,6 +88,9 @@ The editor stores the condition in its own spelling (`formatCondition(c)`); ODF 
   (`NEST_OPEN`/`NEST_SEP`/`NEST_CLOSE`) into a `w:fldSimple`, and `applyNestedFieldsDocx`
   turns it into a complex field with nested `w:fldChar` runs (before the revision pass, so
   a recorded field is wrapped whole).
+- A column is a nested `MERGEFIELD`, both ways; the saved result is that of empty columns.
+  An IF whose texts hold a field of their own keeps its result as text. LibreOffice loses
+  the column of such an IF on import (`FORMULA Herr`, probed); its fault.
 - Import keeps each complex field's instruction with its nested fields in braces
   (`FieldFrame.code`) beside the flattened one; `conditionFromWordIf` reads an IF whose
   operands are DOCVARIABLE fields or literals, `= AND/OR/NOT(…)` over COMPARE fields
@@ -108,6 +121,7 @@ Insert ▸ Field (both chromes, the header/footer tab's field menu): Variables�
 (`VariablesDialog.svelte`: rows of name, value and description, Insert puts a field for that row at the
 caret), Conditional Text… and Hidden Paragraph… (`ConditionalTextDialog.svelte`, the
 second in its `hidden` mode: condition only, empty removes it). The dialog checks the
-condition as it is typed and says whether it holds now. Double-click and Edit Field on a
+condition as it is typed and says whether it holds now, for a column only while the preview
+shows a record; it lists the source's columns as buttons that insert one. Double-click and Edit Field on a
 variable field open the variables, on conditional text its dialog filled in
 (`App.svelte`, `openConditional`). Field codes (Alt+F9) show the DOCX instruction.

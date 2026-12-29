@@ -54,13 +54,16 @@ number step through them. `setMergeRecord` rewrites every field span on the page
 copies included) and asks for a layout pass, as `refreshDocInfo` does; no document change,
 no undo step. The preview is never stored and goes with the source. Printing or the raster
 PDF while the preview is on gives that record's letter; a saved file still has the fields.
+Conditional text and hidden paragraphs reading a column (fields.md) follow the record too.
 
 ## Finish & Merge
 
 Merge to New Document (`mergeDocument`): the body once per record, each copy after the first
 starting on a new page (`breakBefore: 'page'` on its first paragraph or heading, else an
 empty paragraph carrying it). Fields become their value as text in the field's marks, a
-value of several lines gets line breaks, an empty value leaves nothing. Comments are left
+value of several lines gets line breaks, an empty value leaves nothing. Conditional
+text over a column becomes its outcome, and a paragraph such a condition hides goes; one over
+variables alone stays a field. Comments are left
 out; each copy's bookmarks get a `_2`, `_3`, … suffix and its notes their own ids in the one
 note section. The result is stored as a closed document of this browser with this one's page
 setup, styles and zones (`keepMergedCopy`, `collab/leave.ts`), named "<name> (merged)", and
@@ -74,7 +77,6 @@ the tab switches to it, as Version history's Open as new document does.
 - Sections: a section break inside the letter repeats per copy, and a copy starts with a page
   break, not a section break, so a letter of several sections keeps only the first's zones in
   later copies.
-- No record filter or sort, no IF/conditional text per record (those are `foreignField`s,
-  shown with their cached result) and no NEXT/SKIPIF fields: one record per copy.
+- No record filter or sort, no merge field inside a conditional text's outcome and no NEXT/SKIPIF fields: one record per copy.
 - A cross-reference in a later copy still points at the first copy's bookmark.
 - The assistant reads a field as `{merge "Name"}` but cannot insert one.
