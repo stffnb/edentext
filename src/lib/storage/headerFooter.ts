@@ -7,7 +7,7 @@
 import { withGutterTop, withMirrored, type PageMargins } from './pageMargins';
 import type { PageFormat } from './pageFormat';
 import type { Orientation } from './pageOrientation';
-import type { NoteNumFormat } from './noteSettings';
+import type { PageNumFormat } from './pageNumbering';
 import type { PageVAlign } from './pageVAlign';
 import type { PageBorder, ZoneEdges } from './pageDecor';
 import { readOwnLook, type OwnLook } from './sectionLook';
@@ -45,7 +45,7 @@ export type HfSet = {
   pageNumberStart?: number | null;
   // How its page-number field counts, where the section disagrees with the document
   // (roman front matter before decimal body). null = the document's own format.
-  pageNumberFormat?: NoteNumFormat | null;
+  pageNumberFormat?: PageNumFormat | null;
   // Its own edge→zone distances (ODF's page-layout margin, Word's w:pgMar
   // w:header/w:footer), where the section's page setup gives it others than the
   // document's; `distancesFirst` is its first page's where that hands over.

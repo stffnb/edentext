@@ -13,7 +13,7 @@ import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
 import type { PageNumbering } from '../storage/pageNumbering';
-import type { NoteNumFormat } from '../storage/noteSettings';
+import type { PageNumFormat } from '../storage/pageNumbering';
 import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners } from '../utils/sectionOpener';
 export { removedSections } from '../utils/sectionOpener';
 
@@ -98,7 +98,7 @@ export function withSectionProps(sections: HfSet[], section: number, props: Part
 }
 
 /** The first section's paper, orientation and page-number format: the document's own values. */
-export type FirstOwn = { format: PageFormat; orientation: Orientation; pageNumberFormat: NoteNumFormat };
+export type FirstOwn = { format: PageFormat; orientation: Orientation; pageNumberFormat: PageNumFormat };
 
 /** Gives the first section a value of its own (`doc` its setup, `was` the document's
  *  values before the change): every later section that took the document's value for a

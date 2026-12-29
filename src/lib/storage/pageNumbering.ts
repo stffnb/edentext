@@ -8,7 +8,9 @@ import { docKey, docStore } from './docScope';
 // (`style:num-format`) and the start on the first paragraph (`style:page-number`);
 // Word keeps both in the section's `w:pgNumType`.
 
-export type PageNumbering = { format: NoteNumFormat; start: number };
+// Files also number pages 01, 02 and - 1 -, - 2 - (Word's numberInDash); no menu offers them.
+export type PageNumFormat = NoteNumFormat | '01, 02, 03, ...' | '-1-';
+export type PageNumbering = { format: PageNumFormat; start: number };
 
 const KEY = docKey('edentext-page-numbering');
 
@@ -16,6 +18,12 @@ export const DEFAULT_PAGE_NUMBERING: PageNumbering = { format: '1', start: 1 };
 
 // The five both word processors offer, in their own order.
 export const PAGE_NUM_FORMATS: NoteNumFormat[] = ['1', 'i', 'I', 'a', 'A'];
+
+const FILE_FORMATS: PageNumFormat[] = [...PAGE_NUM_FORMATS, '01, 02, 03, ...', '-1-'];
+export const asPageNumFormat = (v: unknown): PageNumFormat => (FILE_FORMATS.includes(v as PageNumFormat) ? v as PageNumFormat : '1');
+
+/** A page layout's number format; the dashes are its prefix and suffix, as ODF has no such format. */
+export const odfPageNumAttrs = (f: PageNumFormat): string => (f === '-1-' ? 'style:num-format="1" style:num-prefix="- " style:num-suffix=" -"' : `style:num-format="${f}"`);
 
 // The number a page shows: counted from the nearest section at or above it that
 // restarts numbering, else from the document's start. `starts[0]` is the document's;
@@ -54,7 +62,7 @@ export function loadPageNumbering(): PageNumbering {
     if (!raw) return { ...DEFAULT_PAGE_NUMBERING };
     const data = JSON.parse(raw) as Partial<PageNumbering>;
     return {
-      format: PAGE_NUM_FORMATS.includes(data.format as NoteNumFormat) ? data.format as NoteNumFormat : '1',
+      format: asPageNumFormat(data.format),
       start: clampPageStart(Number(data.start)),
     };
   } catch {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { carriedLevel, unwrapNumFmt } from '../utils/docxLevel';
+import { carriedLevel, customNumFmt, unwrapNumFmt } from '../utils/docxLevel';
+import { knownNumFormat } from '../utils/orderedListTypes';
 import { labelTextFromDocx } from '../utils/bulletListTypes';
 import type { TabAlign, TabStop } from '../editor/extensions/tabStops';
 import { FRAME_PR_KEYS, normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
@@ -128,6 +129,7 @@ const isSign = (text: string) => [...text.replace(/\ufe0f/g, '').trim()].length 
 // A w:numFmt as the editor's own; the ones it lacks count 1, 2, 3.
 export function wordFmtChar(fmt: string | undefined): string {
   switch (fmt) {
+    case 'decimalZero': return '01, 02, 03, ...';
     case 'lowerLetter': return 'a';
     case 'upperLetter': return 'A';
     case 'lowerRoman': return 'i';
@@ -152,7 +154,7 @@ export function wordFmtChar(fmt: string | undefined): string {
     case 'chosung': return 'ㄱ, ㄴ, ㄷ, ...';
     case 'koreanCounting': return '일, 이, 삼, ...';
     case 'koreanLegal': return '하나, 둘, 셋, ...';
-    default: return '1';
+    default: return knownNumFormat(fmt ?? null) ?? '1'; // a custom one, by its sample (customNumFmt)
   }
 }
 
@@ -1233,7 +1235,7 @@ function readLevels(els: Element[], themeFont: (kind: 'minor' | 'major') => stri
     const ilvl = boundedInt(lvl.getAttributeNS(W, 'ilvl'), 0, 8);
     if (ilvl == null) continue;
     const def: LevelDef = {};
-    const fmt = firstChild(lvl, 'numFmt'); def.numFmt = (fmt && wVal(fmt)) ?? 'decimal'; // the default of a level stating none
+    const fmt = firstChild(lvl, 'numFmt'); def.numFmt = (fmt && (customNumFmt(fmt) ?? wVal(fmt))) ?? 'decimal'; // the default of a level stating none
     // Arabic-Indic digits have no format in Word: a decimal label set right-to-left.
     const lvlRPr = firstChild(lvl, 'rPr'), lvlRtl = lvlRPr && firstChild(lvlRPr, 'rtl');
     if (def.numFmt === 'decimal' && lvlRtl && !/^(0|false|off)$/.test(wVal(lvlRtl) ?? '')) def.numFmt = 'hindiNumbers';

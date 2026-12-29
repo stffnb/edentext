@@ -16,7 +16,7 @@ const notePr = (pos: string, posDefault: string, format: string): CarryRule => (
   numRestart: { attrs: 'val*:continuous|eachSect|eachPage', same: { val: 'continuous' } },
 } });
 // The page-number formats the editor has itself.
-const PAGE_FORMATS = /^(decimal|lowerRoman|upperRoman|lowerLetter|upperLetter|custom)$/;
+const PAGE_FORMATS = /^(decimal|lowerRoman|upperRoman|lowerLetter|upperLetter|decimalZero|numberInDash|custom)$/;
 
 /** In CT_SectPr's order. Left out for good: header and footer references and printer
  *  settings, which name parts, and the revision mark. */

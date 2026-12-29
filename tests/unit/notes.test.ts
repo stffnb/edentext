@@ -661,7 +661,7 @@ it('carries a DOCX file\'s own note number format and position', async () => {
     return { bytes, xml: strFromU8(unzipSync(bytes)['word/settings.xml']) };
   };
   const first = read(docxOf('<w:p/>', { settings }));
-  expect([first.footnote.numFormat, first.endnote.numFormat]).toEqual(['1', '1']);
+  expect([first.footnote.numFormat, first.endnote.numFormat]).toEqual(['1', '01, 02, 03, ...']);
   const { bytes, xml } = await save(clampNoteSettings(JSON.parse(JSON.stringify(first))));
   expect(xml).toContain(custom);
   expect(read(bytes)).toEqual(first);

@@ -8,6 +8,7 @@ import { ODF_IMPLIED_TAB_CM } from '../storage/tabInterval';
 import { normalizeLeader, type TabAlign, type TabStop } from '../editor/extensions/tabStops';
 import { borderLineOf } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { asPageNumFormat, type PageNumFormat } from '../storage/pageNumbering';
 import { DEFAULT_WATERMARK, normalizePageDecor, ownWatermarkSize, type BorderPaddings, type BorderSide, type BorderSides, type PageBorder, type PageDecor, type Watermark } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, normalizeLineNumbering, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID, normalizeLineGrid, type LineGrid } from '../storage/lineGrid';
@@ -637,10 +638,11 @@ export class StyleResolver {
 
   // The page-number format, from the page layout of the governing master page.
   // ODF's own default is decimal, which is `1` here.
-  pageNumberFormat(pageName: string | null = null): NoteNumFormat {
+  pageNumberFormat(pageName: string | null = null): PageNumFormat {
     const props = this.pageLayoutEl(pageName)?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null;
     const f = props?.getAttributeNS(NS.style, 'num-format') ?? '';
-    return (['1', 'i', 'I', 'a', 'A'] as const).includes(f as NoteNumFormat) ? (f as NoteNumFormat) : '1';
+    const dashed = f === '1' && ['prefix', 'suffix'].every((n) => props?.getAttributeNS(NS.style, `num-${n}`)?.trim() === '-');
+    return dashed ? '-1-' : asPageNumFormat(f);
   }
 
   // The grid every tab past the last custom stop falls on, from the paragraph
@@ -939,7 +941,7 @@ export class StyleResolver {
       const kind: NoteKind = el.getAttributeNS(NS.text, 'note-class') === 'endnote' ? 'endnote' : 'footnote';
       const cls = out[kind];
       const fmt = el.getAttributeNS(NS.style, 'num-format');
-      if (fmt === '1' || fmt === 'a' || fmt === 'A' || fmt === 'i' || fmt === 'I') cls.numFormat = fmt;
+      if (fmt === '1' || fmt === 'a' || fmt === 'A' || fmt === 'i' || fmt === 'I' || fmt === '01, 02, 03, ...') cls.numFormat = fmt;
       else if (fmt?.startsWith('*')) cls.numFormat = '*';
       // ODF counts from 0, the dialog from the number the first note shows.
       const start = Number(el.getAttributeNS(NS.text, 'start-value'));

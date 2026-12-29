@@ -18,6 +18,7 @@ import { listNumberAt, listStyleAttrs } from '../../src/lib/editor/extensions/li
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 import { outlineCss } from '../../src/lib/styles/outlineNumbering';
+import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
 import { plainText } from '../../src/lib/export/textExport';
 
 type N = any;
@@ -640,7 +641,7 @@ describe('a picture bullet', () => {
   });
 });
 
-// A number format the editor counts as 1, 2, 3, w:lvlRestart, Word 6's label spacing and tab stops ride
+// A number format of zeros, w:lvlRestart, Word 6's label spacing and tab stops ride
 // along, whether the level is a list's own, a named style's, a text box's or the headings'.
 describe('what a DOCX numbering level says and no list shows', () => {
   const custom = '<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="001, 002, 003, ..."/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>';
@@ -1094,5 +1095,49 @@ describe('lists and rows ODF writes in another form', () => {
     const col = '<table:table-column/>';
     expect(read(`<table:table><table:table-column-group>${col}</table:table-column-group>${row('a')}<table:table-row-group>${row('b')}<table:table-row-group>${row('c')}</table:table-row-group></table:table-row-group></table:table>`))
       .toEqual(read(`<table:table>${col}${row('a')}${row('b')}${row('c')}</table:table>`));
+  });
+});
+
+// Zeros in front, Word's decimalZero and its custom formats: 01, 1.01, 001.
+describe('numbers with zeros in front', () => {
+  const custom = (f: string) => `<mc:AlternateContent><mc:Choice Requires="w14"><w:numFmt w:val="custom" w:format="${f}"/></mc:Choice><mc:Fallback><w:numFmt w:val="decimal"/></mc:Fallback></mc:AlternateContent>`;
+  const zero = '<w:numFmt w:val="decimalZero"/>';
+  const lvl = (l: number, fmt: string, text: string, heading: boolean) =>
+    `<w:lvl w:ilvl="${l}"><w:start w:val="1"/>${fmt}${heading ? `<w:pStyle w:val="Heading${l + 1}"/>` : ''}<w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/></w:lvl>`;
+  const nums = (levels: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${levels}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+  const read = { docx: (b: Uint8Array) => importDocx(b) as N, odt: (b: Uint8Array) => importOdt(b) as N };
+  const save = async (r: N, kind: string) => {
+    const page = r.pageNumbering;
+    const files = await (kind === 'docx'
+      ? (buildDocx as N)(r.content, ...Array(5).fill(undefined), r.styles, ...Array(3).fill(undefined), r.notes, undefined, undefined, page)
+      : (buildOdt as N)(r.content, ...Array(5).fill(undefined), r.styles, ...Array(3).fill(undefined), r.notes, undefined, undefined, page)) as Uint8Array;
+    if (hasXmllint) expect((kind === 'docx' ? validateDocx : validateOdt)(unzipSync(files)).join('\n\n')).toBe('');
+    return read[kind as 'docx' | 'odt'](files);
+  };
+  const headings = (r: N) => [...headingNumbers(getSchema(extensions).nodeFromJSON(r.content), r.styles.outline).values()].map((l) => l.label.trim());
+  const style = (n: number) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="${n - 1}"/></w:pPr></w:style>`;
+  const head = (n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${n}"/></w:pPr><w:r><w:t>h</w:t></w:r></w:p>`;
+  const item = (l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>i</w:t></w:r></w:p>`;
+
+  it.each(['docx', 'odt'])('stand in front of headings and list items, through %s', async (kind) => {
+    const chapters = docxOf(head(1) + head(2) + head(2) + head(3), { styles: style(1) + style(2) + style(3),
+      numbering: nums(lvl(0, '<w:numFmt w:val="decimal"/>', '%1', true) + lvl(1, zero, '%1.%2', true) + lvl(2, custom('001, 002, 003, ...'), '%3', true)) });
+    const list = docxOf(item(0) + item(0) + item(1), { numbering: nums(lvl(0, zero, '%1)', false) + lvl(1, custom('0001, 0002, 0003, ...'), '%2.', false)) });
+    let a = importDocx(chapters) as N, b = importDocx(list) as N;
+    for (let i = 0; i < 3; i++) {
+      expect(headings(a)).toEqual(['1', '1.01', '1.02', '001']);
+      expect(plainText(getSchema(extensions).nodeFromJSON(b.content)).split('\n').map((l: string) => l.trim()).filter(Boolean)).toEqual(['01)\ti', '02)\ti', '0001.\ti']);
+      a = await save(a, kind); b = await save(b, kind);
+    }
+  });
+
+  it.each([['decimalZero', '01, 02, 03, ...', '07'], ['numberInDash', '-1-', '- 7 -']] as const)('count pages in %s through both formats', async (fmt, format, shown) => {
+    const bytes = docxOf(`<w:p/><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgNumType w:fmt="${fmt}"/></w:sectPr>`, {});
+    let r = importDocx(bytes) as N;
+    for (const kind of ['docx', 'odt', 'odt', 'docx']) {
+      expect(r.pageNumbering.format).toBe(format);
+      expect(formatOrdinal(7, r.pageNumbering.format)).toBe(shown);
+      r = await save(r, kind);
+    }
   });
 });

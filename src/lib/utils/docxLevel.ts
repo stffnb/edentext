@@ -5,6 +5,7 @@
 // stops its label runs to (tabStops.ts, the ODT's own level stop too). It rides as XML on the list, the list style's level or the heading numbering's level.
 
 import { THEME_NOTE } from './docxTheme';
+import { knownNumFormat, type ZeroNumFormat } from './orderedListTypes';
 import { carriedXml, NUMBER_FORMATS, parseCarried, readCarried, type Carried, type CarryRules } from './docxCarry';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -36,6 +37,19 @@ export function unwrapNumFmt(root: Element): void {
     if (fmt) alt.replaceWith(fmt);
   }
 }
+
+// The custom formats Word offers put zeros in front, "001, 002, 003, ...".
+const ZEROS = /^(0{2,4}1),/;
+
+/** Word's custom zeros as the lists' format; null for any other w:numFmt. */
+export function customNumFmt(fmt: Element): ZeroNumFormat | null {
+  const own = fmt.getAttributeNS(W, 'val') === 'custom' ? ZEROS.exec(fmt.getAttributeNS(W, 'format') ?? '') : null;
+  return own && knownNumFormat([1, 2, 3].map((n) => own[1].slice(0, -1) + n).join(', ') + ', ...') as ZeroNumFormat | null;
+}
+
+/** The written w:numFmt elements that stand for such a format, by its sample, as Word writes them. */
+export const writeCustomNumFmts = (xml: string): string =>
+  xml.replace(/<w:numFmt w:val="(0{2,4}1, [^"]*)"\/>/g, (_, format: string) => numFmtXml({ val: 'custom', format }));
 
 /** A carried w:numFmt, a custom one wrapped as Word writes it; '' for one saying nothing. */
 export function numFmtXml(attrs: Record<string, string>): string {

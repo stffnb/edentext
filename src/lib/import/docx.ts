@@ -76,7 +76,7 @@ import { conditionFromWordIf, docVariableOf, formatCondition } from '../utils/fi
 import type { UserVariable } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, VARIABLE_NOTES_NS, customPropFromDocx, withCustom, withVariables, type CustomProperty, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
-import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering, type PageNumFormat } from '../storage/pageNumbering';
 import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
 import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
@@ -7152,7 +7152,7 @@ function docHasMirrorMargins(files: Record<string, Uint8Array>): boolean {
 // Word's "Different Odd & Even Pages" toggle lives in settings.xml, not the sectPr.
 // Word's num-format ids, reversed onto the five ODF ones.
 const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
-  decimal: '1', lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I', chicago: '*',
+  decimal: '1', lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I', chicago: '*', decimalZero: '01, 02, 03, ...',
 };
 
 // The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator is not
@@ -7238,7 +7238,8 @@ function docTabInterval(files: Record<string, Uint8Array>): number {
 }
 
 // w:pgNumType on the first section: how the page-number field counts.
-const DOCX_PAGE_NUM_FORMAT: Record<string, NoteNumFormat> = {
+const DOCX_PAGE_NUM_FORMAT: Record<string, PageNumFormat> = {
+  decimalZero: '01, 02, 03, ...', numberInDash: '-1-',
   decimal: '1', lowerRoman: 'i', upperRoman: 'I', lowerLetter: 'a', upperLetter: 'A',
 };
 
@@ -7515,7 +7516,7 @@ function sectMargins(sect: Element | null): PageMargins {
 // section that shows none.
 function sectionHfSets(
   sectPrs: (Element | null)[], ctx: Ctx, oddEven: boolean,
-  doc: { format: PageFormat | null; orientation: Orientation | null; numFormat: NoteNumFormat; mirrored: boolean; notes: NoteSettings },
+  doc: { format: PageFormat | null; orientation: Orientation | null; numFormat: PageNumFormat; mirrored: boolean; notes: NoteSettings },
 ): HfSet[] {
   const out: HfSet[] = [];
   // Word's edge→zone distances are per section too; the first section's are the

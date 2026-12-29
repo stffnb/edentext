@@ -95,7 +95,7 @@ import { pictureBulletAttr, pictureBulletBytes, pictureBulletCharOf, pictureBull
 import { bakeCase, bakeZonesCase } from './bakeCase';
 import { mergeDocxSect, splitSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
-import { carriedFormat, restartLevel, withCarriedLevel, withLevelTab } from '../utils/docxLevel';
+import { carriedFormat, restartLevel, withCarriedLevel, withLevelTab, writeCustomNumFmts } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
 import { normalizeColor, GENERATOR, joinCutSections, mergeJoinedParagraphsJson, twinFontName, frameRank, labelledItems, statesStart, zoneParagraph, type HfExport } from './odt';
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -124,10 +124,11 @@ const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown; numChain?:
   return prefix + docxChain(ownChain(attrs?.numChain, depth + 1) ?? chainOf(chained ? 1 : depth + 1, depth + 1)) + suffix;
 };
 
-// The five page-number formats both word processors offer → Word's own names.
+// The page-number formats → Word's own names.
 const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
+  '01, 02, 03, ...': NumberFormat.DECIMAL_ZERO, '-1-': NumberFormat.NUMBER_IN_DASH,
 } as const;
 import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
@@ -255,6 +256,9 @@ const ORDERED_FORMAT: Record<string, (typeof LevelFormat)[keyof typeof LevelForm
   A: LevelFormat.UPPER_LETTER,
   i: LevelFormat.LOWER_ROMAN,
   I: LevelFormat.UPPER_ROMAN,
+  '01, 02, 03, ...': LevelFormat.DECIMAL_ZERO,
+  // By their sample, until `writeCustomNumFmts` writes the level.
+  ...Object.fromEntries(['001, 002, 003, ...', '0001, 0002, 0003, ...', '00001, 00002, 00003, ...'].map((f) => [f, f as typeof LevelFormat.DECIMAL])),
   // Word has one letter format per alphabet and repeats the letter past the last one;
   // LibreOffice writes both of its counting modes to it.
   aa: LevelFormat.LOWER_LETTER,
@@ -4080,7 +4084,7 @@ function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uin
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
     // A format change from no formatting of its own still holds the w:rPr the schema requires.
-    const sorted = declareIgnorable(docxTimes(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml))))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareIgnorable(docxTimes(placeEffectToggles(wrapBidiRuns(writeCustomNumFmts(arabicIndicLevels(xml)))))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -4638,6 +4642,7 @@ const escapeXmlAttr = (s: string) =>
 // Word's num-format ids for the five ODF ones.
 const DOCX_NUM_FMT: Record<string, string> = {
   '1': 'decimal', a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman', '*': 'chicago',
+  '01, 02, 03, ...': 'decimalZero',
 };
 
 // Post-pack pass: <w:footnotePr>/<w:endnotePr>, which the docx package does not expose.

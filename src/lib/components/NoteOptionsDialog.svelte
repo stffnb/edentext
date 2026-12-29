@@ -74,7 +74,7 @@
       <label class="row">
         <span>{t().notesDialog.format}</span>
         <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteFormat, docxFormat: undefined })}>
-          {#each FORMATS as f}<option value={f}>{preview(f)}</option>{/each}
+          {#each FORMATS.includes(cls.numFormat) ? FORMATS : [...FORMATS, cls.numFormat] as f}<option value={f}>{preview(f)}</option>{/each}
         </select>
       </label>
       <label class="row">

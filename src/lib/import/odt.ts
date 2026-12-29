@@ -74,7 +74,7 @@ import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionKnown, normalCondition } from '../editor/extensions/userFields';
 import { EMPTY_DOC_PROPERTIES, customPropFromOdf, withCustom, withVariables, type DocProperties } from '../storage/docProperties';
 import { mergeFieldOfOdf } from '../editor/extensions/mergeField';
-import { clampPageStart, type PageNumbering } from '../storage/pageNumbering';
+import { clampPageStart, type PageNumbering, type PageNumFormat } from '../storage/pageNumbering';
 import { asPageFieldFormat } from '../utils/pageFieldFormat';
 import { newCommentId } from '../editor/extensions/comment';
 import { seqCategoryFromName, seqOwnName } from '../editor/extensions/caption';
@@ -2022,7 +2022,7 @@ function sectionLineNumbering(body: Element, ctx: Ctx): LineNumbering[] {
 function hfSetOfMasterPage(
   name: string, ctx: Ctx,
   doc: { orientation: Orientation; format: PageFormat } | null,
-  docNumFormat: NoteNumFormat,
+  docNumFormat: PageNumFormat,
   docEdge: { top: number; bottom: number } | null,
 ): HfSet {
   const hf = ctx.resolver.masterPageHF(name);

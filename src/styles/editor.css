@@ -1925,6 +1925,10 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper .tiptap ol > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before                                { content: counter(list-item, decimal) ". "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="decimal"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before  { content: counter(list-item, decimal) ". "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-paren"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before     { content: counter(list-item, decimal) ") "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, decimal-leading-zero) ". "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-3"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-zero-3) ". "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-4"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-zero-4) ". "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-5"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-zero-5) ". "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="lower-alpha"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before       { content: counter(list-item, lower-alpha) ". "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="lower-alpha-paren"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, lower-alpha) ") "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="upper-alpha"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before       { content: counter(list-item, upper-alpha) ". "; }
@@ -2026,6 +2030,21 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper .tiptap :is(ol, ul)[data-eff-list-style="upper-cyrillic-sync"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-cyrillic-sync) ". "; text-transform: capitalize; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="upper-cyrillic-sync-paren"] > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: counter(list-item, edt-cyrillic-sync) ") "; text-transform: capitalize; }
 
+@counter-style edt-zero-3 {
+  system: extends decimal;
+  pad: 3 "0";
+}
+
+@counter-style edt-zero-4 {
+  system: extends decimal;
+  pad: 4 "0";
+}
+
+@counter-style edt-zero-5 {
+  system: extends decimal;
+  pad: 5 "0";
+}
+
 @counter-style edt-alpha-sync {
   system: symbolic;
   symbols: "a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m" "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z";
@@ -2053,6 +2072,10 @@ html:is(.shape-drawing, .table-drawing) .editor {
    type's counter between --num-prefix and --num-suffix, the type's suffix where none is set. */
 .paper .tiptap :is(ol, ul)[data-eff-list-style="decimal"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, decimal) var(--num-suffix, ".") " "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-paren"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, decimal) var(--num-suffix, ")") " "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, decimal-leading-zero) var(--num-suffix, ".") " "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-3"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, edt-zero-3) var(--num-suffix, ".") " "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-4"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, edt-zero-4) var(--num-suffix, ".") " "; }
+.paper .tiptap :is(ol, ul)[data-eff-list-style="decimal-zero-5"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, edt-zero-5) var(--num-suffix, ".") " "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="lower-alpha"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, lower-alpha) var(--num-suffix, ".") " "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="lower-alpha-paren"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, lower-alpha) var(--num-suffix, ")") " "; }
 .paper .tiptap :is(ol, ul)[data-eff-list-style="upper-alpha"]:is([data-num-prefix], [data-num-suffix]) > li > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::before { content: var(--num-prefix, "") counter(list-item, upper-alpha) var(--num-suffix, ".") " "; }

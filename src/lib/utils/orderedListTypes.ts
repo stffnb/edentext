@@ -22,6 +22,7 @@ export type OrderedListType =
   | 'arabic-abjad' | 'arabic-abjad-paren'
   | 'hangul' | 'hangul-paren' | 'hangul-consonant' | 'hangul-consonant-paren'
   | 'korean-counting' | 'korean-legal'
+  | 'decimal-zero' | 'decimal-zero-3' | 'decimal-zero-4' | 'decimal-zero-5'
   | 'multilevel'
   | 'none';
 
@@ -53,6 +54,9 @@ export type KoreanNumFormat = '가, 나, 다, ...' | 'ㄱ, ㄴ, ㄷ, ...' | '일
 export type CyrillicNumFormat = 'а, б, .., аа, аб, ... (ru)' | 'А, Б, .., Аа, Аб, ... (ru)'
   | 'а, б, .., аа, бб, ... (ru)' | 'А, Б, .., Аа, Бб, ... (ru)';
 
+// Numbers with zeros in front, to two and more digits, as LibreOffice spells them (probed).
+export type ZeroNumFormat = '01, 02, 03, ...' | '001, 002, 003, ...' | '0001, 0002, 0003, ...' | '00001, 00002, 00003, ...';
+
 // 'aa'/'AA' stand for ODF's `a`/`A` with style:num-letter-sync="true" (a … z, aa, bb).
 export type LetterSyncFormat = 'aa' | 'AA';
 
@@ -62,15 +66,15 @@ export interface OrderedTypeDef {
   preview: string; // a single marker shown in the dropdown, e.g. "1." or "a)"
   // ODF style:num-format. LibreOffice spells the CJK formats as the whole sequence,
   // not as one character — probed, it drops a bare '一' back to decimal.
-  numFormat: '1' | 'a' | 'A' | 'i' | 'I' | LetterSyncFormat | CyrillicNumFormat | CjkNumFormat | ArabicNumFormat | KoreanNumFormat | '';
+  numFormat: '1' | 'a' | 'A' | 'i' | 'I' | LetterSyncFormat | CyrillicNumFormat | CjkNumFormat | ArabicNumFormat | KoreanNumFormat | ZeroNumFormat | '';
   numSuffix: '.' | ')' | '、' | ''; // ODF style:num-suffix
   // Legal/outline numbering (1., 1.1., 1.2.1. …): each level shows the parent chain.
   // ODF text:display-levels, DOCX "%1.%2." lvlText, the page's chained markers.
   multilevel?: boolean;
   // The menus offer it only where the UI or the document is in that script.
   script?: 'cjk' | 'cyrillic' | 'arabic' | 'korean';
-  // Differs from its plain row only past the last letter: the list style dialog offers it,
-  // the quick menus do not.
+  // Differs from its plain row only past the last letter or in its zeros: the list style
+  // dialog offers it, the quick menus do not.
   rare?: true;
 }
 
@@ -80,6 +84,10 @@ export const ORDERED_LIST_TYPES: OrderedTypeDef[] = [
   { key: 'decimal',           label: '1, 2, 3',        preview: '1.',   numFormat: '1', numSuffix: '.' },
   { key: 'decimal-paren',     label: '1), 2), 3)',     preview: '1)',   numFormat: '1', numSuffix: ')' },
   { key: 'multilevel',        label: '1, 1.1, 1.2.1',  preview: '1.1.', numFormat: '1', numSuffix: '.', multilevel: true },
+  { key: 'decimal-zero',      label: '01, 02, 03',     preview: '01.',  numFormat: '01, 02, 03, ...', numSuffix: '.', rare: true },
+  { key: 'decimal-zero-3',    label: '001, 002, 003',  preview: '001.', numFormat: '001, 002, 003, ...', numSuffix: '.', rare: true },
+  { key: 'decimal-zero-4',    label: '0001, 0002, …',  preview: '0001.', numFormat: '0001, 0002, 0003, ...', numSuffix: '.', rare: true },
+  { key: 'decimal-zero-5',    label: '00001, 00002, …', preview: '00001.', numFormat: '00001, 00002, 00003, ...', numSuffix: '.', rare: true },
   { key: 'lower-alpha',       label: 'a, b, c',        preview: 'a.',   numFormat: 'a', numSuffix: '.' },
   { key: 'lower-alpha-paren', label: 'a), b), c)',     preview: 'a)',   numFormat: 'a', numSuffix: ')' },
   { key: 'upper-alpha',       label: 'A, B, C',        preview: 'A.',   numFormat: 'A', numSuffix: '.' },
@@ -441,10 +449,13 @@ export function storedListJson<T>(json: T): T {
 
 // The ordinal body an item renders for a num-format (no suffix): 3/'a' → "c".
 
-export function formatOrdinal(n: number, numFormat: OrderedTypeDef['numFormat']): string {
+export function formatOrdinal(n: number, numFormat: OrderedTypeDef['numFormat'] | '-1-'): string {
   if (numFormat && n > MAX_NUMBER) return String(n);
   switch (numFormat) {
     case '': return '';
+    case '-1-': return `- ${n} -`; // Word's numberInDash, on pages alone
+    case '01, 02, 03, ...': case '001, 002, 003, ...': case '0001, 0002, 0003, ...': case '00001, 00002, 00003, ...':
+      return String(n).padStart(numFormat.indexOf(','), '0');
     case 'a': return toLetters(n, LATIN);
     case 'A': return toLetters(n, LATIN).toUpperCase();
     case 'i': return toRoman(n);

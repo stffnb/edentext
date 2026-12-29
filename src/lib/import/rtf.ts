@@ -195,7 +195,7 @@ const FRAME_NUMBERS: Record<string, keyof FramePr> = { posx: 'x', posnegx: 'x', 
 const EMPHASIS_WORDS: Record<string, string> = { accdot: 'dot', acccomma: 'comma', acccircle: 'circle', accunderdot: 'underDot' };
 const COMBINE: TextCombine[] = ['none', 'round', 'square', 'angle', 'curly'];
 
-const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '1' };
+const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '01, 02, 03, ...', 62: '001, 002, 003, ...', 63: '0001, 0002, 0003, ...', 64: '00001, 00002, 00003, ...' };
 
 // What one stretch of the document collects: the body, a header or footer zone, a note.
 class Sink {

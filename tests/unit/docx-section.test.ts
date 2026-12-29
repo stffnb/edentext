@@ -22,7 +22,7 @@ type N = any;
 
 const PAGE = '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/>';
 const FIRST = '<w:footnotePr><w:numFmt w:val="custom" w:format="001, 002"/><w:numStart w:val="4"/></w:footnotePr><w:type w:val="oddPage"/>' + PAGE
-  + '<w:paperSrc w:first="7" w:other="4"/><w:pgNumType w:fmt="numberInDash" w:chapStyle="1" w:chapSep="colon"/><w:formProt w:val="0"/><w:vAlign w:val="center"/><w:noEndnote/>'
+  + '<w:paperSrc w:first="7" w:other="4"/><w:pgNumType w:fmt="ideographZodiac" w:chapStyle="1" w:chapSep="colon"/><w:formProt w:val="0"/><w:vAlign w:val="center"/><w:noEndnote/>'
   + '<w:textDirection w:val="tbRl"/><w:rtlGutter/><w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="-820"/>';
 const SECOND = `<w:endnotePr><w:numFmt w:val="decimal"/></w:endnotePr><w:type w:val="nextColumn"/>${PAGE}<w:paperSrc w:first="2"/>`
   + '<w:lnNumType w:countBy="1" w:start="9" w:restart="newSection"/><w:docGrid w:type="snapToChars" w:linePitch="360"/>';
@@ -50,10 +50,10 @@ describe('carried section properties', () => {
     const once = await openAndSave(file);
     if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
     const [one, two] = sects(once.files);
-    for (const part of ['w:val="custom" w:format="001, 002"', '<w:numStart w:val="4"/>', '<w:type w:val="oddPage"/>', 'w:other="4"', 'w:fmt="numberInDash"', 'w:chapSep="colon"',
+    for (const part of ['w:val="custom" w:format="001, 002"', '<w:numStart w:val="4"/>', '<w:type w:val="oddPage"/>', 'w:other="4"', 'w:fmt="ideographZodiac"', 'w:chapSep="colon"',
       '<w:formProt w:val="0"/>', '<w:noEndnote/>', 'w:val="tbRl"', '<w:rtlGutter/>', 'w:charSpace="-820"']) expect(one).toContain(part);
     for (const part of ['<w:type w:val="nextColumn"/>', 'w:first="2"', 'w:start="9"', 'w:restart="newSection"', 'w:type="snapToChars"']) expect(two).toContain(part);
-    expect(two).not.toMatch(/formProt|textDirection|numberInDash/);
+    expect(two).not.toMatch(/formProt|textDirection|ideographZodiac/);
     expect(/<w:endnotePr>.*<\/w:endnotePr>/.exec(two)![0]).toContain('<w:numFmt w:val="decimal"/>');
     expect(sects((await openAndSave(once.bytes)).files)).toEqual([one, two]);
   });
@@ -67,7 +67,7 @@ describe('carried section properties', () => {
     expect(own[0]).toContain('w:fmt="lowerRoman"');
     expect(own[0]).toContain('w:chapStyle="1"');
     // No line grid, no line numbers, a gutter, notes from 2, a page start: none is undone.
-    expect(own.join('')).not.toMatch(/numberInDash|rtlGutter|linesAndChars|snapToChars|lnNumType|oddPage|nextColumn|001, 002/);
+    expect(own.join('')).not.toMatch(/ideographZodiac|rtlGutter|linesAndChars|snapToChars|lnNumType|oddPage|nextColumn|001, 002/);
     expect(own[0]).toMatch(/<w:footnotePr>.*<w:numStart w:val="2"\/>/);
   });
 
@@ -75,7 +75,7 @@ describe('carried section properties', () => {
     const [first, second] = both();
     layout.docxSection = first;
     const split = withSection([], 1)[0].docxSect!;
-    expect(split).toContain('w:fmt="numberInDash"');
+    expect(split).toContain('w:fmt="ideographZodiac"');
     expect(split).not.toMatch(/w:type w:val|numStart/);
     // A section the change made is no other than one without a set shows.
     expect((await save({ docxSect: first }, null))[1]).toBe((await save({ docxSect: first }, { docxSect: split }))[1]);
@@ -87,7 +87,7 @@ describe('carried section properties', () => {
     const merged = mergeSection([{ ...EMPTY_HF_SET, docxSect: second }], was, 1).first.docxSect!;
     expect(merged).toContain('<w:type w:val="oddPage"/>');
     expect(merged).toContain('w:first="2"');
-    expect(merged).not.toMatch(/nextColumn|numberInDash/);
+    expect(merged).not.toMatch(/nextColumn|ideographZodiac/);
     const later = mergeSection([{ ...EMPTY_HF_SET, docxSect: second }, { ...EMPTY_HF_SET, docxSect: '<w:noEndnote/>' }], was, 2).sections[0].docxSect;
     expect(later).toBe('<w:type w:val="nextColumn"/><w:noEndnote/>');
   });

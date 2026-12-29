@@ -26,7 +26,7 @@ import { docInfoAsForeign } from '../editor/extensions/docInfoField';
 import { isUserField, undeclaredConditionVars, userFieldAsForeign, userFieldDecl, variableMap } from '../editor/extensions/userFields';
 import { mergeFieldAsForeign } from '../editor/extensions/mergeField';
 import { EMPTY_DOC_PROPERTIES, customPropsOdf, keywordList, type DocProperties } from '../storage/docProperties';
-import { DEFAULT_PAGE_NUMBERING, type PageNumbering } from '../storage/pageNumbering';
+import { DEFAULT_PAGE_NUMBERING, odfPageNumAttrs, type PageNumbering } from '../storage/pageNumbering';
 import { borderOn, borderPaddings, borderSides, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type BorderSide, type PageBorder, type PageDecor, type PageMark, type PictureMark, type Watermark } from '../storage/pageDecor';
 import { documentMarks, markOf, type MarkKind } from '../storage/pageMarks';
 import { asPageFieldFormat, pageFieldNumber } from '../utils/pageFieldFormat';
@@ -5622,7 +5622,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   if (pageNumbering.format !== '1') {
     styles = styles.replace(
       /<style:page-layout-properties /,
-      `<style:page-layout-properties style:num-format="${pageNumbering.format}" `,
+      `<style:page-layout-properties ${odfPageNumAttrs(pageNumbering.format)} `,
     );
   }
 
@@ -9129,9 +9129,8 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], z
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.
         if (numFormat) {
-          p = /style:num-format="/.test(p)
-            ? p.replace(/style:num-format="[^"]*"/, `style:num-format="${numFormat}"`)
-            : p.replace('<style:page-layout-properties ', `<style:page-layout-properties style:num-format="${numFormat}" `);
+          p = p.replace(/ style:num-(?:format|prefix|suffix)="[^"]*"/g, '')
+            .replace('<style:page-layout-properties', `$& ${odfPageNumAttrs(numFormat)}`);
         }
         return p;
       })

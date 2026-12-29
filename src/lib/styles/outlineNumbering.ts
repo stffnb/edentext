@@ -163,6 +163,8 @@ export const CSS_STYLE: Record<OutlineFormat, string> = {
   'ア, イ, ウ, ...': 'edt-aiueo', 'イ, ロ, ハ, ...': 'edt-iroha',
   '가, 나, 다, ...': 'edt-hangul', 'ㄱ, ㄴ, ㄷ, ...': 'edt-hangul-consonant',
   '일, 이, 삼, ...': 'edt-korean-counting', '하나, 둘, 셋, ...': 'edt-korean-legal',
+  '01, 02, 03, ...': 'decimal-leading-zero', '001, 002, 003, ...': 'edt-zero-3',
+  '0001, 0002, 0003, ...': 'edt-zero-4', '00001, 00002, 00003, ...': 'edt-zero-5',
   aa: 'edt-alpha-sync', AA: 'edt-upper-alpha-sync',
   '١, ٢, ٣, ...': 'arabic-indic', 'أ, ب, ت, ...': 'edt-arabic-alpha', 'ا, ب, ج, ...': 'edt-arabic-abjad',
   'а, б, .., аа, аб, ... (ru)': 'edt-cyrillic', 'А, Б, .., Аа, Аб, ... (ru)': 'edt-upper-cyrillic',
