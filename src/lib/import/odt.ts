@@ -1626,7 +1626,7 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
       if (child.namespaceURI !== NS.draw) continue;
       const conv = convertDrawElement(child, ctx);
       const node = conv?.inline ?? conv?.block;
-      if (href && node && (node.type === 'image' || node.type === 'textBox')) {
+      if (href && isAllowedUri(href) && node && (node.type === 'image' || node.type === 'textBox')) {
         node.marks = [...(node.marks ?? []).filter((m) => m.type !== 'link'), { type: 'link', attrs: { href } }];
       }
       if (conv) return conv;

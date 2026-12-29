@@ -62,12 +62,15 @@ const doc: N = { type: 'doc', content: [{ type: 'paragraph', content: [
   { type: 'text', text: ' site', marks: [{ type: 'link', attrs: { href: 'https://example.com' } }] },
   { type: 'text', text: ' here', marks: [{ type: 'link', attrs: { href: '#top' } }] },
 ] }] };
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const picture = (href: string): N => ({ type: 'image', attrs: { src: PNG, width: 40, height: 40 }, marks: [{ type: 'link', attrs: { href } }] });
+doc.content!.push({ type: 'paragraph', content: [picture('javascript:alert(2)'), picture('https://example.com/p')] });
 const margins = { top: 2, bottom: 2, left: 2, right: 2 };
 
 describe('a link with a scheme the editor never opens is dropped on import', () => {
   it('through ODT', async () => {
     const back = importOdt(await buildOdt(doc as any, margins, 'portrait')).content as unknown as N;
-    expect(links(back)).toEqual(['https://example.com', '#top']);
+    expect(links(back)).toEqual(['https://example.com', '#top', 'https://example.com/p']);
   });
   it('from RTF', () => {
     const field = (to: string) => `{\\field{\\*\\fldinst HYPERLINK "${to}"}{\\fldrslt go}}`;
@@ -76,7 +79,7 @@ describe('a link with a scheme the editor never opens is dropped on import', () 
   });
   it('through DOCX', async () => {
     const back = importDocx(await buildDocx(doc as any, margins, 'portrait')).content as unknown as N;
-    expect(links(back)).toEqual(['https://example.com', '#top']);
+    expect(links(back)).toEqual(['https://example.com', '#top', 'https://example.com/p']);
   });
 });
 

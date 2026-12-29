@@ -4595,6 +4595,12 @@ function keepLinked(attrs: Record<string, unknown>, ctx: Ctx, ...ids: (string | 
 }
 const blipIds = (blip: Element) => [blip.getAttributeNS(R, 'link'), blip.getAttributeNS(R, 'embed')];
 
+// A VML shape's link, where the editor would open it.
+const shapeHref = (shape: Element | null | undefined): string | null => {
+  const href = shape?.getAttribute('href');
+  return href && isAllowedUri(href) ? href : null;
+};
+
 // Whether a drawing is of a kind the editor reads. Ink, a 3D model and the charts of
 // Office 2016 (cx:chart) are not; Word saves a picture of each in the mc:Fallback.
 function readsDrawing(drawing: Element): boolean {
@@ -4609,7 +4615,7 @@ function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   const root = Array.from(drawing.children).find((c) => c.namespaceURI === WP);
   const click = root && nsChild(nsChild(root, WP, 'docPr'), A, 'hlinkClick');
   const rel = click ? ctx.rels.get(click.getAttributeNS(R, 'id') ?? '') : undefined;
-  if (rel?.target && node && !Array.isArray(node) && (node.type === 'image' || node.type === 'textBox')) {
+  if (rel?.target && isAllowedUri(rel.target) && node && !Array.isArray(node) && (node.type === 'image' || node.type === 'textBox')) {
     node.marks = [...(node.marks ?? []).filter((m) => m.type !== 'link'), { type: 'link', attrs: { href: rel.target } }];
   }
   return node;
@@ -5893,7 +5899,7 @@ function keepOle(obj: Element, node: Node | Node[] | null, ctx: Ctx): boolean {
   } });
   if (!object) return false;
   const shape = Array.from(obj.children).find((c) => c.namespaceURI === VML && c.localName !== 'shapetype');
-  const [alt, href] = [shape?.getAttribute('alt'), shape?.getAttribute('href')];
+  const [alt, href] = [shape?.getAttribute('alt'), shapeHref(shape)];
   node.attrs = { ...node.attrs, ...(alt ? { alt } : {}), object };
   if (href && !node.marks?.some((m) => m.type === 'link')) node.marks = [...(node.marks ?? []), { type: 'link', attrs: { href } }];
   return true;
@@ -6018,7 +6024,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
     keepLinked(imgAttrs, ctx, imagedata.getAttributeNS(R, 'href'), imagedata.getAttributeNS(R, 'id'));
     if (w) imgAttrs.width = w;
     if (h) imgAttrs.height = h;
-    const alt = shape.getAttribute('alt'), href = shape.getAttribute('href');
+    const alt = shape.getAttribute('alt'), href = shapeHref(shape);
     if (alt) imgAttrs.alt = alt;
     const mode = vmlColorMode(imagedata);
     if (mode) imgAttrs.colorMode = mode;
