@@ -4,7 +4,8 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { EDITING } from './extensions/trackChanges';
-import { COVER_BOOKMARK, buildCover, type CoverDesign, type CoverGeometry } from '../templates/coverPages';
+import { COVER_BOOKMARK } from '../templates/builders';
+import { buildCover, type CoverDesign, type CoverGeometry } from '../templates/coverPages';
 
 // A cover page is the run of top-level blocks before the first page break, one of
 // them carrying the `_CoverPage` bookmark. Both formats keep a bookmark and a break,

@@ -4,6 +4,8 @@
 import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
+import { setDocInfo } from '../../src/lib/editor/extensions/docInfoField';
+import { COVER_DESIGNS, buildCover } from '../../src/lib/templates/coverPages';
 import { deriveFilename, stripOdtExtension } from '../../src/lib/storage/documentName';
 
 const doc = (...content: any[]) => ({ type: 'doc', content }) as any;
@@ -27,6 +29,26 @@ describe('deriveFilename', () => {
     expect(deriveFilename(cv)).toBe('Ann-Smith.odt');
     expect(deriveFilename(getSchema(extensions).nodeFromJSON(cv))).toBe('Ann-Smith.odt');
     expect(deriveFilename(doc(title(), heading('Profile')))).toBe('Profile.odt');
+  });
+
+  it('takes a cover page\'s filled title, then the title property, before any heading', () => {
+    const PROPS = { title: '', author: '', subject: '', keywords: '', description: '', fileName: '' };
+    const schema = getSchema(extensions);
+    const name = (body: any, title = '') => [body, schema.nodeFromJSON(body)].map((d) => deriveFilename(d, title));
+    for (const design of COVER_DESIGNS) {
+      const untouched = doc(...buildCover(design), heading('Chapter'));
+      expect(name(untouched), design).toEqual(Array(2).fill('Chapter.odt'));
+      expect(name(untouched, 'Annual report'), design).toEqual(Array(2).fill('Annual-report.odt'));
+      // The title typed over its placeholder, which keeps the marks; it outranks the property.
+      const typed = JSON.parse(JSON.stringify(untouched), (_, n) => (n?.type === 'placeholderField'
+        && n.marks?.some((m: any) => m.type === 'bookmark') ? { type: 'text', text: 'Yearly plan', marks: n.marks } : n));
+      expect(name(typed, 'Annual report'), design).toEqual(Array(2).fill('Yearly-plan.odt'));
+      setDocInfo({ ...PROPS, title: 'Annual report' });
+      const live = doc(...buildCover(design), heading('Chapter'));
+      setDocInfo(PROPS);
+      expect(name(live, 'Renamed'), design).toEqual(Array(2).fill('Renamed.odt'));
+      expect(name(live), design).toEqual(Array(2).fill('Chapter.odt'));
+    }
   });
 
   it('strips disallowed characters and collapses whitespace', () => {

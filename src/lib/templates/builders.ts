@@ -7,6 +7,9 @@ import { headingStyleName } from '../styles/styleSheet';
 // Loose editor-JSON node builders shared by the template modules.
 export type N = Record<string, unknown>;
 
+// The bookmark naming a cover page, on its title; leading `_` is how both word processors hide one.
+export const COVER_BOOKMARK = '_CoverPage';
+
 export const T = (text: string, ...marks: N[]): N =>
   ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
 export const PLH = (text: string, ...marks: N[]): N =>

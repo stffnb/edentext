@@ -30,6 +30,7 @@ bookmarks and breaks, so a cover read back from ODT or DOCX is found again
 gives the block it stood before a page break (a list or columns section gets an empty
 paragraph carrying it); Remove Cover Page deletes the blocks and that break. The whole
 change is one undo step, and the title's placeholder ends up selected.
+The suggested file name reads the title through the same bookmark (`deriveFilename`).
 
 Typing over a selected placeholder keeps all of its marks (`placeholderField.ts`), the
 bookmark too: ProseMirror carries a non-inclusive mark only when the text beyond has it,

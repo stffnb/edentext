@@ -4,13 +4,10 @@ import { locale, t } from '../i18n/i18n.svelte';
 import { localeTag } from '../utils/dateTime';
 import { defaultPicture, formatControlDate } from '../editor/extensions/contentControl';
 import { docInfoValue, type DocInfoKind } from '../editor/extensions/docInfoField';
-import { P, PLH, T, type N } from './builders';
+import { COVER_BOOKMARK, P, PLH, T, type N } from './builders';
 
 // Insert ▸ Cover Page: a few designs built from the document's own nodes (styled
 // paragraphs, page-placed shapes, fields), so both formats keep them as they are.
-
-// The bookmark naming a cover page; leading `_` is how both word processors hide one.
-export const COVER_BOOKMARK = '_CoverPage';
 
 export const COVER_DESIGNS = ['classic', 'banner', 'sidebar', 'minimal', 'framed', 'photo'] as const;
 export type CoverDesign = (typeof COVER_DESIGNS)[number];

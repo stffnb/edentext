@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { COVER_BOOKMARK } from '../templates/builders';
 import { docKey, docStore } from './docScope';
 
 // The user-visible document name (without the .odt extension). Drives the
@@ -27,26 +28,31 @@ export function docNameOfFile(fileName: string): string {
 }
 
 // A node as the saved JSON or the live document holds it, so both name a document alike.
-type Json = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: { type?: string }[]; content?: Json[] };
+type Json = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: { type?: string; attrs?: Record<string, unknown> }[]; content?: Json[] };
 const typeOf = (n: { type?: unknown }) => (typeof n.type === 'string' ? n.type : (n.type as { name?: string } | undefined)?.name);
 const childrenOf = (n: Json | PmNode): readonly (Json | PmNode)[] => (Array.isArray(n.content) ? n.content : (n as PmNode).content?.content) ?? [];
 
-// A block's text as one line, without what is recorded as deleted.
-const lineOf = (block: Json | PmNode) => childrenOf(block)
-  .map((n) => (n.marks?.some((m) => typeOf(m) === 'deletion') ? '' : typeOf(n) === 'text' ? n.text ?? '' : ' ')).join('').trim();
+// A block's text as one line, without what is recorded as deleted; a title field shows the
+// document's `title`, a locked one its own text.
+const lineOf = (block: Json | PmNode, title: string) => childrenOf(block)
+  .map((n) => (n.marks?.some((m) => typeOf(m) === 'deletion') ? '' : typeOf(n) === 'text' ? n.text ?? ''
+    : typeOf(n) === 'docInfoField' && n.attrs?.kind === 'title' ? String((n.attrs.locked ? n.attrs.text : title) ?? '') : ' ')).join('').trim();
+const isCoverTitle = (block: Json | PmNode) => childrenOf(block)
+  .some((n) => n.marks?.some((m) => typeOf(m) === 'bookmark' && m.attrs?.name === COVER_BOOKMARK));
 
-// The save filename from the first paragraph in the Title style, else from the first heading
-// that has text (sanitized, 50 chars at most); `document.odt` without either.
-export function deriveFilename(doc: Json | PmNode): string {
+// The save filename from the first Title paragraph or cover page title with text, else the
+// `title` in the document's properties, else the first heading with text (sanitized, 50 chars
+// at most); `document.odt` without any.
+export function deriveFilename(doc: Json | PmNode, title = ''): string {
   let heading = '';
   for (const block of childrenOf(doc)) {
-    const title = block.attrs?.styleName === 'Title';
-    if (!title && (heading || typeOf(block) !== 'heading')) continue;
-    const line = lineOf(block);
-    if (title && slug(line)) return `${slug(line)}.odt`;
-    if (!title) heading = line;
+    const titled = block.attrs?.styleName === 'Title' || isCoverTitle(block);
+    if (!titled && (heading || typeOf(block) !== 'heading')) continue;
+    const line = lineOf(block, title);
+    if (titled && slug(line)) return `${slug(line)}.odt`;
+    if (!titled) heading = line;
   }
-  return `${slug(heading) || 'document'}.odt`;
+  return `${slug(title) || slug(heading) || 'document'}.odt`;
 }
 
 // Letters and digits of any script; cut between characters, not within one.

@@ -900,7 +900,7 @@
   // off the live document, not a JSON of the whole document per transaction.
   let namePlaceholder = $derived.by(() => {
     if (documentName.trim() || tick < 0 || !editor) return t().app.untitled;
-    const base = stripOdtExtension(deriveFilename(editor.state.doc));
+    const base = stripOdtExtension(deriveFilename(editor.state.doc, docProps.title));
     return base === 'document' ? t().app.untitled : base;
   });
 
@@ -915,12 +915,12 @@
 
   function suggestedFilename(json: TiptapNode): string {
     const n = documentName.trim();
-    return n ? `${sanitizeNameForFile(n)}.odt` : deriveFilename(json);
+    return n ? `${sanitizeNameForFile(n)}.odt` : deriveFilename(json, docProps.title);
   }
 
   function suggestedFilenameDocx(json: TiptapNode): string {
     const n = documentName.trim();
-    return n ? `${sanitizeNameForFile(n)}.docx` : deriveFilename(json).replace(/\.odt$/, '.docx');
+    return n ? `${sanitizeNameForFile(n)}.docx` : deriveFilename(json, docProps.title).replace(/\.odt$/, '.docx');
   }
 
   // A chrome the embedding host picked is not the reader's own choice to keep; once the
