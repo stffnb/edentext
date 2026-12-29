@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
   import { activeTableLook, activeTableStyle, styleRegions } from '../editor/extensions/tableStyle';
@@ -15,6 +16,7 @@
   let { editor, tick, inline = false }: { editor: Editor | null; tick: number; inline?: boolean } = $props();
 
   let open = $state(false);
+  backCloses(() => open, () => (open = false));
   const sheet = $derived(styleSheet());
   const styles = $derived(Object.values(sheet.table ?? {}));
   const current = $derived(tick >= 0 && editor ? activeTableStyle(editor.state) : null);

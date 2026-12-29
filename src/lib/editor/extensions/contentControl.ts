@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { backLayer } from '../../utils/backButton.svelte';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
@@ -261,6 +262,7 @@ class ContentControlView {
   dom: HTMLElement;
   private node: PMNode;
   private popover: HTMLElement | null = null;
+  private closed: (() => void) | null = null;
   private mark = '';
   private closeOnOutside = (e: Event) => {
     if (this.popover && !this.popover.contains(e.target as globalThis.Node) && !this.dom.contains(e.target as globalThis.Node)) this.close();
@@ -387,12 +389,15 @@ class ContentControlView {
     pop.style.left = `${Math.round(r.left / z)}px`;
     pop.style.top = `${Math.round((r.bottom + 2) / z)}px`;
     this.popover = pop;
+    this.closed = backLayer(() => this.close());
     document.addEventListener('mousedown', this.closeOnOutside, true);
   }
 
   private close(): void {
     this.popover?.remove();
     this.popover = null;
+    this.closed?.();
+    this.closed = null;
     document.removeEventListener('mousedown', this.closeOnOutside, true);
   }
 

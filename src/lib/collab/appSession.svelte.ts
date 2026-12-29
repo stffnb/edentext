@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { replaceAddress } from '../utils/backButton.svelte';
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import type { Editor } from '@tiptap/core';
 import { embedded } from '../embed/mode';
@@ -170,7 +171,7 @@ export async function leaveCollab(app: SessionApp, choice: 'keep' | 'discard' | 
   watching = false;
   await left;
   if (choice) reloadAlone(!!opening);
-  else if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  else if (location.hash) replaceAddress(location.pathname + location.search);
   return true;
 }
 

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { SessionView } from '../collab/session';
   import { initials } from '../collab/names';
   import { heldZones } from '../collab/zones.svelte';
@@ -16,6 +17,7 @@
   const MAX = 4;
   let width = $state(1024);
   let menu = $state<number | null>(null);
+  backCloses(() => menu !== null, () => (menu = null));
   let row = $state<HTMLElement | null>(null);
 
   type Person = { id: number; name: string; color: string; reader: boolean; where: 'caret' | 'zone' | null; zone: string };

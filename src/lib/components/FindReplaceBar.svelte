@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import ReadGate from './ReadGate.svelte';
   import type { Editor } from '@tiptap/core';
   import { onMount } from 'svelte';
@@ -34,6 +35,7 @@
   let findInput = $state<HTMLInputElement | null>(null);
   let replaceInput = $state<HTMLInputElement | null>(null);
   let specialFor = $state<'find' | 'replace' | null>(null);
+  backCloses(() => specialFor !== null, () => (specialFor = null));
   const SPECIALS = [['^p', () => t().findReplace.paraMark], ['^l', () => t().findReplace.lineBreak], ['^t', () => t().findReplace.tab]] as const;
 
   let paraStyles = $derived(styleOrder(styleSheet()));

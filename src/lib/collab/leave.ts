@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { replaceAddress } from '../utils/backButton.svelte';
 import type { Editor } from '@tiptap/core';
 import { PICTURED, withoutDefaults } from '../storage/autosave';
 import { docDisk, documentEntries, NOT_COPIED, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
@@ -79,7 +80,7 @@ async function keepDoc(doc: object, open: boolean, own: Record<string, string | 
 export function reloadAlone(fresh = false): void {
   unload.quiet = true;
   if (fresh) freshSlot();
-  history.replaceState(null, '', location.pathname + location.search);
+  replaceAddress(location.pathname + location.search);
   location.reload();
 }
 

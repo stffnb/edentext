@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import { popover } from './ribbon/menu.svelte';
   import { t } from '../i18n/i18n.svelte';
@@ -33,6 +34,7 @@
     drawCmd?: string;
     eraserCmd?: string;
   } = $props();
+  backCloses(() => open, () => (open = false));
 
   // Quick-pick grid size (like Word/LibreOffice). Hovering selects the top-left
   // rows×cols block; clicking inserts it.

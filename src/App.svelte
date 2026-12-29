@@ -20,12 +20,13 @@
   import Icon from './lib/components/ribbon/Icon.svelte';
   import { viewModeIcon, viewModeLabel, viewModeTitle } from './lib/components/ribbon/viewModes';
   import { PHONE_VIEW } from './lib/utils/phone';
+  import { backCloses, startBackButton } from './lib/utils/backButton.svelte';
   import { coverPanes, panesCover } from './lib/components/paneCover.svelte';
   import { EDIT_REFUSED_EVENT, editsHeld, reading, refusesEdit, setViewOnly } from './lib/collab/reading.svelte';
   import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
-  import { closeMenu, popover } from './lib/components/ribbon/menu.svelte';
+  import { closeMenu, openMenu, popover } from './lib/components/ribbon/menu.svelte';
   import { ISLAND_PLACE, RIBBON_ONLY, categoryOf, isCategory, islandVia, type Category } from './lib/components/toolbar/island';
   import FindReplaceBar from './lib/components/FindReplaceBar.svelte';
   import { stepSearch } from './lib/editor/zoneSearch';
@@ -292,6 +293,7 @@
   // keeps the doc object, so nothing recounts; a changed document is counted a beat
   // later, off the keystroke — a long document's walk is not free.
   let wordCountOpen = $state(false);
+  backCloses(() => wordCountOpen, () => (wordCountOpen = false));
   let docStats = $state<TextStats>({ words: 0, charsWithSpaces: 0, charsNoSpaces: 0, paragraphs: 0 });
   let countedDoc: PmNode | null = null;
   let countedView = '';
@@ -1108,6 +1110,7 @@
     prefs.setItem('edentext-zoom-fit', fit);
   }
   let zoomMenuOpen = $state(false);
+  backCloses(() => zoomMenuOpen, () => (zoomMenuOpen = false));
 
   // A restored backup changed what is stored: the window shows it without a reload.
   const restoredPrefs: Record<string, () => void> = {
@@ -2169,6 +2172,12 @@
     [changesInPane, () => listMarkup(null)],
   ];
   const paneCovers = $derived(panesCover() && (draftInPane || dockedPanes.some(([open]) => open())));
+  // Header and footer editing first, so a menu opened in it is closed before it.
+  backCloses(() => !!hfActive, () => (hfActive = null));
+  backCloses(() => findOpen, closeFind);
+  backCloses(() => paneCovers, closeCoverPanes);
+  backCloses(() => openMenu() !== null, closeMenu);
+  onMount(startBackButton);
   function closeCoverPanes() {
     for (const [open, close] of dockedPanes) if (open()) close();
     if (draftInPane) editor?.commands.cancelCommentDraft();

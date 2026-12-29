@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { focusInPlace } from '../editor/extensions/overlay';
@@ -26,6 +27,7 @@
     editPos?: number | null;
     onClose: () => void;
   } = $props();
+  backCloses(() => open, () => onClose());
 
   let kind = $state<RefTargetKind>('heading');
   let format = $state<CrossRefFormat>('text');

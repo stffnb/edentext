@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import {
     dateFormatsFor, timeFormatsFor, defaultDateFormat, DEFAULT_TIME_FORMAT,
@@ -25,6 +26,7 @@
       range: { from: number; to: number },
     ) => void;
   } = $props();
+  backCloses(() => open, () => (open = false));
 
   let fixed = $state(true);
   let savedFrom: number | null = null;

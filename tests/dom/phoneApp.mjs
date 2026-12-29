@@ -69,9 +69,108 @@ async function reopens(browser, port, check, pageErrors) {
   } finally { await context.close(); }
 }
 
+async function goesBack(browser, port, check, pageErrors) {
+  const { context, page } = await openPhone(browser, port, pageErrors, 'phone back: ');
+  const url = page.url();
+  const wait = (ms = 250) => page.waitForTimeout(ms);
+  const back = async () => { await page.goBack().catch(() => {}); await wait(400); };
+  const depth = () => page.evaluate(() => history.state?.edentextLayers ?? 0);
+  const has = (sel) => page.locator(sel).filter({ visible: true }).count();
+  const file = async () => { await page.locator('.ribbon-tab-file').tap(); await page.waitForSelector('.ribbon-menu [data-cmd="saveAs"]'); await wait(); };
+  const command = async (tab, cmd) => {
+    await page.locator('.ribbon-tab', { hasText: new RegExp(`^${tab}$`) }).first().tap();
+    await page.locator(`.ribbon [data-cmd="${cmd}"]`).first().tap();
+    await wait(500);
+  };
+  const home = async (what) => check(page.url() === url && await depth() === 0, `phone back: ${what} leaves no entry (${page.url()}, ${await depth()})`);
+  const leaves = async (what) => {
+    await back();
+    check(page.url() === 'about:blank', `phone back: ${what}, Back leaves (${page.url()})`);
+    await page.goto(url, { waitUntil: 'load' });
+    await ready(page);
+    await wait(500);
+  };
+  try {
+    await setDoc(page, '<h1>One</h1><p>Text here</p>');
+    await file();
+    await back();
+    check(!(await has('.ribbon-menu')) && page.url() === url, 'phone back: a menu');
+    await home('a menu');
+
+    await file();
+    await page.locator('.ribbon-menu [data-cmd="saveAs"]').tap();
+    await page.waitForSelector('dialog[open]');
+    await wait(500);
+    check(await depth() === 1, `phone back: a menu's dialog takes over its entry (${await depth()})`);
+    await page.keyboard.press('Escape');
+    await wait(900);
+    check(!(await has('dialog[open]')), 'phone back: Escape closes the dialog');
+    await home('a dialog closed by Escape');
+    await leaves('with nothing open');
+
+    await setDoc(page, '<h1>One</h1><p>Text here</p>');
+    await command('View', 'navigator');
+    await file();
+    check(await depth() === 2, `phone back: a menu over a pane (${await depth()})`);
+    await back();
+    check(!(await has('.ribbon-menu')) && await has('.navigator-pane') === 1, 'phone back: first the menu');
+    await back();
+    check(!(await has('.navigator-pane')) && page.url() === url, 'phone back: then the pane');
+
+    // The search bar: what is typed goes on, and Back closes the bar.
+    await command('Home', 'find');
+    await page.keyboard.type('Text');
+    check(await page.evaluate(() => document.activeElement?.value) === 'Text', 'phone back: typing in the search bar goes on');
+    await back();
+    check(!(await has('.find-bar, .find-replace, [class*="find"] input')), 'phone back: the search bar');
+
+    await page.locator('.hf-zone.hf-header').first().dblclick();
+    await page.waitForSelector('.hf-active .tiptap');
+    await page.keyboard.type('Head');
+    await wait();
+    await back();
+    check(!(await has('.hf-active .tiptap')) && (await page.locator('.hf-zone.hf-header').first().innerText()).includes('Head'), 'phone back: the header is left, its text kept');
+    await home('the header');
+
+    // A dialog that holds against Escape holds against Back, which then asks again.
+    await file();
+    await page.locator('.ribbon-menu [data-cmd="saveAs"]').tap();
+    await page.waitForSelector('dialog[open]');
+    await page.evaluate(() => { window.__hold = (e) => e.preventDefault(); document.querySelector('dialog[open]').addEventListener('cancel', window.__hold); });
+    await wait(300);
+    await back();
+    check(await has('dialog[open]') === 1 && await depth() === 1, `phone back: a dialog that refuses stays (${await depth()})`);
+    await page.evaluate(() => document.querySelector('dialog[open]').removeEventListener('cancel', window.__hold));
+    await back();
+    check(!(await has('dialog[open]')), 'phone back: and goes once it may');
+
+    // The address changed while something was open (a session left) stays changed.
+    await file();
+    await page.evaluate(() => history.replaceState(history.state, '', '?a=1'));
+    await page.keyboard.press('Escape');
+    await wait(500);
+    check(page.url().endsWith('?a=1'), `phone back: the address stays as it is (${page.url()})`);
+    await page.evaluate((u) => history.replaceState(history.state, '', u), url);
+
+    await file();
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await wait(800);
+    await home('a reload with a menu open');
+    await leaves('after a reload');
+
+    await page.goto(`${url}?embed=1`, { waitUntil: 'load' });
+    await wait(1500);
+    const n = await page.evaluate(() => history.length);
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement('dialog'), { id: 'x' })) ?? document.getElementById('x').showModal());
+    await wait(400);
+    check(await page.evaluate(() => history.length) === n, 'phone back: an embedded editor leaves the history alone');
+  } finally { await context.close(); }
+}
+
 export async function phoneApp(browser, port, check, pageErrors) {
   if (!phoneOf(browser)) return;
-  for (const part of [reopens]) await part(browser, port, check, pageErrors).catch((e) => check(false, `phone app, ${part.name}: ${String(e.message ?? e).slice(0, 300)}`));
+  for (const part of [reopens, goesBack]) await part(browser, port, check, pageErrors).catch((e) => check(false, `phone app, ${part.name}: ${String(e.message ?? e).slice(0, 300)}`));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

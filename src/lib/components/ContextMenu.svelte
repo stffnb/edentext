@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { MenuEntry } from '../editor/contextMenuItems';
   import { uiRtl } from '../i18n/i18n.svelte';
   import { zoomOf } from '../storage/uiScale.svelte';
@@ -20,6 +21,7 @@
     /** A title above the entries, naming what the menu sets. */
     heading?: string;
   } = $props();
+  backCloses(() => true, () => onClose());
 
   let menuEl: HTMLDivElement | undefined = $state();
   // Set after measuring, in the menu's own pixels: the menu opens towards the interface's

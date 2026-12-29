@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
   import { activeParagraphBorderPresets, type ParaBorderPreset } from '../editor/extensions/paragraphBox';
@@ -11,6 +12,7 @@
   let { editor, tick }: { editor: Editor | null; tick: number } = $props();
 
   let open = $state(false);
+  backCloses(() => open, () => (open = false));
   // Pen settings: presets apply with the currently chosen width/color.
   let widthPt = $state(0.5);
   let color = $state('#000000');

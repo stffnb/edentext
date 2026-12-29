@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import { effectCss, presetAttrs } from '../editor/extensions/textEffects';
   import { WORDART_STYLES, pickWordArt, restylesWordArt } from '../editor/wordArt';
@@ -21,6 +22,7 @@
   } = $props();
 
   let open = $state(false);
+  backCloses(() => open, close);
   let page = $state<'main' | 'outline' | 'shadow' | 'glow' | 'relief' | 'color'>('main');
   let host = $state<HTMLElement | null>(null);
   let btn = $state<HTMLElement | null>(null);

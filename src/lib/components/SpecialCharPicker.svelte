@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import CharGrid from './CharGrid.svelte';
   import { t } from '../i18n/i18n.svelte';
@@ -19,6 +20,7 @@
     // the saved selection range (focus is stolen by the popover).
     onInsert: (char: string, range: { from: number; to: number }) => void;
   } = $props();
+  backCloses(() => open, () => (open = false));
 
   let savedFrom: number | null = null;
   let savedTo: number | null = null;

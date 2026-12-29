@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import type { Snippet } from 'svelte';
   import { onDestroy, tick, untrack } from 'svelte';
@@ -44,6 +45,7 @@
     // More settings under the palette (a picture's border weight and dashes); they leave it open.
     extra?: Snippet;
   } = $props();
+  backCloses(() => open, () => cancelMoreColors());
 
   // Row 1 = greyscale, row 2 = standard hues. Rows 3–7 are generated per column
   // as a light→dark gradient over the same hue, so each column reads as a shade ramp.

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { backCloses } from '../utils/backButton.svelte';
   import ReadGate from './ReadGate.svelte';
   import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
@@ -1255,6 +1256,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     if (!tableUi.visible && tableDialog) tableDialog = null;
   });
   const cancelTableDialog = () => { tableDialog = null; uiEditor?.commands.focus(); };
+  backCloses(() => tableUi.visible && !!tableDialog, cancelTableDialog);
   // A dialog hangs above the table like the toolbar, so a table near the top of the
   // scroller puts it outside the scroll area, where the overflow clips it. The
   // container's padding is what the toolbar island overlays, so clear that too.
