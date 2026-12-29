@@ -50,6 +50,14 @@ const XXTWO = 26;
 afterEach(() => vi.useRealTimers());
 
 describe('spell recheck after an edit', () => {
+  it('leaves web and mail addresses alone', async () => {
+    const editor = await makeEditor();
+    editor.view.dispatch(editor.state.tr.insertText('see www.xxsite.org/xxpath and a.xxname@xxsite.org, xxend', 1, 17));
+    vi.advanceTimersByTime(400);
+    expect(checks.filter((w) => w.startsWith('xx'))).toEqual(['xxend']);
+    editor.destroy();
+  });
+
   it('checks the edited paragraph only and keeps the other squiggles', async () => {
     const editor = await makeEditor();
     expect(spellErrorAt(editor.state, XXONE)).toEqual({ from: 7, to: 12 });

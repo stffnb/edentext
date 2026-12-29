@@ -28,6 +28,9 @@ type RecheckMode = 'all' | 'dirty';
 // Re-check after the user pauses, so large docs stay responsive while typing.
 const DEBOUNCE_MS = 400;
 
+// A web or mail address, whose parts are no words of a language.
+const ADDRESS_RE = /(?:https?|ftp):\/\/\S+|(?<![\p{L}\p{N}])www\.\S+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu;
+
 // A word is a letter run with internal apostrophes/hyphens only (don't,
 // well-known) — never leading/trailing separators, so the checked token is
 // exactly the highlighted range. Persian joins a word's parts with U+200C (می‌روم).
@@ -67,10 +70,12 @@ function wordDecos(node: PmNode, base: number, decos: Decoration[], outerLang?: 
     const blockAsian = blockLangOf(block, true) ?? blockLang;
     const runs: { at: number; code: DocumentLanguage | undefined; asian: DocumentLanguage | undefined }[] = [];
     const flush = () => {
+      const addresses = [...text.matchAll(ADDRESS_RE)].map((a) => [a.index, a.index + a[0].length]);
       WORD_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = WORD_RE.exec(text)) !== null) {
-        const word = m[0];
+        const word = m[0], at = m.index;
+        if (addresses.some(([a, b]) => at >= a && at < b)) continue;
         // The word is in the language of the run it starts in.
         let r = runs.length - 1;
         while (r > 0 && runs[r].at > m.index) r--;
