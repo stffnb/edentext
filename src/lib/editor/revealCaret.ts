@@ -49,13 +49,19 @@ export function revealCaretAfterLayout(view: EditorView, laying: () => boolean):
   requestAnimationFrame(step);
 }
 
-// The caret wholly outside the visible part of the scroller around the view.
-function caretHidden(view: EditorView, pos: number): boolean {
+/** Scrolls to the caret where the visible part of its scroller got too short for it. */
+export function showCaret(view: EditorView): void {
+  if (view.isDestroyed || !caretHidden(view, view.state.selection.head, true)) return;
+  scrollPosIntoView(view, view.state.selection.head);
+}
+
+// The caret wholly outside the visible part of the scroller around the view, or `cut` by its end.
+function caretHidden(view: EditorView, pos: number, cut = false): boolean {
   let at;
   try { at = coordsAt(view, pos); } catch { return false; }
   if (!at.top && !at.bottom) return false;
   let port = view.dom.parentElement;
   while (port && port.scrollHeight <= port.clientHeight) port = port.parentElement;
   const box = port ? port.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
-  return at.bottom <= box.top + stickyCover(view.dom) || at.top >= box.bottom;
+  return at.bottom <= box.top + stickyCover(view.dom) || (cut ? at.bottom : at.top) >= box.bottom;
 }

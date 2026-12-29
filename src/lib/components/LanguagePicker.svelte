@@ -8,6 +8,7 @@
   import type { MenuEntry } from '../editor/contextMenuItems';
   import { borrowAnchor, pickerAnchor } from './ribbon/menu.svelte';
   import ContextMenu from './ContextMenu.svelte';
+  import { viewHeight } from '../utils/visibleHeight';
 
   let {
     value,
@@ -60,7 +61,7 @@
     if (!at) return;
     const { box, bottom } = at;
     // In the lower half the menu opens upward: placed at the top edge, it flips above it.
-    const up = box.top > window.innerHeight / 2;
+    const up = box.top > viewHeight() / 2;
     menu = { items: entries(), x: uiRtl() ? box.right : box.left, y: up ? box.top - 2 : bottom + 2 };
   }
 </script>

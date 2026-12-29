@@ -1248,7 +1248,8 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
 }
 
 html, body {
-  height: 100%;
+  /* What a screen keyboard leaves of the window where only the visual viewport shrinks (utils/visibleHeight.ts). */
+  height: var(--visible-h, 100%);
   font-family: var(--font-sans);
   background: var(--color-bg);
   color: var(--color-text);
@@ -1437,6 +1438,9 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 @media (max-width: 600px) {
   dialog > :not(.close) { width: auto !important; min-width: 0 !important; max-width: calc(100vw / var(--zoomed, 1) - 2em) !important; }
 }
+
+/* Over a screen keyboard that leaves the window its height (utils/visibleHeight.ts). */
+[data-keyboard] dialog { bottom: calc(100% - var(--visible-h)); max-height: calc(var(--visible-h) / var(--zoomed, 1) - 16px); overflow-y: auto; }
 
 /* Drawing a shape (components/shapeDraw.ts): a crosshair over the page, the dragged box
    and a hint at the window's top. */

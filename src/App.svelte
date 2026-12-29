@@ -4785,7 +4785,8 @@
 
   .statusbar {
     position: fixed;
-    bottom: 0;
+    /* Over a screen keyboard that leaves the window its height (utils/visibleHeight.ts). */
+    bottom: calc(100% - var(--visible-h, 100%));
     left: 0;
     right: 0;
     height: 26px;

@@ -5,6 +5,9 @@
   import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
+  import { watchKeyboard } from '../utils/visibleHeight';
+  import { showCaret } from '../editor/revealCaret';
+  import { MediaQuery } from 'svelte/reactivity';
   import { Editor } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
   import { SectionMerge } from '../editor/extensions/sectionMerge';
@@ -2414,6 +2417,14 @@ import type { PageVAlign } from '../storage/pageVAlign';
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
   }
+
+  const coarse = new MediaQuery('(pointer: coarse)');
+
+  // The keyboard of a phone opens after the tap that placed the caret, and takes its line away.
+  onMount(() => watchKeyboard(() => {
+    const view = uiView();
+    if (view?.hasFocus()) requestAnimationFrame(() => showCaret(view));
+  }));
 
   onDestroy(() => {
     cancelAnimationFrame(settleRaf);

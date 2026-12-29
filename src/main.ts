@@ -53,6 +53,13 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
     if (appliedTheme() === 'auto') applyTheme('auto');
 });
 
+// iOS zooms the page into any field with text under 16 px and leaves it there. Only there: it
+// still lets a pinch zoom past this limit, which Android would not.
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (viewport) viewport.content += ', maximum-scale=1';
+}
+
 // Offline support (public/sw.js). Not in dev, where a worker would serve the cached
 // build over the one being edited. The host application decides on an embedded one's.
 if (import.meta.env.PROD && !embedded && !storageBlocked && 'serviceWorker' in navigator) {

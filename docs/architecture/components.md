@@ -198,3 +198,7 @@ session a change kept out of undo (`addToHistory: false`: a column split, a page
 
 Development builds can download a JSON snapshot of layout, style and colour state; keep it out of
 production UI. Its `problems` list is described in `docs/architecture/layout-consistency.md`.
+
+## Screen keyboard and long press
+
+Firefox and Chrome (`interactive-widget=resizes-content` in `index.html`) shorten the window for a screen keyboard; iOS shortens only the visual viewport, so `utils/visibleHeight.ts` cuts the app to it (`--visible-h`, `data-keyboard` on `<html>`). Menus fit into its `viewHeight()`, never `innerHeight`. A step that takes height scrolls the caret back into view (`showCaret`). A long press on plain text is left to the system, which selects the word (`leavesPressToSystem` in `Editor.svelte`); on a selection, a misspelt word or an object it opens the context menu. `tests/dom/touch.mjs` covers both.

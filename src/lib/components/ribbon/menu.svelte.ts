@@ -5,6 +5,7 @@
 
 import { uiRtl } from '../../i18n/i18n.svelte';
 import { zoomOf } from '../../storage/uiScale.svelte';
+import { viewHeight } from '../../utils/visibleHeight';
 
 let current = $state<string | null>(null);
 
@@ -67,7 +68,7 @@ export function windowPlace(win: HTMLElement, pos: { left: number; top: number }
   const left = uiRtl() ? box.right - width : box.left;
   return {
     left: Math.max(8, Math.min(left, window.innerWidth - width - 8)) / z,
-    top: Math.max(8, Math.min(bottom + 3, window.innerHeight - height - 8)) / z,
+    top: Math.max(8, Math.min(bottom + 3, viewHeight() - height - 8)) / z,
   };
 }
 
@@ -118,7 +119,7 @@ function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
   const band = (lent.get(panel) ?? panel).closest('.ribbon-body')?.getBoundingClientRect();
   const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
   panel.style.top = `${top / z}px`;
-  panel.style.maxHeight = `${(window.innerHeight - top - 8) / z}px`;
+  panel.style.maxHeight = `${(viewHeight() - top - 8) / z}px`;
   panel.style.overflowY = 'auto';
 }
 

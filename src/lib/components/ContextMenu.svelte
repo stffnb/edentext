@@ -4,6 +4,7 @@
   import type { MenuEntry } from '../editor/contextMenuItems';
   import { uiRtl } from '../i18n/i18n.svelte';
   import { zoomOf } from '../storage/uiScale.svelte';
+  import { viewHeight } from '../utils/visibleHeight';
 
   let {
     top,
@@ -68,7 +69,7 @@
     // The page's scroller clips the menu, so its box is the window there.
     const clip = parent && pr && getComputedStyle(parent).overflowY !== 'visible' ? pr : null;
     const minX = Math.max(0, clip?.left ?? 0) + 4, maxX = Math.min(window.innerWidth, clip?.right ?? Infinity) - 4;
-    const minY = Math.max(0, clip?.top ?? 0) + 4, maxY = Math.min(window.innerHeight, clip?.bottom ?? Infinity) - 4;
+    const minY = Math.max(0, clip?.top ?? 0) + 4, maxY = Math.min(viewHeight(), clip?.bottom ?? Infinity) - 4;
     const flipX = uiRtl() ? x - w >= minX : x + w > maxX;
     let start = flipX ? x - w : x;
     start += Math.max(minX - start, Math.min(0, maxX - (start + w)));
@@ -86,12 +87,12 @@
     const origin = subEl.getBoundingClientRect();
     const trigger = subEl.parentElement!.getBoundingClientRect();
     const w = subEl.offsetWidth * z;
-    const h = Math.min(subEl.offsetHeight * z, window.innerHeight - 8);
+    const h = Math.min(subEl.offsetHeight * z, viewHeight() - 8);
     const toLeft = uiRtl() ? trigger.left - w >= 4 : trigger.right + w > window.innerWidth - 4;
     let start = toLeft ? trigger.left - w : trigger.right;
     // With room on neither side (a narrow window) it is slid back inside, over its menu.
     start += Math.max(4 - start, Math.min(0, window.innerWidth - 4 - (start + w)));
-    const up = trigger.top - 7 * z + h > window.innerHeight - 4;
+    const up = trigger.top - 7 * z + h > viewHeight() - 4;
     const y = Math.max(4, up ? trigger.bottom + 7 * z - h : trigger.top - 7 * z);
     Object.assign(subEl.style, {
       left: `${(start - origin.left) / z}px`,

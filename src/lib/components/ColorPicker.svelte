@@ -7,6 +7,7 @@
   import { t, startEdge, uiRtl } from '../i18n/i18n.svelte';
   import { pickerAnchor, topLayer } from './ribbon/menu.svelte';
   import CustomColorPanel, { hsvToHex } from './CustomColorPanel.svelte';
+  import { viewHeight } from '../utils/visibleHeight';
 
   let {
     editor,
@@ -105,7 +106,7 @@
     const box = panel?.getBoundingClientRect();
     if (!box) return;
     const dx = Math.max(0, uiRtl() ? 8 - box.left : box.right + 8 - window.innerWidth);
-    const dy = Math.max(0, box.bottom + 8 - window.innerHeight);
+    const dy = Math.max(0, box.bottom + 8 - viewHeight());
     if (dx || dy) pos = { top: Math.max(8, pos.top - dy), left: Math.max(8, pos.left - dx) };
   }
 
