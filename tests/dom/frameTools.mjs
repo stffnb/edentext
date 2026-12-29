@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// The floating toolbars leave what one works on free: a frame's rotate grip can be pressed
+// wherever the frame stands, and the header's bar stays off its pictures and the frame's
+// toolbar. run.mjs calls it; a probe can call it alone.
+import { answerUnsaved, collectErrors } from '../browser.mjs';
+
+const SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#c33"/></svg>')}`;
+const text = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+const holding = (node, attrs = {}) => ({ type: 'paragraph', attrs, content: [node] });
+const pic = (attrs = {}) => ({ type: 'image', attrs: { src: SVG, width: 120, height: 60, alt: 'logo', ...attrs } });
+const box = (attrs = {}) => ({ type: 'textBox', attrs: { width: 160, height: 60, ...attrs }, content: [{ type: 'paragraph' }] });
+
+const HEADERS = {
+  'a logo in the line': holding(pic()),
+  'a logo on the right': holding(pic(), { textAlign: 'right' }),
+  'a logo at the top of the sheet': holding(pic({ wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: -1.2 })),
+  'a logo in the sheet\'s corner': holding(pic({ wrap: 'through', inFront: true, wrapOffset: 13.5, wrapOffsetY: -1.2 })),
+  'a tall picture': holding(pic({ width: 200, height: 500 })),
+  'a text box': holding(box()),
+  'a shape': holding(box({ shapeKind: 'ellipse' })),
+};
+
+/** What covers the selected frame's grip, and which bars meet, in the page. */
+const look = () => {
+  const frame = document.querySelector('.image-selected, .textbox-selected, .textbox-active');
+  const grip = frame?.querySelector('.image-rotate-handle')?.getBoundingClientRect();
+  const bar = document.querySelector('.image-toolbar, .tb-toolbar')?.getBoundingClientRect(), hf = document.querySelector('.hf-bar')?.getBoundingClientRect();
+  const pane = document.querySelector('.editor').getBoundingClientRect(), f = frame?.getBoundingClientRect();
+  const meet = (a, b) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const hit = grip && document.elementFromPoint(grip.left + grip.width / 2, grip.top + grip.height / 2);
+  const out = [];
+  if (!grip?.height || !bar) out.push('no grip or toolbar');
+  else if (hit?.className !== 'image-rotate-handle') out.push(`grip under ${hit?.closest('[class]')?.className}`);
+  if (meet(hf, f)) out.push('the header bar over the frame');
+  if (meet(hf, bar)) out.push('the two bars over each other');
+  if (bar && (bar.top < pane.top - 1 || bar.bottom > Math.min(pane.bottom, innerHeight) + 1)) out.push('the toolbar out of the pane');
+  return { out, top: bar && Math.round(bar.top) };
+};
+
+export async function frameTools(browser, port, check, pageErrors) {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  collectErrors(page, pageErrors, 'frame tools: ');
+  await answerUnsaved(page);
+  const OPEN = '.hf-active .tiptap';
+  const select = (sel) => page.evaluate((s) => {
+    const ed = document.querySelector(s).editor;
+    let at = -1;
+    ed.state.doc.descendants((n, pos) => { if (at < 0 && (n.type.name === 'image' || n.type.name === 'textBox')) at = pos; });
+    ed.chain().focus(undefined, { scrollIntoView: false }).setNodeSelection(at).run();
+  }, sel);
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+    await page.evaluate((content) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content }), Array.from({ length: 60 }, (_, i) => text(`Line ${i}`)));
+    const bad = [], jumps = [];
+    for (const [name, node] of Object.entries(HEADERS)) {
+      await page.locator('.hf-layer .hf-zone.hf-header').first().dblclick({ position: { x: 300, y: 8 } });
+      await page.waitForSelector(OPEN);
+      await page.evaluate(([s, n]) => document.querySelector(s).editor.commands.setContent({ type: 'doc', content: [n, { type: 'paragraph' }] }), [OPEN, node]);
+      await select(OPEN);
+      await page.waitForTimeout(900);
+      const first = await page.evaluate(look);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name.replace(/\W+/g, '-')}.png` });
+      bad.push(...first.out.map((o) => `${name}: ${o}`));
+      // Selecting it anew, once the new frame has settled, leaves the toolbar where it was.
+      let kept = null;
+      for (let n = 0; n < 2; n++) {
+        await page.evaluate((s) => document.querySelector(s).editor.commands.setTextSelection(document.querySelector(s).editor.state.doc.content.size - 1), OPEN);
+        await select(OPEN);
+        await page.waitForTimeout(300);
+        const again = await page.evaluate(look);
+        if (kept !== null && again.top !== kept) jumps.push(`${name}: ${kept} → ${again.top}`);
+        kept = again.top;
+        bad.push(...again.out.map((o) => `${name}, again: ${o}`));
+      }
+      await page.evaluate(() => document.querySelector('.hf-bar-done').click());
+      await page.waitForTimeout(200);
+    }
+    check(!bad.length, `in a header the rotate grip is free and the bars stay off the frame (${bad.join('; ') || 'all'})`);
+    check(!jumps.length, `a frame's toolbar stays put when the frame is selected again (${jumps.join('; ') || 'all'})`);
+
+    // In the text, scrolled so that the frame stands under the ribbon.
+    const cut = [];
+    for (const [name, node] of [['picture', holding(pic())], ['tall picture', holding(pic({ width: 200, height: 640 }))], ['text box', holding(box())]]) {
+      await page.evaluate((n) => { const ed = document.querySelector('.tiptap-host .tiptap').editor;
+        ed.commands.setContent({ type: 'doc', content: [...Array.from({ length: 12 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: `Line ${i}` }] })), n, ...Array.from({ length: 60 }, () => ({ type: 'paragraph' }))] }); }, node);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => { const pane = document.querySelector('.editor'), f = document.querySelector('.tiptap-host :is(.image-node, .textbox-node)'), ruler = document.querySelector('.ruler')?.getBoundingClientRect();
+        pane.scrollTop += f.getBoundingClientRect().top - (ruler?.bottom || pane.getBoundingClientRect().top) - 34; });
+      await select('.tiptap-host .tiptap');
+      await page.waitForTimeout(400);
+      cut.push(...(await page.evaluate(look)).out.map((o) => `${name}: ${o}`));
+    }
+    check(!cut.length, `in the text a frame under the ribbon keeps its grip free (${cut.join('; ') || 'all'})`);
+  } catch (err) {
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/threw.png` });
+    check(false, `frame tools threw: ${err.message ?? err}`);
+  } finally {
+    await context.close();
+  }
+}

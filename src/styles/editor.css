@@ -1137,6 +1137,9 @@ html:is(.shape-drawing, .table-drawing) .editor {
   /* The line crosses the top-middle resize handle, which a press there is meant for. */
   pointer-events: none;
 }
+/* At the very top of the first sheet the grip stands below the frame (Editor.svelte). */
+.paper .tiptap .grip-below > * > .image-rotate-handle { top: auto; bottom: -28px; }
+.paper .tiptap .grip-below > * > .image-rotate-handle::before { top: auto; bottom: 15px; }
 /* Where touch is the main pointer: as large on the screen at any zoom (`--per-px`), with
    room for a finger around them. */
 @media (pointer: coarse) {
@@ -1161,6 +1164,8 @@ html:is(.shape-drawing, .table-drawing) .editor {
     background-size: 70% 70%;
   }
   .paper .tiptap .image-rotate-handle::before { top: 100%; height: calc(24px * var(--per-px, 1)); }
+  .paper .tiptap .grip-below > * > .image-rotate-handle { top: auto; bottom: calc(-44px * var(--per-px, 1)); }
+  .paper .tiptap .grip-below > * > .image-rotate-handle::before { top: auto; bottom: 100%; }
   .paper .table-move-handle { width: calc(22px * var(--per-px, 1)); height: calc(22px * var(--per-px, 1)); }
   .paper .table-move-handle svg { width: 70%; height: 70%; }
   .paper .table-scale-handle { width: calc(14px * var(--per-px, 1)); height: calc(14px * var(--per-px, 1)); }

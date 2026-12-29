@@ -42,6 +42,7 @@ import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { zoneHoles } from './zoneHoles.mjs';
 import { zoneTabs } from './zoneTabs.mjs';
+import { frameTools } from './frameTools.mjs';
 import { fontPair } from './fontPair.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
@@ -4673,6 +4674,8 @@ try {
     await zoneHoles(browser, PORT, check, pageErrors).catch((err) => check(false, `header holes threw: ${err.message ?? err}`));
     // A shown header's tabs stand as the opened one's (zoneTabs.mjs).
     await zoneTabs(browser, PORT, check, pageErrors).catch((err) => check(false, `header tabs threw: ${err.message ?? err}`));
+    // The floating toolbars leave the rotate grip and a header's logo free (frameTools.mjs).
+    await frameTools(browser, PORT, check, pageErrors);
     // A missing western font's text beside an installed asian font (fontPair.mjs).
     await fontPair(browser, PORT, check, pageErrors).catch((err) => check(false, `font pair threw: ${err.message ?? err}`));
     // A line holding only a paragraph mark of its own size is that size (paragraphMark.mjs).

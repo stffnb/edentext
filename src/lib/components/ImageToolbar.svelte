@@ -11,12 +11,13 @@
   import { cropFields, flipPicture, rotatePicture, selectedPicture } from './frameCommands';
   import { isCropping } from '../editor/extensions/image';
   import { t } from '../i18n/i18n.svelte';
-  import { keepEditorFocus, keepInView } from './toolbar/island';
+  import { keepEditorFocus, keepInView, type Span } from './toolbar/island';
 
   let {
     editor,
     tick,
     top,
+    frame,
     left,
     wrap,
     inFront,
@@ -26,6 +27,7 @@
     editor: Editor | null;
     tick: number;
     top: number;
+    frame?: Span;
     left: number;
     wrap: WrapMode;
     inFront: boolean;
@@ -39,7 +41,7 @@
 
 <div
   class="image-toolbar ui-zoom"
-  use:keepInView={{ left, top }}
+  use:keepInView={{ left, top, frame }}
   style:top="calc({top}px / var(--zoomed, 1))"
   style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"

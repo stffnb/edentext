@@ -110,7 +110,26 @@ function belowChrome(node: HTMLElement, r: { top: number; left: number; right: n
 /** A height range in the pane's scrolled content, px. */
 export type Span = { top: number; bottom: number };
 /** Where a toolbar is put, and what it stays off there: the first of `clear` it can. */
-export type Placing = { left: number; top: number; clear?: Span[] };
+export type Placing = { left: number; top: number; clear?: Span[]; frame?: Span };
+
+// How far down a frame's toolbar goes that has no room above the frame, or stands on the
+// header's or footer's bar there: past that bar, below the frame, else inside it under its grip.
+function offFrame(node: HTMLElement, r: DOMRect, chrome: number, frame: Span): number {
+  const pane = node.closest('.editor');
+  if (!pane) return chrome;
+  const box = pane.getBoundingClientRect(), origin = box.top - pane.scrollTop;
+  const bar = pane.querySelector('.hf-bar')?.getBoundingClientRect();
+  // A line to spare: the bar moves by one as the zone's last line fills, the toolbar must not.
+  const free = (top: number) => !bar || top >= bar.bottom || top + r.height + 24 <= bar.top || r.left >= bar.right || r.right <= bar.left;
+  const shown = (top: number) => belowChrome(node, { top, left: r.left, right: r.right, height: r.height }) === 0;
+  if (!chrome && free(r.top)) return 0;
+  const over = bar ? bar.top - 6 - r.height : r.top;
+  if (!chrome && over <= r.top && shown(over)) return over - r.top;
+  const under = origin + frame.bottom + 6, past = free(under) ? under : bar!.bottom + 6;
+  if (past + r.height <= Math.min(box.bottom, window.innerHeight) && shown(past)) return past - r.top;
+  const grip = 40;
+  return Math.max(r.top + chrome, origin + frame.top + grip) - r.top;
+}
 
 // Down (or up) from `down` to a place that leaves the caret's cell free, or else its line.
 function offCaret(node: HTMLElement, r: DOMRect, down: number, clear: Span[]): number {
@@ -139,7 +158,8 @@ export function keepInView(node: HTMLElement, at?: Placing) {
     const r = node.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const shift = over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : Math.max(0, 8 - r.left);
-    const chrome = belowChrome(node, r) ?? 0;
+    const moved = new DOMRect(r.left + shift, r.top, r.width, r.height);
+    const chrome = at?.frame ? offFrame(node, moved, belowChrome(node, moved) ?? 0, at.frame) : belowChrome(node, r) ?? 0;
     pushedAt = chrome && pane ? pane.scrollTop : null;
     const down = at?.clear ? offCaret(node, r, chrome, at.clear) : chrome;
     if (shift || down) node.style.translate = `${shift / zoomOf(node)}px ${down / zoomOf(node)}px`;
@@ -149,6 +169,10 @@ export function keepInView(node: HTMLElement, at?: Placing) {
   // Scrolled back up, a toolbar that had moved down returns towards its own place.
   const scrolled = () => { if (pushedAt !== null && pane!.scrollTop < pushedAt) place(); };
   place();
+  // The open zone's bar moves as the zone grows, after the frame in it has been measured.
+  const zone = at?.frame && typeof ResizeObserver === 'function' ? pane?.querySelector('.hf-active') : null;
+  const grown = zone ? new ResizeObserver(() => place()) : null;
+  if (zone) grown!.observe(zone);
   window.addEventListener('resize', resized);
   pane?.addEventListener('scroll', scrolled, { passive: true });
   return {
@@ -158,6 +182,7 @@ export function keepInView(node: HTMLElement, at?: Placing) {
       place();
     },
     destroy() {
+      grown?.disconnect();
       window.removeEventListener('resize', resized);
       pane?.removeEventListener('scroll', scrolled);
     },

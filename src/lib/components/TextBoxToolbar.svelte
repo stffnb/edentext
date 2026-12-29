@@ -21,6 +21,7 @@
     top,
     left,
     clear,
+    frame,
     wrap,
     inFront,
     wrapAlign,
@@ -38,6 +39,7 @@
     left: number;
     /** The caret's line in the box, which the bar leaves free. */
     clear?: Span[];
+    frame?: Span;
     wrap: WrapMode;
     inFront: boolean;
     wrapAlign: string | null;
@@ -91,7 +93,7 @@
 
 <div
   class="tb-toolbar ui-zoom"
-  use:keepInView={{ left, top, clear }}
+  use:keepInView={{ left, top, clear, frame }}
   style:top="calc({top}px / var(--zoomed, 1))"
   style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"

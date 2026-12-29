@@ -1240,7 +1240,8 @@
         : ''}{zoneLinked(hfActive, editingPage) ? ` · ${t().hf.sameAsPrevious}` : ''}
     </div>
     {#if floatingToolbars()}
-    <div class="hf-bar ui-dir" style="top: {box.top}px; left: {box.left + box.width}px;">
+    <!-- On the body's side of the zone, so it covers no logo there. -->
+    <div class="hf-bar ui-dir" class:hf-bar-under={hfActive === 'header'} style="top: {hfActive === 'header' ? box.top + box.height : box.top}px; left: {box.left + box.width}px;">
       <span class="hf-bar-label">{t().hf.insert}</span>
       <button class="hf-bar-btn" title={t().hf.pageNumberTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageNumber')}>{t().hf.pageNumber}</button>
       <button class="hf-bar-btn" data-cmd="hfPageCount" title={t().hf.pageCountTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageCount')}>{t().hf.pageCount}</button>
@@ -1514,6 +1515,8 @@
     pointer-events: auto;
     white-space: nowrap;
   }
+
+  .hf-bar-under { transform: translate(calc(-100% - 4px), 14px); }
 
   .hf-bar-label {
     padding: 0 4px 0 2px;

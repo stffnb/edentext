@@ -1412,17 +1412,25 @@ import type { PageVAlign } from '../storage/pageVAlign';
     tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below, clear: caretSpans(view, container) };
   }
 
-  // A frame toolbar anchors above the rotate grip (it protrudes above the frame) so it
-  // never covers it; the frame top when the grip isn't rendered.
-  function toolbarAnchorTop(dom: HTMLElement, r: DOMRect): number {
-    const grip = dom.querySelector('.image-rotate-handle');
-    const gr = grip instanceof HTMLElement ? grip.getBoundingClientRect() : null;
-    return gr && gr.height > 0 ? Math.min(r.top, gr.top) : r.top;
+  // A frame's height range with its rotate grip, which its toolbar stays off, in the scrolled
+  // pane. A grip that no scrolling brings out from under the ruler stands below the frame.
+  function frameSpan(dom: HTMLElement, container: HTMLElement): Span {
+    const grip = dom.querySelector<HTMLElement>(':scope > * > .image-rotate-handle');
+    const origin = container.getBoundingClientRect().top - container.scrollTop;
+    dom.classList.remove('grip-below');
+    let g = grip?.getBoundingClientRect();
+    const ruler = container.querySelector<HTMLElement>('.ruler')?.offsetHeight ?? 0;
+    if (g?.height && g.top - origin < ruler) {
+      dom.classList.add('grip-below');
+      g = grip!.getBoundingClientRect();
+    }
+    const r = dom.getBoundingClientRect();
+    return { top: (g?.height ? Math.min(r.top, g.top) : r.top) - origin, bottom: (g?.height ? Math.max(r.bottom, g.bottom) : r.bottom) - origin };
   }
 
   // --- Floating image wrap toolbar ---
   // Shown when a single image node is selected; positioned just above it.
-  let imageUi = $state<{ visible: boolean; top: number; left: number; wrap: WrapMode; inFront: boolean; wrapDist: unknown; alt: string }>({ visible: false, top: 0, left: 0, wrap: 'inline', inFront: false, wrapDist: null, alt: '' });
+  let imageUi = $state<{ visible: boolean; frame?: Span; top: number; left: number; wrap: WrapMode; inFront: boolean; wrapDist: unknown; alt: string }>({ visible: false, top: 0, left: 0, wrap: 'inline', inFront: false, wrapDist: null, alt: '' });
 
   function recomputeImageUi() {
     const ed = uiEditor;
@@ -1438,11 +1446,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
       if (imageUi.visible) imageUi = { ...imageUi, visible: false };
       return;
     }
+    const frame = frameSpan(dom, container);
     const r = dom.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
     imageUi = {
       visible: true,
-      top: toolbarAnchorTop(dom, r) - cRect.top + container.scrollTop,
+      top: frame.top,
+      frame,
       left: r.left - cRect.left - container.clientLeft + container.scrollLeft,
       wrap: ((sel as NodeSelection).node.attrs.wrap as WrapMode) || 'inline',
       inFront: (sel as NodeSelection).node.attrs.inFront === true,
@@ -1455,7 +1465,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Shown when a text box is node-selected or the cursor is inside one; positioned
   // just above it. Hidden while the image toolbar shows (an image inside a box).
   let textBoxUi = $state<{
-    visible: boolean; top: number; left: number; clear?: Span[];
+    visible: boolean; top: number; left: number; clear?: Span[]; frame?: Span;
     wrap: WrapMode; inFront: boolean; wrapAlign: string | null; shapeKind: ShapeKind; fillColor: string | null;
     strokeColor: string | null; strokeWidthPt: number; textVertical: boolean | 'up'; textVAlign: TextVAlign; wrapDist: unknown;
   }>({ visible: false, top: 0, left: 0, wrap: 'inline', inFront: false, wrapAlign: null, shapeKind: 'textbox', fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1, textVertical: false, textVAlign: 'top', wrapDist: null });
@@ -1470,12 +1480,14 @@ import type { PageVAlign } from '../storage/pageVAlign';
       if (textBoxUi.visible) textBoxUi = { ...textBoxUi, visible: false };
       return;
     }
+    const frame = frameSpan(dom, container!);
     const r = dom.getBoundingClientRect();
     const cRect = container!.getBoundingClientRect();
     const a = found.node.attrs;
     textBoxUi = {
       visible: true,
-      top: toolbarAnchorTop(dom, r) - cRect.top + container!.scrollTop,
+      top: frame.top,
+      frame,
       left: r.left - cRect.left - container!.clientLeft + container!.scrollLeft,
       clear: ed!.state.selection instanceof NodeSelection ? undefined : caretSpans(view!, container!).slice(-1),
       wrap: (a.wrap as WrapMode) || 'inline',
@@ -2723,7 +2735,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     </div>
   {/if}
   {#if imageUi.visible && !dragging && floatingToolbars()}
-    <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
+    <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} frame={imageUi.frame} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
   {/if}
   {#if textBoxUi.visible && !dragging && floatingToolbars()}
     <TextBoxToolbar
@@ -2731,6 +2743,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       top={textBoxUi.top}
       left={textBoxUi.left}
       clear={textBoxUi.clear}
+      frame={textBoxUi.frame}
       wrap={textBoxUi.wrap}
       inFront={textBoxUi.inFront}
       wrapAlign={textBoxUi.wrapAlign}

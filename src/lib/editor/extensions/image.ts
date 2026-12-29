@@ -2059,13 +2059,15 @@ export class ImageView {
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const win = this.dom.ownerDocument.defaultView ?? window;
+    // A grip that stands below the frame (`.grip-below`) points the other way.
+    const up = this.dom.classList.contains('grip-below') ? 270 : 90;
     let lastDeg = this.attrRot();
     let moved = false;
 
     const move = (e: MouseEvent): void => {
       if (!e.buttons) { finish(); return; }
       // Handle sits above centre, so 0° is straight up; Shift snaps to 15°.
-      let ang = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + 90;
+      let ang = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + up;
       if (e.shiftKey) ang = Math.round(ang / 15) * 15;
       lastDeg = ((Math.round(ang) % 360) + 360) % 360;
       moved = true;
