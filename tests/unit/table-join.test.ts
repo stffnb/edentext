@@ -155,6 +155,37 @@ describe('several rows and columns at once', () => {
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
     editor.chain().focus().addColumnRight().addRowAfter().run();
     expect([tables()[0].childCount, TableMap.get(tables()[0]).width]).toEqual([7, 5]);
+    expect((editor.state.selection as NodeSelection).node.type.name).toBe('table');
+  });
+
+  // As in Word: what is typed next goes into the first new line, beside where the caret was.
+  // `m` spans rows 1 and 2, `w` columns 1 and 2.
+  const MERGED = '<table><tr><td>a</td><td>b</td><td>c</td></tr><tr><td>d</td><td rowspan="2">m</td><td>f</td></tr><tr><td>g</td><td>i</td></tr><tr><td colspan="2">w</td><td>l</td></tr></table>';
+  it.each([
+    ['b', 'b', 'addRowAfter', 'a,b,c/,X,/d,m,f/g,i/w,l'],
+    ['b', 'b', 'addRowBefore', ',X,/a,b,c/d,m,f/g,i/w,l'],
+    ['f', 'f', 'addRowAfter', 'a,b,c/d,m,f/,X/g,i/w,l'],
+    ['m', 'm', 'addRowAfter', 'a,b,c/d,m,f/g,i/,X,/w,l'],
+    ['i', 'i', 'addColumnBefore', 'a,b,,c/d,m,,f/g,X,i/w,,l'],
+    ['g', 'g', 'addColumnAfter', 'a,,b,c/d,,m,f/g,X,i/w,l'],
+    ['w', 'w', 'addColumnAfter', 'a,b,,c/d,m,,f/g,,i/w,X,l'],
+    ['a', 'd', 'addRowAfter', 'a,b,c/d,m,f/X,/,/g,i/w,l'],
+    ['a', 'b', 'addColumnBefore', 'X,,a,b,c/,,d,m,f/,,g,i/,,w,l'],
+  ] as const)('from %s to %s, %s puts the caret into the new line, and undo back', (from, to, command, want) => {
+    open(MERGED);
+    caretAt(from);
+    if (from !== to) {
+      const cell = (text: string) => { caretAt(text); return editor.state.selection.$from.before(-1); };
+      editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cell(from), cell(to))));
+    }
+    const { doc, selection } = editor.state;
+    editor.commands[command]();
+    editor.commands.insertContent('X');
+    const rows: string[] = [];
+    tables()[0].forEach((r) => rows.push(Array.from({ length: r.childCount }, (_, i) => r.child(i).textContent).join(',')));
+    expect(rows.join('/')).toBe(want);
+    while (!editor.state.doc.eq(doc)) expect(editor.commands.undo()).toBe(true);
+    expect(editor.state.selection.toJSON()).toEqual(selection.toJSON());
   });
 });
 
@@ -283,7 +314,10 @@ describe('a table in parts, one per columns section', () => {
     caretAt(at);
     expect(editor.commands[command]()).toBe(true);
     expect(parts()).toEqual(want);
-    if (command.startsWith('add')) expect(editor.state.selection.$from.parent.textContent).toBe(at);
+    if (command.startsWith('add')) {
+      const { $from } = editor.state.selection;
+      expect([$from.parent.textContent, $from.node(-2).textContent.includes(at)]).toEqual(['', true]);
+    }
     editor.commands.undo();
     expect(editor.getJSON()).toEqual(before);
   });
@@ -527,7 +561,6 @@ describe('a table in parts, one per columns section', () => {
     expect(shown()).toBe('acxhoq');
     editor.commands.toggleBold();
     editor.chain().focus().setCellAttribute('backgroundColor', '#ff0000').run();
-    editor.commands.addColumnBefore();
     expect(shown()).toBe('acxhoq');
     expect(JSON.stringify(blocks()).match(/"bold"/g)).toHaveLength(6);
     expect(JSON.stringify(blocks()).match(/"backgroundColor":"#ff0000"/g)!.length).toBeGreaterThanOrEqual(6);

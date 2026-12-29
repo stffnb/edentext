@@ -121,6 +121,7 @@ describe('context menu items', () => {
     expect(item(entries, 'Merge cells')!.disabled).toBe(true);
     item(sub('Insert').items, 'Insert row below')!.run();
     expect(editor.state.doc.firstChild!.childCount).toBe(2);
+    editor.commands.setTextSelection(4);
     // A move that cannot act is greyed and says why; one that can moves.
     const moves = sub('Move').items;
     expect(item(moves, 'Move row up')).toMatchObject({ disabled: true, title: expect.any(String) });

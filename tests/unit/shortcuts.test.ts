@@ -86,8 +86,10 @@ describe('repeat last action', () => {
     const editor = open('<table><tr><td><p>a</p></td></tr></table>');
     select(editor, 3);
     editor.chain().addRowAfter().run();
-    editor.commands.keyboardShortcut('F4');
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true }));
+    editor.commands.insertContent('x');
     expect(editor.state.doc.child(0).childCount).toBe(3);
+    expect(editor.state.doc.child(0).lastChild!.textContent).toBe('x');
     editor.destroy();
   });
 
