@@ -1766,6 +1766,21 @@ function odfMarkerStyles(files: Record<string, Uint8Array>): boolean {
   return /ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph"[^>]*>true</.test(xml);
 }
 
+// A paragraph naming no style is in `Standard`, a header's or footer's in that zone's own (probed;
+// ODF leaves it open). A frame's or drawing's takes the family default, a note's its class's.
+function nameBareParagraphs(doc: Document | null, resolver: StyleResolver): void {
+  const named = (name: string) => resolver.namedAncestor(name, 'paragraph') === name;
+  if (!doc || !named(DEFAULT_STYLE)) return;
+  for (const tag of ['p', 'h']) for (const p of Array.from(doc.getElementsByTagNameNS(NS.text, tag))) {
+    if (p.hasAttributeNS(NS.text, 'style-name')) continue;
+    let up = p.parentElement;
+    while (up && up.namespaceURI !== NS.draw && !['note-body', 'annotation', 'text', 'header', 'footer', 'header-left', 'footer-left', 'header-first', 'footer-first'].includes(up.localName)) up = up.parentElement;
+    if (!up || up.namespaceURI === NS.draw || up.localName === 'note-body' || up.localName === 'annotation') continue;
+    const zone = up.localName.startsWith('header') ? 'Header' : up.localName.startsWith('footer') ? 'Footer' : DEFAULT_STYLE;
+    p.setAttributeNS(NS.text, 'text:style-name', named(zone) ? zone : DEFAULT_STYLE);
+  }
+}
+
 export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = new Map()): OdtImportResult {
   let files: Record<string, Uint8Array>;
   try {
@@ -1783,6 +1798,8 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     listNumberedParagraphs(d);
   }
   const resolver = new StyleResolver(contentDoc, stylesDoc);
+  nameBareParagraphs(contentDoc, resolver);
+  nameBareParagraphs(stylesDoc, resolver);
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
   resolver.tabsFromIndent = odfTabsFromIndent(files);
   const warnings = new Set<string>();

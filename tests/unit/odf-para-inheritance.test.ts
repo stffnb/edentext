@@ -72,6 +72,22 @@ describe('ODF paragraph property inheritance', () => {
     }
   });
 
+  // As LibreOffice reads it (probed): Standard, but the family default in a frame.
+  it('sets a paragraph without a style name in Standard, not one in a frame', () => {
+    const file = (name: string) => importOdt(zipSync({
+      'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:default-style>
+       <style:style style:name="Standard" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="10pt" fo:line-height="150%"/><style:text-properties fo:font-size="20pt"/></style:style></office:styles>
+       <office:master-styles><style:master-page style:name="Standard"><style:header><text:p${name}>head</text:p></style:header></style:master-page></office:master-styles></office:document-styles>`),
+      'content.xml': strToU8(`<office:document-content ${NS} xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"><office:body><office:text><text:p${name}>body</text:p><text:list><text:list-item><text:p${name}>item</text:p></text:list-item></text:list>
+       <text:p${name}><draw:frame><draw:text-box><text:p>boxed</text:p></draw:text-box></draw:frame></text:p></office:text></office:body></office:document-content>`),
+    }));
+    const bare = file(''), named = file(' text:style-name="Standard"');
+    expect(bare.content).toEqual(named.content);
+    expect(bare.header).toEqual(named.header);
+    expect(bare.content.content?.[0].attrs).toBeUndefined();
+    expect(JSON.stringify(bare.content)).toMatch(/"fontSize":"12pt"[^{}]*\},"content":\[\{"type":"text","text":"boxed"/);
+  });
+
   // fo:border and its kin state four sides at once, also over a parent that states each.
   it('reads a shorthand for all four sides, over the single sides a parent has', () => {
     const rule = 'fo:margin="1cm" fo:border-top="none" fo:border-left="none" fo:border-right="none" fo:border-bottom="1pt solid #ff0000" fo:padding-bottom="1cm"';
