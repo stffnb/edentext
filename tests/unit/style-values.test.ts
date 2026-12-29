@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 import { getSchema } from '@tiptap/core';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { asFillGradient, asShapeShadow, isShapeKind } from '../../src/lib/utils/shapes';
 import { builtinStyleSheet, styleCss, type Style } from '../../src/lib/styles/styleSheet';
 import { tableStyleCss, previewCellCss, type TableStyle } from '../../src/lib/styles/tableStyles';
 
@@ -51,6 +55,38 @@ it('lets no attribute of any node or mark add a declaration', () => {
   }
   expect([...found]).toEqual([]);
 });
+
+// What a stored document may hold where a text, a number or an object of another shape is due.
+const WRONG = [5, true, 'x', 'constructor', {}, [], [null], { stops: 5, angle: 1 }, { angle: 1, stops: [null, null] }, { color: 5 }];
+
+// A throw while drawing leaves the user without the document, at every reload.
+it('draws every node and mark whatever one of its attributes holds', () => {
+  const serializer = DOMSerializer.fromSchema(schema), found = new Set<string>();
+  for (const [name, type] of [...Object.entries(schema.nodes), ...Object.entries(schema.marks)]) {
+    if (name === 'text') continue;
+    for (const attr of Object.keys(type.spec.attrs ?? {})) for (const value of WRONG) {
+      try {
+        serializer.serializeNode('contentMatch' in type ? type.createAndFill({ [attr]: value })! : schema.text('a', [type.create({ [attr]: value })]));
+      } catch (e) { found.add(`${name}.${attr}: ${(e as Error).message}`); }
+    }
+  }
+  expect([...found]).toEqual([]);
+});
+it('takes no other object for a shape, a gradient or a shadow', () => {
+  for (const v of WRONG) expect([isShapeKind(v), asFillGradient(v), asShapeShadow(v)]).toEqual([false, null, null]);
+});
+it('saves a font, a size, a link and a shape of the wrong structure', async () => {
+  const styled = (attrs: Record<string, unknown>, type = 'textStyle') => ({ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type, attrs }] }] });
+  const box = (attrs: Record<string, unknown>) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs, content: [{ type: 'paragraph' }] }] });
+  const margins = { top: 2, right: 2, bottom: 2, left: 2 }, found = new Set<string>();
+  for (const v of WRONG) for (const block of [styled({ fontFamily: v }), styled({ fontFamilyAsian: v }), styled({ fontSize: v }), styled({ href: v }, 'link'), box({ shapeKind: v }), box({ fillGradient: v }), box({ shadow: v }), box({ shapePath: v })]) {
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [block] });
+    for (const [n, save] of Object.entries([() => buildOdt(doc.toJSON(), margins, 'portrait'), () => buildDocx(doc.toJSON(), margins, 'portrait'), () => rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins }, { title: 'T' }, builtinStyleSheet())])) {
+      try { await save(); } catch (e) { found.add(`${n} ${JSON.stringify(block.content[0])}: ${(e as Error).message}`); }
+    }
+  }
+  expect([...found]).toEqual([]);
+}, 60_000);
 
 it('lets no value of a style add a declaration or a rule', () => {
   const source = readFileSync('src/lib/styles/styleSheet.ts', 'utf8');

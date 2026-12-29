@@ -55,7 +55,7 @@ const codes = new Map(Array.from(maps, ([name, chars]) =>
   [name, new Map(chars.map((c, i) => [c, FIRST + i] as const).reverse())]));
 
 const bare = (font: string | null | undefined): string =>
-  (font ?? '').split(',')[0].trim().replace(/^["']|["']$/g, '').trim();
+  (typeof font === 'string' ? font : '').split(',')[0].trim().replace(/^["']|["']$/g, '').trim();
 const key = (font: string | null | undefined): string => {
   const name = bare(font).toLowerCase();
   return /^symbol ?(mt|ps)$/.test(name) ? 'symbol' : name;

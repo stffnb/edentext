@@ -780,7 +780,7 @@ class RtfWriter {
     let before = '';
     block.forEach((n, _at, i) => {
       if (n.marks.some((m) => m.type.name === 'deletion')) return;
-      const href = n.marks.find((m) => m.type.name === 'link')?.attrs.href as string | undefined;
+      const target: unknown = n.marks.find((m) => m.type.name === 'link')?.attrs.href, href = typeof target === 'string' ? target : undefined;
       if ((href ?? null) !== link) flush();
       const box = n.type.name === 'textBox' || n.type.name === 'frameGroup';
       const text = n.isText ? n.text! : n.isLeaf ? leafShown(n) : n.textContent;

@@ -54,7 +54,7 @@ export const UNCHECKED_CHAR = '☐';
 // What the control shows, and what a print or an export without controls carries.
 export function controlText(a: Partial<ContentControlAttrs>): string {
   if (a.kind === 'checkbox') return a.checked ? (a.checkedChar || CHECKED_CHAR) : (a.uncheckedChar || UNCHECKED_CHAR);
-  return a.text || a.placeholder || '';
+  return String(a.text || a.placeholder || '');
 }
 
 export function showsPlaceholder(a: Partial<ContentControlAttrs>): boolean {

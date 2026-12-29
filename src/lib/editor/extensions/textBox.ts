@@ -183,6 +183,16 @@ function shapeRadius(kind: ShapeKind, w: number, h: number): string {
   return kind === 'ellipse' ? '50%' : kind === 'roundRect' ? `${Math.round(Math.min(w, h) / 6)}px` : '0';
 }
 
+// A box's attributes as they are drawn: one of the wrong structure (a stored document, a shared
+// session) counts as none, or drawing it would throw and leave an empty page.
+function boxAttrs(raw: Record<string, unknown>): TextBoxAttrs {
+  const a = raw as unknown as TextBoxAttrs;
+  return {
+    ...a, shapeKind: isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox', fillGradient: asFillGradient(a.fillGradient), shadow: asShapeShadow(a.shadow),
+    shapePath: typeof a.shapePath === 'string' ? a.shapePath : null, shapeTextArea: asTextArea(a.shapeTextArea), shapePreset: asShapePreset(a.shapePreset),
+  };
+}
+
 // A shape's glow and shadow: drop shadows of a drawn outline, box shadows of a plain box.
 function castCss(a: TextBoxAttrs, look: DrawnLook, drawn: boolean): string {
   const glow = look.glow ? glowCss(look.glow) : '';
@@ -528,7 +538,7 @@ export const TextBox = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const a = { ...(node.attrs as TextBoxAttrs) };
+    const a = { ...boxAttrs(node.attrs) };
     for (const key of ['width', 'height', 'rotation'] as const) a[key] = Number(a[key]) || 0;
     const fill = normalizeColor(a.fillColor);
     const stroke = normalizeColor(a.strokeColor);
@@ -999,7 +1009,7 @@ class TextBoxView {
   private attrs(): TextBoxAttrs {
     const a = this.node.attrs, up = this.lift();
     const own = up ? { ...a, wrapOffsetY: a.wrapOffsetY - up } : a;
-    return (this.preview ? { ...own, ...this.preview } : own) as TextBoxAttrs;
+    return boxAttrs(this.preview ? { ...own, ...this.preview } : own);
   }
 
   // The frame's offsets, carrying a running free drag (see ImageView).

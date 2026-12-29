@@ -91,6 +91,7 @@ const PICTURE_RE = /yyyy|yy|MMMM|MMM|MM|M|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|AM\/
 // A Word field picture ('dd.MM.yyyy', 'MMMM d') → tokens; null when it names no field
 // at all. Quoted runs are literals, as they are in the field itself.
 export function parsePicture(pic: string): Token[] | null {
+  if (typeof pic !== 'string') return null;
   const out: Token[] = [];
   let lit = '';
   let last = 0;

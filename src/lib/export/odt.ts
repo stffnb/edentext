@@ -5726,13 +5726,13 @@ function formattingFromMarks(marks: TiptapNode['marks'] = []): TextFormatting {
   if (marks.some(m => m.type === 'strike'))     fmt.strikethrough = true;
   if (marks.some(m => m.type === 'superscript')) fmt.superscript = true;
   else if (marks.some(m => m.type === 'subscript')) fmt.subscript = true;
-  if (tsm?.attrs?.fontFamily) {
+  if (tsm?.attrs?.fontFamily && typeof tsm.attrs.fontFamily === 'string') {
     const ff = String(tsm.attrs.fontFamily);
     // Explicitly choosing the editor default should match the untagged
     // default, which resolves to EXPORT_FONT via the Standard style.
     fmt.fontFamily = directFontName(ff);
   }
-  if (tsm?.attrs?.fontSize)   fmt.fontSize   = String(tsm.attrs.fontSize);
+  if (typeof tsm?.attrs?.fontSize === 'string' && tsm.attrs.fontSize) fmt.fontSize   = String(tsm.attrs.fontSize);
   if (tsm?.attrs?.color) {
     const c = normalizeColor(String(tsm.attrs.color));
     if (c && c !== AUTO_COLOR) fmt.color = c;
@@ -8082,6 +8082,14 @@ export type HfExport = {
   footerDistanceCm?: number;
 };
 
+// odf-kit throws on a font, size or link target that is no text: in a stored document it is none.
+function textLooks(node: TiptapNode): TiptapNode {
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  const marks = node.marks?.filter((m) => m.type !== 'link' || text(m.attrs?.href)).map((m) => (m.type !== 'textStyle' ? m
+    : { ...m, attrs: { ...m.attrs, fontFamily: text(m.attrs?.fontFamily), fontSize: text(m.attrs?.fontSize) } }));
+  return { ...node, ...(marks ? { marks } : {}), ...(node.content ? { content: node.content.map(textLooks) } : {}) };
+}
+
 // The full document → .odt pipeline, DOM-free; returns the .odt bytes.
 export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart: SpacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = [], _docxProtection: string | null = null, restriction: EditRestriction | null = null, rulesOutside = false): Promise<Uint8Array> {
   // Images become IMG sentinels before serialization; applyImages resolves them and writes
@@ -8214,7 +8222,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const langTag = language ? tagOfOdf(language) : 'en';
   const numberLoc = numberLocale(langTag);
 
-  const odt = await tiptapToOdt(json, {
+  const odt = await tiptapToOdt(textLooks(json), {
     // Orientation sets style:print-orientation; rewriteStylesXml overrides the exact
     // fo:page-width/height for the chosen format (odf-kit only knows 5 presets).
     orientation,

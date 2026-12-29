@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // The document as the model reads it, and the model's HTML as editor content. Every
+import { asFillGradient } from '../utils/shapes';
 import { copiedSlice, shownRange } from '../editor/extensions/trackChanges';
 // textblock is one numbered line, so a tool can name a paragraph by its number; text
 // struck through as a deletion is left out — the model sees the text as it would read.
@@ -317,7 +318,8 @@ function frameLook(frame: PMNode): string {
     if (a.border) css.push(`border: ${a.border.widthPt}pt ${a.border.dash === 'dot' ? 'dotted' : a.border.dash ? 'dashed' : 'solid'} ${a.border.color}`);
   } else {
     if (a.fixedHeight) css.push('overflow: hidden');
-    if (a.fillGradient) css.push(`background: linear-gradient(${a.fillGradient.angle}deg, ${a.fillGradient.stops.map((x: { color: string }) => x.color).join(', ')})`);
+    const gradient = asFillGradient(a.fillGradient);
+    if (gradient) css.push(`background: linear-gradient(${gradient.angle}deg, ${gradient.stops.map((x) => x.color).join(', ')})`);
     if (a.fillOpacity != null) css.push(`fill opacity ${a.fillOpacity}`);
   }
   if (a.shadow) css.push(`box-shadow: ${a.shadow.x}px ${a.shadow.y}px ${a.shadow.blur}px ${a.shadow.color}`);

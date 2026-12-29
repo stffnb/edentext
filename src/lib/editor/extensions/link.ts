@@ -115,6 +115,8 @@ export const Link = LinkBase.configure({
   shouldAutoLink: () => autoCorrect().urls,
   linkOnPaste: true,
   defaultProtocol: 'https',
+  // A stored target that is no text is none; its check would throw while drawing.
+  isAllowedUri: (url, ctx) => (typeof (url as unknown) === 'string' || url == null) && ctx.defaultValidate(url),
   HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
 }).extend({
   addAttributes() {

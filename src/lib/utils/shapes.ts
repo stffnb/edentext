@@ -177,7 +177,7 @@ export type FillGradient = { angle: number; stops: { pos: number; color: string 
 export function asFillGradient(v: unknown): FillGradient | null {
   const g = v as FillGradient | null;
   return g && typeof g === 'object' && Number.isFinite(g.angle) && Array.isArray(g.stops) && g.stops.length >= 2
-    && g.stops.every((s) => s && Number.isFinite(s.pos) && /^#[0-9a-f]{6}$/i.test(String(s.color))) ? g : null;
+    && g.stops.every((s) => s && Number.isFinite(s.pos) && typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)) ? g : null;
 }
 export const gradientCss = (g: FillGradient, opacity = 1): string =>
   `linear-gradient(${g.angle}deg, ${g.stops.map((s) => `${opacity < 1 ? rgba(s.color, opacity) : s.color} ${Math.round(s.pos * 1000) / 10}%`).join(', ')})`;
@@ -195,7 +195,7 @@ export type ShapeShadow = { x: number; y: number; blur: number; color: string; o
 export function asShapeShadow(v: unknown): ShapeShadow | null {
   const s = v as ShapeShadow | null;
   return s && typeof s === 'object' && [s.x, s.y, s.blur, s.opacity].every(Number.isFinite)
-    && /^#[0-9a-f]{6}$/i.test(String(s.color)) ? s : null;
+    && typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color) ? s : null;
 }
 /** `#rrggbb` at an opacity, as CSS's rgba(). */
 export const rgba = (hex: string, a: number): string =>
@@ -267,7 +267,7 @@ export function boxHeads(kind: ShapeKind, heads: PathHeads | null, path: string 
 export const POLYGON_KINDS = (Object.keys(SHAPES) as ShapeKind[]).filter((k) => SHAPES[k].points);
 
 export function isShapeKind(v: unknown): v is ShapeKind {
-  return typeof v === 'string' && v in SHAPES;
+  return typeof v === 'string' && Object.hasOwn(SHAPES, v);
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

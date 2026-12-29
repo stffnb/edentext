@@ -25,7 +25,7 @@ const ALIGNS = new Set(['left', 'center', 'right', 'justify']);
 const CAPS = new Set(['uppercase', 'lowercase', 'capitalize', 'smallCaps']);
 
 export function cssString(value: string): string {
-  return Array.from(value.slice(0, MAX_STYLE_NAME_LENGTH), char => {
+  return Array.from(String(value).slice(0, MAX_STYLE_NAME_LENGTH), char => {
     const code = char.codePointAt(0)!;
     return code < 0x20 || code > 0x7e || char === '"' || char === '\\'
       ? `\\${code.toString(16)} `
@@ -442,6 +442,9 @@ export function screenFontName(family: string): string {
   return family;
 }
 
+/** A stored font name, or null for anything that is no name. */
+export const fontNameOf = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
 // The bundled fonts are exposed as CSS variables; anything else renders by name.
 export function cssFontFamily(name: string): string {
   if (name === 'Liberation Serif') return 'var(--font-serif)';
@@ -467,7 +470,7 @@ export function nameFontClass(name: string): FontClass | undefined {
   return p.mono ? 'mono' : p.sans ? 'sans' : p.stack ? 'serif' : undefined;
 }
 export function fontClass(name: string, classes = declaredClasses): FontClass {
-  return nameFontClass(name) ?? classes[name] ?? (FONT_PROFILES[name]?.drawnSans ? 'sans' : 'serif');
+  return nameFontClass(name) ?? (Object.hasOwn(classes, name) ? classes[name] : undefined) ?? (FONT_PROFILES[name]?.drawnSans ? 'sans' : 'serif');
 }
 
 // What a family's substitute does differently, one row per family. `stack`: the names it
@@ -554,6 +557,7 @@ const MONO_NAME = /\bMono\b|Courier|Consolas|Console|Cousine|Typewriter/i;
 
 // A family named in Han is a Chinese face all the same.
 function fontProfile(name: string): FontProfile {
+  if (typeof name !== 'string') return {};
   const own = FONT_PROFILES[name] ?? (/\p{sc=Han}/u.test(name) ? { wideQuotes: true } : undefined);
   if (own) return own;
   const base = baseProfile(name);
@@ -591,6 +595,7 @@ function westNames(name: string): string {
 // (last, so `serif` cannot catch Han text first), each a variable inheriting on its own, and
 // a balanced document's --font-space before all three. Named halves are spelled out too.
 export function fontPairDeclarations(west?: string | null, asian?: string | null): string[] {
+  [west, asian] = [fontNameOf(west), fontNameOf(asian)];
   if (!west && !asian) return [];
   const out: string[] = [];
   const tail = west ? genericTail(west) : 'var(--font-serif)', western = !!asian && westernFace(asian);

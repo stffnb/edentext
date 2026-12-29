@@ -118,11 +118,11 @@ export const Formula = Node.create({
 
   // The HTML face carries the source, so copy/paste between documents round-trips.
   renderHTML({ node, HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { class: 'formula' }), node.attrs.latex as string];
+    return ['span', mergeAttributes(HTMLAttributes, { class: 'formula' }), String(node.attrs.latex ?? '')];
   },
 
   renderText({ node }) {
-    return node.attrs.latex as string;
+    return String(node.attrs.latex ?? '');
   },
 
   addCommands() {
