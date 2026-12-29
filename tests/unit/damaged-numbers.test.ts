@@ -52,7 +52,7 @@ describe('an absurd number in a file', () => {
   it('gives up a negative text size, padding and page', async () => {
     const boxed = doc({ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt', textBorder: '1pt solid #ff0000', textBorderPadding: 3 } }] }] });
     const [docx, odt] = [await buildDocx(boxed), await buildOdt(boxed)];
-    for (const [part, from, to] of [['word/document.xml', /w:sz w:val="40"/, 'w:sz w:val="-40"'], ['word/document.xml', /w:space="3"/, 'w:space="-3"'], ['word/document.xml', /w:h="\d+"/, 'w:h="-9"']] as const) await saves(importDocx(patched(docx, part, from, to)));
+    for (const [part, from, to] of [['word/document.xml', /w:sz w:val="40"/, 'w:sz w:val="-40"'], ['word/document.xml', /w:space="3"/, 'w:space="-3"'], ['word/document.xml', /w:h="\d+"/, 'w:h="-9"'], ['word/document.xml', /w:h="\d+"/, 'w:h="1e23"']] as const) await saves(importDocx(patched(docx, part, from, to)));
     for (const [part, from, to] of [['content.xml', /fo:font-size="20pt"/, 'fo:font-size="-20pt"'], ['content.xml', /loext:padding="[^"]*"/, 'loext:padding="-3pt"'], ['styles.xml', /fo:page-height="[^"]*"/, 'fo:page-height="-9cm"']] as const) await saves(importOdt(patched(odt, part, from, to)));
     await saves(importRtf(strToU8('{\\rtf1\\paperh-9 a}')));
   });

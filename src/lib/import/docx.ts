@@ -6705,7 +6705,11 @@ function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>, f
 // ---- section: page geometry + headers/footers ------------------------------
 // Without a w:pgSz Word sets a section on Letter, whatever the locale, and without a w:pgMar
 // an inch from every edge (read from its PDFs).
-const paperTw = (sect: Element | null, side: 'w' | 'h'): number => Math.max(0, intAttr(fc(sect, 'pgSz'), W, side) ?? 0) || (side === 'w' ? 12240 : 15840);
+// A side under 0.1", the least Word takes, states none.
+const paperTw = (sect: Element | null, side: 'w' | 'h'): number => {
+  const tw = intAttr(fc(sect, 'pgSz'), W, side) ?? 0;
+  return tw >= 144 ? tw : side === 'w' ? 12240 : 15840;
+};
 
 // Text width of a section.
 function sectionContentWidthCm(sect: Element | null): number {
