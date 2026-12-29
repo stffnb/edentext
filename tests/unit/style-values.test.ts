@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { getSchema } from '@tiptap/core';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
+import { builtinStyleSheet, styleCss, type Style } from '../../src/lib/styles/styleSheet';
+import { tableStyleCss, previewCellCss, type TableStyle } from '../../src/lib/styles/tableStyles';
 
 const schema = getSchema(extensions);
 const styleOf = (n: Parameters<DOMSerializer['serializeNode']>[0]) => {
@@ -22,3 +25,59 @@ it('keeps the values it knows', () => {
   expect(styleOf(schema.nodes.note.create({ textAlign: 'center' }))).toContain('center');
   expect(styleOf(schema.text('a', [schema.marks.textStyle.create({ fontWeight: 'normal' })]))).toContain('normal');
 });
+
+// What a check may let through: a number, colour, border, quote, bracket or keyword, then more.
+const HEADS = ['1', '1)', '1cm', '#ffffff', 'red', '1pt solid #ff0000', 'min:1pt', 'left', 'x"', "x'", 'x\\'];
+const GRADIENT = (v: unknown) => [{ angle: v, stops: [{ pos: 0, color: '#ffffff' }, { pos: 1, color: '#000000' }] }, { angle: 0, stops: [{ pos: v, color: v }, { pos: 1, color: v }] }];
+const SHADOW = (v: unknown) => [{ x: v, y: v, blur: v, opacity: v, color: '#000000' }, { x: 1, y: 1, blur: 1, opacity: 1, color: v }];
+// An object that answers `v` to every name, for attributes that hold one.
+const every = (v: string) => new Proxy({}, { get: (_t, key) => (key === Symbol.toPrimitive || key === 'toString' ? () => v : typeof key === 'symbol' || key === 'toJSON' ? undefined : v) });
+const isFixed = (el: Element) => (el as HTMLElement).style?.position === 'fixed';
+
+it('lets no attribute of any node or mark add a declaration', () => {
+  const serializer = DOMSerializer.fromSchema(schema), found = new Set<string>();
+  for (const [name, type] of [...Object.entries(schema.nodes), ...Object.entries(schema.marks)]) {
+    if (name === 'text') continue;
+    for (const attr of Object.keys(type.spec.attrs ?? {})) for (const head of HEADS) {
+      const v = `${head};position:fixed;x:`;
+      for (const value of [v, every(v), ...GRADIENT(v), ...SHADOW(v)]) {
+        let el: HTMLElement;
+        try {
+          el = serializer.serializeNode('contentMatch' in type ? type.create({ [attr]: value }) : schema.text('a', [type.create({ [attr]: value })])) as HTMLElement;
+        } catch { continue; } // a value of the wrong kind altogether draws nothing
+        if (el.nodeType === 1 && [el, ...el.querySelectorAll('*')].some(isFixed)) found.add(`${name}.${attr}`);
+      }
+    }
+  }
+  expect([...found]).toEqual([]);
+});
+
+it('lets no value of a style add a declaration or a rule', () => {
+  const source = readFileSync('src/lib/styles/styleSheet.ts', 'utf8');
+  const keysOf = (type: string) => [...new RegExp(`export type ${type} = \\{\\n([\\s\\S]*?)\\n\\};`).exec(source)![1].matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
+  const breaks = (css: string) => {
+    const el = document.head.appendChild(document.createElement('style'));
+    el.textContent = css;
+    const rules = [...el.sheet!.cssRules] as CSSStyleRule[];
+    el.remove();
+    return rules.some((r) => r.style?.position === 'fixed' || r.selectorText === '.evil');
+  };
+  expect(breaks('a{} .evil{position:fixed}')).toBe(true);
+  const found = new Set<string>();
+  const look = { para: { spaceBefore: 1, borderTop: '1pt solid #ff0000', borderLeft: '1pt solid #ff0000' }, text: { bold: true } };
+  for (const part of ['para', 'text', 'style'] as const) for (const key of keysOf({ para: 'ParaProps', text: 'TextProps', style: 'Style' }[part])) {
+    if (['name', 'para', 'text'].includes(key)) continue;
+    for (const head of HEADS) for (const v of [`${head};position:fixed;x:`, `${head}{} .evil{position:fixed} x`, `${head}} .evil{position:fixed} x{`]) for (const value of [v, every(v)]) {
+      const style = { name: 'X', parent: null, next: null, para: { ...look.para }, text: { ...look.text } } as unknown as Style;
+      Object.assign(part === 'style' ? style : style[part], { [key]: value });
+      const table = { name: 'T', regions: { headerRow: { text: style.text, fill: value, borders: { top: value } } } } as unknown as TableStyle;
+      const sheet = builtinStyleSheet();
+      const css: (() => boolean)[] = [
+        () => breaks(styleCss({ ...sheet, paragraph: { X: style }, character: {} })), () => breaks(styleCss({ ...sheet, paragraph: {}, character: { X: style } })),
+        () => breaks(tableStyleCss({ T: table })), () => breaks(`a{${previewCellCss(table, 0, 0, 2, 2)}}`),
+      ];
+      for (const run of css) try { if (run()) found.add(`${part}.${key}`); } catch { /* not a string where one is due */ }
+    }
+  }
+  expect([...found]).toEqual([]);
+}, 60_000);

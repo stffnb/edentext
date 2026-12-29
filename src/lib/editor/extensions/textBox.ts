@@ -192,13 +192,15 @@ function shapeRadius(kind: ShapeKind, w: number, h: number): string {
 // A shape's glow and shadow: drop shadows of a drawn outline, box shadows of a plain box.
 function castCss(a: TextBoxAttrs, look: DrawnLook, drawn: boolean): string {
   const glow = look.glow ? glowCss(look.glow) : '';
-  const shadow = a.shadow ? (drawn ? shadowCss : pictureShadowCss)(a.shadow, a.rotation) : '';
+  const cast = asShapeShadow(a.shadow);
+  const shadow = cast ? (drawn ? shadowCss : pictureShadowCss)(cast, a.rotation) : '';
   return [glow, shadow].filter(Boolean).join(drawn ? ' ' : ', ');
 }
 
 // A plain box's background: its gradient or its colour, at the fill's opacity.
 function fillCss(a: TextBoxAttrs, fill: string): string {
-  return a.fillGradient ? gradientCss(a.fillGradient, a.fillOpacity ?? 1) : a.fillOpacity != null ? rgba(fill, a.fillOpacity) : fill;
+  const gradient = asFillGradient(a.fillGradient);
+  return gradient ? gradientCss(gradient, a.fillOpacity ?? 1) : a.fillOpacity != null ? rgba(fill, a.fillOpacity) : fill;
 }
 
 // A box that paints its own outline — a preset polygon, a freeform, or a line, which
@@ -532,7 +534,8 @@ export const TextBox = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const a = node.attrs as TextBoxAttrs;
+    const a = { ...(node.attrs as TextBoxAttrs) };
+    for (const key of ['width', 'height', 'rotation'] as const) a[key] = Number(a[key]) || 0;
     const fill = normalizeColor(a.fillColor);
     const stroke = normalizeColor(a.strokeColor);
     const look = lookOf(a), drawn = isDrawnShape(a);
@@ -547,7 +550,7 @@ export const TextBox = Node.create({
       a.shapeKind !== 'textbox' ? `border-radius:${shapeRadius(a.shapeKind, a.width || DEFAULT_WIDTH_PX, a.height || DEFAULT_HEIGHT_PX)}` : '',
       a.rotation ? `transform:rotate(${a.rotation}deg)` : '',
       look.hidden ? 'display:none' : '',
-      a.shadow || look.glow ? `${drawn ? 'filter' : 'box-shadow'}:${castCss(a, look, drawn)}` : '',
+      asShapeShadow(a.shadow) || look.glow ? `${drawn ? 'filter' : 'box-shadow'}:${castCss(a, look, drawn)}` : '',
       `padding:${ringCss(a)}`,
       a.textVAlign !== 'top'
         ? `display:flex;flex-direction:column;justify-content:${a.textVAlign === 'middle' ? 'safe center' : 'safe flex-end'}` : '',

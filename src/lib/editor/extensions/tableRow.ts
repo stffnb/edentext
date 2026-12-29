@@ -252,7 +252,7 @@ export const ResizableTableRow = TableRow.extend({
           return m ? Math.round(parseFloat(m[1]) * 100) / 100 : null;
         },
         renderHTML: (attributes) => {
-          const h = attributes.rowHeight as number | null;
+          const h = Number(attributes.rowHeight);
           if (!h) return {};
           const top = 'var(--row-pad-t, var(--cell-pad-t, 0px))';
           const pad = attributes.fixedHeight ? '' : ` + ${top} + var(--row-border-t, 0px) + var(--row-border-last, 0px)`;

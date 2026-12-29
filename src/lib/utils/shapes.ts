@@ -210,7 +210,7 @@ export function shadowCss(s: ShapeShadow, rotation = 0): string {
 export const foldAngle = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 100) / 100;
 
 export function isLineKind(kind: ShapeKind): boolean {
-  return !!SHAPES[kind].line;
+  return !!SHAPES[kind]?.line;
 }
 
 /** A frame's blocks hold no text: the one empty paragraph the schema requires, setting

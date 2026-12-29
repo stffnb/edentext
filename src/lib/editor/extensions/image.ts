@@ -1069,9 +1069,9 @@ export const Image = Node.create({
   },
 
   renderHTML({ HTMLAttributes, node }) {
-    const w = node.attrs.width as number | null;
-    const h = node.attrs.height as number | null;
-    const rot = (node.attrs.rotation as number) || 0;
+    const w = Number(node.attrs.width) || 0;
+    const h = Number(node.attrs.height) || 0;
+    const rot = Number(node.attrs.rotation) || 0;
     const wrap = (node.attrs.wrap as WrapMode) || 'inline';
     const offset = node.attrs.wrapOffset as number | null;
     const offsetY = node.attrs.wrapOffsetY as number | null;
