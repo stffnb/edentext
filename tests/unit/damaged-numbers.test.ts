@@ -3,6 +3,9 @@
 // One absurd number in a file must cost neither its opening nor its saving.
 import { describe, expect, it } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { rtfDocument } from '../../src/lib/export/rtf';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
@@ -52,6 +55,25 @@ describe('an absurd number in a file', () => {
     for (const [part, from, to] of [['word/document.xml', /w:sz w:val="40"/, 'w:sz w:val="-40"'], ['word/document.xml', /w:space="3"/, 'w:space="-3"'], ['word/document.xml', /w:h="\d+"/, 'w:h="-9"']] as const) await saves(importDocx(patched(docx, part, from, to)));
     for (const [part, from, to] of [['content.xml', /fo:font-size="20pt"/, 'fo:font-size="-20pt"'], ['content.xml', /loext:padding="[^"]*"/, 'loext:padding="-3pt"'], ['styles.xml', /fo:page-height="[^"]*"/, 'fo:page-height="-9cm"']] as const) await saves(importOdt(patched(odt, part, from, to)));
     await saves(importRtf(strToU8('{\\rtf1\\paperh-9 a}')));
+  });
+
+  it('gives a check box its own symbol where the file names none XML can hold', async () => {
+    const tabbed = doc({ type: 'paragraph', content: [{ type: 'contentControl', attrs: { kind: 'checkbox', checkedChar: '☒', uncheckedChar: '☐' } }, { type: 'text', text: 'a' }] });
+    const docx = await buildDocx(tabbed);
+    for (const [from, to] of [...['0', '1F', 'D800', 'FFFF', '110000'].map((v) => [/(<w14:checkedState w14:val=")[^"]*/, `$1${v}`])] as [RegExp, string][]) {
+      const read = importDocx(patched(docx, 'word/document.xml', from, to));
+      await saves(read);
+      expect(JSON.stringify(importDocx(await buildDocx(read.content as any)).content)).toContain('"text":"a"');
+    }
+  });
+
+  it('is written to RTF as a number RTF has', () => {
+    const node = getSchema(extensions).nodeFromJSON(doc(
+      { type: 'paragraph', attrs: { lineHeight: '1e23' }, content: [{ type: 'textBox', attrs: { width: 90, height: 40, paddingCm: 1e23 }, content: [para()] }] }));
+    const rtf = rtfDocument(node, { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 },
+      hf: { header: doc({ type: 'paragraph', content: [{ type: 'chapterField', attrs: { level: 1e23 } }] }) } } as any, { title: 'T' } as any);
+    expect(rtf).toContain('STYLEREF 9');
+    expect(rtf).not.toMatch(/\de[+]\d/);
   });
 
   it('is counted in digits where letters would grow with it', () => {

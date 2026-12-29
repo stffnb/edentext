@@ -64,7 +64,7 @@ const TWO_IN_ONE: TextCombine[] = ['none', 'round', 'square', 'angle', 'curly'];
 function sharedRunProps(t: Record<string, unknown>): string {
   let out = '';
   // The size kerning starts at, in half-points; the smallest where a file names none.
-  if (typeof t.kerning === 'boolean') out += `\\kerning${t.kerning ? Math.max(1, Math.round((Number(t.kernFromPt) || 0) * 2)) : 0}`;
+  if (typeof t.kerning === 'boolean') out += `\\kerning${t.kerning ? Math.max(1, round((Number(t.kernFromPt) || 0) * 2)) : 0}`;
   if (isEmphasis(t.emphasis)) out += RTF_EMPHASIS[emphasisToWord(t.emphasis)] ?? '\\accdot';
   else if (t.emphasis === false) out += '\\accnone';
   const combine = textCombineOf(t.textCombine);
@@ -82,7 +82,7 @@ function languages(t: Record<string, unknown>): string {
 
 /** A paragraph frame's place and size (`\\pvpg`, `\\posx`, `\\absw`…); its text flows round it. */
 function frameWords(f: FramePr): string {
-  const n = (v: string | undefined) => (v != null && Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
+  const n = (v: string | undefined) => (v != null && Number.isFinite(Number(v)) ? round(Number(v)) : null);
   const at = (axis: 'x' | 'y', v: number | null) => (v == null ? '' : v < 0 ? `\\posneg${axis}${v}` : `\\pos${axis}${v}`);
   const side = (axis: 'x' | 'y', v: string | undefined) => ({ left: 'l', center: 'c', right: 'r', top: 't', bottom: 'b', inside: axis === 'x' ? 'i' : 'in', outside: axis === 'x' ? 'o' : 'out' } as Record<string, string>)[v ?? ''];
   const h = n(f.h), w = n(f.w), hGap = n(f.hSpace), vGap = n(f.vSpace);
@@ -177,9 +177,11 @@ function joinParts(parts: string[]): string {
 
 const BODY_FONT = 'Liberation Serif';
 const TWIPS_PER_CM = 1440 / 2.54;
-const twips = (cm: number) => Math.round(cm * TWIPS_PER_CM);
+// RTF numbers are 32-bit integers.
+const round = (n: number) => Math.min(0x7fffffff, Math.max(-0x7fffffff, Math.round(n)));
+const twips = (cm: number) => round(cm * TWIPS_PER_CM);
 // A size in points, for the text of every script: right-to-left text reads `\afs`.
-const fs = (pt: number) => `\\rtlch\\afs${Math.round(pt * 2)}\\ltrch\\fs${Math.round(pt * 2)}`;
+const fs = (pt: number) => `\\rtlch\\afs${round(pt * 2)}\\ltrch\\fs${round(pt * 2)}`;
 const sp = (name: string, v: string | number) => `{\\sp{\\sn ${name}}{\\sv ${v}}}`;
 // The binary drawing format's shape types (`shapeType`) of each kind, and of WordArt's warps
 // from 136 on, in this order.
@@ -376,9 +378,9 @@ class RtfWriter {
     if (t.highlight) out += `\\chcbpat${hexColor(t.highlight) ? this.color(hexColor(t.highlight)!) : 0}`;
     if (t.vertAlign === 'superscript') out += '\\super';
     else if (t.vertAlign === 'subscript') out += '\\sub';
-    if (t.textPosition) out += t.textPosition > 0 ? `\\up${Math.round(t.textPosition * 2)}` : `\\dn${Math.round(-t.textPosition * 2)}`;
-    if (t.letterSpacingPt) out += `\\expndtw${Math.round(t.letterSpacingPt * 20)}`;
-    if (t.textScale) out += `\\charscalex${Math.round(t.textScale)}`;
+    if (t.textPosition) out += t.textPosition > 0 ? `\\up${round(t.textPosition * 2)}` : `\\dn${round(-t.textPosition * 2)}`;
+    if (t.letterSpacingPt) out += `\\expndtw${round(t.letterSpacingPt * 20)}`;
+    if (t.textScale) out += `\\charscalex${round(t.textScale)}`;
     if (t.outline) out += '\\outl';
     if (t.shadow) out += '\\shad';
     if (t.relief === 'embossed') out += '\\embo';
@@ -393,7 +395,7 @@ class RtfWriter {
 
   private runBorder(v: unknown, padding: unknown): string {
     if (v === 'none') return '\\chbrdr\\brdrnone';
-    const line = this.border(v), pad = Math.round((Number(padding) || 0) * 20);
+    const line = this.border(v), pad = round((Number(padding) || 0) * 20);
     return line ? `\\chbrdr${line}${pad ? `\\brsp${pad}` : ''}` : '';
   }
 
@@ -419,7 +421,7 @@ class RtfWriter {
         case 'textStyle': {
           if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
           out += this.asianFont(a.fontFamilyAsian) + sharedRunProps(a) + this.runBorder(a.textBorder, a.textBorderPadding);
-          if (Number(a.fitTextWidth) > 0) out += `\\fittext${Math.round(Number(a.fitTextWidth) * 20)}`;
+          if (Number(a.fitTextWidth) > 0) out += `\\fittext${round(Number(a.fitTextWidth) * 20)}`;
           const size = points(a.fontSize);
           if (size) out += `${fs(size)}`;
           if (a.fontWeight === 'bold' || Number(a.fontWeight) >= 600) out += '\\rtlch\\ab\\ltrch\\b';
@@ -428,19 +430,19 @@ class RtfWriter {
           else if (a.fontStyle) out += '\\rtlch\\ai0\\ltrch\\i0';
           if (a.noUnderline) out += '\\ulnone';
           if (a.noStrike) out += '\\strike0';
-          if (Number(a.textScale) > 0) out += `\\charscalex${Math.round(Number(a.textScale))}`;
+          if (Number(a.textScale) > 0) out += `\\charscalex${round(Number(a.textScale))}`;
           if (hexColor(a.color)) out += `\\cf${this.color(hexColor(a.color)!)}`;
           if (a.caps === 'uppercase') out += '\\caps';
           else if (a.caps === 'smallCaps') out += '\\scaps';
           const spacing = points(a.letterSpacing);
-          if (spacing) out += `\\expndtw${Math.round(spacing * 20)}`;
+          if (spacing) out += `\\expndtw${round(spacing * 20)}`;
           if (a.hidden) out += '\\v';
           if (a.outline) out += '\\outl';
           if (a.shadow) out += '\\shad';
           if (a.relief === 'embossed') out += '\\embo';
           else if (a.relief === 'engraved') out += '\\impr';
           const up = points(a.textPosition);
-          if (up) out += up > 0 ? `\\up${Math.round(up * 2)}` : `\\dn${Math.round(-up * 2)}`;
+          if (up) out += up > 0 ? `\\up${round(up * 2)}` : `\\dn${round(-up * 2)}`;
           break;
         }
       }
@@ -456,8 +458,8 @@ class RtfWriter {
       const placeable = kept.ext === 'wmf' && kept.bytes[0] === 0xd7 && kept.bytes[1] === 0xcd;
       const bytes = placeable ? kept.bytes.subarray(22) : kept.bytes;
       const [w, h] = [node.attrs.width, node.attrs.height];
-      const pict = `{\\pict\\${kept.ext === 'emf' ? 'emfblip' : 'wmetafile8'}\\picw${Math.round(w * 2540 / 96)}\\pich${Math.round(h * 2540 / 96)}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
-      return this.floating(node.attrs, Math.round(w * 15), Math.round(h * 15), pict);
+      const pict = `{\\pict\\${kept.ext === 'emf' ? 'emfblip' : 'wmetafile8'}\\picw${round(w * 2540 / 96)}\\pich${round(h * 2540 / 96)}\\picwgoal${round(w * 15)}\\pichgoal${round(h * 15)}\n${hexLines(bytes)}\n}`;
+      return this.floating(node.attrs, round(w * 15), round(h * 15), pict);
     }
     const m = /^data:image\/(png|jpe?g);base64,(.*)$/s.exec(src);
     if (!m) return node.attrs.alt ? rtfText(String(node.attrs.alt)) : '';
@@ -467,8 +469,8 @@ class RtfWriter {
     // The node's size is in CSS px at 96 dpi; a twip is 1/1440 inch, so 15 per px.
     const w = typeof node.attrs.width === 'number' ? node.attrs.width : size.w;
     const h = typeof node.attrs.height === 'number' ? node.attrs.height : (w * size.h) / (size.w || 1);
-    const pict = `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(w * 15)}\\pichgoal${Math.round(h * 15)}\n${hexLines(bytes)}\n}`;
-    return this.floating(node.attrs, Math.round(w * 15), Math.round(h * 15), pict);
+    const pict = `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${round(w * 15)}\\pichgoal${round(h * 15)}\n${hexLines(bytes)}\n}`;
+    return this.floating(node.attrs, round(w * 15), round(h * 15), pict);
   }
 
   // A wrapped picture as a shape anchored to its paragraph (`\\shp`, its picture the `pib`
@@ -490,7 +492,7 @@ class RtfWriter {
     const wrap = page ? 'through' : ['left', 'right', 'topBottom', 'through'].includes(a.wrap as string) ? a.wrap as string : 'topBottom';
     // The rectangle is the unturned shape's at any turn, as LibreOffice writes and reads it
     // (probed); the binary drawing format swaps it between 45° and 135°.
-    const [x, ry] = this.origin(a, w).map(Math.round);
+    const [x, ry] = this.origin(a, w).map(round);
     const [rw, rh] = [w, h];
     const posh = typeof a.wrapOffset === 'number' ? 0 : wrap === 'right' || a.wrapAlign === 'right' ? 3 : a.wrapAlign === 'center' ? 2 : 1;
     const share = shareAbove(a), posv = share == null ? 0 : share === 1 ? 3 : 2;
@@ -498,7 +500,7 @@ class RtfWriter {
     const behind = wrap === 'through' && !a.inFront ? 1 : 0;
     const fromPage = page || a.wrapFromPage === true, fromBody = !fromPage && a.wrapFromBody === true;
     const bx = page ? '\\shpbxpage' : '\\shpbxcolumn', by = fromPage ? '\\shpbypage' : fromBody ? '\\shpbymargin' : '\\shpbypara';
-    const gap = wrapGap(a.wrapDist), emu = (cm: number) => Math.round(cm * 360000);
+    const gap = wrapGap(a.wrapDist), emu = (cm: number) => round(cm * 360000);
     // Written when none too: a reader's own default gap (an eighth of an inch beside) is not ours.
     const dist = sp('dxWrapDistLeft', emu(gap.left)) + sp('dxWrapDistRight', emu(gap.right)) + sp('dyWrapDistTop', emu(gap.top)) + sp('dyWrapDistBottom', emu(gap.bottom));
     return `\\shpleft${x}\\shptop${ry}\\shpright${x + rw}\\shpbottom${ry + rh}\\shpfhdr0`
@@ -585,13 +587,13 @@ class RtfWriter {
       n.descendants((b) => { if (b.isTextblock) { lines.push(b.textContent); return false; } return true; });
       const text = lines.join('\n');
       props += sp('shapeType', WARP_TYPES.indexOf(warp) + 136) + sp('gtextUNICODE', rtfText(text).replace(/\n/g, '\\par '))
-        + sp('gtextFont', rtfText(firstFamily(String(style.fontFamily || BODY_FONT)))) + sp('gtextSize', Math.round((points(style.fontSize) ?? 36) * 65536))
+        + sp('gtextFont', rtfText(firstFamily(String(style.fontFamily || BODY_FONT)))) + sp('gtextSize', round((points(style.fontSize) ?? 36) * 65536))
         + (bold ? sp('gtextFBold', 1) : '') + (italic ? sp('gtextFItalic', 1) : '') + sp('fGtext', 1)
         + sp('fillColor', bgr(String(style.color || '#000000'))) + sp('fFilled', 1);
       const outline = style.textOutline as { color?: string; widthPt?: number } | null;
-      props += outline?.color ? sp('lineColor', bgr(outline.color)) + sp('lineWidth', Math.round((outline.widthPt ?? 0.75) * 12700)) : sp('fLine', 0);
+      props += outline?.color ? sp('lineColor', bgr(outline.color)) + sp('lineWidth', round((outline.widthPt ?? 0.75) * 12700)) : sp('fLine', 0);
       // An arch's or a circle's adjust is its angle, in 16.16 degrees.
-      if (/^text(Arch|Circle|Button)/.test(warp)) props += sp('adjustValue', Math.round(Number(FONTWORK_MODIFIERS[warp]) * 65536));
+      if (/^text(Arch|Circle|Button)/.test(warp)) props += sp('adjustValue', round(Number(FONTWORK_MODIFIERS[warp]) * 65536));
     } else {
       props += sp('shapeType', path ? 0 : SHAPE_TYPES[kind]);
       if (path) {
@@ -599,7 +601,7 @@ class RtfWriter {
         const pts: string[] = [], segs: number[] = [];
         for (const c of parseSvgPath(path)) {
           if (c.c === 'Z') { segs.push(0x6001); continue; }
-          for (let i = 0; i + 1 < c.p.length; i += 2) pts.push(`(${Math.round(c.p[i] * 216)},${Math.round(c.p[i + 1] * 216)})`);
+          for (let i = 0; i + 1 < c.p.length; i += 2) pts.push(`(${round(c.p[i] * 216)},${round(c.p[i + 1] * 216)})`);
           const last = segs[segs.length - 1];
           const code = c.c === 'M' ? 0x4000 : c.c === 'L' ? 0x0001 : 0x2001;
           // Lines or curves in a row are one segment counting them.
@@ -615,12 +617,12 @@ class RtfWriter {
       else if (gradient) {
         // A linear fill from its first stop to its last, along its angle.
         const [s0, s1] = [gradient.stops[0], gradient.stops[gradient.stops.length - 1]];
-        props += sp('fillType', 7) + sp('fillColor', bgr(s0.color)) + sp('fillBackColor', bgr(s1.color)) + sp('fillAngle', Math.round(foldAngle(180 - gradient.angle) * 65536)) + sp('fillFocus', 100);
+        props += sp('fillType', 7) + sp('fillColor', bgr(s0.color)) + sp('fillBackColor', bgr(s1.color)) + sp('fillAngle', round(foldAngle(180 - gradient.angle) * 65536)) + sp('fillFocus', 100);
       } else if (typeof a.fillColor === 'string' && a.fillColor) props += sp('fillColor', bgr(a.fillColor));
       else props += sp('fFilled', 0);
-      if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', Math.round(Math.max(0, a.fillOpacity) * 65536));
+      if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', round(Math.max(0, a.fillOpacity) * 65536));
       if (typeof a.strokeColor === 'string' && a.strokeColor) {
-        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', Math.round((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) * 12700));
+        props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', round((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) * 12700));
         const dash = ({ dot: 2, dash: 1, dashDot: 3 } as Record<string, number>)[String(a.strokeDash)];
         if (dash) props += sp('lineDashing', dash);
         const heads = boxHeads(kind, a.arrowHeads as PathHeads | null, path);
@@ -629,20 +631,20 @@ class RtfWriter {
       } else props += sp('fLine', 0);
       const shadow = asShapeShadow(a.shadow);
       if (shadow) {
-        const emu = (px: number) => Math.round((px * 914400) / 96);
+        const emu = (px: number) => round((px * 914400) / 96);
         props += sp('fShadow', 1) + sp('shadowColor', bgr(shadow.color)) + sp('shadowOffsetX', emu(shadow.x)) + sp('shadowOffsetY', emu(shadow.y))
-          + sp('shadowOpacity', Math.round(shadow.opacity * 65536));
+          + sp('shadowOpacity', round(shadow.opacity * 65536));
       }
       if (a.flipH === true) props += sp('fFlipH', 1);
       if (a.flipV === true) props += sp('fFlipV', 1);
-      const pad = (v: unknown, d: number) => Math.round((typeof v === 'number' && v >= 0 ? v : d) * 360000);
+      const pad = (v: unknown, d: number) => round((typeof v === 'number' && v >= 0 ? v : d) * 360000);
       const side = pad(a.paddingCm, TEXTBOX_PADDING_CM);
       props += sp('dxTextLeft', side) + sp('dxTextRight', side) + sp('dyTextTop', pad(a.paddingTopCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM))
         + sp('dyTextBottom', pad(a.paddingBottomCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM));
       props += sp('anchorText', a.textVAlign === 'middle' ? 1 : a.textVAlign === 'bottom' ? 2 : 0);
       if (a.textVertical) props += sp('txflTextFlow', a.textVertical === 'up' ? 2 : 1);
     }
-    if (rotation) props += sp('rotation', Math.round(rotation * 65536));
+    if (rotation) props += sp('rotation', round(rotation * 65536));
     if (typeof a.alt === 'string' && a.alt) props += sp('wzDescription', rtfText(a.alt));
     // The shape's own text, paragraph by paragraph; a table in it as its cells' paragraphs.
     let text = '';
@@ -669,7 +671,7 @@ class RtfWriter {
     const [dx, dy] = [(w * (area[0] + area[2])) / 200 - w / 2, (h * (area[1] + area[3])) / 200 - h / 2];
     const [mx, my] = [x + w / 2 + dx * Math.cos(r) - dy * Math.sin(r), y + h / 2 + dx * Math.sin(r) + dy * Math.cos(r)];
     const at = { ...a, wrap: 'through', inFront: true, wrapAlign: null, wrapDist: null, wrapOffset: cm(mx - tw / 2), wrapOffsetY: cm(my - th / 2) };
-    const box = `{\\shp{\\*\\shpinst${this.anchor(at, Math.round(tw), Math.round(th))}`
+    const box = `{\\shp{\\*\\shpinst${this.anchor(at, round(tw), round(th))}`
       + `${sp('shapeType', 202)}${sp('fFilled', 0)}${sp('fLine', 0)}${props.match(/\{\\sp\{\\sn (dxText|dyText|anchorText|txflTextFlow)[^}]*\}\{\\sv [^}]*\}\}/g)?.join('') ?? ''}${text}}{\\shprslt }}`;
     return `${outline}}{\\shprslt ${fallback()}}}${box}`;
   }
@@ -711,7 +713,7 @@ class RtfWriter {
         return `{\\field{\\*\\fldinst ${pageFieldInstr(n.type.name, n.attrs.format).replace('\\', '\\\\')}}{\\fldrslt ${pageFieldNumber(1, asPageFieldFormat(n.attrs.format) ?? '1')}}}`;
       case 'chapterField': {
         // A running head's chapter: STYLEREF of its heading level, `\n` its number.
-        const level = Number(n.attrs.level) || 1, shown = rtfText(leafShown(n)) || ' ';
+        const level = Math.min(9, Math.max(1, round(Number(n.attrs.level) || 1))), shown = rtfText(leafShown(n)) || ' ';
         const field = (sw: string, text: string) => `{\\field{\\*\\fldinst STYLEREF ${level}${sw}}{\\fldrslt ${text}}}`;
         const display = n.attrs.display;
         if (display === 'number') return field(' \\\\n', shown);
@@ -731,7 +733,7 @@ class RtfWriter {
         // A reader without RTF math shows the picture; one with it skips `\mmathPict`.
         const pic = this.mathPictures?.get(formulaKey(latex, n.attrs.display === true, formulaSizePt(n), styleOf(n), spacingOf(n), fontsOf(n)));
         const size = pic && pictureSize(pic.png, 'png');
-        const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${Math.round(pic.width * 15)}\\pichgoal${Math.round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
+        const pict = pic && size ? `{\\mmathPict{\\pict\\pngblip\\picw${size.w}\\pich${size.h}\\picwgoal${round(pic.width * 15)}\\pichgoal${round(pic.height * 15)}\n${hexLines(pic.png)}\n}}` : '';
         return rtfMath(parseLatex(latex), n.attrs.display === true, rtfText, pict, (hex) => this.color(hex));
       }
       case 'frameGroup': {
@@ -748,7 +750,7 @@ class RtfWriter {
         // Text with its reading over it is the EQ field word processors write. Its result stays
         // empty, as theirs: LibreOffice shows a result beside the ruby (probed).
         const base = rtfText(String(n.attrs.base ?? '')), over = rtfText(String(n.attrs.text ?? ''));
-        const size = Math.round((points(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize) ?? 12));
+        const size = round((points(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize) ?? 12));
         return `{\\field{\\*\\fldinst{ EQ \\\\* jc2 \\\\* hps${size} \\\\o\\\\ad(\\\\s\\\\up ${Math.max(1, size - 1)}(${over}),${base})}}{\\fldrslt }}`;
       }
     }
@@ -834,13 +836,13 @@ class RtfWriter {
     if (typeof a.indentRight === 'number' && a.indentRight) out += `\\ri${twips(a.indentRight)}`;
     if (typeof a.indentFirst === 'number' && a.indentFirst) out += `\\fi${twips(a.indentFirst)}`;
     const before = points(a.spaceBefore), after = points(a.spaceAfter);
-    if (before != null) out += `\\sb${Math.round(before * 20)}`;
-    if (after != null) out += `\\sa${Math.round(after * 20)}`;
+    if (before != null) out += `\\sb${round(before * 20)}`;
+    if (after != null) out += `\\sa${round(after * 20)}`;
     if (typeof a.lineHeight === 'string' && a.lineHeight) {
       const lh = a.lineHeight;
-      if (lh.startsWith('min:')) out += `\\sl${Math.round((points(lh.slice(4)) ?? 12) * 20)}\\slmult0`;
-      else if (/pt$/.test(lh)) out += `\\sl-${Math.round((points(lh) ?? 12) * 20)}\\slmult0`;
-      else if (parseFloat(lh) > 0) out += `\\sl${Math.round(parseFloat(lh) * 240)}\\slmult1`;
+      if (lh.startsWith('min:')) out += `\\sl${round((points(lh.slice(4)) ?? 12) * 20)}\\slmult0`;
+      else if (/pt$/.test(lh)) out += `\\sl-${round((points(lh) ?? 12) * 20)}\\slmult0`;
+      else if (parseFloat(lh) > 0) out += `\\sl${round(parseFloat(lh) * 240)}\\slmult1`;
     }
     // Tab stops ('6c;12r.', `tabStops.ts`): from the text margin in both, as RTF counts them.
     for (const part of typeof a.tabStops === 'string' ? a.tabStops.split(';') : []) {
@@ -861,7 +863,7 @@ class RtfWriter {
     else if (a.backgroundColor === 'transparent') out += '\\cbpat0';
     for (const [side, word] of [['borderTop', 't'], ['borderLeft', 'l'], ['borderBottom', 'b'], ['borderRight', 'r']] as const) {
       const line = this.border(a[side]);
-      const pad = Math.round(padOn(a.borderPadding, side) * 20);
+      const pad = round(padOn(a.borderPadding, side) * 20);
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
     // The block's own font and size render its unmarked text: they open its runs.
@@ -879,7 +881,7 @@ class RtfWriter {
     const kind = ({ double: '\\brdrdb', dotted: '\\brdrdot', dashed: '\\brdrdash' } as Record<string, string>)[b.line] ?? '\\brdrs';
     // A double line's width is each of its lines' (a third of the whole), as RTF counts it.
     const w = b.line === 'double' ? b.widthPt / 3 : b.widthPt;
-    return `${kind}\\brdrw${Math.min(75, Math.max(1, Math.round(w * 20)))}\\brdrcf${this.color(b.color.slice(1))}`;
+    return `${kind}\\brdrw${Math.min(75, Math.max(1, round(w * 20)))}\\brdrcf${this.color(b.color.slice(1))}`;
   }
 
   // The style a heading of this level falls back to: the sheet's style of that outline level.
@@ -922,7 +924,7 @@ class RtfWriter {
     if (label != null) this.chapters!.labels.set(rest, label);
     const { level, styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore } = n.attrs;
     const first = n.type.create({ ...(level ? { level } : {}), styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore, spaceBefore: 0, spaceAfter: 0,
-      lineHeight: `${Math.round(cap.lines * line * 10) / 10}pt`, framePr: { dropCap: 'drop', lines: String(cap.lines), wrap: 'around', ...(cap.distance ? { hSpace: String(twips(cap.distance)) } : {}) } }, letters);
+      lineHeight: `${round(cap.lines * line * 10) / 10}pt`, framePr: { dropCap: 'drop', lines: String(cap.lines), wrap: 'around', ...(cap.distance ? { hSpace: String(twips(cap.distance)) } : {}) } }, letters);
     return `${this.paragraph(first, '', extra.replace(/\\(ls|ilvl|li|fi)-?\d+/g, ''))}\\par\n${this.paragraph(rest, lead, extra)}`;
   }
 
@@ -1166,7 +1168,7 @@ class RtfWriter {
     // As far in from the text's edges as the table's margins put it.
     const left = twips(Number(table.attrs.marginLeft) || 0), width = textWidth - left - twips(Number(table.attrs.marginRight) || 0);
     let x = 0;
-    for (const w of filled) edges.push(left + Math.round((x += w) / total * width));
+    for (const w of filled) edges.push(left + round((x += w) / total * width));
     const [pt, pr, pb, pl] = (parseCellPadding(table.attrs.cellPadding) ?? DEFAULT_CELL_PADDING).map(twips);
     const pad = `\\trgaph${pl}\\trpaddl${pl}\\trpaddr${pr}\\trpaddt${pt}\\trpaddb${pb}\\trpaddfl3\\trpaddfr3\\trpaddft3\\trpaddfb3`;
     const border = '\\brdrs\\brdrw10';
@@ -1178,7 +1180,7 @@ class RtfWriter {
     const inCell = depth > 1 ? `\\intbl\\itap${depth}` : '\\intbl';
     const cellEnd = depth > 1 ? '\\nestcell' : '\\cell';
     table.forEach((row, _o, r) => {
-      const high = Math.round((Number(row.attrs.rowHeight) || 0) * 15);
+      const high = round((Number(row.attrs.rowHeight) || 0) * 15);
       let defs = `\\trowd${place}${pad}\\trleft${left}${high ? `\\trrh${row.attrs.fixedHeight ? -high : high}` : ''}${row.attrs.cantSplit ? '\\trkeep' : ''}${r < header ? "\\trhdr" : ""}`;
       let cells = '';
       const cellsIn: PMNode[] = [];
@@ -1326,7 +1328,7 @@ class RtfWriter {
     if (cols) {
       const n = Math.max(1, Number(cols.attrs.count) || 2);
       const gap = typeof cols.attrs.gapCm === 'number' ? cols.attrs.gapCm : 1.25;
-      narrow = Math.round((this.textWidth - twips(gap) * (n - 1)) / n);
+      narrow = round((this.textWidth - twips(gap) * (n - 1)) / n);
       colWords = `\\cols${n}\\colsx${twips(gap)}${cols.attrs.separator ? '\\linebetcol' : ''}`;
       const own = columnWidthsFor(cols.attrs.widths, n, gap, twipsToCm(this.textWidth));
       own?.widths.forEach((width, c) => { colWords += `\\colno${c + 1}\\colw${width}${own.gaps[c] == null ? '' : `\\colsr${own.gaps[c]}`}`; });

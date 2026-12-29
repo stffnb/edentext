@@ -3344,7 +3344,11 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
   const attrs: Record<string, unknown> = { kind, alias: wv(fc(pr, 'alias')), tag: wv(fc(pr, 'tag')) };
   if (kind === 'checkbox') {
     const w14 = (name: string) => fcAll(box!, name, W14)[0]?.getAttributeNS(W14, 'val') ?? '';
-    const sym = (hex: string) => /^[0-9a-f]{1,6}$/i.test(hex) ? String.fromCodePoint(parseInt(hex, 16)) : '';
+    // Only what XML can hold: a control character or half a pair would spoil the saved file.
+    const sym = (hex: string) => {
+      const code = /^[0-9a-f]{1,6}$/i.test(hex) ? parseInt(hex, 16) : 0;
+      return code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) && code !== 0xfffe && code !== 0xffff ? String.fromCodePoint(code) : '';
+    };
     attrs.checked = ['1', 'true', 'on'].includes(w14('checked'));
     attrs.checkedChar = sym(w14('checkedState')) || '☒';
     attrs.uncheckedChar = sym(w14('uncheckedState')) || '☐';
