@@ -1007,11 +1007,12 @@
     // at the end) would leave the command's transaction stale.
     ed.view.dom.focus({ preventScroll: true });
     ed.commands.focus('end', { scrollIntoView: false });
-    // A zone opened from the ribbon is at the top or foot of the caret's page, maybe a
-    // screen away: scrolled to only then, so a double-clicked one stays put.
-    revealCaretAfterLayout(ed.view, () => false);
     hfEditor = ed;
     zoneOpened(zone, ed);
+    // A zone opened from the ribbon is at the top or foot of the caret's page, maybe a
+    // screen away: scrolled to only then, so a double-clicked one stays put. After what
+    // `zoneOpened` puts in, whose caret is the one to show.
+    revealCaretAfterLayout(ed.view, () => false);
   });
 
   // Claimed while open, also when a session starts under it. Two who opened it at once

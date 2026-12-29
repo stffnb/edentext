@@ -100,6 +100,24 @@ export async function checkCaretReveal({ page: tab, check, mod }) {
   const broken = await waitSeen(tab);
   check(broken.ok, `after a page break the caret on the next page is in view (caret ${broken.caret}, view ${broken.view})`);
 
+  const zoneSeen = () => tab.evaluate(() => {
+    const el = document.activeElement?.closest('.hf-zone');
+    const z = el?.getBoundingClientRect();
+    const s = document.querySelector('.tiptap').closest('.editor').getBoundingClientRect();
+    return { ok: !!z && z.bottom > s.top && z.top < s.bottom, at: z ? `${Math.round(z.top)}..${Math.round(z.bottom)}` : 'none', view: `${Math.round(s.top)}..${Math.round(s.bottom)}` };
+  });
+  // The first page number at the foot opens a footer a screen below the caret.
+  await toPageTwo(tab);
+  await tab.waitForTimeout(300);
+  await tab.click('[data-tab="insert"]');
+  await tab.click('button[data-cmd="pageNumber"]');
+  await tab.locator('.ribbon-menu').getByRole('button', { name: 'Center' }).last().click();
+  await tab.waitForTimeout(1500);
+  const foot = await zoneSeen();
+  check(foot.ok, `a footer opened by putting a page number in it is scrolled into view (zone ${foot.at}, view ${foot.view})`);
+  await tab.keyboard.press('Escape');
+  await tab.waitForTimeout(300);
+
   // A header opened from the ribbon is the caret's page's, at its top a screen above.
   await tab.evaluate(() => {
     const ed = document.querySelector('.tiptap').editor;
@@ -113,12 +131,7 @@ export async function checkCaretReveal({ page: tab, check, mod }) {
   await tab.click('[data-tab="insert"]');
   await tab.click('button[data-cmd="header"]');
   await tab.waitForTimeout(1500);
-  const zone = await tab.evaluate(() => {
-    const el = document.activeElement?.closest('.hf-zone');
-    const z = el?.getBoundingClientRect();
-    const s = document.querySelector('.tiptap').closest('.editor').getBoundingClientRect();
-    return { ok: !!z && z.bottom > s.top && z.top < s.bottom, at: z ? `${Math.round(z.top)}..${Math.round(z.bottom)}` : 'none', view: `${Math.round(s.top)}..${Math.round(s.bottom)}` };
-  });
+  const zone = await zoneSeen();
   check(zone.ok, `a header opened from the ribbon is scrolled into view (zone ${zone.at}, view ${zone.view})`);
   await tab.keyboard.press('Escape');
 

@@ -61,7 +61,8 @@ function caretHidden(view: EditorView, pos: number, cut = false): boolean {
   try { at = coordsAt(view, pos); } catch { return false; }
   if (!at.top && !at.bottom) return false;
   let port = view.dom.parentElement;
-  while (port && port.scrollHeight <= port.clientHeight) port = port.parentElement;
+  // Firefox gives a footer's own box, which does not scroll, a pixel of overflow.
+  while (port && !(port.scrollHeight > port.clientHeight && /auto|scroll/.test(getComputedStyle(port).overflowY))) port = port.parentElement;
   const box = port ? port.getBoundingClientRect() : new DOMRect(0, 0, innerWidth, innerHeight);
   return at.bottom <= box.top + stickyCover(view.dom) || (cut ? at.bottom : at.top) >= box.bottom;
 }
