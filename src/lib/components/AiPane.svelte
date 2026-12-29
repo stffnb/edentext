@@ -695,6 +695,7 @@
   .msg.user { position: relative; }
   .msg.user .edit { position: absolute; inset-inline-start: -22px; top: 4px; opacity: 0; }
   .msg.user:hover .edit, .msg.user .edit:focus-visible { opacity: 1; }
+  @media (hover: none) { .msg.user .edit { opacity: 1; } }
   .msg.user.editing { align-self: stretch; max-width: none; display: flex; flex-direction: column; gap: 6px; white-space: normal; }
   .msg.user.editing textarea { width: 100%; box-sizing: border-box; padding: 2px 0; }
   .msg.user.editing .acts { justify-content: flex-end; }

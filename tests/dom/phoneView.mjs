@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { devices } from 'playwright-core';
 import { checker, openApp, previewServer } from '../browser.mjs';
-import { openPhone, phoneOf, ready, setDoc } from './phone.mjs';
+import { lines, openPhone, phoneKeyboard, phoneOf, ready, setDoc } from './phone.mjs';
 
 const BODY = '.tiptap-host .tiptap';
 const VIEW = '.sb-view';
@@ -61,6 +61,45 @@ async function command(page, tab, cmd) {
   await page.evaluate((cmd) => document.querySelector(`.ribbon [data-cmd="${cmd}"]`).click(), cmd);
   await page.waitForTimeout(400);
 }
+
+// Tracked changes in web view: stepped through, accepted and refused with a finger.
+async function trackedChanges(page, check, kb) {
+  const text = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a text`);
+  await setDoc(page, { type: 'doc', content: text.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) }, 'start');
+  // The first change asks for a name.
+  await command(page, 'Review', 'trackChanges');
+  if (await page.locator('dialog[open]').count()) { await page.locator('dialog[open] input').first().fill('Ada'); await page.keyboard.press('Enter'); await page.waitForTimeout(300); }
+  const at = (line) => page.evaluate(([b, line]) => { const ed = document.querySelector(b).editor; let pos = 0, n = 0; ed.state.doc.forEach((node, p) => { if (++n === line) pos = p + node.nodeSize - 1; }); ed.commands.focus(pos); }, [BODY, line]);
+  for (const line of [2, 20, 38]) { await at(line); await page.waitForTimeout(80); await kb.type(' new'); }
+  await at(39);
+  await page.waitForTimeout(80);
+  await kb.backspace(4);
+  await at(1);
+  const tap = async (cmd) => {
+    const el = page.locator(`.ribbon [data-cmd="${cmd}"]`).first();
+    await el.scrollIntoViewIfNeeded();
+    await el.tap();
+    await page.waitForTimeout(400);
+  };
+  const place = () => page.evaluate((b) => {
+    const { state, view } = document.querySelector(b).editor, pane = document.querySelector('.editor').getBoundingClientRect(), c = view.coordsAtPos(state.selection.from);
+    return { line: state.selection.$from.parent.textContent, seen: c.top >= pane.top - 1 && c.bottom <= pane.bottom + 1 };
+  }, BODY);
+  const line = async (n) => (await lines(page)).map((l) => l.replace('|', ''))[n - 1];
+  const steps = [];
+  for (let i = 0; i < 4; i++) { await tap('nextChange'); steps.push(await place()); }
+  check(steps.map((s) => /^Line (\d+)/.exec(s.line)?.[1]).join() === '2,20,38,39' && steps.every((s) => s.seen), `changes: Next goes to each and shows it (${JSON.stringify(steps)})`);
+  await tap('prevChange');
+  const back = await place();
+  check(/^Line 38/.test(back.line) && back.seen, `changes: Previous goes back (${JSON.stringify(back)})`);
+  await tap('reject');
+  await tap('acceptAll');
+  const left = await page.evaluate((b) => { let n = 0; document.querySelector(b).editor.state.doc.descendants((node) => { n += node.marks.filter((m) => /insertion|deletion/i.test(m.type.name)).length; }); return n; }, BODY);
+  const got = [await line(2), await line(20), await line(38), await line(39)];
+  check(got[2] === 'Line 38 of a text', `changes: Reject takes the insertion out (${got})`);
+  check(got[0] === 'Line 2 of a text new' && got[1] === 'Line 20 of a text new' && got[3] === 'Line 39 of a ' && !left, `changes: Accept All keeps the rest (${got}, ${left} left)`);
+  await command(page, 'Review', 'trackChanges');
+}
 const until = (page, view) => page.waitForFunction(([b, view]) => (document.querySelector(b).closest('.paper').dataset.view ?? 'print') === view, [BODY, view]);
 
 export async function phoneView(browser, port, check, pageErrors) {
@@ -68,6 +107,7 @@ export async function phoneView(browser, port, check, pageErrors) {
   const { context, page } = await openPhone(browser, port, pageErrors, 'phone view: ', null);
   const reload = async () => { await page.reload({ waitUntil: 'load' }); await ready(page); await page.waitForTimeout(300); };
   try {
+    await trackedChanges(page, check, await phoneKeyboard(page));
     await setDoc(page, DOC, 3);
     await page.waitForTimeout(300);
     let now = await look(page);

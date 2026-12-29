@@ -1456,6 +1456,13 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
   dialog > :not(.close) { width: auto !important; min-width: 0 !important; max-width: calc(100vw / var(--zoomed, 1) - 2em) !important; }
 }
 
+/* Small buttons take a finger's press a little beyond their edge; nothing moves. */
+@media (pointer: coarse) {
+  :where(.ribbon-launcher, .statusbar button, .lk-x, .xr-x, .bm-x, .peek) { position: relative; }
+  :is(.ribbon-launcher, .statusbar button, .lk-x, .xr-x, .bm-x, .peek)::after { content: ''; position: absolute; inset: -5px; }
+  .statusbar button::after { inset-inline: 0; }
+}
+
 /* Over a screen keyboard that leaves the window its height (utils/visibleHeight.ts). */
 [data-keyboard] dialog { bottom: calc(100% - var(--visible-h)); max-height: calc(var(--visible-h) / var(--zoomed, 1) - 16px); overflow-y: auto; }
 

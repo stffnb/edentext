@@ -10,6 +10,7 @@
   import type { Snippet } from 'svelte';
   import { onDestroy } from 'svelte';
   import { zoomOf } from '../../storage/uiScale.svelte';
+  import { viewHeight } from '../../utils/visibleHeight';
 
   // A ribbon menu row opening its items beside the menu: on hover, on click (never closing what
   // the hover opened) or the arrow towards the end side, Enter and Space; the other arrow or Escape
@@ -33,18 +34,32 @@
   // Opens on the other side where the window has no room on the end side, and under its row,
   // moved into the window, where neither side has.
   let shift = $state<number | null>(null);
+  // Its place down: moved up, or short and scrolling, where a low window would cut it off.
+  let down = $state('');
   $effect(() => {
     if (!open || !panel) return;
     flip = false;
     shift = null;
+    down = '';
     requestAnimationFrame(() => {
       const r = panel?.getBoundingClientRect(), row = trigger?.getBoundingClientRect();
-      if (!r || !row || (r.right <= window.innerWidth - 4 && r.left >= 4)) return;
-      const gap = 4 * zoomOf(panel), beside = r.left < row.left ? row.right + gap : row.left - gap - r.width;
-      flip = beside >= 4 && beside + r.width <= window.innerWidth - 4;
+      if (!r || !row) return;
+      const low = viewHeight() - 8, z = zoomOf(panel);
+      if (r.right <= window.innerWidth - 4 && r.left >= 4) return void (down = beside(r, row, low, z));
+      const gap = 4 * zoomOf(panel), other = r.left < row.left ? row.right + gap : row.left - gap - r.width;
+      flip = other >= 4 && other + r.width <= window.innerWidth - 4;
+      const below = low - row.bottom, above = row.top - 8;
+      if (flip) down = beside(r, row, low, z);
+      else if (r.height > below) down = above > below ? `top: auto; bottom: 100%; max-height: ${above / z}px;` : `max-height: ${below / z}px;`;
       if (!flip) shift = (Math.max(8, Math.min(row.left, window.innerWidth - r.width - 8)) - row.left) / zoomOf(panel);
     });
   });
+
+  function beside(r: DOMRect, row: DOMRect, low: number, z: number): string {
+    if (r.bottom <= low) return '';
+    const top = Math.max(8, low - r.height);
+    return `top: ${(top - row.top) / z}px; max-height: ${(low - top) / z}px;`;
+  }
 
   const rtl = (el: Element) => getComputedStyle(el).direction === 'rtl';
   const towardsEnd = (e: KeyboardEvent) => e.key === (rtl(e.currentTarget as Element) ? 'ArrowLeft' : 'ArrowRight');
@@ -80,7 +95,7 @@
     {label}<span class="rb-sub-arrow icon-flip" aria-hidden="true">›</span>
   </button>
   <div bind:this={panel} class="ribbon-menu rb-submenu" class:flip role="menu" tabindex="-1" aria-label={label}
-    style={shift === null ? undefined : `inset-inline: auto; top: 100%; left: ${shift}px; right: auto`} hidden={!open} onkeydown={panelKey}>
+    style={shift === null ? down || undefined : `inset-inline: auto; top: 100%; left: ${shift}px; right: auto; ${down}`} hidden={!open} onkeydown={panelKey}>
     {@render children()}
   </div>
 </div>

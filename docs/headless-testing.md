@@ -25,6 +25,7 @@ break and its undo — which is the only test `src/lib/components/**` has. Last,
 every ribbon menu in the dark theme and fails on a glyph or label within 2:1 of the colour
 behind it — a colour a control fixed instead of taking the theme's. `tests/dom/floatingContrast.mjs` (alone: `DOM_PORT=n node tests/dom/floatingContrast.mjs`, on a dev server at `DOM_PORT+2`) opens the hover hints over a link and a change, the balloons (one author per palette colour), context menu, a ribbon menu, the search, the find bar, the link window, a form control's arrow and list, the table toolbar and the header zone's tag and bar in light, dark and all black, and fails on text under 4.5:1 (a glyph under 3:1) against its composited backdrop. `openApp` gives
 `browser.close` a 10 s deadline: Chromium can leave it unanswered after the page grid.
+`tests/dom/phoneScreens.mjs` (alone, `SWEEP_LOG=1` names each) opens every window and menu at 360x640 and 640x360 and fails on a control no scroll brings to a finger.
 It ends with the **chrome sweep** (`tests/dom/chrome.mjs`, alone: `DOM_PORT=n node
 tests/dom/chrome.mjs [context|features|windows]`, `SWEEP_LOG=1|2` for detail), on a dev
 server at `DOM_PORT+1` so the page imports the command index: with the hidden features off

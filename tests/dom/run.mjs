@@ -60,6 +60,7 @@ import { phoneSafety } from './phoneSafety.mjs';
 import { phoneView } from './phoneView.mjs';
 import { viewNumbers } from './viewNumbers.mjs';
 import { webSizes } from './webSizes.mjs';
+import { phoneScreens } from './phoneScreens.mjs';
 import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
@@ -4645,6 +4646,8 @@ try {
     // The chrome sweep (chrome.mjs), on a dev server of its own beside the preview: every
     // control, menu entry and window in each selection context, and the hidden features.
     await sweepChrome({ port: PORT + 1, check });
+    // The same windows and menus at a small phone's sizes, each control within reach (phoneScreens.mjs).
+    await phoneScreens(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `phone screens threw: ${err.message ?? err}`));
     // The values behind it (values.mjs): length units, keys, settings, field and form windows.
     const valueErrors = await sweepValues({ port: PORT + 1, check });
     check(valueErrors.length === 0, `the values sweep raised no page error${valueErrors.length ? `: ${valueErrors.slice(0, 3).join(' | ')}` : ''}`);

@@ -111,5 +111,6 @@
      rather than as columns of icons; the keyboard still reaches every one. */
   .bm-row:hover .bm-op, .bm-op:focus-visible { opacity: 0.75; }
   .bm-op:hover { opacity: 1; }
+  @media (hover: none) { .bm-op { opacity: 0.75; } }
   .bm-drop:hover { color: var(--color-danger); }
 </style>

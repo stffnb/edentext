@@ -161,6 +161,7 @@
   h2 { font-size: 1rem; }
 
   .top { display: flex; gap: 14px; align-items: flex-start; }
+  @media (max-width: 600px) { .top { flex-direction: column; align-items: stretch; } .preview { align-self: center; max-width: 100%; } }
   .fields { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .row { display: flex; align-items: center; gap: 8px; }
   .row > span { flex: 0 0 4.5rem; }

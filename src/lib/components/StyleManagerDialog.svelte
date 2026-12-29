@@ -1408,6 +1408,7 @@
   .align-btn.inherit { border-color: var(--color-border); color: var(--color-text-muted); }
   /* A select is as wide as its longest option (ru's "(inherited)" line spacing) unless let shrink. */
   .row > label { flex: 1; min-width: 0; }
+  @media (max-width: 600px) { .row { flex-wrap: wrap; } .row > .font-field { flex-basis: 100%; } }
   .font-field { min-width: 0; }
   .font-field select { width: 100%; }
   .size-field { flex: none; width: 8rem; }
