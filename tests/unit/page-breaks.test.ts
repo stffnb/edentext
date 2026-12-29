@@ -13,6 +13,7 @@ import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { PageBreak } from '../../src/lib/editor/extensions/pageBreak';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
+import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
 import { TableJoin } from '../../src/lib/editor/extensions/tableJoin';
 import { unzipSync, strFromU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
@@ -476,4 +477,32 @@ describe('a table on a new page', () => {
         expect(JSON.stringify(blocks[1].content)).not.toContain('"breakBefore":"page"');
       }
     });
+});
+
+describe('blocks put in place of an empty one a break stands before', () => {
+  const doc = (attrs: object) => ({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'one' }] }, { type: 'paragraph', attrs }, { type: 'paragraph' },
+  ] });
+  const put: [string, (e: Editor) => boolean][] = [
+    ['a table', (e) => e.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false })],
+    ['paragraphs', (e) => e.commands.insertContent([{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'y' }] }])],
+  ];
+  it.each(put)('%s keep the break and the section, and one undo takes them back', (_name, insert) => {
+    const removed: number[][] = [];
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [...fullExtensions, SectionMerge.configure({ onRemoved: (gone) => { removed.push(gone); return []; } })],
+      content: doc({ breakBefore: 'page', sectionBreak: true }),
+    });
+    const before = editor.getJSON();
+    editor.commands.setTextSelection(6);
+    expect(insert(editor)).toBe(true);
+    expect(editor.state.doc.child(1).attrs).toMatchObject({ breakBefore: 'page', sectionBreak: true });
+    expect(removed).toEqual([]);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.commands.redo();
+    expect(editor.state.doc.child(1).attrs).toMatchObject({ breakBefore: 'page', sectionBreak: true });
+    editor.destroy();
+  });
 });

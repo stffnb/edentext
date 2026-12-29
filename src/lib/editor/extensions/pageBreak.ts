@@ -4,6 +4,8 @@ import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { isUndoRedo } from '../undo';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { changedRanges } from '../changedRanges';
 import { canOpenSection } from '../../utils/sectionOpener';
@@ -119,6 +121,30 @@ function markSplit(tr: Transaction): ((atEnd: boolean) => void) | null {
 
 const carriesBreak = (node: PMNode | null | undefined): boolean =>
   !!node && (!!breakKind(node.attrs.breakBefore) || node.attrs.sectionBreak === true);
+
+// What goes in place of an empty block a break stands before (a table, an index, pasted
+// blocks) stands after that break too: its first block takes it.
+function carryBreaks(trs: readonly Transaction[], state: EditorState): Transaction | null {
+  const maps = trs.flatMap((t) => t.mapping.maps);
+  const out = state.tr;
+  let done = 0;
+  for (const tr of trs) {
+    const skip = isUndoRedo(tr) || !!tr.getMeta(ySyncPluginKey);
+    tr.steps.forEach((step, i) => {
+      done++;
+      if (skip || !(step instanceof ReplaceStep) || step.to !== step.from + 2 || !step.slice.size || step.slice.openStart) return;
+      const doc = tr.docs[i];
+      const old = doc.nodeAt(step.from);
+      if (!old?.isTextblock || old.content.size || !carriesBreak(old) || doc.content.size === old.nodeSize) return;
+      let pos = maps.slice(done).reduce((p, m) => m.map(p, -1), step.from);
+      let node = out.doc.nodeAt(pos);
+      while (node && !carriesBreak(node) && [...LIST_PARTS, 'columns'].includes(node.type.name)) { node = node.firstChild; pos++; }
+      if (!node || carriesBreak(node) || !('breakBefore' in node.attrs)) return;
+      out.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: old.attrs.breakBefore, sectionBreak: old.attrs.sectionBreak });
+    });
+  }
+  return out.steps.length ? out : null;
+}
 
 // Backspace at the start of a block a break stands before, or Delete at the end of the
 // block before it, takes the break (a page break, a section break or both) and leaves
@@ -404,7 +430,7 @@ export const PageBreak = Extension.create({
     return [keys, new Plugin({
       appendTransaction: (trs, _old, state) => {
         if (!trs.some((t) => t.docChanged)) return null;
-        const tr = state.tr;
+        const tr = carryBreaks(trs, state) ?? state.tr;
         // A block gains an ancestor only inside what the edit changed; a step without a
         // range (an attribute set in place) leaves the whole document to look at.
         let from = 0, to = state.doc.content.size;
@@ -417,12 +443,12 @@ export const PageBreak = Extension.create({
           if (lo > hi) return null;
           from = Math.max(0, lo - 1); to = Math.min(to, hi + 1);
         }
-        state.doc.nodesBetween(from, to, (node, pos) => {
+        tr.doc.nodesBetween(from, to, (node, pos) => {
           if (node.isText) return false; // a text box holds blocks, so only a run is a dead end
           // A section marker stands only where it opens one (utils/sectionOpener.ts), so
           // the cursor's section, the pass and the exports count the same sections.
-          const section = node.attrs.sectionBreak === true && !canOpenSection(state.doc, pos);
-          const $pos = node.attrs.breakBefore ? state.doc.resolve(pos) : null;
+          const section = node.attrs.sectionBreak === true && !canOpenSection(tr.doc, pos);
+          const $pos = node.attrs.breakBefore ? tr.doc.resolve(pos) : null;
           const stray = !!$pos && Array.from({ length: $pos.depth + 1 }, (_, d) => $pos.node(d).type.name).some((name) => !carriers.includes(name));
           if (section || stray) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...(section && { sectionBreak: null }), ...(stray && { breakBefore: null }) });
         });
