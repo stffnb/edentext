@@ -133,7 +133,8 @@ export async function touchUi(browser, port, check, pageErrors) {
     if (cdp) {
       await load([para('Hello there ordinary words'), para('end')]);
       const at = await box('.tiptap > p');
-      const press = async () => { await cdp.send('Input.synthesizeTapGesture', { x: at.x + 30, y: at.y + at.h / 2, duration: 1000, gestureSourceType: 'touch' }); await wait(400); };
+      const pressAt = async (x, y) => { await cdp.send('Input.synthesizeTapGesture', { x, y, duration: 1000, gestureSourceType: 'touch' }); await wait(400); };
+      const press = () => pressAt(at.x + 30, at.y + at.h / 2);
       const state = () => page.evaluate(() => [getSelection().toString(), !!document.querySelector('.cm-menu')]);
       await press();
       const first = await state();
@@ -142,6 +143,25 @@ export async function touchUi(browser, port, check, pageErrors) {
       const second = await state();
       say('a long press on the selection opens the menu', second[1] && second[0] === first[0], second);
       await page.keyboard.press('Escape');
+      await load([para('one'), table(2, 2), para('end')]);
+      const cell = await box('td p');
+      await pressAt(cell.x + 5, cell.y + cell.h / 2);
+      const inCell = await state();
+      await pressAt(cell.x + 5, cell.y + cell.h / 2);
+      say('in a cell too: the word first, then the menu', inCell[0].trim() === 'c00' && !inCell[1] && (await state())[1], inCell);
+      await page.keyboard.press('Escape');
+      await load([picture({}), para('end')]);
+      await pressAt(...await mid('.image-node img'));
+      say('on a picture it opens the menu at once', (await state())[1], await state());
+      await page.keyboard.press('Escape');
+      // A misspelt word: its corrections are in reach and one tap puts the first in.
+      await load([{ ...para('We recieve letters'), attrs: { lang: 'en-US' } }, para('end')]);
+      await page.waitForFunction(() => CSS.highlights.get('spell-error')?.size > 0, null, { timeout: 30_000 });
+      const word = await page.evaluate(() => { const [r] = CSS.highlights.get('spell-error'), of = document.createRange(); of.setStart(r.startContainer, r.startOffset); of.setEnd(r.endContainer, r.endOffset); const b = of.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+      await pressAt(...word);
+      await tap('.cm-menu button');
+      const said = await page.evaluate(() => document.querySelector('.tiptap-host .tiptap > p').innerText);
+      say('on a misspelt word it offers the corrections', said === 'We receive letters', said);
     }
 
     // Two taps open a header, dblclick or not.
