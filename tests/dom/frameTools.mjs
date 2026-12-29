@@ -94,6 +94,29 @@ export async function frameTools(browser, port, check, pageErrors) {
       cut.push(...(await page.evaluate(look)).out.map((o) => `${name}: ${o}`));
     }
     check(!cut.length, `in the text a frame under the ribbon keeps its grip free (${cut.join('; ') || 'all'})`);
+
+    // A file's offset counts from the block's top with its space above, in both spacing models.
+    const off = [];
+    for (const model of ['add', 'max']) {
+      const title = { type: 'paragraph', attrs: { styleName: 'Title' }, content: [pic({ wrap: 'right', wrapOffsetY: 0.5 }), { type: 'text', text: 'Name' }] };
+      const fresh = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' });
+      await fresh.addInitScript(([doc, m]) => {
+        localStorage.setItem('edentext-doc', doc);
+        localStorage.setItem('edentext-spacing-model', m);
+      }, [JSON.stringify({ type: 'doc', content: [text('Above'), title, text('Below')] }), model]);
+      const opened = await fresh.newPage();
+      collectErrors(opened, pageErrors, 'frame tools: ');
+      await opened.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await opened.waitForSelector('.tiptap-host .tiptap .image-node', { timeout: 10_000 });
+      await opened.waitForTimeout(600);
+      const y = await opened.evaluate(() => {
+        const frame = document.querySelector('.tiptap-host .tiptap .image-node');
+        return frame.getBoundingClientRect().top - frame.closest('p').previousElementSibling.getBoundingClientRect().bottom;
+      });
+      await fresh.close();
+      if (Math.abs(y - 18.9) > 1.5) off.push(`${model}: ${y.toFixed(1)}px`);
+    }
+    check(!off.length, `a side picture 0.5cm down stands there from its block's space above (${off.join('; ') || 'both spacing models'})`);
   } catch (err) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/threw.png` });
     check(false, `frame tools threw: ${err.message ?? err}`);

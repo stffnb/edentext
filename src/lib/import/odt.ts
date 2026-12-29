@@ -716,7 +716,8 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
   if (spaceCm > 0) for (const n of content) {
-    if (band(n) && fromContentTop.has(n.attrs!)) n.attrs!.wrapOffsetY = Math.round(((n.attrs!.wrapOffsetY as number ?? 0) + spaceCm) * 100) / 100;
+    const side = (n.type === 'image' || n.type === 'textBox') && /^(left|right)$/.test(String(n.attrs?.wrap)) && typeof n.attrs!.wrapOffsetY === 'number';
+    if ((band(n) || side) && fromContentTop.has(n.attrs!)) n.attrs!.wrapOffsetY = Math.round(((n.attrs!.wrapOffsetY as number ?? 0) + spaceCm) * 100) / 100;
   }
   // A stroked band stands its stroke's outer half below where the file sets it (bandStrokeCm);
   // an import leaves the schema's black stroke out.

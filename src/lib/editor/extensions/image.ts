@@ -660,6 +660,13 @@ export function inlineVerticalAlign(vAlign: unknown, boxHeightPx: number, offset
   }
 }
 
+// The top margin that sets a float leading its block `y` px below the block's flow top: its
+// padding or margin, the space above, is part of that way.
+const leadGap = (p: HTMLElement, y: number): number => {
+  const cs = getComputedStyle(p);
+  return Math.round(y - bandRise(p) - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.borderTopWidth) || 0));
+};
+
 // Whether a float's y counts from the page. In a cell or a box "page" is that cell or box, so
 // there it counts from its block as any other.
 const countsFromPage = (d: HTMLElement, a: Record<string, unknown>): boolean =>
@@ -683,12 +690,14 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   } else { delete d.dataset.bandLift; delete d.dataset.bandY; }
   if (leads || !down) return down ? Math.round(cmToPx(y)) : null;
   let gap = Math.round(cmToPx(y));
+  // A side float leading its block rises into the space above it, as a band does.
+  if (!wrap && !before) return leadGap(p, cmToPx(y));
   if (d.previousSibling) {
     d.style.marginTop = '0px';
     const box = p.getBoundingClientRect();
     const scale = box.width / p.offsetWidth || 1;
     // Only a band has to clear the line before it; any other frame may stand at its anchor's.
-    gap = clamp(Math.round(cmToPx(y) - (wrap ? bandRise(p) : 0) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
+    gap = clamp(Math.round(cmToPx(y) - bandRise(p) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
   }
   d.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in
@@ -714,11 +723,33 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
   const at = typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y;
   const gap = sinkToOffset(d, at);
   if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
-  d.dataset.sinkGap = String(gap);
   d.dataset.sinkY = String(cmToPx(at as number));
   d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
-  sinkSideFloat(d);
+  setSideGap(d, gap);
 }
+
+function setSideGap(d: HTMLElement, gap: number): void {
+  d.dataset.sinkGap = String(gap);
+  if (gap > 0) { sinkSideFloat(d); return; }
+  d.style.marginTop = `${gap}px`;
+  d.style.shapeOutside = '';
+}
+
+// Pagination drops the space above of a block at a page top, which moves the float leading
+// it off its offset, so each update sets such a float again.
+const leadFloatsPlugin = (): Plugin => new Plugin({
+  view: () => ({
+    update(view) {
+      for (const d of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-sink-y]'))) {
+        let before = d.previousSibling;
+        while (before instanceof Element && before.classList.contains('ProseMirror-separator')) before = before.previousSibling;
+        if (before || !d.parentElement) continue;
+        const gap = leadGap(d.parentElement, Number(d.dataset.sinkY));
+        if (String(gap) !== d.dataset.sinkGap) setSideGap(d, gap);
+      }
+    },
+  }),
+});
 
 // A press on a frame or its handles is the node view's (stopEvent), so the browser moves no
 // focus: without it the keys meant for the selected frame (Delete, undo, copy) go nowhere.
@@ -751,7 +782,7 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const at = frame.getBoundingClientRect(), beside = columns && (at.left > box.right || at.top > box.bottom);
-      const px = beside ? 0 : (at.top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      const px = beside ? 0 : (at.top - box.top) / scale + bandRise(block) + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
       // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
       if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
@@ -1213,7 +1244,7 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), cropModePlugin(), frameSelectionPlugin(), offPagePlugin()];
+    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), leadFloatsPlugin(), cropModePlugin(), frameSelectionPlugin(), offPagePlugin()];
   },
 });
 
