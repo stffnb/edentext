@@ -152,6 +152,11 @@ describe('reading RTF', () => {
     expect(notes.firstChild!.textContent).toBe('The note.');
   });
 
+  it('takes the paper and margins the format sets where the file names none', () => {
+    const { result } = read('text\\par', HEAD);
+    expect([result.orientation, result.format, result.margins]).toEqual(['portrait', 'letter', { top: 2.54, bottom: 2.54, left: 3.18, right: 3.18 }]);
+  });
+
   it('reads the page, headers, footers, styles and document properties', () => {
     const head = `${HEAD}{\\stylesheet{\\s0\\f1\\fs22 Normal;}{\\s1\\sb240\\f1\\fs36\\b heading 1;}{\\s15\\qc\\f1\\fs56\\b Title;}{\\*\\cs10 Default Paragraph Font;}}`
       + '{\\info{\\title The title}{\\author Someone}}\\paperw16838\\paperh11906\\margl1134\\margr1134\\margt567\\margb567\\titlepg';

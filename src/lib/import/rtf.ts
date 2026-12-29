@@ -1594,16 +1594,14 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   symbolFontsToMarks([blocks, zones]);
   const pg = r.page;
   const named = tagOfLcid(r.docLang()), lang = named === NO_LANGUAGE ? null : named;
-  const paper = pg.paperw > 0 && pg.paperh > 0;
-  // RTF's own defaults for a margin the file leaves out: 1 inch, 1.25 inch at the sides.
-  const margins = ['margt', 'margb', 'margl', 'margr'].some((k) => k in pg)
-    ? { top: cm(pg.margt ?? 1440), bottom: cm(pg.margb ?? 1440), left: cm(pg.margl ?? 1800), right: cm(pg.margr ?? 1800) }
-    : null;
+  // RTF's own defaults for what the file leaves out: Letter, 1 inch, 1.25 inch at the sides.
+  const paperW = pg.paperw > 0 ? pg.paperw : 12240, paperH = pg.paperh > 0 ? pg.paperh : 15840;
+  const margins = { top: cm(pg.margt ?? 1440), bottom: cm(pg.margb ?? 1440), left: cm(pg.margl ?? 1800), right: cm(pg.margr ?? 1800) };
   return {
     content: { type: 'doc', content: blocks },
     margins,
-    orientation: paper ? (r.landscape || pg.paperw > pg.paperh ? 'landscape' : 'portrait') : r.landscape ? 'landscape' : null,
-    format: paper ? pageFormatOf(cm(pg.paperw), cm(pg.paperh)) : null,
+    orientation: r.landscape || paperW > paperH ? 'landscape' : 'portrait',
+    format: pageFormatOf(cm(paperW), cm(paperH)),
     rtl: r.rtl,
     decor: EMPTY_PAGE_DECOR,
     lineNumbering: r.lines.interval > 0 ? { ...r.lines, on: true } : DEFAULT_LINE_NUMBERING,
