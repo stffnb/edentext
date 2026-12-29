@@ -210,7 +210,7 @@ describe('the former format of a table in a DOCX', () => {
   ])('is read: %s', (_name, bytes, want) => {
     const e = open(importDocx(bytes).content as never);
     expect(parts(e).map(([type, rev]) => [type, (rev as { old: { attrs: object } }).old.attrs])).toEqual(want);
-    for (const [, rev] of parts(e)) expect(rev).toMatchObject({ author: 'Ann', date: '2025-01-02T03:04:05Z' });
+    for (const [, rev] of parts(e)) expect(rev).toMatchObject({ author: 'Ann', date: '2025-01-02T03:04:05' });
   });
 
   it('is written schema-valid and rejects to the same table after reopening', async () => {

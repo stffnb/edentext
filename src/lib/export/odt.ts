@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, type OdtDocument, type ParagraphBuilder, type TableBuilder, type RowBuilder, type CellBuilder, type CellOptions, type HeaderFooterBuilder } from 'odf-kit';
+import { clockTime } from '../utils/changeTime';
 import { clampColumnCount, COLUMN_RULE_PT, sameColumns } from '../editor/extensions/columns';
 import { cmToTwips, columnWidthsAttr, columnWidthsFor, TEXT_TOLERANCE_TWIPS, twipsToCm, type ColumnWidths } from '../utils/columnWidths';
 import { odfAlign, pageXOf } from '../utils/frameAlign';
@@ -1046,7 +1047,7 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
   if (node.type === 'table' && columnThroughMerged(content)) for (const cell of content.flatMap((row) => row.content ?? [])) {
     if (!cell.attrs?.revMark) continue;
     const id = `¶${out.size}`;
-    out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(cell.attrs.revMark), tag: 'table:table-cell', attr: 'line-change' });
+    out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: ownRecordJson(cell.attrs.revMark), tag: 'table:table-cell', attr: 'line-change' });
     anchorIn(cell)?.push({ type: 'text', text: `${TCI}${id}${TCI}` });
   }
   if (node.type === 'doc') {
@@ -1072,7 +1073,7 @@ function replaceRevisions(root: TiptapNode, out: Map<string, RevisionExport>, pa
 function formerFormat(node: Pick<TiptapNode, 'attrs'>, out: Map<string, RevisionExport>, tag?: string): TiptapNode[] {
   if (!node.attrs?.revFormat) return [];
   const id = `¶${out.size}`;
-  out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: JSON.stringify(node.attrs.revFormat), tag });
+  out.set(id, { kind: 'blockFormat', id, author: '', date: '', text: '', nodes: [], own: ownRecordJson(node.attrs.revFormat), tag });
   return [{ type: 'text', text: `${TCI}${id}${TCI}` }];
 }
 
@@ -1108,6 +1109,10 @@ function formatRegion(run: TiptapNode, out: Map<string, RevisionExport>): Tiptap
   const edge = { type: 'text', text: `${TCI}${id}${TCI}` };
   return [edge, { ...run, marks: marks.length ? marks : undefined }, edge];
 }
+
+// A record in an attribute of ours, its times as the file's other changes state them.
+const ownRecordJson = (record: unknown): string =>
+  JSON.stringify(record, (key, v) => (key === 'date' && typeof v === 'string' ? clockTime(v) : v));
 
 function revisionOwner(a: Record<string, unknown>): { author: string; date: string; comment?: string } {
   return { author: String(a.author ?? '') || GENERATOR, date: typeof a.date === 'string' && a.date ? a.date : new Date().toISOString(), ...(a.comment ? { comment: String(a.comment) } : {}) };
@@ -1323,7 +1328,7 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
   const regions = changes.map((r) => {
     const ct = odfId.get(r.id)!;
     const info = (c: { author: string; date: string; moveId?: string; comment?: string }) => `<office:change-info><dc:creator>${escapeXml(c.author)}</dc:creator>`
-      + (c.moveId ? `<loext:move-id>${moves.get(c.moveId)}</loext:move-id>` : '') + `<dc:date>${escapeXml(c.date.replace(/\.\d+Z?$/, ''))}</dc:date>`
+      + (c.moveId ? `<loext:move-id>${moves.get(c.moveId)}</loext:move-id>` : '') + `<dc:date>${escapeXml(clockTime(c.date))}</dc:date>`
       + (c.comment?.split('\n').map((line) => `<text:p>${escapeXml(line)}</text:p>`).join('') ?? '') + '</office:change-info>';
     const runs = registrySpaces(hoisted.get(r.id) ?? escapeXml(r.text));
     // The deleted text goes back as the block it was cut from, as LibreOffice writes it (probed).
@@ -7884,7 +7889,7 @@ function applyComments(odtBytes: Uint8Array, list: CommentExport[]): Uint8Array 
           + (parent ? ` loext:parent-name="${escapeXml(parent)}"` : '')
           + ` loext:resolved="${c.resolved}">`
           + (a.author ? `<dc:creator>${escapeXml(a.author)}</dc:creator>` : '')
-          + (a.date ? `<dc:date>${escapeXml(a.date)}</dc:date>` : '')
+          + (a.date ? `<dc:date>${escapeXml(clockTime(a.date))}</dc:date>` : '')
           + (body || '<text:p text:style-name="Comment"/>')
           + '</office:annotation>';
       };
@@ -8510,9 +8515,11 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
     + el('dc:description', props.description)
     + keywordList(props.keywords).map(k => `<meta:keyword>${escapeXml(k)}</meta:keyword>`).join('')
     + (author ? el('meta:initial-creator', author) + el('dc:creator', author) : '')
-    + `<dc:date>${new Date().toISOString()}</dc:date>` + customPropsOdf(props.custom);
+    + `<dc:date>${clockTime(new Date().toISOString())}</dc:date>` + customPropsOdf(props.custom);
   files['meta.xml'] = strToU8(strFromU8(metaBytes)
     .replace('<meta:generator>odf-kit</meta:generator>', `<meta:generator>${GENERATOR}</meta:generator>`)
+    // LibreOffice reads and writes these times as the local clock.
+    .replace(/(<meta:creation-date>)([^<]*)/, (_m, tag: string, time: string) => tag + clockTime(time))
     .replace('</office:meta>', `${fields}</office:meta>`));
   return rezipOdt(files);
 }

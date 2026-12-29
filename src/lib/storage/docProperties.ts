@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { localDay } from '../utils/changeTime';
 import { docKey, docStore } from './docScope';
 import type { UserVariable } from '../editor/extensions/userFields';
 
@@ -84,7 +85,7 @@ export function cleanCustom(list: unknown): CustomProperty[] {
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const numberOf = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : 0);
-const dateOf = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v : new Date().toISOString().slice(0, 10));
+const dateOf = (v: string) => (/^\d{4}-\d{2}-\d{2}/.test(v) ? v : localDay(new Date()));
 
 export const VARIABLE_DESCRIPTION_MAX = 300;
 

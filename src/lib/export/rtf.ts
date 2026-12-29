@@ -4,6 +4,7 @@
 // formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
 
+import { momentOf } from '../utils/changeTime';
 import { SHAPE_TYPES, WARP_TYPES } from '../utils/rtfShapes';
 import { columnWidthsFor, twipsToCm } from '../utils/columnWidths';
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
@@ -154,7 +155,7 @@ let zoneSchema: Schema | undefined;
 
 /** An ISO time as an annotation's `\atndate`, the packed DTTM RTF counts in; '' for none. */
 function atnDate(iso: string): string {
-  const d = new Date(iso);
+  const d = momentOf(iso);
   if (!iso || isNaN(d.getTime())) return '';
   const v = d.getMinutes() + (d.getHours() << 6) + (d.getDate() << 11) + ((d.getMonth() + 1) << 16) + ((d.getFullYear() - 1900) << 20) + d.getDay() * 2 ** 29;
   // A signed 32-bit number: the weekday's bits make the later days of a week negative.

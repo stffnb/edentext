@@ -149,8 +149,8 @@ function docxPartSchema(name: string): string | null {
   if (name === 'docProps/core.xml') return 'opc/opc-coreProperties.xsd';
   if (name === 'docProps/app.xml') return 'ooxml/shared-documentPropertiesExtended.xsd';
   if (name === 'docProps/custom.xml') return 'ooxml/shared-documentPropertiesCustom.xsd';
-  // commentsExtended is a Microsoft w15 part with no ECMA-376 schema.
-  if (name === 'word/commentsExtended.xml') return null;
+  // Microsoft's own comment parts have no ECMA-376 schema.
+  if (/^word\/comments(?:Extended|Ids|Extensible)\.xml$/.test(name)) return null;
   if (name === '[Content_Types].xml') return 'opc/opc-contentTypes.xsd';
   if (/(^|\/)_rels\/[^/]+$/.test(name)) return 'opc/opc-relationships.xsd';
   if (/^customXml\/itemProps\d+\.xml$/.test(name)) return 'ooxml/shared-customXmlDataProperties.xsd';

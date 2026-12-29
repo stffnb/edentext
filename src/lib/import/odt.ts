@@ -4232,6 +4232,8 @@ function fieldValue(kind: 'date' | 'time', raw: string | null): string {
     now.setHours(Number(m[1] ?? 0), Number(m[2] ?? 0), Number(m[3] ?? 0), 0);
     return toDateValue(now);
   }
+  // A day alone is that day everywhere, not midnight UTC.
+  if (raw && /^\d{4}-\d\d-\d\d$/.test(raw)) raw += 'T00:00:00';
   const d = raw ? new Date(raw) : null;
   return d && !isNaN(d.getTime()) ? raw! : '';
 }

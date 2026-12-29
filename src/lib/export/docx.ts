@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { docxTimes, isMoment, momentOf, W16DU_NS } from '../utils/changeTime';
 import {
   Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, PositionalTab, Tab,
   FootnoteReference, EndnoteIdReference,
@@ -393,7 +394,7 @@ let docBoxTables: { node: TiptapNode; widthCm: number }[] = [];
 
 // Comments, numbered in document order before the runs are built — Word's ids are
 // integers and word/comments.xml has to exist before the Document is constructed.
-type CommentDocx = { id: number; author: string; date: Date; text: string; resolved: boolean; parent?: number };
+type CommentDocx = { id: number; author: string; date: string; text: string; resolved: boolean; parent?: number };
 let docComments: CommentDocx[] = [];
 let docCommentIds = new Map<string, number>();
 // The answers in each comment's thread, by the comment's Word id: each is a comment of
@@ -407,10 +408,7 @@ function collectComments(node: TiptapNode): void {
     for (const mark of marks) {
       const id = String(mark.attrs?.id);
       if (docCommentIds.has(id)) continue;
-      const parsed = (raw: string) => {
-        const date = new Date(raw);
-        return Number.isNaN(date.getTime()) ? new Date() : date;
-      };
+      const parsed = (raw: string) => (Number.isNaN(momentOf(raw).getTime()) ? new Date().toISOString() : raw);
       const parent = docComments.length;
       docCommentIds.set(id, parent);
       docComments.push({
@@ -3563,6 +3561,8 @@ function contentControlPr(a: ContentControlAttrs): string {
 
 const W14_NS = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const W15_NS = 'http://schemas.microsoft.com/office/word/2012/wordml';
+const W16CID_NS = 'http://schemas.microsoft.com/office/word/2016/wordml/cid';
+const W16CEX_NS = 'http://schemas.microsoft.com/office/word/2018/wordml/cex';
 
 // Post-pack pass: word/commentsExtended.xml, which carries what w:comment cannot — a
 // comment is handled (w15:done) and an answer names its comment (w15:paraIdParent).
@@ -3730,8 +3730,8 @@ function applyMovesDocx(bytes: Uint8Array, doc: TiptapNode): Uint8Array {
 }
 
 function applyCommentsExtendedDocx(bytes: Uint8Array): Uint8Array {
+  if (!docComments.length) return bytes;
   const threaded = docComments.filter((c) => c.resolved || c.parent !== undefined);
-  if (!threaded.length) return bytes;
   const files = unzipSync(bytes);
   const relsPath = 'word/_rels/document.xml.rels';
   const comments = files['word/comments.xml'] ? strFromU8(files['word/comments.xml']) : '';
@@ -3747,28 +3747,39 @@ function applyCommentsExtendedDocx(bytes: Uint8Array): Uint8Array {
   xml = /<w:comments\b[^>]*\bmc:Ignorable="/.test(xml)
     ? xml.replace(/(<w:comments\b[^>]*\bmc:Ignorable=")((?:(?!w14\b)[^"])*")/, '$1w14 $2')
     : xml.replace(/<w:comments\b/, '<w:comments mc:Ignorable="w14"');
-  // Every comment in a thread needs its own paraId, not only the ones being marked.
-  const stamped = docComments.filter((c) => threaded.some((t) => t === c || t.parent === c.id));
-  for (const c of stamped) {
-    // Stamp the comment's last body paragraph (Word keys the whole comment off it);
-    // the greedy tempered scan ends at the last <w:p before </w:comment>.
-    xml = xml.replace(
-      new RegExp(`(<w:comment w:id="${c.id}"(?:(?!</w:comment>)[\\s\\S])*)<w:p\\b`),
-      `$1<w:p w14:paraId="${paraId(c.id)}"`,
-    );
-  }
+  // Every comment in a thread needs its own paraId, not only the ones being marked, and one
+  // whose moment is known, which the parts below state by it.
+  const timed = docComments.filter((c) => isMoment(c.date)), parents = new Set(threaded.map((t) => t.parent));
+  const stamped = docComments.filter((c) => isMoment(c.date) || threaded.includes(c) || parents.has(c.id));
+  const byId = new Map(docComments.map((c) => [c.id, c])), stamps = new Set(stamped);
+  xml = xml.replace(/<w:comment w:id="(\d+)"[\s\S]*?<\/w:comment>/g, (comment, id: string) => {
+    const c = byId.get(Number(id));
+    if (!c) return comment;
+    // The package writes a Date as UTC; the comment's time goes on as held (`docxTimes`).
+    const own = comment.replace(/^([^>]*? w:date=")[^"]*/, (_m, head: string) => head + escapeXml(c.date));
+    // Word keys the whole comment off its last body paragraph.
+    const last = own.lastIndexOf('<w:p>');
+    return stamps.has(c) && last >= 0 ? `${own.slice(0, last)}<w:p w14:paraId="${paraId(c.id)}">${own.slice(last + 5)}` : own;
+  });
   files['word/comments.xml'] = strToU8(xml);
-  files['word/commentsExtended.xml'] = strToU8(
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
-    + `<w15:commentsEx xmlns:w15="${W15_NS}">`
+  const parts: [name: string, rel: string, body: string][] = [];
+  if (stamped.length) parts.push(['commentsExtended', '2011/relationships', `<w15:commentsEx xmlns:w15="${W15_NS}">`
     + stamped.map((c) => `<w15:commentEx w15:paraId="${paraId(c.id)}"`
       + (c.parent === undefined ? '' : ` w15:paraIdParent="${paraId(c.parent)}"`)
       + ` w15:done="${c.resolved ? 1 : 0}"/>`).join('')
-    + '</w15:commentsEx>');
-  files[relsPath] = strToU8(rels.replace('</Relationships>',
-    `<Relationship Id="rId${maxIdIn(rels, /Id="rId(\d+)"/g) + 1}" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>`));
-  files['[Content_Types].xml'] = strToU8(types.replace('</Types>',
-    '<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/></Types>'));
+    + '</w15:commentsEx>']);
+  // The moment of a comment stands beside it, under an id of its own (MS-DOCX CT_CommentExtensible).
+  if (timed.length) parts.push(
+    ['commentsIds', '2016/09/relationships', `<w16cid:commentsIds xmlns:w16cid="${W16CID_NS}">`
+      + timed.map((c) => `<w16cid:commentId w16cid:paraId="${paraId(c.id)}" w16cid:durableId="${paraId(c.id)}"/>`).join('') + '</w16cid:commentsIds>'],
+    ['commentsExtensible', '2018/08/relationships', `<w16cex:commentsExtensible xmlns:w16cex="${W16CEX_NS}">`
+      + timed.map((c) => `<w16cex:commentExtensible w16cex:durableId="${paraId(c.id)}" w16cex:dateUtc="${momentOf(c.date).toISOString().slice(0, 19)}Z"/>`).join('') + '</w16cex:commentsExtensible>']);
+  const firstRel = maxIdIn(rels, /Id="rId(\d+)"/g) + 1;
+  for (const [name, , body] of parts) files[`word/${name}.xml`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${body}`);
+  files[relsPath] = strToU8(rels.replace('</Relationships>', parts.map(([name, rel], i) =>
+    `<Relationship Id="rId${firstRel + i}" Type="http://schemas.microsoft.com/office/${rel}/${name}" Target="${name}.xml"/>`).join('') + '</Relationships>'));
+  files['[Content_Types].xml'] = strToU8(types.replace('</Types>', parts.map(([name]) =>
+    `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name}+xml"/>`).join('') + '</Types>'));
 
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
@@ -4024,9 +4035,9 @@ function placeEffectToggles(xml: string): string {
 // A part holding w14 markup or ours declares the namespace ignorable, or a reader without it
 // rejects the part.
 const W14_ROOT = /<w:(?:document|styles|hdr|ftr|footnotes|endnotes|comments|numbering)\b[^>]*>/;
-const declareIgnorable = (xml: string) => declareNs(declareNs(xml, 'w14', W14_NS), 'edentext', EDENTEXT_NS);
+const declareIgnorable = (xml: string) => declareNs(declareNs(declareNs(xml, 'w14', W14_NS), 'edentext', EDENTEXT_NS), 'w16du', W16DU_NS);
 function declareNs(xml: string, prefix: string, uri: string): string {
-  if (!xml.includes(`<${prefix}:`)) return xml;
+  if (!xml.includes(`<${prefix}:`) && !xml.includes(` ${prefix}:`)) return xml;
   return xml.replace(W14_ROOT, (tag) => {
     let t = tag;
     if (!t.includes(` xmlns:${prefix}=`)) t = t.replace(/^(<w:\w+)/, `$1 xmlns:${prefix}="${uri}"`);
@@ -4069,7 +4080,7 @@ function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uin
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);
     // A format change from no formatting of its own still holds the w:rPr the schema requires.
-    const sorted = declareIgnorable(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml)))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
+    const sorted = declareIgnorable(docxTimes(placeEffectToggles(wrapBidiRuns(arabicIndicLevels(xml))))).replace(/(<w:r(?:\s[^>]*)?>)<w:rPr><\/w:rPr>/g, '$1').replace(/<w:rPrChange\b([^>]*?)\/>/g, '<w:rPrChange$1><w:rPr/></w:rPrChange>').replaceAll('<w:kern w:val="0pt"/>', '<w:kern w:val="0"/>').replaceAll('<w:spacing w:val="0pt"/>', '<w:spacing w:val="0"/>').replace(/<w:pBdr>([\s\S]*?)<\/w:pBdr>/g, (_m, inner: string) => {
       const sides = inner.match(/<w:(?:top|left|bottom|right|between|bar)\b[^>]*\/>/g) ?? [];
       if (sides.join('') !== inner) return _m;
       const rank = (s: string) => PBDR_ORDER.indexOf(/^<(w:\w+)/.exec(s)![1]);
@@ -7036,7 +7047,7 @@ export async function buildDocx(
     // word/comments.xml; the range and reference components in the runs point at these ids.
     ...(docComments.length
       ? { comments: { children: docComments.map((c) => ({
-          id: c.id, author: c.author, date: c.date,
+          id: c.id, author: c.author, date: momentOf(c.date),
           initials: c.author.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 3),
           children: c.text.split('\n').map((line) => new Paragraph({ children: [new TextRun(line)] })),
         })) } }

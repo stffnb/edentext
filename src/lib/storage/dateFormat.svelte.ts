@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { momentOf } from '../utils/changeTime';
 import { locale } from '../i18n/i18n.svelte';
 import { localeTag } from '../utils/dateTime';
 import { prefs, onRestored } from './prefs';
@@ -31,7 +32,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Date and time to the minute; a stored value that is no date comes back as it is. */
 export function formatMoment(value: string | number | Date, f: DateFormat = current): string {
-  const d = new Date(value);
+  const d = typeof value === 'string' ? momentOf(value) : new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
   if (f === 'iso') return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return new Intl.DateTimeFormat(f === 'auto' ? localeTag(locale()) : f, {

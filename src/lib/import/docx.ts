@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { docxTime, utcMoment } from '../utils/changeTime';
 import { levelTabsCm, readFormat, restartLevel, unwrapNumFmt, withLevelTab } from '../utils/docxLevel';
 import { UNFORMATTED_MARKS, blockFormat, tableDifference, type ListLevel, type RevFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { strFromU8 } from 'fflate';
@@ -2606,7 +2607,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     former = RUN_BASES.get(before);
     // What the paragraph mark's run and the flag runs state is not in the old w:pPr.
     const unsaid = Object.fromEntries(['fontSize', 'fontFamily', 'fontFamilyAsian', 'lang', 'langAsian', 'noHyphenation', 'snapToGrid', 'hiddenMark'].map((k) => [k, attrs[k]]));
-    attrs.revFormat = { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '',
+    attrs.revFormat = { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: docxTime(change),
       old: { ...blockFormat(was.type, { ...was.attrs, ...unsaid }), ...(sameList ? {} : { list: num ? listLevels(before, num, ctx) : [] }) } };
   }
   // A direct left indent of 0 still overrides the style's own one.
@@ -2835,7 +2836,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A recorded change keeps the cap as it was: the cap paragraph's own w:pPrChange says how,
   // else it is the cap of now.
   if (capChange && !attrs.revFormat) attrs.revFormat = { id: capChange.getAttributeNS(W, 'id') ?? '', author: capChange.getAttributeNS(W, 'author') ?? '',
-    date: capChange.getAttributeNS(W, 'date') ?? '', old: blockFormat(node.type, attrs) };
+    date: docxTime(capChange), old: blockFormat(node.type, attrs) };
   if (dropCap) attrs.dropCap = { ...dropCap, style: dropCap.style ? ctx.charStyleNames.get(dropCap.style) ?? dropCap.style : null };
   const oldFrame = capChange ? fc(fc(capChange, 'pPr'), 'framePr') : null;
   const was = !capChange ? attrs.dropCap : oldFrame && /^(?:drop|margin)$/.test(oldFrame.getAttributeNS(W, 'dropCap') ?? '')
@@ -3061,7 +3062,7 @@ function revMarkIn(pr: Element | null, names: string[][], moves?: Map<Element, s
   const out: RevMark = {};
   for (const [name, kind] of names) {
     const el = pr && fcAll(pr, name, ns)[0], moveId = el && moves?.get(el);
-    if (el) out[kind as keyof RevMark] = { id: el.getAttributeNS(W, 'id') ?? '', author: el.getAttributeNS(W, 'author') ?? '', date: el.getAttributeNS(W, 'date') ?? '', ...(moveId ? { moveId } : {}) };
+    if (el) out[kind as keyof RevMark] = { id: el.getAttributeNS(W, 'id') ?? '', author: el.getAttributeNS(W, 'author') ?? '', date: docxTime(el), ...(moveId ? { moveId } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -3611,7 +3612,7 @@ function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefa
     marks.push({ type: 'formatChange', attrs: {
       id: change.getAttributeNS(W, 'id') ?? '',
       author: change.getAttributeNS(W, 'author') ?? '',
-      date: change.getAttributeNS(W, 'date') ?? '',
+      date: docxTime(change),
       old: runMarksOf(before, ctx, baseRun, defaults).filter((m) => !UNFORMATTED_MARKS.has(m.type)),
     } });
   }
@@ -3700,7 +3701,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     const attrs = {
       id: el.getAttributeNS(W, 'id') ?? '',
       author: el.getAttributeNS(W, 'author') ?? '',
-      date: el.getAttributeNS(W, 'date') ?? '',
+      date: docxTime(el),
       ...(ctx.moveNames.has(el) ? { moveId: ctx.moveNames.get(el) } : {}),
     };
     const before = out.length;
@@ -6331,7 +6332,7 @@ function withFormerFormats(now: Node, tbl: Element, ctx: Ctx): Node {
   const record = (node: Node, old: Node | undefined, change: Element) => {
     // Kept with the next block is read from the text, which the copy has none of.
     const format = old && tableDifference({ ...old, attrs: { ...old.attrs, keepNext: node.attrs?.keepNext } }, node);
-    if (format) node.attrs = { ...node.attrs, revFormat: { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: change.getAttributeNS(W, 'date') ?? '', old: { ...(node.attrs?.revFormat as RevFormat | undefined)?.old, ...format } } };
+    if (format) node.attrs = { ...node.attrs, revFormat: { id: change.getAttributeNS(W, 'id') ?? '', author: change.getAttributeNS(W, 'author') ?? '', date: docxTime(change), old: { ...(node.attrs?.revFormat as RevFormat | undefined)?.old, ...format } } };
   };
   record(now, before ?? undefined, any);
   // Rows and cells without a change of their own follow the table's.
@@ -7311,6 +7312,22 @@ function docxCommentsEx(files: Record<string, Uint8Array>): Map<string, { done: 
   return out;
 }
 
+const W16CID = 'http://schemas.microsoft.com/office/word/2016/wordml/cid';
+const W16CEX = 'http://schemas.microsoft.com/office/word/2018/wordml/cex';
+
+// The moment of each comment, by the w14:paraId of its last paragraph: commentsExtensible.xml
+// states it under a durable id that commentsIds.xml ties to the paragraph.
+function docxCommentMoments(files: Record<string, Uint8Array>): Map<string, string> {
+  const rows = (part: string, ns: string, tag: string, key: string, value: string) => {
+    try {
+      const doc = files[part] && parseXml(strFromU8(files[part]));
+      return doc ? Array.from(doc.getElementsByTagNameNS(ns, tag), (e): [string, string] => [e.getAttributeNS(ns, key) ?? '', e.getAttributeNS(ns, value) ?? '']) : [];
+    } catch { return []; }
+  };
+  const byDurable = new Map(rows('word/commentsExtensible.xml', W16CEX, 'commentExtensible', 'durableId', 'dateUtc'));
+  return new Map(rows('word/commentsIds.xml', W16CID, 'commentId', 'paraId', 'durableId').map(([para, id]) => [para, utcMoment(byDurable.get(id))]));
+}
+
 // A comment is plain text: a break and a tab are characters of it, a field its result only.
 const commentLine = (p: Element): string => list(p.getElementsByTagNameNS(W, '*'))
   .filter((e) => e.parentElement?.localName === 'r')
@@ -7324,7 +7341,7 @@ function docxComments(files: Record<string, Uint8Array>): Map<string, Record<str
   if (!bytes) return out;
   let doc: Document;
   try { doc = parseXml(strFromU8(bytes)); } catch { return out; }
-  const ex = docxCommentsEx(files);
+  const ex = docxCommentsEx(files), moments = docxCommentMoments(files);
   // paraId → the comment it belongs to, so an answer finds the one it hangs under.
   const byParaId = new Map<string, Record<string, unknown>>();
   const replies: { parent: string; attrs: Record<string, unknown> }[] = [];
@@ -7337,7 +7354,7 @@ function docxComments(files: Record<string, Uint8Array>): Map<string, Record<str
     const attrs: Record<string, unknown> = {
       id: `w${id}`,
       author: c.getAttributeNS(W, 'author') ?? '',
-      date: c.getAttributeNS(W, 'date') ?? '',
+      date: moments.get(lastPid ?? '') || docxTime(c),
       text: list(c.getElementsByTagNameNS(W, 'p')).map(commentLine).join('\n').trim(),
       resolved: meta?.done === true,
     };

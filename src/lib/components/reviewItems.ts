@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { momentOf } from '../utils/changeTime';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
@@ -147,7 +148,7 @@ export function filterRevisions(list: Revision[], { author, kind, since }: Revis
   const from = since ? new Date(`${since}T00:00`).getTime() : null;
   return list.filter((r) => (author == null || r.author === author)
     && (kind == null || (kind === 'moved' ? r.moved : !r.moved && r.kind === kind))
-    && (from == null || new Date(r.date).getTime() >= from));
+    && (from == null || momentOf(r.date).getTime() >= from));
 }
 
 /** Select a marked range and scroll it smoothly into view — what a click on any of its

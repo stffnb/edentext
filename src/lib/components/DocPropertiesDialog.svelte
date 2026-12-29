@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { localDay } from '../utils/changeTime';
   import { untrack } from 'svelte';
   import { CUSTOM_PROPERTY_TYPES, EMPTY_DOC_PROPERTIES, cleanCustom, type CustomProperty, type CustomPropertyType, type DocProperties } from '../storage/docProperties';
   import type { TextStats } from '../utils/wordCount';
@@ -42,7 +43,7 @@
 
   // A new type starts from a value it can hold.
   function setType(i: number, type: CustomPropertyType) {
-    const value = type === 'boolean' ? 'false' : type === 'number' ? '0' : type === 'date' ? new Date().toISOString().slice(0, 10) : '';
+    const value = type === 'boolean' ? 'false' : type === 'number' ? '0' : type === 'date' ? localDay(new Date()) : '';
     custom[i] = { ...custom[i], type, value: custom[i].type === type ? custom[i].value : value };
   }
 
