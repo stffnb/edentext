@@ -4407,6 +4407,10 @@
     inset-inline-end: calc(var(--pane-end) + 1.5rem);
     z-index: 190;
   }
+  /* On a phone the bar takes the screen's width and its rows wrap (FindReplaceBar.svelte). */
+  @media (max-width: 700px) {
+    .find-bar-anchor { inset-inline: 8px; }
+  }
 
   /* Toolbar scroll region: an overlay pinned over the full-height editor, so the document
      scrolls under the floating island and stays visible in the gaps around it. Pointer

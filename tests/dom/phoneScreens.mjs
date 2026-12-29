@@ -5,6 +5,7 @@
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
 import { install, WINDOWS } from './chrome.mjs';
+import { ready } from './phone.mjs';
 
 const SIZES = [[360, 640], [640, 360]];
 const CONTEXTS = { text: ['home', 'insert', 'layout', 'references', 'review', 'view'], cell: ['tableDesign', 'tableLayout'], picture: ['pictureFormat', 'floating'], textBox: ['shapeFormat', 'floating'] };
@@ -35,11 +36,56 @@ function unreachable() {
   return out;
 }
 
+// Windows and tools with a field to type in: it stays above a keyboard that takes 300 px, in
+// Android's way (a shorter window) and iOS's (a shorter visual viewport).
+const FIELDS = 'input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, [contenteditable=true]';
+const TYPED = ['link', 'margins', 'pageSize', 'tableProperties', 'docProperties', 'styleManager', 'paragraph', 'noteOptions', 'printPreview', 'pageDecor'];
+const TOOLS = [['home', 'find'], ['insert', 'table'], ['insert', 'symbol'], ['review', 'newComment'], ['view', 'navigator'], ['insert', 'textLibrary']];
+async function overKeyboard(page, [width, height]) {
+  const out = [];
+  let seen = 0;
+  const fields = async (where) => {
+    await page.waitForTimeout(400);
+    const n = await page.evaluate((q) => { window.__fields = [...document.querySelectorAll(q)].filter((f) => f.getClientRects().length && getComputedStyle(f).visibility !== 'hidden' && !f.disabled && !f.readOnly && !f.closest('.paper') && f.closest('dialog, [popover], [role=dialog], [role=menu], [data-window], aside, .ribbon-menu, .comment-composer, [class*=pane], [class*=picker]')); return window.__fields.length; }, FIELDS);
+    if (!n) out.push(`${where}: no field`);
+    for (const i of new Set([0, n - 1])) for (const ios of n ? [false, true] : []) {
+      seen++;
+      await page.evaluate((i) => window.__fields[i].focus(), i);
+      if (ios) await page.evaluate(() => window.__keyboard(300)); else await page.setViewportSize({ width, height: height - 300 });
+      await page.waitForTimeout(250);
+      const at = await page.evaluate((i) => {
+        const f = window.__fields[i], r = f.getBoundingClientRect(), H = visualViewport.height;
+        const hit = document.elementFromPoint((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2, (Math.max(0, r.top) + Math.min(H, r.bottom)) / 2);
+        return document.activeElement === f && r.top >= -1 && r.bottom <= H + 1 && r.left >= 0 && !!hit && (f.contains(hit) || hit.contains(f)) ? '' : [r.left, r.top, r.bottom, H].map(Math.round).join('/');
+      }, i);
+      if (at) out.push(`${where} ${ios ? 'iOS' : 'Android'} field ${i + 1}/${n} at ${at}`);
+      if (ios) await page.evaluate(() => window.__keyboard(0)); else await page.setViewportSize({ width, height });
+      await page.waitForTimeout(100);
+    }
+  };
+  for (const w of TYPED) {
+    if (await page.evaluate((w) => window.__sweep.openWindow(w), w).catch(() => -1) < 0 && !await page.waitForSelector('dialog[open]', { timeout: 5000 }).catch(() => null)) { out.push(`${w}: not opened`); continue; }
+    await fields(w);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { window.__sweep.closeWindow(); window.__sweep.closeAll(); });
+  }
+  for (const [tab, cmd] of TOOLS) {
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().insertContent('some words').selectAll().run());
+    await page.locator(`.ribbon-tab[data-tab="${tab}"]`).first().tap();
+    await page.locator(`[data-cmd="${cmd}"]`).first().evaluate((e) => (e.matches('button') ? e : e.querySelector('button') ?? e).click());
+    await fields(cmd);
+  }
+  return [seen, out];
+}
+
 export async function phoneScreens(browser, port, check, pageErrors) {
   const server = await devServer(port);
   try {
     for (const [width, height] of SIZES) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: browser.browserType().name() !== 'firefox', deviceScaleFactor: 1, locale: 'en-US', serviceWorkers: 'block' });
+      await context.addInitScript(() => { window.__keyboard = (px) => { Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - px }); visualViewport.dispatchEvent(new Event('resize')); }; });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       collectErrors(page, pageErrors, 'phone screens: ');
@@ -64,6 +110,10 @@ export async function phoneScreens(browser, port, check, pageErrors) {
         }
         await page.keyboard.press('Escape');
         await page.evaluate(() => window.__sweep.closeWindow());
+      }
+      if (height > width) {
+        const [seen, covered] = await overKeyboard(page, [width, height]);
+        check(seen > 40 && !covered.length, `phone screens: the field in use stays above the screen keyboard (${seen} tried${covered.length ? `, ${covered.length} not: ${covered.slice(0, 10).join(' | ')}` : ''})`);
       }
       for (const [ctx, tabs] of Object.entries(CONTEXTS)) {
         for (const tab of tabs) {

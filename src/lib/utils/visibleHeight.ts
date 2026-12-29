@@ -18,7 +18,7 @@ export function watchKeyboard(onOpen: () => void): () => void {
   const vv = window.visualViewport;
   const root = document.documentElement;
   let width = 0, tallest = 0, last = 0;
-  const follow = () => {
+  const follow = (e?: Event) => {
     if (!coarse()) return;
     // A page pinched larger shows less of itself without a keyboard.
     covered = !!vv && Math.abs(vv.scale - 1) < 0.01 && window.innerHeight - vv.height > KEYBOARD_PX;
@@ -31,8 +31,11 @@ export function watchKeyboard(onOpen: () => void): () => void {
     const h = viewHeight();
     if (window.innerWidth !== width) { width = window.innerWidth; tallest = 0; last = h; }
     tallest = Math.max(tallest, h, window.innerHeight);
-    if (h < last && tallest - h > KEYBOARD_PX) onOpen();
+    const was = last;
     last = h;
+    // Open menus place themselves anew as the window's size changes, which iOS leaves alone.
+    if (h !== was && e?.currentTarget === vv) window.dispatchEvent(new Event('resize'));
+    if (h < was && tallest - h > KEYBOARD_PX) onOpen();
   };
   follow();
   window.addEventListener('resize', follow);

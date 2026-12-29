@@ -2448,10 +2448,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   const coarse = new MediaQuery('(pointer: coarse)');
 
-  // The keyboard of a phone opens after the tap that placed the caret, and takes its line away.
+  // The keyboard of a phone opens after the tap that placed the caret, and takes its line away;
+  // so it does with the field of a dialog, a menu or a side pane, which gets shorter by it.
   onMount(() => watchKeyboard(() => {
     const view = uiView();
     if (view?.hasFocus()) requestAnimationFrame(() => showCaret(view));
+    else requestAnimationFrame(() => {
+      const field = document.activeElement;
+      if (field?.matches('input, textarea, [contenteditable]')) field.scrollIntoView({ block: 'nearest' });
+    });
   }));
 
   onDestroy(() => {

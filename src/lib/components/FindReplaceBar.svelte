@@ -405,6 +405,15 @@
   .fb-special-menu kbd { font-family: var(--font-mono, monospace); color: var(--color-text-muted, #6b7280); }
   .fb-text-btn { min-width: auto; padding: 0 0.6rem; border-color: var(--color-border); }
   .fb-expand { min-width: 1.2rem; width: 1.2rem; align-self: center; }
+  @media (max-width: 700px) {
+    .fb-rows { flex: 1; min-width: 0; }
+    .fb-row { flex-wrap: wrap; }
+    .fb-row > input { flex: 1 1 9rem; min-width: 0; }
+    .fb-special { position: static; }
+    .fb-special-menu { top: 2.5rem; inset-inline-end: 0.5rem; }
+    /* With the formats out, what the screen keyboard leaves is less than the bar. */
+    .find-bar:has(.fb-fmt-label) { max-height: calc(var(--visible-h, 100dvh) - 9rem); overflow-y: auto; }
+  }
   /* Outranks the generic button hover, which would leave white text on a light fill. */
   .fb-opt.on:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }
 </style>
