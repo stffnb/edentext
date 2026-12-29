@@ -47,6 +47,18 @@ describe('autolink', () => {
     editor.destroy();
   });
 
+  it('reads a text box and the paragraph it stands in apart', () => {
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const editor = typing({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'next spring.' }, { type: 'textBox', content: [{ type: 'paragraph' }] }] }] } as never);
+    editor.commands.setTextSelection(15);
+    for (const c of 'Come and see www.example.com ') editor.view.dispatch(editor.state.tr.insertText(c));
+    expect(links(editor)).toBe('www.example.com>https://www.example.com');
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    for (const c of 'www.example.org ') editor.view.dispatch(editor.state.tr.insertText(c));
+    expect(links(editor)).toBe('www.example.com>https://www.example.com www.example.org>https://www.example.org');
+    editor.destroy();
+  });
+
   it('links on leaving a cell with Tab what was typed last, and undo takes only the link', () => {
     const editor = typing('<table><tr><td><p></p></td><td><p>www.example.org</p></td><td><p></p></td></tr></table>');
     editor.commands.setTextSelection(4);

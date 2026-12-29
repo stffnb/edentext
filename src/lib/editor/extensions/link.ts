@@ -3,7 +3,7 @@
 import { refusesEdit } from '../../collab/reading.svelte';
 import { getMarkRange } from '@tiptap/core';
 import LinkBase from '@tiptap/extension-link';
-import type { Mark } from '@tiptap/pm/model';
+import type { Mark, Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform';
@@ -56,11 +56,28 @@ function addressIn(word: string): { start: number; end: number } {
   return { start, end };
 }
 
+// The end of the last frame before `offset`: its text is not the paragraph's.
+function framesEnd(parent: PmNode, offset: number): number {
+  let end = 0;
+  parent.forEach((n, from) => { if (n.isInline && !n.isLeaf && from + n.nodeSize <= offset) end = from + n.nodeSize; });
+  return end;
+}
+
+// Whether what changed lies in a frame or a paragraph holding one. The library reads both
+// texts as one word there; `addressBefore` reads them apart.
+const besideFrame = (trs: readonly Transaction[], { doc }: EditorState): boolean => trs.flatMap(changedRanges).some(({ from, to }) => {
+  const size = doc.content.size, blocks = [doc.resolve(Math.min(from, size)), doc.resolve(Math.min(to, size))];
+  return blocks.some(($p) => {
+    for (let d = $p.depth; d > 0; d--) if ($p.node(d).isInline || ($p.node(d).isTextblock && framesEnd($p.node(d), Infinity))) return true;
+    return false;
+  });
+});
+
 // The address the word ending at `at` holds, as typing a space after it alone would link it.
 function addressBefore(state: EditorState, at: number, append: Append): { from: number; to: number; mark: Mark } | null {
   const $at = state.doc.resolve(at), { schema } = state;
   if (!$at.parent.isTextblock) return null;
-  const word = /\S*$/.exec($at.parent.textBetween(0, $at.parentOffset, undefined, ' '))![0];
+  const word = /\S*$/.exec($at.parent.textBetween(framesEnd($at.parent, $at.parentOffset), $at.parentOffset, undefined, ' '))![0];
   if (!/[.:@]/.test(word)) return null;
   const { start, end } = addressIn(word), from = at - word.length + start, to = at - word.length + end;
   const { link, code } = schema.marks;
@@ -162,7 +179,7 @@ export const Link = LinkBase.configure({
       if (!append || !(p as unknown as { key: string }).key.startsWith('autolink')) continue;
       p.spec.appendTransaction = (trs, oldState, newState) => {
         if (!trs.some((tr) => tr.steps.some((s) => s instanceof ReplaceStep))) return undefined;
-        let tr = append(trs, oldState, newState);
+        let tr = besideFrame(trs, newState) ? undefined : append(trs, oldState, newState);
         if (autoCorrect().urls && !trs.some((t) => t.getMeta('preventAutolink') || isUndoRedo(t) || isRemote(t))) {
           for (const at of wordEnds(trs, newState)) {
             const found = addressBefore(tr ? newState.apply(tr) : newState, at, append);
