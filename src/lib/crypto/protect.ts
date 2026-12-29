@@ -3,7 +3,7 @@
 // Password protection of the saved file: the one module the app and saveFile.ts see.
 // The format modules and their crypto libraries load only when a password is in play.
 
-import { unzipWithinLimits } from '../import/importLimits';
+import { ImportLimitError, unzipWithinLimits } from '../import/importLimits';
 import { isCfb, readCfb } from './cfb';
 import { encryptionError, UNSUPPORTED_ENCRYPTION, WRONG_PASSWORD } from './errors';
 
@@ -71,15 +71,17 @@ export async function encryptPackage(bytes: Uint8Array, password: string): Promi
 }
 
 export async function decryptPackage(bytes: Uint8Array, password: string): Promise<Uint8Array> {
-  if (isProtected(bytes) === 'odf') {
-    const { decryptOdf } = await import('./odf');
-    return decryptOdf(bytes, password);
+  const decrypt = isProtected(bytes) === 'odf' ? (await import('./odf')).decryptOdf
+    : isCfb(bytes) ? (await import('./ooxml')).decryptOoxml
+      : null;
+  if (!decrypt) throw encryptionError(UNSUPPORTED_ENCRYPTION);
+  try {
+    return await decrypt(bytes, password);
+  } catch (e) {
+    if (e instanceof ImportLimitError || (e as Error)?.name === 'EncryptionError') throw e;
+    // A size the ciphers refuse, from a damaged file: their own text would reach the user.
+    throw encryptionError(UNSUPPORTED_ENCRYPTION);
   }
-  if (isCfb(bytes)) {
-    const { decryptOoxml } = await import('./ooxml');
-    return decryptOoxml(bytes, password);
-  }
-  throw encryptionError(UNSUPPORTED_ENCRYPTION);
 }
 
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));

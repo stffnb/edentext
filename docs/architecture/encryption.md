@@ -48,6 +48,7 @@ Blowfish CFB (OpenOffice ≤ 2.x) is refused with `UNSUPPORTED_ENCRYPTION`.
 
 Readers accept 1 through 1,000,000 PBKDF2 rounds and Argon2id up to 10 rounds, 256 MiB and
 8 lanes; salts are 8–64 bytes and AES keys/IVs must match the supported 256-bit profiles.
+What a cipher still refuses in a damaged file, `decryptPackage` reports as `UNSUPPORTED_ENCRYPTION`.
 
 The CRC32 in the zip entry of an encrypted stream covers the **ciphertext**, so `fflate`'s
 `zipSync(..., { level: 0 })` writes exactly what LibreOffice does — no own zip writer needed.

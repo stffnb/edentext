@@ -6,7 +6,7 @@ import { ecb } from '@noble/ciphers/aes.js';
 import { sha1 } from '@noble/hashes/legacy.js';
 import { readCfb, writeCfb } from '../../src/lib/crypto/cfb';
 import { encryptOoxml, decryptOoxml } from '../../src/lib/crypto/ooxml';
-import { isProtected, WRONG_PASSWORD, UNSUPPORTED_ENCRYPTION } from '../../src/lib/crypto/protect';
+import { decryptPackage, isProtected, WRONG_PASSWORD, UNSUPPORTED_ENCRYPTION } from '../../src/lib/crypto/protect';
 import { unsupportedType } from '../../src/lib/import/fileType';
 
 const PW = 'geheim123';
@@ -133,6 +133,17 @@ describe('OOXML agile encryption', () => {
     new DataView(info.buffer, info.byteOffset, info.byteLength).setUint32(at, 0xfffffff0, true);
     const broken = writeCfb([['EncryptionInfo', info], ['EncryptedPackage', streams.get('EncryptedPackage')!]]);
     await expect(decryptOoxml(broken, PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
+  });
+
+  it.each([
+    ['no package key', (x: string) => x.replace(/encryptedKeyValue="[^"]*"/, 'encryptedKeyValue=""'), 1e9],
+    ['a cut-off header', () => '', 2],
+  ])('names a damaged file with %s as unreadable, not by the cipher\'s own words', async (_name, change, keep) => {
+    const streams = readCfb(await encryptOoxml(plainDocx(), PW));
+    const info = streams.get('EncryptionInfo')!;
+    const damaged = new Uint8Array([...info.subarray(0, 8), ...strToU8(change(strFromU8(info.subarray(8))))]).slice(0, keep);
+    const file = writeCfb([['EncryptionInfo', damaged], ['EncryptedPackage', streams.get('EncryptedPackage')!]]);
+    await expect(decryptPackage(file, PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
   });
 
   it('is seen as protected', async () => {

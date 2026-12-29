@@ -29,17 +29,26 @@ describe('DOCX protection hash', () => {
     expect(legacyKey('')).toBe(0);
   });
 
-  it('checks a password against the hash it wrote, in either spelling of the attributes', () => {
+  it('checks a password against the hash it wrote, in either spelling of the attributes', async () => {
     const attrs = wordProtectionAttrs('Geheim', new Uint8Array(16).fill(7));
     expect(attrs).toContain('w:cryptAlgorithmSid="14"');
-    expect(wordPasswordMatches(attrs, 'Geheim')).toBe(true);
-    expect(wordPasswordMatches(attrs, 'geheim')).toBe(false);
+    expect(await wordPasswordMatches(attrs, 'Geheim')).toBe(true);
+    expect(await wordPasswordMatches(attrs, 'geheim')).toBe(false);
     const newer = attrs.replace('w:hash=', 'w:hashValue=').replace('w:salt=', 'w:saltValue=')
       .replace('w:cryptSpinCount=', 'w:spinCount=').replace('w:cryptAlgorithmSid="14"', 'w:algorithmName="SHA-512"');
-    expect(wordPasswordMatches(newer, 'Geheim')).toBe(true);
+    expect(await wordPasswordMatches(newer, 'Geheim')).toBe(true);
     // Only the first fifteen characters count.
     const long = wordProtectionAttrs('abcdefghijklmnopq');
-    expect(wordPasswordMatches(long, 'abcdefghijklmnoXYZ')).toBe(true);
+    expect(await wordPasswordMatches(long, 'abcdefghijklmnoXYZ')).toBe(true);
+  });
+
+  it('gives the page a turn while a long hash runs', async () => {
+    const attrs = wordProtectionAttrs('Geheim').replace('"100000"', '"250000"');
+    let turns = 0;
+    const timer = setInterval(() => turns++);
+    expect(await wordPasswordMatches(attrs, 'Geheim')).toBe(false);
+    clearInterval(timer);
+    expect(turns).toBeGreaterThan(0);
   });
 });
 

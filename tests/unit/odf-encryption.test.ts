@@ -5,7 +5,7 @@ import { unzipSync, zipSync, strToU8, strFromU8, deflateSync } from 'fflate';
 import { cbc } from '@noble/ciphers/aes.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { encryptOdf, decryptOdf } from '../../src/lib/crypto/odf';
-import { isProtected, WRONG_PASSWORD, UNSUPPORTED_ENCRYPTION } from '../../src/lib/crypto/protect';
+import { decryptPackage, isProtected, WRONG_PASSWORD, UNSUPPORTED_ENCRYPTION } from '../../src/lib/crypto/protect';
 
 const MIME = 'application/vnd.oasis.opendocument.text';
 const PW = 'geheim123';
@@ -110,6 +110,13 @@ describe('ODF package encryption', () => {
     files['META-INF/manifest.xml'] = strToU8(blowfish);
     const repacked = zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, [v, { level: 0 }] as [Uint8Array, { level: 0 }]])));
     await expect(decryptOdf(repacked, PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
+  });
+
+  it.each(['argon2-memory="9"', 'argon2-memory="4194304"', 'argon2-lanes="4096"', 'argon2-iterations="4000000000"'])('refuses %s', async (value) => {
+    const files = unzipSync(await encryptOdf(plainOdt(), PW));
+    const name = value.split('=')[0];
+    files['META-INF/manifest.xml'] = strToU8(strFromU8(files['META-INF/manifest.xml']).replace(new RegExp(`${name}="\\d+"`), value));
+    await expect(decryptPackage(zipSync(files, { level: 0 }), PW)).rejects.toThrow(UNSUPPORTED_ENCRYPTION);
   });
 
   it('refuses an excessive PBKDF2 work factor before deriving a key', async () => {

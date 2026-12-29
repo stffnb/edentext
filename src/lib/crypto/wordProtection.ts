@@ -40,18 +40,26 @@ export function legacyKey(password: string): number {
 const HASHES: Record<string, (b: Uint8Array) => Uint8Array> = { 'SHA-1': sha1, 'SHA-256': sha256, 'SHA-384': sha384, 'SHA-512': sha512 };
 const SIDS: Record<string, string> = { 4: 'SHA-1', 12: 'SHA-256', 13: 'SHA-384', 14: 'SHA-512' };
 
-export function wordHash(password: string, salt: Uint8Array, spinCount: number, algorithm = 'SHA-512'): Uint8Array {
-  const h = HASHES[algorithm];
+type Hash = (b: Uint8Array) => Uint8Array;
+
+function firstHash(h: Hash, password: string, salt: Uint8Array): Uint8Array {
   const key = legacyKey(password);
   const hex = password ? [0, 8, 16, 24].map((s) => ((key >>> s) & 0xFF).toString(16).toUpperCase().padStart(2, '0')).join('') : '';
-  const text = Uint8Array.from([...hex].flatMap((c) => [c.charCodeAt(0), 0]));
-  let hash = h(concat(salt, text));
+  return h(concat(salt, Uint8Array.from([...hex].flatMap((c) => [c.charCodeAt(0), 0]))));
+}
+
+function spin(h: Hash, hash: Uint8Array, from: number, to: number): Uint8Array {
   const counter = new Uint8Array(4);
-  for (let i = 0; i < spinCount; i++) {
+  for (let i = from; i < to; i++) {
     new DataView(counter.buffer).setUint32(0, i, true);
     hash = h(concat(hash, counter));
   }
   return hash;
+}
+
+export function wordHash(password: string, salt: Uint8Array, spinCount: number, algorithm = 'SHA-512'): Uint8Array {
+  const h = HASHES[algorithm];
+  return spin(h, firstHash(h, password, salt), 0, spinCount);
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -76,16 +84,25 @@ export function wordHasHash(attrs: string): boolean {
   return /\bw:(hash|hashValue)="[^"]+"/.test(attrs);
 }
 
+// The format allows ten million rounds, several seconds; the page gets a turn between slices.
+const SLICE = 100_000;
+
 /** Whether `password` opens the hash in these attributes, in either the older or the newer spelling. */
-export function wordPasswordMatches(attrs: string, password: string): boolean {
+export async function wordPasswordMatches(attrs: string, password: string): Promise<boolean> {
   const get = (n: string) => new RegExp(`\\bw:${n}="([^"]*)"`).exec(attrs)?.[1];
   const hash = get('hashValue') ?? get('hash');
   const salt = get('saltValue') ?? get('salt');
-  const spin = Number(get('spinCount') ?? get('cryptSpinCount') ?? 0);
+  const rounds = Number(get('spinCount') ?? get('cryptSpinCount') ?? 0);
   const algorithm = get('algorithmName') ?? SIDS[get('cryptAlgorithmSid') ?? '4'];
-  if (!hash || salt == null || !HASHES[algorithm] || !(spin >= 0 && spin <= 10_000_000)) return false;
+  if (!hash || salt == null || !HASHES[algorithm] || !(rounds >= 0 && rounds <= 10_000_000)) return false;
   try {
-    return b64(wordHash(password, unb64(salt), spin, algorithm)) === hash;
+    const h = HASHES[algorithm];
+    let value = firstHash(h, password, unb64(salt));
+    for (let at = 0; at < rounds; at += SLICE) {
+      if (at) await new Promise((done) => setTimeout(done));
+      value = spin(h, value, at, Math.min(at + SLICE, rounds));
+    }
+    return b64(value) === hash;
   } catch {
     return false;
   }
