@@ -160,6 +160,15 @@ describe('every exporter', () => {
   });
 });
 
+it('names an EPUB without crypto.randomUUID, which plain HTTP lacks', () => {
+  const own = crypto.randomUUID;
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+  try {
+    const opf = Object.entries(unzipSync(epubPackage(schema.nodeFromJSON(kitchenSinkDoc()), look, meta))).find(([f]) => f.endsWith('.opf'))![1];
+    expect(strFromU8(opf)).toMatch(/urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}</);
+  } finally { Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: own }); }
+});
+
 describe('a formula in HTML, EPUB and RTF', () => {
   const f = (latex: string, display = false): N => ({ type: 'formula', attrs: { latex, display } });
   const doc = schema.nodeFromJSON({ type: 'doc', content: [

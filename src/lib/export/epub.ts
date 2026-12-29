@@ -179,7 +179,7 @@ img { max-width: 100%; height: auto; }
 `);
   for (const p of pictures.values()) files[`OEBPS/${p.path}`] = [p.bytes, { level: 0 }];
 
-  const id = meta.id ?? `urn:uuid:${crypto.randomUUID()}`;
+  const id = meta.id ?? `urn:uuid:${uuid()}`;
   const modified = (meta.modified ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
   // The first chapter's first picture is the cover a library shows.
   const cover = chapters[0].nodes.map((n) => (n instanceof Element ? (n.localName === 'img' ? n : n.querySelector('img')) : null)).find(Boolean)?.getAttribute('src');
@@ -222,4 +222,12 @@ ${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('\n')}
 </package>
 `));
   return zipSync(files);
+}
+
+// A random (version 4) UUID; crypto.randomUUID is missing outside a secure context (plain HTTP).
+function uuid(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  return [...b].map((v) => v.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
