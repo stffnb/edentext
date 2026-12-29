@@ -263,6 +263,9 @@
   .cm-subwrap { position: relative; }
   .cm-sub { position: fixed; overflow-y: auto; }
 
+  /* Rows a finger hits. */
+  @media (pointer: coarse) { .cm-item { padding-block: 10px; } }
+
   .cm-item:hover:not(:disabled, [aria-disabled='true']),
   .cm-item.open,
   .cm-item:focus-visible {
