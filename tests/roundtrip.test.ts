@@ -1414,9 +1414,10 @@ describe('Leg 7: foreign shapes/text boxes → importOdt', () => {
     const f = importOdt(foreign);
     const c = f.content.content!;
     const boxes = boxesIn(f.content);
-    check('6 supported shapes imported', boxes.length === 6, c.map((n: N) => n.type));
+    check('6 supported shapes imported, and the text of an unsupported one', boxes.length === 7, c.map((n: N) => n.type));
 
-    const [floatBox, rect, ellipse, star, line, inCell] = boxes;
+    const [floatBox, rect, ellipse, star, smiley, line, inCell] = boxes;
+    check('unsupported shape: its text in a plain box', !smiley?.attrs?.shapeKind && /"smiley"/.test(JSON.stringify(smiley?.content)), smiley);
     check('frame: free x/y collapses to wrap side (right)', floatBox?.attrs?.wrap === 'right', floatBox?.attrs);
     check('frame: 2in → 192px, min-height 1in → 96px', floatBox?.attrs?.width === 192 && floatBox?.attrs?.height === 96, floatBox?.attrs);
     check('frame: fill + stroke from graphic style', floatBox?.attrs?.fillColor === '#CCFFCC' && floatBox?.attrs?.strokeColor === '#003300', floatBox?.attrs);
