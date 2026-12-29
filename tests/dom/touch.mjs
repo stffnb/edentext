@@ -5,6 +5,7 @@
 // touches over CDP, WebKit the pointer events of one; Firefox emulates no phone.
 import { devices } from 'playwright-core';
 import { collectErrors } from '../browser.mjs';
+import { fingers } from './phone.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
 const para = (...c) => ({ type: 'paragraph', content: c.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)) });
@@ -34,22 +35,7 @@ export async function touchUi(browser, port, check, pageErrors) {
   collectErrors(page, pageErrors, 'touch: ');
   const cdp = name === 'chromium' ? await context.newCDPSession(page) : null;
   const wait = (ms) => page.waitForTimeout(ms);
-  const finger = (type, at) => (cdp
-    ? cdp.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type], touchPoints: type === 'up' ? [] : [{ x: at[0], y: at[1] }] })
-    : page.evaluate(([type, [x, y]]) => {
-      // As with a real finger, what it went down on gets the rest.
-      if (type === 'down') window.__down = document.elementFromPoint(x, y);
-      (window.__down?.isConnected ? window.__down : document.body).dispatchEvent(new PointerEvent(`pointer${type}`, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1 }));
-    }, [type, at]));
-  const drag = async (from, by) => {
-    await finger('down', from);
-    for (let i = 1; i <= 8; i++) { await finger('move', [from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8]); await wait(25); }
-    await finger('up', [from[0] + by[0], from[1] + by[1]]);
-    await wait(400);
-  };
-  const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }, sel);
-  const mid = async (sel) => { const r = await box(sel); if (!r) throw new Error(`no ${sel}`); return [r.x + r.w / 2, r.y + r.h / 2]; };
-  const tap = async (sel) => { await page.touchscreen.tap(...await mid(sel)); await wait(350); };
+  const { drag, box, mid, tap } = fingers(page, cdp);
   const load = async (content, focus = null) => {
     await page.evaluate(([c, f]) => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.setContent({ type: 'doc', content: c }); if (f) ed.commands.focus(f); }, [content, focus]);
     await wait(600);
@@ -81,6 +67,36 @@ export async function touchUi(browser, port, check, pageErrors) {
     await drag(await mid('.image-rotate-handle'), [50, 30]);
     a = await frame();
     say('its grip turns it', a.rotation > 5, a);
+
+    // Behind the text the finger touches the page, straight down as well.
+    await load([picture({ wrap: 'through', wrapOffset: 2, wrapOffsetY: 1 }), para('x'), para('end')], 'end');
+    await tap('.image-node img');
+    const at0 = await box('.image-node img');
+    await drag(await mid('.image-node img'), [0, 80]);
+    const at1 = await box('.image-node img');
+    say('a picture behind the text goes down with the finger', Math.abs(at1.y - at0.y - 80) < 4, [at0, at1]);
+
+    // In web view a frame shows scaled down: its size follows the finger at that scale.
+    await page.click('.sb-view');
+    await wait(500);
+    for (const kind of ['image', 'textBox']) {
+      const wide = kind === 'image' ? picture({ width: 600, height: 300 }) : para({ type: 'textBox', attrs: { width: 600, height: 300 }, content: [para('box')] });
+      await load([wide, para('x'), para('end')], 'end');
+      const frameSel = kind === 'image' ? '.image-node' : '.textbox-node';
+      const shown = await box(frameSel);
+      if (kind === 'image') await tap(frameSel);
+      else { await page.touchscreen.tap(shown.x + shown.w / 4, shown.y + 1); await wait(350); }
+      await drag(await mid(`${frameSel} .image-resize-se`), [-60, -30]);
+      const w = (await frame()).width, want = (600 * (shown.w - 60)) / shown.w;
+      say(`web view, a scaled ${kind} is sized at its scale`, shown.w < 420 && Math.abs(w - want) < 12, [shown, w, want]);
+    }
+    await load([picture({ width: 600, height: 300, wrap: 'through', wrapOffset: 2, wrapOffsetY: 1 }), para('x'), para('end')], 'end');
+    await tap('.image-node img');
+    await drag(await mid('.image-node img'), [0, 60]);
+    const over = await page.evaluate(() => { const e = document.querySelector('.editor'); return e.scrollWidth - e.clientWidth; });
+    say('web view, the toolbar of a moved picture stays on the screen', over <= 0, over);
+    await page.click('.sb-view');
+    await wait(800);
 
     // The caret's column and row have a grip each, the table its scale and move handles.
     await load([para('above'), table(3, 3), para('below'), para('last')]);

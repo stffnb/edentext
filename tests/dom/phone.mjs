@@ -134,3 +134,25 @@ export async function phoneKeyboard(page) {
   };
   return kb;
 }
+
+/** A finger on `page`: real touches with a CDP session (Chromium), else the pointer events of one. */
+export function fingers(page, cdp) {
+  const wait = (ms) => page.waitForTimeout(ms);
+  const finger = (type, at) => (cdp
+    ? cdp.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type], touchPoints: type === 'up' ? [] : [{ x: at[0], y: at[1] }] })
+    : page.evaluate(([type, [x, y]]) => {
+      // As with a real finger, what it went down on gets the rest.
+      if (type === 'down') window.__down = document.elementFromPoint(x, y);
+      (window.__down?.isConnected ? window.__down : document.body).dispatchEvent(new PointerEvent(`pointer${type}`, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1 }));
+    }, [type, at]));
+  const drag = async (from, by) => {
+    await finger('down', from);
+    for (let i = 1; i <= 8; i++) { await finger('move', [from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8]); await wait(25); }
+    await finger('up', [from[0] + by[0], from[1] + by[1]]);
+    await wait(400);
+  };
+  const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }, sel);
+  const mid = async (sel) => { const r = await box(sel); if (!r) throw new Error(`no ${sel}`); return [r.x + r.w / 2, r.y + r.h / 2]; };
+  const tap = async (sel) => { await page.touchscreen.tap(...await mid(sel)); await wait(350); };
+  return { finger, drag, box, mid, tap };
+}

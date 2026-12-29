@@ -92,7 +92,8 @@
 <div
   class="tb-toolbar ui-zoom"
   use:keepInView={{ left, top, clear }}
-  style="top: calc({top}px / var(--zoomed, 1)); left: calc({left}px / var(--zoomed, 1));"
+  style:top="calc({top}px / var(--zoomed, 1))"
+  style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"
   tabindex="-1"
   aria-label={t().textBox.toolbar}

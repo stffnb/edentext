@@ -18,7 +18,7 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResi
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode, pageRoomExtra } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -1602,7 +1602,7 @@ class TextBoxView {
     if (!box) return 10000;
     const cs = getComputedStyle(box);
     const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
-    return Math.max(MIN_SIZE_PX, w || 10000);
+    return Math.max(MIN_SIZE_PX, w || 10000) + pageRoomExtra(this.dom);
   }
 
   // Drag math mirrors ImageView.startResize (zoom-aware, deltas un-rotated onto the

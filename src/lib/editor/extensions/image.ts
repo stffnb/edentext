@@ -782,7 +782,8 @@ function floatAcross(view: EditorView, pos: number, node: PMNode, mid: number, d
   const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, cs = getComputedStyle(box);
   // Sideways on purpose only: a drag down the page wavers by more than 4px.
   if (Math.abs(dx / s) < Math.max(4, Math.abs(dy / s) / 2)) return null;
-  const room = Math.max(0, frameRoomPx(el) - w);
+  const room = Math.max(0, shownRoomPx(el) - w);
+  if (!room && el.closest('.paper[data-phone-flow]')) return null;
   const left = clamp((mid - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2, 0, room);
   const cm = Math.round((left * 2.54 * 1000) / 96) / 1000;
   if (wrap === 'topBottom') return { wrapOffset: Math.abs(left - room / 2) < 4 ? null : cm };
@@ -806,7 +807,19 @@ export function pageContentHeightPx(frame?: Element): number {
 
 // Largest width a picture may take where `el` stands: the cell or text box holding it,
 // else the page text column.
-export function frameRoomPx(el: Element | null): number {
+export const frameRoomPx = (el: Element | null): number => shownRoomPx(el) + pageRoomExtra(el);
+
+// A phone's web view shows a frame scaled down in a narrow column; its size is the page's all
+// the same. How much wider (px) the page's text is than that column, 0 anywhere else.
+export function pageRoomExtra(el: Element | null): number {
+  if (!el?.closest('.paper[data-phone-flow]') || el.closest('td, th, .textbox-content, .columns-node')) return 0;
+  const cs = getComputedStyle(el.closest('.paper')!), px = (name: string) => parseFloat(cs.getPropertyValue(name)) || 0;
+  const page = px('--user-page-width') - px('--user-margin-left') - px('--user-margin-right');
+  return page > 0 ? page - px('--web-text') : 0;
+}
+
+// The same as it shows.
+function shownRoomPx(el: Element | null): number {
   const box = (el?.closest('td,th,.textbox-content') ?? el?.closest('.tiptap')) as HTMLElement | null | undefined;
   if (!box) return 10000;
   const cs = getComputedStyle(box);

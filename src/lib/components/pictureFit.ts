@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
+import { pageRoomExtra } from '../editor/extensions/image';
 import { pageOfElement, readVerticalMargins } from '../editor/extensions/pageBreaks';
 
 // What a line holds below its baseline, where a picture in the line stands: the descent of
@@ -31,7 +32,7 @@ export function fitPicture(editor: Editor, width: number, height: number, pos = 
   // In a columns section a line is as wide as its column.
   const wide = (top?.classList.contains('columns-node') ? block : top ?? root) as HTMLElement;
   const cs = getComputedStyle(wide);
-  const maxW = Math.floor(wide.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+  const maxW = Math.floor(wide.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) + pageRoomExtra(wide));
 
   // A header or footer reads the body's pages too: its own editor has none.
   const body = root.closest('.tiptap-host') ? root : document.querySelector<HTMLElement>('.tiptap-host .tiptap') ?? root;

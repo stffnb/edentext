@@ -100,10 +100,13 @@ export function touchDrag(pane: HTMLElement): { destroy(): void } {
   };
   const up = (e: PointerEvent) => { if (e.pointerId === id) end(true); };
   const cancel = (e: PointerEvent) => { if (e.pointerId === id) end(false); };
+  // A frame behind the text is not what the finger touches, so no `touch-action` holds the page.
+  const hold = (e: TouchEvent) => { if (grab && e.touches.length === 1 && e.cancelable) e.preventDefault(); };
   // A long press opens the menu instead; what it opens on stays put.
   const menu = () => { if (!started) grab = null; };
 
   pane.addEventListener('pointerdown', down);
+  pane.addEventListener('touchmove', hold, { passive: false });
   pane.addEventListener('contextmenu', menu);
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
@@ -112,6 +115,7 @@ export function touchDrag(pane: HTMLElement): { destroy(): void } {
     destroy() {
       end(false);
       pane.removeEventListener('pointerdown', down);
+      pane.removeEventListener('touchmove', hold);
       pane.removeEventListener('contextmenu', menu);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
