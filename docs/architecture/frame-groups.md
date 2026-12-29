@@ -101,3 +101,7 @@ Limits: resizing a group does not scale its members; a box member of a page-anch
 is written from its page (`wrapFromPage`), as a box has no page anchor; the assistant
 has no group token (ai-coverage `todo`); LibreOffice's reading
 of the written `draw:g` and `wpg:wgp` is not yet probed in its own render.
+
+## What a frame's x counts from between columns
+
+In a section of several columns `wrapOffset` counts from the frame's column for a wrapped frame and from the text area for one the text runs through. A file that says otherwise leaves a note in `frameAlign` (`keepColumnX`, `xNote`), which layout resolves for the column the anchor lands in (`drawnColumn`, `pageBreaks.ts`), both exports write back and any move voids. A wrapped frame whose place lies in the other column stands at its own column's nearer edge, since CSS wraps no text of another column round it; the file keeps the place.

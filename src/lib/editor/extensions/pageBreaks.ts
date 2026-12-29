@@ -639,12 +639,12 @@ function shiftX(el: HTMLElement, px: number): void {
 }
 
 export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid): void {
-  pagePlace(view, el, grid)?.();
+  pagePlace(view, el, grid, unpushedTops([[view, el]]).get(el)?.column)?.();
 }
 
 // Measures first and returns the write. A run-through frame is out of the flow, so its
 // static position is where it shows less its own margins, and no write moves another's.
-function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => void) | void {
+function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid, inColumn?: DrawnColumn | null): (() => void) | void {
   // A header/footer zone has no page grid of its own: its layer places the frame by CSS.
   if ((view.dom as HTMLElement).closest('.hf-zone')) return;
   // A group's member stands at its offsets from the group's corner (frameGroup.ts).
@@ -657,7 +657,7 @@ function pagePlace(view: EditorView, el: HTMLElement, grid?: PageGrid): (() => v
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
   const marginTop = `${Math.round(from + (Number(el.dataset.pageY) || 0) - top)}px`;
-  const shift = layoutUnits(column - mirrorShift(el) + (acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
+  const shift = layoutUnits(column - mirrorShift(el) + (xFromColumn(el, Number(el.dataset.pageX) || 0, inColumn) ?? acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
   return () => {
     el.style.marginTop = marginTop;
     shiftX(el, shift);
@@ -691,32 +691,64 @@ export function placeTogether(run: () => void): void {
 // them into the next. All at once: they are out of the flow, and a write between two reads
 // lays the document out again.
 const inColumns = (el: HTMLElement) => !!el.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note')?.closest('[style*="column-count"]');
-function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, number> {
-  const held = frames.filter(([, el]) => el.isConnected && el.dataset.columnY != null && inColumns(el));
+// `column` is the one it stands in, for a frame whose x its file counts from there.
+type Unpushed = { top: number; column: DrawnColumn | null };
+function unpushedTops(frames: [EditorView, HTMLElement][]): Map<HTMLElement, Unpushed> {
+  const held = frames.filter(([, el]) => el.isConnected && (el.dataset.columnY != null || el.dataset.xFrom === 'column') && inColumns(el));
   const was = held.map(([, el]) => el.style.marginTop);
   for (const [, el] of held) el.style.marginTop = '0px';
-  const tops = new Map(held.map(([view, el]) => [el, topInEditor(view, el)]));
+  const tops = new Map(held.map(([view, el]) => [el, { top: topInEditor(view, el), column: el.dataset.xFrom === 'column' ? drawnColumn(view, el) : null }]));
   held.forEach(([, el], i) => { el.style.marginTop = was[i]; });
   return tops;
 }
 
-function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, number>, gridOf: () => PageGrid): (() => void) | void {
+// The column a frame's static place or a float's line stands in, as the browser draws it: px
+// from the text area's left edge.
+export type DrawnColumn = { left: number; width: number };
+export function drawnColumn(view: EditorView, el: HTMLElement): DrawnColumn | null {
+  const box = el.parentElement?.closest<HTMLElement>('td, th, .textbox-content') ? null : el.parentElement?.closest<HTMLElement>('[style*="column-count"]');
+  if (!box) return null;
+  const cs = getComputedStyle(box), n = parseInt(cs.columnCount, 10) || 1, gap = parseFloat(cs.columnGap) || 0;
+  const zoom = drawnZoom(view.dom as HTMLElement), dom = (view.dom as HTMLElement).getBoundingClientRect();
+  const inset = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), start = box.getBoundingClientRect().left / zoom + inset;
+  const width = (box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - gap * (n - 1)) / n;
+  const rtl = el.style.position === 'absolute' && rtlAnchor(el);
+  const x = el.getBoundingClientRect().left / zoom + (rtl ? el.offsetWidth + (parseFloat(el.style.marginRight) || 0) : -(parseFloat(el.style.marginLeft) || 0) - (parseFloat(el.style.left) || 0));
+  const i = Math.max(0, Math.min(n - 1, Math.floor((x - start + gap / 2) / (width + gap))));
+  return { left: start + i * (width + gap) - dom.left / zoom - (view.dom as HTMLElement).clientLeft - columnLeft(view, el), width };
+}
+
+// The x (px, from the text area) of a run-through frame its file places in its column, noting
+// how far it lies from the frame's own offset, which a move goes on from (freeDragX).
+function xFromColumn(el: HTMLElement, own: number, column: DrawnColumn | null | undefined): number | null {
+  const share = el.dataset.xShare;
+  delete el.dataset.xShift;
+  if (el.dataset.xFrom == null || !inColumns(el)) return null;
+  const x = el.dataset.xFrom === 'column' ? (column?.left ?? 0) + (share != null && column ? (column.width - el.offsetWidth) * Number(share) : own)
+    : share === '0' ? 0 : null;
+  if (x != null) el.dataset.xShift = String(x - own);
+  return x;
+}
+
+function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, Unpushed>, gridOf: () => PageGrid): (() => void) | void {
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note');
   const block = blockOf(el);
   if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const left = staticLeft(view, el);
-  const x = acrossColumn(view, el) ?? (Number(el.dataset.columnX) || 0);
+  const flush = !inColumns(el) || el.dataset.xFrom === 'column' && el.dataset.xShare === '0' && el.dataset.columnX == null;
+  const noted = flush ? null : xFromColumn(el, Number(el.dataset.columnX) || 0, unpushed.get(el)?.column);
+  const x = noted ?? acrossColumn(view, el) ?? (Number(el.dataset.columnX) || 0);
   // A dissolved in-line group's member counts from the frame holding the group's box.
   const carrier = el.dataset.fromCarrier == null ? null : Array.from(block.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .find((c) => !c.dataset.wrap && blockOf(c) === block && (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
-  const edge = carrier ? leftInEditor(view, carrier) : side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
+  const edge = carrier ? leftInEditor(view, carrier) : noted != null || side || el.dataset.columnX != null ? frameColumn(view, el) : leftInEditor(view, block) + (parseFloat(cs.paddingLeft) || 0);
   const shift = layoutUnits(edge - mirrorShift(el) + x - left);
   // A block over several columns spans them with its box, so there the frame keeps its anchor's y.
   const columns = unpushed.has(el);
   if (columns && block.getClientRects().length > 1) return () => shiftX(el, shift);
-  const top = columns ? unpushed.get(el)! : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
+  const top = columns ? unpushed.get(el)!.top : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
   let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
@@ -744,9 +776,10 @@ function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElemen
 // column without an x, the static place it shows — any x the drag sets counts from the
 // column instead, and starting from 0 would make the frame jump.
 export function freeDragX(view: EditorView, el: HTMLElement, x: unknown): number {
-  if (typeof x === 'number') {
-    const px = mirrorShift(el) + (el.dataset.sheetX != null ? parseFloat(getComputedStyle(el).getPropertyValue('--hf-mirror')) || 0 : 0);
-    return px ? Math.round((x - (px * 2.54) / 96) * 1000) / 1000 : x;
+  if (typeof x === 'number' || el.dataset.xShift != null) {
+    const own = typeof x === 'number' ? x : 0;
+    const px = -(Number(el.dataset.xShift) || 0) + mirrorShift(el) + (el.dataset.sheetX != null ? parseFloat(getComputedStyle(el).getPropertyValue('--hf-mirror')) || 0 : 0);
+    return px ? Math.round((own - (px * 2.54) / 96) * 1000) / 1000 : own;
   }
   if (el.dataset.wrap !== 'through' || (el.dataset.pageX != null && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
   return Math.round(((leftInEditor(view, el) - frameColumn(view, el)) * 2.54 * 1000) / 96) / 1000;
@@ -870,7 +903,7 @@ function sinkPageFloats(view: EditorView, grid?: PageGrid): boolean {
 export function shiftToOffset(el: HTMLElement): void {
   const block = el.parentElement, side = el.style.float, offsetCm = Number(el.dataset.floatX);
   if (!block || !el.isConnected || (side !== 'left' && side !== 'right') || !Number.isFinite(offsetCm)) return;
-  if (block.closest('[style*="column-count"]')) return;
+  if (block.closest('[style*="column-count"]')) { floatInColumn(el, side, offsetCm); return; }
   const b = block.getBoundingClientRect();
   const s = b.width / (block.offsetWidth || 1);
   const cs = getComputedStyle(block);
@@ -911,6 +944,47 @@ export function shiftToOffset(el: HTMLElement): void {
   el.dataset.sinkGap = String(down);
   if (down > 0) sinkSideFloat(el);
   else { el.style.marginTop = '0px'; el.style.shapeOutside = ''; }
+}
+
+// A wrapped frame of a columns section whose x counts from the text area: CSS keeps a float in
+// the column of its line and wraps no text of another, so it stands at its place as far as that
+// lies in its column, else at the column's nearer edge, over no text. The file keeps its x.
+function floatInColumn(el: HTMLElement, side: string, offsetCm: number): void {
+  const root = el.closest<HTMLElement>('.tiptap');
+  const noted = el.dataset.xFrom === 'text';
+  // One counting from its column reaches it by its margins on the left (frameMargins).
+  if (!root || (!noted && side === 'left')) return;
+  const view = { dom: root } as unknown as EditorView;
+  const s = drawnZoom(root), w = el.offsetWidth, own = offsetCm * PX_PER_CM, to = own - mirrorShift(el);
+  const keep = [el.style.marginLeft, el.style.marginRight], shape = el.style.shapeOutside;
+  el.style.shapeOutside = 'inset(1px)';
+  el.style.marginLeft = '0px';
+  el.style.marginRight = `${-w}px`;
+  const col = drawnColumn(view, el), x = col ? (noted ? Math.max(0, Math.min(to - col.left, col.width - w)) : own) : 0;
+  // Where the file leaves the side open, the text takes the wider one of the column.
+  if (col && noted && el.dataset.xSides != null) el.style.float = side = col.width - x - w >= x ? 'left' : 'right';
+  const at = el.getBoundingClientRect().left / s;
+  [el.style.marginLeft, el.style.marginRight] = keep;
+  if (col) {
+    const edge = at - root.getBoundingClientRect().left / s - root.clientLeft - columnLeft(view, el) - col.left;
+    const gap = Number(el.dataset.floatGap) || 0;
+    if (noted) el.dataset.xShift = String(x - own);
+    if (side === 'right') setFloatMargins(el, Math.max(0, Math.min(gap, x)), edge - x - w);
+    else setFloatMargins(el, x - edge, Math.max(0, Math.min(gap, col.width - x - w)));
+  }
+  el.style.shapeOutside = shape;
+}
+
+// The same for a band, which spans its column: the frame moves within it.
+export function bandInColumn(el: HTMLElement): void {
+  const root = el.closest<HTMLElement>('.tiptap');
+  if (!root) return;
+  const col = drawnColumn({ dom: root } as unknown as EditorView, el), rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
+  if (!col || !rotor) return;
+  const own = Number(el.dataset.bandX), x = Math.max(0, Math.min(own - mirrorShift(el) - col.left, col.width - rotor.offsetWidth));
+  el.dataset.xShift = String(x - own);
+  el.style.position = 'relative';
+  el.style.left = `${layoutUnits(x - own)}px`;
 }
 
 // True for a frame with only other frames before it in its block, one at least.
@@ -1042,6 +1116,7 @@ export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-lift]'))) liftBand(el);
   const moved = sinkPageFloats(view, grid);
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-float-x]'))) shiftToOffset(el);
+  for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-x]'))) bandInColumn(el);
   placeFrames(Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]), grid);
   return moved;
 }
@@ -1087,7 +1162,7 @@ export function placeZoneFrames(root: HTMLElement): void {
 // A pane lays out exactly as the view it mirrors, so its frames take that view's
 // margins instead of each measuring them again; one whose frames differ is measured.
 function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void {
-  const sel = `[data-sink-gap], [data-page-float], ${PLACED}`;
+  const sel = `[data-sink-gap], [data-page-float], [data-x-from], ${PLACED}`;
   const src = (from.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   const dst = (to.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   if (src.length !== dst.length) { placePageFrames(to, grid); return; }
@@ -1095,6 +1170,7 @@ function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void 
     const twin = dst[i].style;
     if (twin.marginTop !== el.style.marginTop) twin.marginTop = el.style.marginTop;
     if (twin.marginLeft !== el.style.marginLeft) twin.marginLeft = el.style.marginLeft;
+    if (el.dataset.xFrom != null) [twin.marginRight, twin.position, twin.left, dst[i].dataset.xShift] = [el.style.marginRight, el.style.position, el.style.left, el.dataset.xShift ?? '0'];
     if (twin.shapeOutside !== el.style.shapeOutside) twin.shapeOutside = el.style.shapeOutside;
   });
 }
@@ -1110,7 +1186,7 @@ function placeFrames(frames: [EditorView, HTMLElement][], grid?: PageGrid): void
   for (const group of [frames.filter((f) => !inner(f)), frames.filter(inner)]) {
     const unpushed = unpushedTops(group);
     const writes = group.map(([view, el]) => (!el.isConnected ? undefined
-      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view)) : columnPlace(view, el, unpushed, () => gridOf(view))));
+      : el.dataset.pageY != null ? pagePlace(view, el, gridOf(view), unpushed.get(el)?.column) : columnPlace(view, el, unpushed, () => gridOf(view))));
     for (const write of writes) write?.();
   }
 }

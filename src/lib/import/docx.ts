@@ -89,7 +89,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWriterFormula } from '../utils/tableFormula';
-import { dropHeight, keepAlign, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepColumnX, keepPageX, type AlignWord } from '../utils/frameAlign';
 import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { BY_STYLE, cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
@@ -4743,7 +4743,7 @@ function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ct
   if (fromBody) attrs.wrapFromBody = true;
   if (distCm != null) attrs.wrapDist = distCm;
   if (alignH && wrap === 'topBottom') attrs.wrapAlign = alignH;
-  keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left');
+  keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left', severalColumns(ctx));
   keepSheetX(attrs, anchor, ctx);
   if (wrap === 'through') attrs.inFront = anchor.getAttribute('behindDoc') !== '1';
   const rank = stackRank(anchor, null, 'relativeHeight');
@@ -5301,12 +5301,17 @@ function alignWords(anchor: Element): { h: AlignWord | null; v: AlignWord | null
 }
 
 // An x counted from the sheet stays one where the text edge is not the same on every page
-// it stands on: mirrored margins, a zone sections of several margins share.
+// it stands on: mirrored margins, a zone sections of several margins share. In a section of
+// columns any x keeps whether it counts from the frame's column (keepColumnX).
 function keepSheetX(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): void {
   const pos = anchor.getElementsByTagNameNS(WP, 'positionH')[0];
   const emu = parseInt(pos?.getElementsByTagNameNS(WP, 'posOffset')[0]?.textContent ?? '', 10);
-  if (Number.isFinite(emu) && (ctx.zone || ctx.mirrored) && ctx.cellWidthCm == null) keepPageX(attrs, pos.getAttribute('relativeFrom') ?? '', emu / 360000);
+  const from = pos?.getAttribute('relativeFrom') ?? '', several = severalColumns(ctx);
+  if (Number.isFinite(emu) && (ctx.zone || ctx.mirrored || (several && attrs.wrap !== 'through')) && ctx.cellWidthCm == null) keepPageX(attrs, from, emu / 360000);
+  if (several && from !== 'character') keepColumnX(attrs, !from || from === 'column');
 }
+// Outside of columns, in a zone and in a cell a frame's column is the text area.
+const severalColumns = (ctx: Ctx): boolean => (ctx.sectionCols?.count ?? 1) > 1 && !ctx.zone && ctx.cellWidthCm == null;
 
 // Wrap mode and place are independent: the mode is what the file's wrap element says,
 // the place its position offsets. Only where neither names a side does the frame's own
@@ -5397,7 +5402,7 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
     ?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
   if ((wrap === 'topBottom' || wrap === 'through') && offsetCm == null
     && (align === 'center' || align === 'right' || align === 'outside')) attrs.wrapAlign = align === 'center' ? align : 'right';
-  keepAlign(attrs, alignWords(root));
+  keepAlign(attrs, alignWords(root), 'left', severalColumns(ctx));
   keepSheetX(attrs, root, ctx);
   if (wrap === 'through') attrs.inFront = root.getAttribute('behindDoc') !== '1';
   const rank = stackRank(root, null, 'relativeHeight');

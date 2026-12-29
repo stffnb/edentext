@@ -37,7 +37,7 @@ import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapG
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { rtlRunFlags } from '../utils/bidi';
-import { alignOf as alignWordOf, pageXOf, shareAbove, type AlignWord } from '../utils/frameAlign';
+import { alignOf as alignWordOf, pageXOf, xInColumn, shareAbove, type AlignWord } from '../utils/frameAlign';
 import { BY_STYLE, cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
 import { isSymbolFont, markedPieces, symbolOf, type SymbolRef } from '../utils/symbolFonts';
 import { cjkDocFont, langSlot, tagOfOdf, type ExportLanguage } from '../storage/documentLanguage';
@@ -1839,6 +1839,7 @@ function seqRefBookmarks(doc: TiptapNode): TiptapNode {
 function alignedAs(floating: IFloating | undefined, a: TiptapNode['attrs']): void {
   const f = floating as Writable<IFloating> | undefined;
   const h = alignWordOf('h', a), v = alignWordOf('v', a), x = pageXOf(a, docLefts);
+  if (f && exportInColumns && !a?.wrapFromCarrier) f.horizontalPosition = { ...f.horizontalPosition, relative: xInColumn(a) ? HorizontalPositionRelativeFrom.COLUMN : HorizontalPositionRelativeFrom.MARGIN } as IFloating['horizontalPosition'];
   if (f && x) f.horizontalPosition = { relative: x.from, offset: emuOf(x.cm) } as IFloating['horizontalPosition'];
   if (f && h) f.horizontalPosition = { relative: h[0], align: h[1] } as IFloating['horizontalPosition'];
   if (f && v) f.verticalPosition = { relative: v[0], align: v[1] } as IFloating['verticalPosition'];
@@ -2149,7 +2150,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
     fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
-    fromColumn: exportInColumns,
+    fromColumn: exportInColumns && xInColumn(a),
     inFront: a.inFront === true,
     zIndex: relativeHeight(frameRank(a.zIndex)),
     shapeKind: isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox',

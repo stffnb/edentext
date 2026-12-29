@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { dropHeight, keepAlign, keepPageX, odfWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepColumnX, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -435,8 +435,12 @@ function applyInlineVAlign(el: Element, attrs: Record<string, unknown>, gp: Prop
 // The words the file aligns the frame by, for a save that leaves it there (frameAlign.ts).
 function keepWords(gp: PropMap, attrs: Record<string, unknown>, ctx: Ctx): void {
   if (!attrs.wrap || attrs.wrap === 'inline' || attrs.anchorPage || attrs.wrapFromCarrier || ctx.cellWidthCm != null) return;
-  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) });
+  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) }, 'left', severalColumns(ctx));
 }
+// Outside of columns, in a zone and in a cell a frame's column is the text area.
+const columnCm = (textCm: number, cols: OdfColumns): number => (textCm - cols.gapCm * (cols.count - 1)) / cols.count;
+const severalColumns = (ctx: { sectionCols?: { count: number } | null; zone?: boolean; cellWidthCm?: number }): boolean =>
+  (ctx.sectionCols?.count ?? 1) > 1 && !ctx.zone && ctx.cellWidthCm == null;
 
 // A <draw:frame> whose text box is one table: the editor's floating table.
 function holdsOnlyTable(frame: Element): boolean {
@@ -477,7 +481,9 @@ function boxTextFlow(el: Element, ctx: Ctx, attrs: Record<string, unknown>): voi
 // Nothing floats a run-through picture to a side, so its alignment in the column
 // becomes the x that alignment gives, as the DOCX leg does for wrapNone.
 function pictureAlignX(frame: Element, attrs: Record<string, unknown>, gp: PropMap, ctx: Ctx): void {
-  throughAlignX(frame, attrs, gp, ctx.contentWidthCm);
+  const several = severalColumns(ctx), column = several && !gp['style:horizontal-rel']?.startsWith('page');
+  throughAlignX(frame, attrs, gp, column ? columnCm(ctx.contentWidthCm, ctx.sectionCols!) : ctx.contentWidthCm);
+  if (several && gp['style:horizontal-rel'] !== 'char') keepColumnX(attrs, column);
   keepWords(gp, attrs, ctx);
 }
 function throughAlignX(frame: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm: number): void {
@@ -513,7 +519,7 @@ function asCharGap(gp: PropMap): WrapGap | null {
   return wrapGapAttr(wrapGap({ top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left') }));
 }
 
-function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; cellWidthCm?: number; zone?: boolean; mirrored?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver }): void {
+function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, gp: PropMap, contentCm = 0, leftMarginCm = 0, heights?: { pageHeightCm: number; textHeightCm: number; cellWidthCm?: number; zone?: boolean; mirrored?: boolean; wrapSmall?: boolean; rightMarginCm?: number; resolver?: StyleResolver; sectionCols?: OdfColumns | null }): void {
   const deg = frameRotationDeg(el);
   if (deg) attrs.rotation = deg;
   const anchor = el.getAttributeNS(NS.text, 'anchor-type');
@@ -556,11 +562,14 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const rawX = hpos === 'from-left' ? placedAt(el, 'x')
     : hpos === 'left' && pageX ? 0 : null;
   let x = rawX == null ? null : rawX - pageX;
+  // In a section of several columns the paragraph's area is one column.
+  const inColumn = !!heights && severalColumns(heights) && (!hrel || /^(paragraph|frame)/.test(hrel));
+  const areaCm = inColumn ? columnCm(contentCm, heights!.sectionCols!) : contentCm;
   // In a right-to-left paragraph LibreOffice counts that x from the right edge (probed);
   // the editor keeps it from the left, as DOCX does.
   if (x != null && hpos === 'from-left' && hrel !== 'char' && hrel !== 'page-start-margin' && anchorRtl(el, heights?.resolver)) {
     const w = lengthToCm(el.getAttributeNS(NS.svg, 'width')) ?? 0;
-    x = contentCm - (hrel === 'page' ? rawX! - (heights?.rightMarginCm ?? 0) : rawX!) - w;
+    x = areaCm - (hrel === 'page' ? rawX! - (heights?.rightMarginCm ?? 0) : rawX!) - w;
   }
   // Aligned to the page or a margin strip it stands at the x that gives in any mode; a float
   // has no middle either, so one centred keeps its x.
@@ -570,12 +579,13 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const band = inCell ? undefined : ({ page: [-leftMarginCm, end], 'page-start-margin': [-leftMarginCm, 0], 'page-end-margin': [contentCm, end] } as Record<string, number[]>)[hrel ?? ''];
   const floats = attrs.wrap === 'left' || attrs.wrap === 'right';
   if (x == null && share != null && width != null && contentCm > 0 && (band || (floats && share === 0.5))) {
-    const [from, to] = band ?? [0, contentCm];
+    const [from, to] = band ?? [0, areaCm];
     x = from + (to - from - width) * share;
   }
   if (x != null && attrs.wrap) attrs.wrapOffset = Math.round(x * 100) / 100;
   // Counted from the sheet, it stays so where the text edge differs between its pages.
   if (hpos === 'from-left' && hrel === 'page' && x === rawX! - pageX && attrs.wrap && !inCell && (heights?.zone || heights?.mirrored)) keepPageX(attrs, 'page', rawX!);
+  if (heights && severalColumns(heights) && hrel !== 'char' && anchor !== 'page') keepColumnX(attrs, inColumn);
   // Where the file names no side (parallel/dynamic), the text takes whichever side of
   // the frame has room: a frame set past the middle of the column is a float on the
   // right, not one on the left pushed there — which the browser drops below instead.

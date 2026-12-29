@@ -286,6 +286,17 @@ it('keeps an x counted from the sheet in body and footer of mirrored margins', a
   expect(places(await docx(read))).toEqual(Array(6).fill('margin 8'));
 });
 
+// Between columns an x counts from the frame's column or from the text area: both formats keep which.
+it.each(['wrapNone', 'wrapSquare wrapText="bothSides"'])('keeps what an x counts from in a section of columns (%s)', async (wrap) => {
+  const refs: [string, string][] = [['column', '360000'], ['margin', '720000'], ['column', 'right'], ['margin', 'left'], ['margin', 'right']];
+  const anchor = ([from, pos]: [string, string], i: number) => `<w:p><w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" behindDoc="0" layoutInCell="1" allowOverlap="1"><wp:positionH relativeFrom="${from}">${/\d/.test(pos) ? `<wp:posOffset>${pos}</wp:posOffset>` : `<wp:align>${pos}</wp:align>`}</wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>360000</wp:posOffset></wp:positionV><wp:extent cx="1080000" cy="360000"/><wp:${wrap}/><wp:docPr id="${i + 1}" name="B"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>B</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>`;
+  const read = importDocx(docxOf(`${refs.map(anchor).join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418"/><w:cols w:num="2" w:space="708"/></w:sectPr>`)) as N;
+  const said = async (d: N) => [...strFromU8(unzipSync(await buildDocx(d.content, d.margins))['word/document.xml'])
+    .matchAll(/<wp:positionH relativeFrom="(\w+)"><wp:(?:posOffset|align)>(-?\w+)/g)].map((m) => [m[1], m[2]]);
+  expect(await said(read)).toEqual(refs);
+  expect(await said(importOdt(await buildOdt(read.content, read.margins)))).toEqual(refs);
+});
+
 // Text that follows a frame's outline: wp:wrapTight and wrapThrough, ODF's style:wrap-contour.
 describe('a frame with text along its outline', () => {
   const ring = [[10800, 0], [0, 10800], [10800, 21600], [21600, 10800], [10800, 0]];

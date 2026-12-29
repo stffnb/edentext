@@ -4,7 +4,7 @@ import { tiptapToOdt, type TiptapNode, type TiptapMark, type TextFormatting, typ
 import { clockTime } from '../utils/changeTime';
 import { clampColumnCount, COLUMN_RULE_PT, sameColumns } from '../editor/extensions/columns';
 import { cmToTwips, columnWidthsAttr, columnWidthsFor, TEXT_TOLERANCE_TWIPS, twipsToCm, type ColumnWidths } from '../utils/columnWidths';
-import { odfAlign, pageXOf } from '../utils/frameAlign';
+import { odfAlign, pageXOf, xInColumn } from '../utils/frameAlign';
 import { strFromU8, strToU8 } from 'fflate';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
@@ -1876,16 +1876,22 @@ function stampLang(node: TiptapNode): TiptapNode {
 
 // A right-to-left paragraph's frame x counts from the column's right edge in ODF, where
 // LibreOffice reads it (probed); the editor keeps it from the left, as DOCX does.
-function startRelativeFrames(node: TiptapNode, columnCm: number): TiptapNode {
+// Between columns the frame also says which area its x counts from (`xRel`).
+function startRelativeFrames(node: TiptapNode, textCm: number, cols: ColumnsExport | null = null): TiptapNode {
   if (!node.content?.length) return node;
   const block = node.type === 'paragraph' || node.type === 'heading';
   const rtl = block && (node.attrs?.dir === 'rtl' || (node.attrs?.dir !== 'ltr' && exportPageRtl));
-  const content = node.content.map((c) => {
+  const within = node.type === 'columns' && Number(node.attrs?.count) > 1 ? columnsDescriptor(node)
+    : /^(tableCell|tableHeader|textBox)$/.test(node.type ?? '') ? null : cols;
+  const content = node.content.map((child) => {
+    const several = !!within && (child.type === 'image' || child.type === 'textBox') && !!child.attrs?.wrap && child.attrs.wrap !== 'inline' && !child.attrs.anchorPage && child.attrs.wrapFromCarrier !== true;
+    const inColumn = several && xInColumn(child.attrs), c = several ? { ...child, attrs: { ...child.attrs, xRel: inColumn ? 'paragraph' : 'page-content' } } : child;
+    const columnCm = inColumn ? (textCm - within!.gapCm * (within!.count - 1)) / within!.count : textCm;
     const a = c.attrs;
     if (!rtl || (c.type !== 'image' && c.type !== 'textBox') || typeof a?.wrapOffset !== 'number' || !a.wrap || a.wrap === 'inline'
-      || a.wrapFromCarrier === true || a.anchorPage) return startRelativeFrames(c, columnCm);
+      || a.wrapFromCarrier === true || a.anchorPage) return startRelativeFrames(c, textCm, within);
     const w = typeof a.width === 'number' && a.width > 0 ? a.width : c.type === 'textBox' ? 280 : 0;
-    return startRelativeFrames({ ...c, attrs: { ...a, wrapOffset: columnCm - a.wrapOffset - (w * 2.54) / 96 } }, columnCm);
+    return startRelativeFrames({ ...c, attrs: { ...a, wrapOffset: columnCm - a.wrapOffset - (w * 2.54) / 96 } }, textCm, within);
   });
   return { ...node, content };
 }
@@ -6794,19 +6800,24 @@ const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFrom
   + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody) ? ' style:flow-with-text="true"' : '');
 // A frame still where its file aligned it keeps those words, not the offsets they came to
 // (frameAlign.ts); in a cell the page is the cell, so there it keeps the offsets.
-type OdfWords = { h?: string | null; v?: string | null; x?: number };
+type OdfWords = { h?: string | null; v?: string | null; x?: number; rel?: string | null };
 let exportLefts: number[] = [];
 // So does an x counted from the sheet, also of a frame whose words do not hold (turned, a line).
 const odfWords = (a: TiptapNode['attrs'], aligned = true): OdfWords => {
   if (!a?.wrap || a.wrap === 'inline' || typeof a.anchorPage === 'number') return {};
   const x = pageXOf(a, exportLefts);
   if (x) return { h: ' style:horizontal-pos="from-left" style:horizontal-rel="page"', v: aligned ? odfAlign('v', a) : null, x: Math.round(x.cm * 1000) / 1000 };
-  return aligned ? { h: odfAlign('h', a), v: odfAlign('v', a) } : {};
+  const rel = typeof a.xRel === 'string' ? a.xRel : null;
+  return aligned ? { h: odfAlign('h', a), v: odfAlign('v', a), rel } : { rel };
 };
 const wordedX = (f: { inCell?: boolean; words: OdfWords; wrapOffsetCm: number | null }) => (worded('h', f) ? f.words.x ?? null : f.wrapOffsetCm);
 const worded = (axis: 'h' | 'v', f: { inCell?: boolean; words: OdfWords }) => (f.inCell ? null : f.words[axis]);
+// The area an x counts from between columns; one set flush at its text keeps the paragraph's.
+const areaRel = (style: string, rel: string): string => (rel === 'paragraph' && !/horizontal-pos="from-left"/.test(style) ? style
+  : style.replace(/style:horizontal-rel="[^"]*"/, `style:horizontal-rel="${rel}"`));
 const asWorded = (style: string, f: { inCell?: boolean; words: OdfWords }): string =>
   ([['h', 'horizontal'], ['v', 'vertical']] as const).reduce((s, [axis, name]) => {
+    if (axis === 'h' && f.words.rel && !worded(axis, f)) return areaRel(s, f.words.rel);
     const word = worded(axis, f);
     return word ? s.replace(new RegExp(` ?style:${name}-(pos|rel)="[^"]*"`, 'g'), '').replace('<style:graphic-properties', `$&${word}`) : s;
   }, style);

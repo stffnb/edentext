@@ -22,7 +22,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
+import { bandInColumn, drawnColumn, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
@@ -32,7 +32,7 @@ import { isPlaceholderImage, keptPictureFor } from '../../import/imageFormats';
 import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
-import { frameAlignAttr, fromSheet, shareAbove } from '../../utils/frameAlign';
+import { frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
@@ -375,6 +375,22 @@ export function restackFrame(state: EditorState, dispatch: ((tr: Transaction) =>
 }
 
 // A frame leaving run-through, or its page, takes no page place along.
+// What a frame's x counts from by its file (frameAlign.ts): the sheet, or in a section of columns
+// its column or the text area. A drag goes on from the place it shows, by its offsets alone.
+export function markX(d: HTMLElement, a: Record<string, unknown>, dragged: boolean): void {
+  if (!dragged && fromSheet(a)) d.dataset.sheetX = ''; else delete d.dataset.sheetX;
+  if (d.dataset.bandX != null) d.style.position = d.style.left = '';
+  for (const k of ['xFrom', 'xShare', 'xShift', 'xSides', 'bandX']) delete d.dataset[k];
+  const note = dragged ? null : xNote(a), free = a.wrap === 'through';
+  if (!note || (note.column ? !free : free && note.share == null)) return;
+  d.dataset.xFrom = note.column ? 'column' : 'text';
+  if (note.share != null) d.dataset.xShare = String(note.share);
+  if (a.wrapSide) d.dataset.xSides = '';
+  if (a.wrap !== 'topBottom' || typeof a.wrapOffset !== 'number' || a.wrapAlign) return;
+  d.dataset.bandX = String(cmToPx(a.wrapOffset));
+  requestAnimationFrame(() => bandInColumn(d));
+}
+
 export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
@@ -486,7 +502,7 @@ export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: 
   const by = cropShift(a, cropOf(a.crop) ?? none, c1 ?? none, w1, h1, !free && (a.wrap === 'left' || a.wrap === 'right'));
   const cm = (v: number, px: number) => Math.round((v + (px * 2.54) / 96) * 1000) / 1000;
   const out: { wrapOffset?: number; wrapOffsetY?: number } = {};
-  if (typeof a.wrapOffset === 'number' && !(a.wrap === 'topBottom' && a.wrapAlign)) out.wrapOffset = cm(a.wrapOffset, by.x);
+  if (typeof a.wrapOffset === 'number' && !(a.wrap === 'topBottom' && a.wrapAlign)) out.wrapOffset = cm(by.x ? shownX(el, a.wrapOffset) : a.wrapOffset, by.x);
   else if (a.wrap === 'through' || page) out.wrapOffset = cm(x0 ?? freeDragX(view, el, a.wrapOffset), by.x);
   if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody || a.wrap === 'through' || page) {
     out.wrapOffsetY = cm(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, by.y);
@@ -589,6 +605,9 @@ export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSp
   return moveFrames(view, tr, free, arrangeMoves(boxes, how).map((m) => ({ dx: cm(m.dx), dy: cm(m.dy) })));
 }
 
+// A frame's x where its layout moved it off its offset (px in `xShift`: floatInColumn, xFromColumn).
+const shownX = (el: HTMLElement, x: number): number => (Number(el.dataset.xShift) ? Math.round((x + (Number(el.dataset.xShift) * 2.54) / 96) * 1000) / 1000 : x);
+
 // How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView).
 export const liftCm = (el: HTMLElement): number => Number(el.dataset.lift) || 0;
 
@@ -602,10 +621,10 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
   const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
   const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
-  const room = cm(Math.max(0, frameRoomPx(el) - w));
+  const room = cm(Math.max(0, ((free ? null : drawnColumn(view, el)?.width) ?? frameRoomPx(el)) - w));
   const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY - liftCm(el) : null;
   if (free) return { x: freeDragX(view, el, a.wrapOffset), y: set ?? 0, room, free };
-  const x = typeof a.wrapOffset === 'number' ? a.wrapOffset : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
+  const x = typeof a.wrapOffset === 'number' ? shownX(el, a.wrapOffset) : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
   const paged = countsFromPage(el, a);
   // Where its place on the page is out of reach (text above it, the sheet's end), the one it shows at.
   const y = set != null && !paged ? set : shownFloatY(view, el, !paged ? 'paragraph' : a.wrapFromPage ? 'page' : 'margin');
@@ -1737,7 +1756,7 @@ export class ImageView {
     this.rotor.style.top = '';
     clearPagePlace(d);
     const a = this.node.attrs;
-    if (!this.dragBy && fromSheet(a)) d.dataset.sheetX = ''; else delete d.dataset.sheetX;
+    markX(d, a, !!this.dragBy);
     if (typeof a.anchorPage === 'number' && a.anchorPage > 0) {
       this.applyPageAnchor(a.anchorPage);
       return;

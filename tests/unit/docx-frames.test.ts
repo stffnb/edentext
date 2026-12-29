@@ -700,7 +700,8 @@ describe('paragraph frames', () => {
   });
 });
 
-// `margin` is the page's text area, whichever column the paragraph stands in.
+// `margin` is the page's text area, whichever column the paragraph stands in; an x the text
+// runs through counts from there.
 describe('a frame in a section in columns', () => {
   const frames = [{ type: 'image', attrs: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 50, height: 50 } },
     { type: 'textBox', attrs: { width: 80, height: 40 }, content: [{ type: 'paragraph' }] }];
@@ -710,7 +711,6 @@ describe('a frame in a section in columns', () => {
   }));
   it.each([['column', (p: unknown) => ({ type: 'columns', attrs: { count: 2 }, content: [p] })], ['margin', (p: unknown) => p]])('is placed from the %s', async (want, body) => {
     const found = (await Promise.all(across(body))).flatMap((bytes) => [...strFromU8(unzipSync(bytes)['word/document.xml']).matchAll(/<wp:positionH relativeFrom="(\w+)"/g)].map((m) => m[1]));
-    expect(found.length).toBe(12);
-    expect(new Set(found)).toEqual(new Set([want]));
+    expect(found).toEqual([...Array(10).fill(want), 'margin', 'margin']);
   });
 });

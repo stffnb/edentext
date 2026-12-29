@@ -27,16 +27,17 @@ function placeKey(axis: Axis, a: NonNullable<Attrs>): string {
 }
 
 /** Notes the file's words on a frame whose place is read, but for what the place says itself:
- *  in the text's width its wrap or alignment, `plain` where it has neither. */
-export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left'): void {
+ *  in the text's width its wrap or alignment, `plain` where it has neither. Of several
+ *  columns that width is not the frame's own, so there the words are kept. */
+export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left', inColumns = false): void {
   const out: Partial<Record<Axis, Kept>> = {};
   const said = typeof attrs.wrapOffset === 'number' ? null : /^(left|right)$/.test(String(attrs.wrap)) ? attrs.wrap : attrs.wrapAlign ?? plain;
   for (const axis of ['h', 'v'] as const) {
     const w = words[axis];
-    if (axis === 'h' && w?.[0] === 'margin' && w[1] === said) continue;
+    if (axis === 'h' && !inColumns && w?.[0] === 'margin' && w[1] === said) continue;
     if (w && FROM[axis].test(w[0]) && ALIGN[axis].test(w[1])) out[axis] = { from: w[0], align: w[1], at: placeKey(axis, attrs) };
   }
-  if (out.h || out.v) attrs.frameAlign = out;
+  if (out.h || out.v) attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), ...out };
 }
 
 /** The kept words of an axis, unless the frame was placed anew since. */
@@ -70,6 +71,7 @@ export function dropHeight(attrs: Record<string, unknown>, size = attrs.height):
 }
 
 const PAGE_LEFT = /^(page|leftMargin)$/;
+const X_FROM = /^(page|leftMargin|margin|column)$/;
 const xKey = (a: NonNullable<Attrs>): string => ['wrapOffset', 'wrapFromCarrier', 'anchorPage'].map((n) => a[n] || (a[n] === 0 ? 0 : '')).join('|');
 
 /** Notes an x the file counts from the sheet's left edge, where wrapOffset counts from the
@@ -78,18 +80,43 @@ export function keepPageX(attrs: Record<string, unknown>, from: string, cm: numb
   if (typeof attrs.wrapOffset === 'number' && !attrs.wrapAlign && PAGE_LEFT.test(from)) attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), x: { from, cm, at: xKey(attrs) } };
 }
 
+/** Notes what an x read in a section of several columns counts from, where that is not what a
+ *  plain wrapOffset does: from its column for a wrapped frame, from the text area for one the
+ *  text runs through. */
+export function keepColumnX(attrs: Record<string, unknown>, column: boolean): void {
+  if (typeof attrs.wrapOffset !== 'number' || attrs.wrapFromCarrier || column === (attrs.wrap !== 'through')) return;
+  const kept = asFrameAlign(attrs.frameAlign);
+  if (!kept?.x) attrs.frameAlign = { ...kept, x: { from: column ? 'column' : 'margin', cm: attrs.wrapOffset, at: xKey(attrs) } };
+}
+
+/** What the frame's x counts from by its file: the column its anchor stands in, or the text
+ *  area whatever its columns; `share` where a word sets it across that. Null without a note. */
+export function xNote(attrs: Attrs): { column: boolean; share: number | null } | null {
+  if (!attrs || !attrs.wrap || attrs.wrap === 'inline' || typeof attrs.anchorPage === 'number' || attrs.wrapFromCarrier === true) return null;
+  const word = alignOf('h', attrs), x = asFrameAlign(attrs.frameAlign)?.x;
+  if (word && word[0] !== 'character') {
+    const share = /^(margin|column)$/.test(word[0]) ? (word[1] === 'center' ? 0.5 : /^(right|outside)$/.test(word[1]) ? 1 : 0) : null;
+    return { column: word[0] === 'column', share };
+  }
+  return x && !attrs.wrapAlign && x.at === xKey(attrs) ? { column: x.from === 'column', share: null } : null;
+}
+
+/** Whether the frame's x counts from its column rather than from the text area. */
+export const xInColumn = (attrs: Attrs): boolean => xNote(attrs)?.column ?? (attrs?.wrap !== 'through'
+  || (typeof attrs.wrapOffset !== 'number' && !attrs.wrapAlign && attrs.wrapFromPage !== true && attrs.wrapFromBody !== true));
+
 /** The kept x and what it counts from, unless the frame was moved since or no section has
  *  the left margin (`lefts`, cm) it was read with. */
 export function pageXOf(attrs: Attrs, lefts: readonly number[]): { from: string; cm: number } | null {
   const x = asFrameAlign(attrs?.frameAlign)?.x;
-  if (!x || attrs!.wrapAlign || x.at !== xKey(attrs!)) return null;
+  if (!x || !PAGE_LEFT.test(x.from) || attrs!.wrapAlign || x.at !== xKey(attrs!)) return null;
   const left = x.cm - (attrs!.wrapOffset as number);
   return lefts.some((l) => Math.abs(l - left) < 0.02) ? { from: x.from, cm: x.cm } : null;
 }
 
 /** Whether the frame stands where its file set it on the sheet, whatever the page's margins. */
 export const fromSheet = (attrs: Attrs): boolean =>
-  !!attrs && attrs.wrap !== 'inline' && (alignOf('h', attrs)?.[0] === 'page' || asFrameAlign(attrs.frameAlign)?.x?.at === xKey(attrs));
+  !!attrs && attrs.wrap !== 'inline' && (alignOf('h', attrs)?.[0] === 'page' || (PAGE_LEFT.test(asFrameAlign(attrs.frameAlign)?.x?.from ?? '') && asFrameAlign(attrs.frameAlign)!.x!.at === xKey(attrs)));
 
 const ODF_REL: Record<Axis, Record<string, string>> = {
   h: { page: 'page', margin: 'page-content', column: 'paragraph', leftMargin: 'page-start-margin', rightMargin: 'page-end-margin' },
@@ -114,7 +141,7 @@ export function asFrameAlign(v: unknown): FrameAlign | null {
   if (!v || typeof v !== 'object') return null;
   const out: FrameAlign = {};
   const x = (v as FrameAlign).x;
-  if (typeof x?.cm === 'number' && Number.isFinite(x.cm) && PAGE_LEFT.test(String(x.from)) && typeof x.at === 'string') out.x = { from: x.from, cm: x.cm, at: x.at };
+  if (typeof x?.cm === 'number' && Number.isFinite(x.cm) && X_FROM.test(String(x.from)) && typeof x.at === 'string') out.x = { from: x.from, cm: x.cm, at: x.at };
   for (const axis of ['h', 'v'] as const) {
     const k = (v as Record<string, Partial<Kept> | undefined>)[axis];
     if (typeof k?.from === 'string' && typeof k.align === 'string' && typeof k.at === 'string'

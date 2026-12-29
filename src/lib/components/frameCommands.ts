@@ -6,7 +6,7 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
-import { isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { freeDragX, isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
@@ -416,7 +416,9 @@ function keepInPlace(editor: Editor | null, view: EditorView, pos: number, attrs
     const dx = was.x - now.x, dy = was.y - now.y;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     const picked = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
-    const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: cm(a.wrapOffset, dx), wrapOffsetY: cm(a.wrapOffsetY, dy) });
+    const el = view.nodeDOM(pos) as HTMLElement, noted = el.dataset.xFrom != null;
+    const x = noted && Math.abs(dx) < 1 ? a.wrapOffset : cm(noted ? freeDragX(view, el, a.wrapOffset) : a.wrapOffset, dx);
+    const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: x, wrapOffsetY: cm(a.wrapOffsetY, dy) });
     view.dispatch(picked ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr);
   });
 }

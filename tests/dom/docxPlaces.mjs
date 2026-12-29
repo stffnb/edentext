@@ -59,6 +59,16 @@ const pageBand = (y, high) => '<w:r><w:drawing><wp:anchor xmlns:wp="http://schem
   + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="Strip"/><pic:cNvPicPr/></pic:nvPicPr>'
   + `<pic:blipFill><a:blip xmlns:r="${REL}" r:embed="rPic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5400000" cy="${high * 36000}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
 
+// A box 30 mm wide, 7 mm below its paragraph's top, `pos` mm or a word across from `from`.
+const placedBox = (id, t, wrap, from, pos) => wideBox(id, t, 7, 'left').replace(/<wp:positionH.*?<\/wp:positionH>/, `<wp:positionH relativeFrom="${from}">${typeof pos === 'number' ? `<wp:posOffset>${pos * 36000}</wp:posOffset>` : `<wp:align>${pos}</wp:align>`}</wp:positionH>`)
+  .replace('cx="5760000" cy="1080000"', 'cx="1080000" cy="360000"').replace(/<wp:wrapSquare[^>]*>/, wrap === 'none' ? '<wp:wrapNone/>' : '$&');
+// Two columns of 73.75 mm, at 25 and 111.25: word, wrap, column of the anchor, reference, x and
+// where it stands. A wrapped frame set into the other column stays at its own one's nearer edge.
+const IN_COLUMNS = [['Nm1', 'none', 1, 'margin', 'right', 155], ['Sc1', 'square', 1, 'column', 10, 35], ['Sm1', 'square', 1, 'margin', 10, 35], ['Smid', 'square', 1, 'margin', 'center', 68.75], ['Sr1', 'square', 1, 'margin', 'right', 68.75],
+  ['Nc2', 'none', 2, 'column', 10, 121.25], ['Ncr', 'none', 2, 'column', 'right', 155], ['Nml', 'none', 2, 'margin', 'left', 25], ['Nmo', 'none', 2, 'margin', 100, 125],
+  ['Sc2', 'square', 2, 'column', 10, 121.25], ['Smo', 'square', 2, 'margin', 100, 125], ['Sm2', 'square', 2, 'margin', 10, 111.25], ['Sp2', 'square', 2, 'page', 40, 111.25], ['Spo', 'square', 2, 'page', 130, 130]];
+const inColumn = (col) => IN_COLUMNS.filter((c) => c[2] === col).map(([t, wrap, , from, pos], i) => p(placedBox(col * 20 + i, t, wrap, from, pos) + run(`at${t}`), '<w:spacing w:after="1000"/>')).join('');
+
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
   'a floating table over the whole line goes on over the page': {
@@ -188,6 +198,44 @@ export const CASES = {
       });
       check(got.lines && Math.abs(got.before) < 2 && got.after >= -1 && got.after < 8,
         `DOCX places: the leader runs from the last word of a wrapped entry to its number (${JSON.stringify(got)})`);
+    },
+  },
+  'a frame between columns counts its x from its column, the text area or the sheet, as its file says': {
+    docx: { body: inColumn(1) + p(`<w:r><w:br w:type="column"/></w:r>${run('Next')}`) + inColumn(2) + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('End')) },
+    at: { Next: [1, 111.25, null], ...Object.fromEntries(IN_COLUMNS.map(([t, , , , , x]) => [t, [1, x, null]])) },
+    then: async (page, check) => {
+      const words = IN_COLUMNS.map(([t]) => t), all = async () => (await page.evaluate(places, [words, []])).at;
+      const xs = async () => { await settle(page, true); const at = await all(); return words.map((w) => +at[w][1].toFixed(1)); };
+      const pick = (t) => page.evaluate((w) => {
+        const { editor } = document.querySelector('.tiptap');
+        let at = -1;
+        editor.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox' && n.textContent === w) at = pos; });
+        editor.chain().focus().setNodeSelection(at).run();
+      }, t);
+      const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.3);
+      const was = await xs(), bad = [];
+      // An arrow key moves each on from where it stands, and undo brings it back.
+      for (const [t, , , , , x] of IN_COLUMNS) {
+        const left = x > 150 || x === 68.75;
+        await pick(t);
+        await page.keyboard.press(left ? 'ArrowLeft' : 'ArrowRight');
+        const to = was.map((v, i) => v + (words[i] === t ? (left ? -1 : 1) : 0)), got = await xs();
+        if (!same(got, to)) bad.push(`${t} moved ${got}`);
+        await page.keyboard.press('ControlOrMeta+z');
+        const back = await xs();
+        if (!same(back, was)) bad.push(`${t} back ${back}`);
+      }
+      check(!bad.length, `DOCX places: the arrow keys and undo move a frame between columns from where it stands${bad.length ? ` (${bad.join('; ')} for ${was})` : ''}`);
+      // Without the column break the first paragraphs of the second column end the first one.
+      await page.evaluate(() => {
+        const { editor } = document.querySelector('.tiptap'), { doc, tr } = editor.state, cut = [];
+        doc.descendants((n, pos) => { if (n.isTextblock && /^at(Sm1|Smid|Sr1)|(Sm1|Smid|Sr1)at/.test(n.textContent)) cut.push([pos, pos + n.nodeSize]); else if (n.attrs.breakBefore === 'column') tr.setNodeAttribute(pos, 'breakBefore', null); });
+        for (const [from, to] of cut.reverse()) tr.delete(from, to);
+        editor.view.dispatch(tr);
+      });
+      await settle(page, true);
+      const moved = await all();
+      check(Math.abs(moved.Nc2?.[1] - 35) < 0.6, `DOCX places: a frame whose anchor goes to the other column goes with it (${moved.Nc2?.map((v) => v.toFixed(1))})`);
     },
   },
   'an index in two columns longer than its page': {

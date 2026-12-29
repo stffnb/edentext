@@ -18,9 +18,9 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { markHiddenText } from './boxOverflow';
-import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
+import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { typingMoves } from '../typingMoves';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
@@ -1453,7 +1453,7 @@ class TextBoxView {
     delete d.dataset.gapTop;
     this.rotor.style.left = '';
     clearPagePlace(d);
-    if (!this.dragBy && fromSheet(this.node.attrs)) d.dataset.sheetX = ''; else delete d.dataset.sheetX;
+    markX(d, this.node.attrs, !!this.dragBy);
     const edge = a.wrap === 'right' || (a.wrap !== 'left' && a.wrapAlign === 'right') ? 'right' : a.wrap !== 'left' && a.wrapAlign === 'center' ? 'center' : 'left';
     if (a.wrap !== 'through' && this.pastZone()) {
       applyRunThrough(d, this.offX(), this.offY(), true, a.wrapFromPage, a.wrapFromBody, a.zIndex);
