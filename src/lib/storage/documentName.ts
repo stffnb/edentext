@@ -49,7 +49,8 @@ export function deriveFilename(doc: Json | PmNode): string {
   return `${slug(heading) || 'document'}.odt`;
 }
 
-const slug = (line: string) => line.slice(0, 50).replace(/[^a-zA-Z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
+// Letters and digits of any script; cut between characters, not within one.
+const slug = (line: string) => [...line.normalize('NFC')].slice(0, 50).join('').replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
 
 // Strip filesystem-illegal characters; keep spaces so user-typed titles read
 // naturally (unlike the heading slug, which hyphenates).

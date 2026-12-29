@@ -30,7 +30,9 @@ describe('deriveFilename', () => {
   });
 
   it('strips disallowed characters and collapses whitespace', () => {
-    expect(deriveFilename(doc(heading('Hä?llo / World!')))).toBe('Hllo-World.odt');
+    expect(deriveFilename(doc(heading('Hä?llo / World!')))).toBe('Hällo-World.odt');
+    expect(deriveFilename(doc(heading('年度报告 2026')))).toBe('年度报告-2026.odt');
+    expect(deriveFilename(doc(heading('हिन्दी')))).toBe('हिन्दी.odt');
   });
 
   it('truncates to 50 characters before sanitizing', () => {
