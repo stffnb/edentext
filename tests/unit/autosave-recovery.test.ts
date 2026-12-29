@@ -91,7 +91,7 @@ describe('a document that cannot be loaded falls back on a kept version', () => 
     // First question: another try, declined. Second: the kept version, taken.
     let asked = 0;
     vi.stubGlobal('confirm', () => asked++ > 0);
-    expect(await loadDocument()).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] });
+    expect(await loadDocument()).toMatchObject({ type: 'doc', content: [{ type: 'paragraph' }] });
     expect(asked).toBe(2);
     // The parked document stays where it was, and the version starts under the flag.
     expect(localStorage.getItem('edentext-doc-broken')).toBe('{"type":"doc"}');

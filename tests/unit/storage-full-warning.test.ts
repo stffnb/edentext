@@ -186,7 +186,7 @@ describe('a storage that refuses every write', () => {
       const got = await inNewTab(on);
       expect([got.text, got.header]).toEqual([shown.doc, shown.header]);
       expect(confirm).toHaveBeenCalledTimes(1);
-      expect(got.versions).toEqual([other]);
+      expect(got.versions).toMatchObject([other]);
     }
     room();
     if (on) await restart(true);

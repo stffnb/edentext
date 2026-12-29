@@ -98,6 +98,7 @@ export const shelveUnstored = (stored?: () => Promise<object | null>): Promise<u
  * Take one, at most every EVERY_MS unless `now` asks for it, and thin the older ones
  * (`versionsToKeep`). Both are one transaction: a version the storage has no room for costs
  * none of the others, but the oldest beyond MIN_KEEP, one by one until it fits. False when it did not.
+ * It names the version that wrote it, this one unless `json` says (`isNewerApp`).
  */
 export async function keepSnapshot(json: object, weigh: () => number = () => 0, now = false): Promise<boolean> {
   const at = Date.now();
@@ -110,7 +111,7 @@ export async function keepSnapshot(json: object, weigh: () => number = () => 0, 
       try {
         await idbWrite(db, STORE, (s) => {
           for (const old of all) if (!keep.includes(old)) s.delete(old);
-          s.put(json, at);
+          s.put({ app: __APP_VERSION__, ...json }, at);
         });
         return true;
       } catch (err) {

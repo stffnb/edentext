@@ -19,6 +19,13 @@ const BOOT_KEY = docKey('edentext-doc-loading');
 // Where such a document is parked instead of being loaded, so nothing is lost and
 // it can still be pulled out of the browser's storage.
 const BROKEN_KEY = docKey('edentext-doc-broken');
+// The version whose schema the stored document follows: what a newer one stored may hold
+// attributes this one would drop (newerContent.ts).
+const APP_KEY = docKey('edentext-doc-app');
+export const writtenBy = (): string | null => docDisk.getItem(APP_KEY);
+export function markWritten(): void {
+  if (writtenBy() !== __APP_VERSION__) try { docDisk.setItem(APP_KEY, __APP_VERSION__); } catch { /* no room: at the next write */ }
+}
 const DEBOUNCE_MS = 1000;
 
 let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -218,6 +225,7 @@ function store(json: object, warn = true): boolean {
     if (warn) warnStorageFull(STORAGE_KEY, err);
     return false;
   }
+  markWritten();
   retryUnkept();
   caughtUp();
   return true;
@@ -302,7 +310,7 @@ export async function keepStoredVersion(raw: string | null, parts: Parts): Promi
   try {
     const doc = JSON.parse(raw ?? '{"type":"doc"}') as object;
     await restoreImages(doc);
-    return await keepSnapshot({ ...doc, parts: await wholeParts(parts) }, () => raw?.length ?? 0, true);
+    return await keepSnapshot({ app: writtenBy() ?? undefined, ...doc, parts: await wholeParts(parts) }, () => raw?.length ?? 0, true);
   } catch { return false; }
 }
 /** Its last resort: where a document that blocked the start goes. */

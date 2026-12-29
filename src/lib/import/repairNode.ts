@@ -21,6 +21,17 @@ export function unknownPart(json: unknown, schema: Schema, depth = 0): string | 
   return null;
 }
 
+/** Whether a node or mark the schema knows has a set attribute it does not know. Only a newer
+ *  version's document may be asked: an older one also holds attributes since dropped or renamed. */
+export function hasUnknownAttrs(json: unknown, schema: Schema): boolean {
+  if (!isObject(json)) return false;
+  const own = (n: Record<string, unknown>, spec: { attrs?: object } | undefined) =>
+    !!spec && isObject(n.attrs) && Object.entries(n.attrs).some(([k, v]) => v != null && v !== false && v !== '' && !Object.hasOwn(spec.attrs ?? {}, k));
+  return own(json, schema.nodes[String(json.type)]?.spec)
+    || (Array.isArray(json.marks) && json.marks.some((m) => isObject(m) && own(m, schema.marks[String(m.type)]?.spec)))
+    || (Array.isArray(json.content) && json.content.some((c) => hasUnknownAttrs(c, schema)));
+}
+
 /** What the schema knows of `nodes`: an unknown node leaves its content, or the text it names,
  *  an unknown mark goes. `attrs` passes each node's attributes on. */
 export function knownNodes(nodes: unknown, schema: Schema, attrs = (a: Record<string, unknown>) => a, depth = 0): JSONContent[] {

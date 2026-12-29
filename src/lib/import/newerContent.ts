@@ -5,13 +5,13 @@ import type { Schema } from '@tiptap/pm/model';
 import { extensions } from '../editor/extensions';
 import { featureOn } from '../features';
 import { t } from '../i18n/i18n.svelte';
-import { BROKEN_KEY, askBeforeLoading, keepStoredVersion, replaceStoredText, setTextAside, storedText, withoutDefaults } from '../storage/autosave';
+import { BROKEN_KEY, askBeforeLoading, keepStoredVersion, markWritten, replaceStoredText, setTextAside, storedText, withoutDefaults, writtenBy } from '../storage/autosave';
 import { NOT_COPIED, docKey, docStore, documentEntries, keepAsNewDocument, loadRetention, volatile } from '../storage/docScope';
 import { keepEmbeddedFonts, loadEmbeddedFonts } from '../storage/embeddedFontStore';
 import { HF_ZONE_KEYS, type HfSet } from '../storage/headerFooter';
 import { keepSnapshot } from '../storage/snapshots';
 import { schemaOfZones } from './repairContent';
-import { readablePart } from './repairNode';
+import { hasUnknownAttrs, readablePart } from './repairNode';
 
 // A stored document can hold nodes and marks of a newer version (a rolled-back server, an
 // older desktop app). It opens without them, the whole one kept aside.
@@ -19,6 +19,13 @@ import { readablePart } from './repairNode';
 const ZONES = ['header', 'footer', 'header-first', 'footer-first', 'header-even', 'footer-even'].map((z) => `edentext-${z}`);
 const SECTIONS = 'edentext-hf-sections';
 type Kept = 'recent' | 'version' | 'broken' | null;
+
+/** Whether `app` is a later version than this one; builds of one version have no order. */
+export function isNewerApp(app: unknown): boolean {
+  const [a, b] = [app, __APP_VERSION__].map((v) => /^(\d+)\.(\d+)\.(\d+)/.exec(String(v))?.slice(1).map(Number));
+  const i = a && b ? a.findIndex((n, at) => n !== b[at]) : -1;
+  return i >= 0 && a![i] > b![i];
+}
 
 const parsed = <T>(raw: string | null): T | null => { try { return JSON.parse(raw ?? 'null') as T | null; } catch { return null; } };
 
@@ -72,7 +79,11 @@ export async function settleNewerContent(): Promise<void> {
     return out;
   }) : [];
   if (changed) parts.push([SECTIONS, sections]);
-  if (!text && !parts.length) return;
+  // An attribute counts where a newer version wrote the document, and any the body knows is known.
+  const unknown = isNewerApp(writtenBy()) && (hasUnknownAttrs(stored, schema)
+    || ZONES.some((name) => hasUnknownAttrs(parsed(docStore.getItem(docKey(name))), schema))
+    || (Array.isArray(sets) && sets.some((set) => HF_ZONE_KEYS.some((k) => hasUnknownAttrs(set?.[k], schema)))));
+  if (!text && !parts.length && !unknown) return raw === null ? undefined : markWritten();
   const kept = await keepWhole(raw);
   // Not kept anywhere, it stays as stored until the user changes it.
   if (kept) {
@@ -81,6 +92,7 @@ export async function settleNewerContent(): Promise<void> {
       else docStore.removeItem(docKey(name));
     }
     if (text) try { replaceStoredText(withoutDefaults(text, schema)); } catch { /* no room: read again at the next start */ }
+    markWritten();
   }
   tellNewerContent(kept);
 }
@@ -89,6 +101,6 @@ export async function settleNewerContent(): Promise<void> {
  *  it; false where nothing is left. `listed`: it stays among the versions as it is. */
 export async function readableDocument(doc: JSONContent, schema: Schema, listed = false): Promise<JSONContent | false> {
   const part = readablePart(doc, schema);
-  if (part) tellNewerContent(listed || await keepSnapshot(doc, () => JSON.stringify(doc).length, true) ? 'version' : null);
+  if (part || (isNewerApp((doc as { app?: string }).app) && hasUnknownAttrs(doc, schema))) tellNewerContent(listed || await keepSnapshot(doc, () => JSON.stringify(doc).length, true) ? 'version' : null);
   return part ?? doc;
 }

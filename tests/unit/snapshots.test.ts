@@ -25,7 +25,7 @@ describe('the autosave keeps a few earlier versions', () => {
     }
     expect(await listSnapshots()).toEqual([at(18), at(12), at(0)]);
     expect(idb.data.size).toBe(3);
-    expect(await readSnapshot(at(12))).toEqual({ type: 'doc', v: 12 });
+    expect(await readSnapshot(at(12))).toEqual({ app: __APP_VERSION__, type: 'doc', v: 12 });
     expect(await readSnapshot(at(6))).toBeNull();
 
     // A light one keeps twelve: half an hour closely, the rest an hour apart, newest first.

@@ -103,4 +103,41 @@ describe('a stored document of a newer version', () => {
     expect(localStorage.getItem('edentext-doc')).toBe(raw);
     expect(said).not.toHaveBeenCalled();
   });
+
+  const [major, minor] = __APP_VERSION__.split('.').map(Number);
+  const [LATER, EARLIER] = [`${major}.${minor + 1}.0 (abc1234)`, '0.1.0'];
+  const attrs = (more: object) => JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', attrs: more, content: [text('a')] }] });
+  const ZONE = 'edentext-footer';
+  it.each([['the text', attrs({ sparkle: 3 }), null], ['a mark', JSON.stringify({ type: 'doc', content: [P({ ...text('a'), marks: [{ type: 'textStyle', attrs: { sparkle: 'x' } }] } as never)] }), null],
+    ['a footer', attrs({ indent: 1 }), attrs({ sparkle: true })]])('stays whole once where %s has an attribute only the newer version knows', async (_where, raw, zone) => {
+    localStorage.setItem('edentext-doc', raw);
+    if (zone) localStorage.setItem(ZONE, zone);
+    localStorage.setItem('edentext-doc-app', LATER);
+    await start();
+    const [id] = copies();
+    expect([localStorage.getItem(`edentext-doc@${id}`), localStorage.getItem(`${ZONE}@${id}`), localStorage.getItem(`edentext-doc-app@${id}`)]).toEqual([raw, zone, LATER]);
+    await start();
+    expect(copies()).toEqual([id]);
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing about attributes an earlier version, this one or none in particular wrote, or that are unset', async () => {
+    for (const app of [EARLIER, __APP_VERSION__, null, 'x', LATER]) {
+      localStorage.setItem('edentext-doc', attrs({ sparkle: app === LATER ? null : 3 }));
+      if (app) localStorage.setItem('edentext-doc-app', app); else localStorage.removeItem('edentext-doc-app');
+      await start();
+      expect(localStorage.getItem('edentext-doc-app')).toBe(__APP_VERSION__);
+    }
+    expect([copies(), said.mock.calls]).toEqual([[], []]);
+  });
+
+  it('is told about when a newer version of it comes back from the history', async () => {
+    vi.resetModules();
+    const { readableDocument } = await import('../../src/lib/import/newerContent');
+    const doc = JSON.parse(attrs({ sparkle: 3 }));
+    for (const [app, times] of [[__APP_VERSION__, 0], [LATER, 1]] as const) {
+      expect(await readableDocument({ app, ...doc }, schema, true)).toMatchObject(doc);
+      expect(said).toHaveBeenCalledTimes(times);
+    }
+  });
 });
