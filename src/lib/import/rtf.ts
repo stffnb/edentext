@@ -915,7 +915,8 @@ class Reader {
     if (name === 'listid') this.listId = n;
     const lv = this.level;
     if (!lv) return;
-    if (name === 'levelnfc') lv.nfc = n;
+    if (name === 'levelnfc') lv.nfc = n; // \levelnfcn after it wins
+    else if (name === 'levelnfcn') lv.nfc = n;
     else if (name === 'levelstartat') lv.start = n;
     else if (name === 'f') lv.font = n;
     else if (name === 'levelfollow') lv.follow = n;

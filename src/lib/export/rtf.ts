@@ -1109,7 +1109,8 @@ class RtfWriter {
       const at = text.map((p) => { size += typeof p === 'string' ? p.length : 1; return typeof p === 'string' ? '' : hex(l.prefix.length + size); }).join('');
       const legal = shown.length > 1 && shown.some(([n]) => all[n].numFormat && all[n].numFormat !== '1' && all[n].formatBelow === '1') ? '\\levellegal1' : '';
       const len = hex(l.prefix.length + size + suffix.length);
-      return `{\\listlevel\\levelnfc${nfc}\\levelnfcn${nfc}\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
+      // LibreOffice shows no number for 62 to 64 and passes \levelnfcn by, which readers of both prefer.
+      return `{\\listlevel\\levelnfc${nfc >= 62 && nfc <= 64 ? 22 : nfc}\\levelnfcn${nfc}\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
     const defs = this.lists.filter((l) => l.base === l.id).map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
     const overrides = this.lists.map((l) => {

@@ -16,6 +16,7 @@ import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { listNumberAt, listStyleAttrs } from '../../src/lib/editor/extensions/listStyle';
+import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
 import { outlineCss } from '../../src/lib/styles/outlineNumbering';
@@ -1108,6 +1109,12 @@ describe('numbers with zeros in front', () => {
   const nums = (levels: string) => `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${levels}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
   const read = { docx: (b: Uint8Array) => importDocx(b) as N, odt: (b: Uint8Array) => importOdt(b) as N };
   const save = async (r: N, kind: string) => {
+    if (kind === 'rtf') {
+      const rtf = rtfDocument(getSchema(extensions).nodeFromJSON(r.content), { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, r.styles);
+      // LibreOffice numbers nothing for 62 to 64 in the old word.
+      expect(rtf).not.toMatch(/\\levelnfc6/);
+      return importRtf(new TextEncoder().encode(rtf)) as N;
+    }
     const page = r.pageNumbering;
     const files = await (kind === 'docx'
       ? (buildDocx as N)(r.content, ...Array(5).fill(undefined), r.styles, ...Array(3).fill(undefined), r.notes, undefined, undefined, page)
@@ -1120,7 +1127,7 @@ describe('numbers with zeros in front', () => {
   const head = (n: number) => `<w:p><w:pPr><w:pStyle w:val="Heading${n}"/></w:pPr><w:r><w:t>h</w:t></w:r></w:p>`;
   const item = (l: number) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>i</w:t></w:r></w:p>`;
 
-  it.each(['docx', 'odt'])('stand in front of headings and list items, through %s', async (kind) => {
+  it.each(['docx', 'odt', 'rtf'])('stand in front of headings and list items, through %s', async (kind) => {
     const chapters = docxOf(head(1) + head(2) + head(2) + head(3), { styles: style(1) + style(2) + style(3),
       numbering: nums(lvl(0, '<w:numFmt w:val="decimal"/>', '%1', true) + lvl(1, zero, '%1.%2', true) + lvl(2, custom('001, 002, 003, ...'), '%3', true)) });
     const list = docxOf(item(0) + item(0) + item(1), { numbering: nums(lvl(0, zero, '%1)', false) + lvl(1, custom('0001, 0002, 0003, ...'), '%2.', false)) });
