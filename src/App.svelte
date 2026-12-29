@@ -79,7 +79,7 @@
   import { applySetup, applySetupSpan, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
-  import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, filenameFor, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
+  import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
   import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
@@ -887,14 +887,10 @@
   let docNameSizerWidth = $state(0);
 
   // Shown in the empty title field: what an actual save would name the file — read
-  // off the document's first heading, not a JSON of the whole document per transaction.
+  // off the live document, not a JSON of the whole document per transaction.
   let namePlaceholder = $derived.by(() => {
     if (documentName.trim() || tick < 0 || !editor) return t().app.untitled;
-    let title: string | undefined;
-    editor.state.doc.forEach((n) => {
-      if (title === undefined && n.type.name === 'heading' && n.childCount) title = n.firstChild?.text ?? '';
-    });
-    const base = stripOdtExtension(filenameFor(title));
+    const base = stripOdtExtension(deriveFilename(editor.state.doc));
     return base === 'document' ? t().app.untitled : base;
   });
 

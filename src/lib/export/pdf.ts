@@ -84,7 +84,7 @@ const printSink = () => (window as { __edentextPrintSink?: (html: string) => voi
 export interface PdfOptions {
   source: HTMLElement; // the live `.tiptap` element (editor.view.dom)
   json: Json;          // fallback for the suggested filename
-  fileName?: string;   // document name (any extension); overrides the heading-derived name
+  fileName?: string;   // document name (any extension); overrides the derived name
   orientation?: Orientation;
   pageFormat?: PageFormat;
   numPages?: number;
@@ -1060,7 +1060,7 @@ export interface PrintPdfOptions {
   /** The pictures in the first page's top and bottom margin, SVG (`placeFrames`). */
   firstArt?: string;
   json: Json;
-  fileName?: string; // document name (any extension); overrides the heading-derived name
+  fileName?: string; // document name (any extension); overrides the derived name
   margins: PageMargins;
   orientation: Orientation;
   pageFormat?: PageFormat;

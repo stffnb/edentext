@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import type { Node as PmNode } from '@tiptap/pm/model';
 import { docKey, docStore } from './docScope';
 
 // The user-visible document name (without the .odt extension). Drives the
-// suggested filename on save; empty falls back to the heading-derived name.
+// suggested filename on save; empty falls back to the name derived from the title or first heading.
 
 const KEY = docKey('edentext-doc-name');
 
@@ -25,20 +26,30 @@ export function docNameOfFile(fileName: string): string {
   return stripOdtExtension(fileName).replace(/\.(?:odm|do[ct][xm]|txt|md|markdown|html?|rtf)$/i, '');
 }
 
-type Run = { text?: string; marks?: { type?: string }[] };
+// A node as the saved JSON or the live document holds it, so both name a document alike.
+type Json = { type?: string; attrs?: Record<string, unknown>; text?: string; marks?: { type?: string }[]; content?: Json[] };
+const typeOf = (n: { type?: unknown }) => (typeof n.type === 'string' ? n.type : (n.type as { name?: string } | undefined)?.name);
+const childrenOf = (n: Json | PmNode): readonly (Json | PmNode)[] => (Array.isArray(n.content) ? n.content : (n as PmNode).content?.content) ?? [];
 
-// The save filename from the first heading that has text (sanitized, 50 chars at
-// most); `document.odt` without one.
-export function deriveFilename(json: { content?: { type?: string; content?: Run[] }[] }): string {
-  const live = (run: Run) => !run.marks?.some((m) => m.type === 'deletion');
-  const heading = json.content?.find((n) => n.type === 'heading' && n.content?.some(live));
-  return filenameFor(heading?.content?.find(live)?.text);
+// A block's text as one line, without what is recorded as deleted.
+const lineOf = (block: Json | PmNode) => childrenOf(block)
+  .map((n) => (n.marks?.some((m) => typeOf(m) === 'deletion') ? '' : typeOf(n) === 'text' ? n.text ?? '' : ' ')).join('').trim();
+
+// The save filename from the first paragraph in the Title style, else from the first heading
+// that has text (sanitized, 50 chars at most); `document.odt` without either.
+export function deriveFilename(doc: Json | PmNode): string {
+  let heading = '';
+  for (const block of childrenOf(doc)) {
+    const title = block.attrs?.styleName === 'Title';
+    if (!title && (heading || typeOf(block) !== 'heading')) continue;
+    const line = lineOf(block);
+    if (title && slug(line)) return `${slug(line)}.odt`;
+    if (!title) heading = line;
+  }
+  return `${slug(heading) || 'document'}.odt`;
 }
 
-export function filenameFor(firstText: string | undefined): string {
-  const name = firstText?.slice(0, 50).replace(/[^a-zA-Z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
-  return name ? `${name}.odt` : 'document.odt';
-}
+const slug = (line: string) => line.slice(0, 50).replace(/[^a-zA-Z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
 
 // Strip filesystem-illegal characters; keep spaces so user-typed titles read
 // naturally (unlike the heading slug, which hyphenates).

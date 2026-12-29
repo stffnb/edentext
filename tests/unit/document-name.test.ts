@@ -2,6 +2,8 @@
 
 // Document names: the file name a title derives and the one an opened file reduces to.
 import { describe, it, expect } from 'vitest';
+import { getSchema } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
 import { deriveFilename, stripOdtExtension } from '../../src/lib/storage/documentName';
 
 const doc = (...content: any[]) => ({ type: 'doc', content }) as any;
@@ -15,6 +17,16 @@ describe('deriveFilename', () => {
 
   it('skips leading paragraphs and uses the first heading', () => {
     expect(deriveFilename(doc(para('intro'), heading('Annual Summary')))).toBe('Annual-Summary.odt');
+  });
+
+  it('takes the paragraph in the Title style before any heading, from the live document too', () => {
+    const picture = { type: 'image', attrs: { src: 'data:image/png;base64,AA==' } };
+    const title = (...content: any[]) => ({ type: 'paragraph', attrs: { styleName: 'Title' }, content });
+    const text = (t: string, ...marks: any[]) => ({ type: 'text', text: t, marks });
+    const cv = doc(heading('Profile'), title(), title(picture, text('Ann '), text('Smith', { type: 'bold' })));
+    expect(deriveFilename(cv)).toBe('Ann-Smith.odt');
+    expect(deriveFilename(getSchema(extensions).nodeFromJSON(cv))).toBe('Ann-Smith.odt');
+    expect(deriveFilename(doc(title(), heading('Profile')))).toBe('Profile.odt');
   });
 
   it('strips disallowed characters and collapses whitespace', () => {
