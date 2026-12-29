@@ -15,6 +15,7 @@ import { toggleOverwrite } from '../overwrite.svelte';
 import { toggleIn } from '../styleToggle';
 import { repeatLast, repeatPlugin, wrapRepeatedCommands } from '../repeat';
 import { selectFrame, tabFrame } from '../frameSelect';
+import { readClipboard } from '../readClipboard';
 
 // The Word/LibreOffice shortcuts that aren't already a TipTap default, bound from
 // the central table. priority 1000 so Mod-Shift-b beats Bold's Mod-B alias.
@@ -121,9 +122,8 @@ const BINDINGS: Partial<Record<ShortcutId, Binding>> = {
   overwriteMode: () => toggleOverwrite(),
   pastePlain: (e) => {
     // Off the Mac the browser's own Ctrl+Shift+V does it; a key of the user's reads the clipboard.
-    if ((!IS_MAC && shortcut('pastePlain') === DEFAULT_SHORTCUTS.pastePlain) || !navigator.clipboard?.readText) return false;
-    const view = e.view;
-    void navigator.clipboard.readText().then((text) => text && view.pasteText(text), () => {});
+    if ((!IS_MAC && shortcut('pastePlain') === DEFAULT_SHORTCUTS.pastePlain) || !navigator.clipboard?.read) return false;
+    void readClipboard(e, true);
     return true;
   },
   ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`heading${n}`, (e: Editor) => e.commands.setParagraphStyle(headingStyleName(n))])),

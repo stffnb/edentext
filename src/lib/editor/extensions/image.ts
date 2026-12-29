@@ -1126,6 +1126,11 @@ export const Image = Node.create({
           const max = Math.floor(frameRoomPx(at instanceof Element ? at : at?.parentElement ?? null));
           const fit = typeof w === 'number' && typeof h === 'number' && w - max > 1
             ? { ...attrs, width: max, height: Math.round((h * max) / w) } : attrs;
+          // Several frames are replaced, the text between them stays.
+          if (state.selection instanceof FrameSelection) return commands.command(({ tr, dispatch }) => {
+            if (dispatch) tr.replaceSelectionWith(this.type.create(fit), false);
+            return true;
+          });
           return commands.insertContent({ type: this.name, attrs: fit });
         },
 
@@ -1769,7 +1774,10 @@ export class ImageView {
     if (typeof pos === 'number' && deferToGroup(this.view, pos, event)) return;
     if (typeof pos === 'number' && shiftPickFrame(this.view, pos, event)) return;
     const sel = this.view.state.selection;
-    if (this.isFree() && typeof pos === 'number' && sel instanceof FrameSelection && sel.positions.includes(pos)) {
+    const together = typeof pos === 'number' && sel instanceof FrameSelection && sel.positions.includes(pos);
+    // The right button opens the menu of all the frames picked together.
+    if (together && event.button === 2) { event.preventDefault(); return; }
+    if (together && this.isFree()) {
       takeFocus(this.view);
       startGroupMove(event, this.view, this.dom, pos, this.node.attrs, (by) => { this.dragBy = by; this.applyWrap(); });
       return;

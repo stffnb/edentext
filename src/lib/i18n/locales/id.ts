@@ -1665,6 +1665,8 @@ const id: Messages = {
     wrapText: 'Bungkus Teks',
     editAltText: 'Edit Teks Alternatif…',
     pasteBlocked: (key) => `Browser ini hanya mengizinkan penempelan lewat keyboard. Tekan ${key}, atau tahan Shift sambil mengeklik kanan untuk memakai menu browser.`,
+    pasteBlockedTouch: (way: string) => `Browser tidak mengizinkan akses ke papan klip. Ketuk Tempel lagi dan setujui jika browser bertanya. Jika tidak ada pertanyaan, izinkan papan klip untuk halaman ini di setelan situs browser. Gambar dari perangkat juga dapat disisipkan lewat ${way}.`,
+    pasteFailed: 'Isi papan klip tidak dapat ditempel. Salin lagi, lalu coba sekali lagi.',
     insertLink: 'Tautan…',
     editLink: 'Edit Tautan…',
     removeLink: 'Hapus Tautan',

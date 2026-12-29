@@ -1667,6 +1667,8 @@ const pt: Messages = {
     wrapText: 'Moldar texto',
     editAltText: 'Editar texto alternativo…',
     pasteBlocked: (key: string) => `Este navegador só permite colar a partir do teclado. Prima ${key} ou mantenha a tecla Shift premida ao clicar com o botão direito para usar o menu do navegador.`,
+    pasteBlockedTouch: (way: string) => `O navegador não permitiu o acesso à área de transferência. Toque novamente em Colar e confirme se o navegador perguntar. Se não perguntar, permita a área de transferência para esta página nas definições de sites do navegador. Também pode inserir imagens do dispositivo com ${way}.`,
+    pasteFailed: 'Não foi possível colar o conteúdo da área de transferência. Copie-o novamente e volte a tentar.',
     insertLink: 'Ligação…',
     editLink: 'Editar ligação…',
     removeLink: 'Remover ligação',

@@ -1677,6 +1677,8 @@ const fr: Messages = {
     wrapText: 'Habillage du texte',
     editAltText: 'Modifier le texte de remplacement…',
     pasteBlocked: (key: string) => `Ce navigateur autorise uniquement le collage au clavier. Appuyez sur ${key} ou maintenez Maj pendant le clic droit pour utiliser le menu du navigateur.`,
+    pasteBlockedTouch: (way: string) => `Le navigateur n’a pas autorisé l’accès au presse-papiers. Touchez de nouveau Coller et confirmez si le navigateur le demande. S’il ne demande rien, autorisez le presse-papiers pour cette page dans les paramètres de site du navigateur. Vous pouvez aussi insérer des images de l’appareil avec ${way}.`,
+    pasteFailed: 'Impossible de coller le contenu du presse-papiers. Copiez-le de nouveau, puis réessayez.',
     insertLink: 'Lien…',
     editLink: 'Modifier le lien…',
     removeLink: 'Supprimer le lien',

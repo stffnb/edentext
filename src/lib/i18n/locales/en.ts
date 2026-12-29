@@ -1684,6 +1684,8 @@ const en = {
     wrapText: 'Wrap Text',
     editAltText: 'Edit Alt Text…',
     pasteBlocked: (key: string) => `This browser only allows pasting from the keyboard. Press ${key}, or hold Shift while right-clicking to use the browser menu.`,
+    pasteBlockedTouch: (way: string) => `The browser did not allow access to the clipboard. Tap Paste again and confirm if the browser asks. If it does not ask, allow the clipboard for this page in the browser’s site settings. Pictures can also be inserted from the device with ${way}.`,
+    pasteFailed: 'The contents of the clipboard could not be pasted. Copy them again and try once more.',
     insertLink: 'Link…',
     editLink: 'Edit Link…',
     removeLink: 'Remove Link',

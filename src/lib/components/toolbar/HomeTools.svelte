@@ -10,7 +10,8 @@
   import ParagraphBorderPicker from '../ParagraphBorderPicker.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
   import { canChangeIndent, changeIndent } from '../formatCommands';
-  import { clipboardCommand, readClipboard } from '../../editor/contextMenuItems';
+  import { clipboardCommand } from '../../editor/contextMenuItems';
+  import { readClipboard } from '../../editor/readClipboard';
   import { painterClick, painting } from '../../editor/formatPainter.svelte';
   import { stepFontSize } from '../../editor/extensions/shortcuts';
   import { OPEN_CHARACTER_DIALOG_EVENT, emphasisCss, hasTextEffect, type Emphasis } from '../../editor/extensions/textEffects';

@@ -20,7 +20,8 @@
   import { hasAsianLanguage, shownAlign, shownDir, shownFill, shownPara } from '../../../utils/selectionFormat';
   import { stepFontSize } from '../../../editor/extensions/shortcuts';
 
-  import { clipboardCommand, readClipboard } from '../../../editor/contextMenuItems';
+  import { clipboardCommand } from '../../../editor/contextMenuItems';
+  import { readClipboard } from '../../../editor/readClipboard';
   import { painterClick, painting } from '../../../editor/formatPainter.svelte';
   import { clipboardPaneOpen, setClipboardPaneOpen } from '../../../editor/clipboardHistory.svelte';
   import { LINE_STYLES, canChangeIndent, changeIndent as stepIndent, setLineStyle as applyLineStyle, setUnderlineColor, setUnderlineKind } from '../../formatCommands';

@@ -1668,6 +1668,8 @@ const zhHans: Messages = {
     wrapText: '环绕文字',
     editAltText: '编辑替代文字…',
     pasteBlocked: (key: string) => `此浏览器只允许通过键盘粘贴。请按 ${key}，或按住 Shift 再单击右键以使用浏览器菜单。`,
+    pasteBlockedTouch: (way: string) => `浏览器未允许访问剪贴板。请再次点按“粘贴”，并在浏览器询问时确认。如果浏览器没有询问，请在浏览器的网站设置中允许此页面使用剪贴板。也可以通过 ${way} 插入设备上的图片。`,
+    pasteFailed: '无法粘贴剪贴板中的内容。请重新复制后再试一次。',
     insertLink: '链接…',
     editLink: '编辑链接…',
     removeLink: '取消链接',

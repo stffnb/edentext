@@ -88,8 +88,9 @@ it stays constant-size. `Editor.svelte`'s `openContextMenu` (one `oncontextmenu`
 whose Paste needs no clipboard permission — Firefox does this for page handlers anyway).
 In an open header/footer it serves that zone's editor, without the comment, caption and AI
 entries (the zone schema has no comment mark). Cut/copy go through `document.execCommand` so ProseMirror's own
-copy handler builds the clipboard payload; paste reads `navigator.clipboard` and falls
-back to an alert where the browser blocks it. The menu clamps itself into the viewport
+copy handler builds the clipboard payload; paste (`readClipboard.ts`, also the
+plain-paste key) reads `navigator.clipboard`, tells a refusal (its own text on a touch device) from
+another fault, and inserts a picture alone even without formatting. Paste on a selected frame replaces it, as Ctrl+V does. The menu clamps itself into the viewport
 via transforms, measured from layout offsets so the correction can't feed back into the
 next measurement.
 On a change (the caret in it, or a selection touching it) the menu starts with Accept and Reject.

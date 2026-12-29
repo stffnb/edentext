@@ -25,7 +25,8 @@ import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture
 import { askAutoText } from '../components/AutoTextSaveDialog.svelte';
 import { autoTextFromSelection } from './autoTextContent';
 import { askText } from '../components/PromptDialog.svelte';
-import { insertPictureFiles, pictureWins, savePicture } from '../components/pictureFile';
+import { savePicture } from '../components/pictureFile';
+import { readClipboard } from './readClipboard';
 import { ensureUserName } from '../components/reviewItems';
 import { authorName } from '../storage/userName.svelte';
 import { markupView } from '../storage/markup.svelte';
@@ -82,29 +83,11 @@ export function clipboardCommand(editor: Editor, command: 'cut' | 'copy') {
   document.execCommand(command);
 }
 
-export async function readClipboard(editor: Editor, plainOnly: boolean) {
-  const view = editor.view;
-  view.focus();
-  try {
-    if (plainOnly) {
-      view.pasteText(await navigator.clipboard.readText());
-      return;
-    }
-    const pictures: Blob[] = [];
-    for (const item of await navigator.clipboard.read()) {
-      const read = async (type: string) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
-      const html = await read('text/html'), text = await read('text/plain');
-      const picture = item.types.find((type) => type.startsWith('image/'));
-      if (picture && pictureWins(text, html)) pictures.push(await item.getType(picture));
-      else if (html) { view.pasteHTML(html); return; }
-      else if (text) { view.pasteText(text); return; }
-    }
-    await insertPictureFiles(editor, pictures);
-  } catch {
-    // Firefox/Safari gate clipboard reads behind their own paste affordance.
-    alert(t().contextMenu.pasteBlocked(withShortcut('Ctrl+V')));
-  }
-}
+// As Ctrl+V does, each replaces what is selected, a frame too.
+const pasteEntries = (editor: Editor): MenuEntry[] => [
+  { kind: 'item', label: t().contextMenu.paste, hint: withShortcut('Ctrl+V'), run: () => void readClipboard(editor, false) },
+  { kind: 'item', label: t().contextMenu.pasteWithoutFormatting, hint: shortcutHint('pastePlain'), run: () => void readClipboard(editor, true) },
+];
 
 export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; grammar?: GrammarSection } = {}): MenuEntry[] {
   const m = t().contextMenu;
@@ -117,6 +100,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     const several: MenuEntry[] = [
       { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), run: () => clipboardCommand(editor, 'cut') },
       { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), reads: true, run: () => clipboardCommand(editor, 'copy') },
+      ...pasteEntries(editor),
       { kind: 'item', label: m.delete, run: () => editor.chain().focus().deleteSelection().run() },
       ...(featureOn('multiFrame') ? [sep,
         { kind: 'sub', label: t().image.alignObjects, items: ARRANGES.flatMap((a): MenuEntry[] => [
@@ -178,8 +162,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   entries.push(
     { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), disabled: !hasSelection, run: () => clipboardCommand(editor, 'cut') },
     { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), disabled: !hasSelection, reads: true, run: () => clipboardCommand(editor, 'copy') },
-    { kind: 'item', label: m.paste, hint: withShortcut('Ctrl+V'), run: () => void readClipboard(editor, false) },
-    { kind: 'item', label: m.pasteWithoutFormatting, hint: shortcutHint('pastePlain'), run: () => void readClipboard(editor, true) },
+    ...pasteEntries(editor),
     { kind: 'sep' },
   );
 
@@ -306,6 +289,7 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
   const entries: MenuEntry[] = [
     { kind: 'item', label: m.cut, hint: withShortcut('Ctrl+X'), run: () => clipboardCommand(editor, 'cut') },
     { kind: 'item', label: m.copy, hint: withShortcut('Ctrl+C'), reads: true, run: () => clipboardCommand(editor, 'copy') },
+    ...pasteEntries(editor),
     { kind: 'item', label: m.delete, run: () => editor.chain().focus().deleteSelection().run() },
     sep,
     { kind: 'sub', label: m.wrapText, items: WRAP_CHOICES.map((c): MenuEntry => ({ kind: 'item', label: wrapLabel(kind, c), checked: c === active, run: () => setFrameWrap(editor, kind, c, wrap) })) },

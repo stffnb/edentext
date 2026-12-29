@@ -1669,6 +1669,8 @@ const es: Messages = {
     wrapText: 'Ajustar texto',
     editAltText: 'Editar texto alternativo…',
     pasteBlocked: (key: string) => `Este navegador solo permite pegar desde el teclado. Pulse ${key}, o mantenga Mayús al hacer clic con el botón derecho para usar el menú del navegador.`,
+    pasteBlockedTouch: (way: string) => `El navegador no ha permitido el acceso al portapapeles. Toque Pegar de nuevo y confirme si el navegador lo pregunta. Si no pregunta, permita el portapapeles para esta página en la configuración de sitios del navegador. También puede insertar imágenes del dispositivo con ${way}.`,
+    pasteFailed: 'No se ha podido pegar el contenido del portapapeles. Cópielo de nuevo e inténtelo otra vez.',
     insertLink: 'Enlace…',
     editLink: 'Editar enlace…',
     removeLink: 'Quitar enlace',

@@ -1670,6 +1670,8 @@ const ko: Messages = {
     wrapText: '텍스트 줄 바꿈',
     editAltText: '대체 텍스트 편집…',
     pasteBlocked: (key: string) => `이 브라우저에서는 키보드로만 붙여넣을 수 있습니다. ${key} 키를 누르거나, 브라우저 메뉴를 사용하려면 Shift 키를 누른 채 마우스 오른쪽 버튼을 클릭하십시오.`,
+    pasteBlockedTouch: (way: string) => `브라우저가 클립보드 접근을 허용하지 않았습니다. 붙여넣기를 다시 누르고 브라우저가 물으면 허용하십시오. 묻지 않으면 브라우저의 사이트 설정에서 이 페이지의 클립보드를 허용하십시오. 기기에 있는 그림은 ${way}에서도 삽입할 수 있습니다.`,
+    pasteFailed: '클립보드의 내용을 붙여넣을 수 없습니다. 다시 복사한 다음 한 번 더 시도하십시오.',
     insertLink: '링크…',
     editLink: '링크 편집…',
     removeLink: '링크 제거',

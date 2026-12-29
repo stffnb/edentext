@@ -1666,6 +1666,8 @@ const it: Messages = {
     wrapText: 'Disposizione testo',
     editAltText: 'Modifica testo alternativo…',
     pasteBlocked: (key: string) => `Questo browser consente di incollare solo dalla tastiera. Premi ${key}, oppure tieni premuto Maiusc mentre fai clic con il tasto destro per usare il menu del browser.`,
+    pasteBlockedTouch: (way: string) => `Il browser non ha consentito l’accesso agli appunti. Tocca di nuovo Incolla e conferma se il browser lo chiede. Se non lo chiede, consenti gli appunti per questa pagina nelle impostazioni dei siti del browser. Le immagini del dispositivo si possono inserire anche con ${way}.`,
+    pasteFailed: 'Impossibile incollare il contenuto degli appunti. Copialo di nuovo e riprova.',
     insertLink: 'Collegamento…',
     editLink: 'Modifica collegamento…',
     removeLink: 'Rimuovi collegamento',

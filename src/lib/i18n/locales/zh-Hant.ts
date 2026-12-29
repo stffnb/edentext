@@ -1669,6 +1669,8 @@ const zhHant: Messages = {
     wrapText: '文繞圖',
     editAltText: '編輯替代文字…',
     pasteBlocked: (key: string) => `此瀏覽器只允許以鍵盤貼上。請按 ${key}，或按住 Shift 再按右鍵以使用瀏覽器選單。`,
+    pasteBlockedTouch: (way: string) => `瀏覽器未允許存取剪貼簿。請再次點一下「貼上」，並在瀏覽器詢問時確認。如果瀏覽器沒有詢問，請在瀏覽器的網站設定中允許此頁面使用剪貼簿。也可以透過 ${way} 插入裝置上的圖片。`,
+    pasteFailed: '無法貼上剪貼簿的內容。請重新複製後再試一次。',
     insertLink: '連結…',
     editLink: '編輯連結…',
     removeLink: '移除連結',

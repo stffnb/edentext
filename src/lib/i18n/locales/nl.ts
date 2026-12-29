@@ -1683,6 +1683,8 @@ const nl: Messages = {
     wrapText: 'Tekstterugloop',
     editAltText: 'Alternatieve tekst bewerken…',
     pasteBlocked: (key: string) => `Deze browser staat plakken alleen via het toetsenbord toe. Druk op ${key}, of houd Shift ingedrukt tijdens het rechtsklikken om het browsermenu te gebruiken.`,
+    pasteBlockedTouch: (way: string) => `De browser heeft geen toegang tot het klembord gegeven. Tik nogmaals op Plakken en bevestig als de browser erom vraagt. Vraagt de browser niets, sta het klembord dan voor deze pagina toe in de site-instellingen van de browser. Afbeeldingen op het apparaat kunt u ook invoegen met ${way}.`,
+    pasteFailed: 'De inhoud van het klembord kan niet worden geplakt. Kopieer de inhoud opnieuw en probeer het nog eens.',
     insertLink: 'Koppeling…',
     editLink: 'Koppeling bewerken…',
     removeLink: 'Koppeling verwijderen',

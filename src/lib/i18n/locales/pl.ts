@@ -1688,6 +1688,8 @@ const pl: Messages = {
     wrapText: 'Zawijanie tekstu',
     editAltText: 'Edytuj tekst alternatywny…',
     pasteBlocked: (key: string) => `Ta przeglądarka pozwala wklejać tylko za pomocą klawiatury. Naciśnij ${key} lub kliknij prawym przyciskiem myszy z wciśniętym klawiszem Shift, aby użyć menu przeglądarki.`,
+    pasteBlockedTouch: (way: string) => `Przeglądarka nie zezwoliła na dostęp do schowka. Dotknij ponownie polecenia Wklej i potwierdź, jeśli przeglądarka o to zapyta. Jeśli nie zapyta, zezwól tej stronie na dostęp do schowka w ustawieniach witryn przeglądarki. Obrazy z urządzenia można też wstawić przez ${way}.`,
+    pasteFailed: 'Nie udało się wkleić zawartości schowka. Skopiuj ją ponownie i spróbuj jeszcze raz.',
     insertLink: 'Link…',
     editLink: 'Edytuj link…',
     removeLink: 'Usuń link',

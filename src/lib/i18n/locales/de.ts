@@ -1674,6 +1674,8 @@ const de: Messages = {
     wrapText: 'Textumbruch',
     editAltText: 'Alternativtext bearbeiten…',
     pasteBlocked: (key: string) => `Dieser Browser erlaubt das Einfügen nur über die Tastatur. ${key} drücken oder beim Rechtsklick die Umschalttaste halten, um das Browsermenü zu öffnen.`,
+    pasteBlockedTouch: (way: string) => `Der Browser hat den Zugriff auf die Zwischenablage nicht zugelassen. Noch einmal auf „Einfügen“ tippen und die Nachfrage des Browsers bestätigen. Fragt er nicht nach, die Zwischenablage in den Website-Einstellungen des Browsers für diese Seite erlauben. Bilder lassen sich auch mit ${way} vom Gerät einfügen.`,
+    pasteFailed: 'Der Inhalt der Zwischenablage konnte nicht eingefügt werden. Bitte noch einmal kopieren und erneut versuchen.',
     insertLink: 'Link…',
     editLink: 'Link bearbeiten…',
     removeLink: 'Link entfernen',
