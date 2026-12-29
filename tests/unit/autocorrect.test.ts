@@ -131,7 +131,7 @@ describe('autoCorrectFix', () => {
       const fix = autoCorrectFix(before, DEFAULT_AUTOCORRECT, 'en', entries, lists);
       expect(fix ? before.slice(0, fix.offset) + fix.text + before.slice(fix.offset + fix.length) : before, before).toBe(after);
     }
-    expect(typed('CDs ')).toBe('CDs '); // on the default list
+    for (const s of ['CDs ', 'MSc ', 'a BSc, ', 'MPhil ', 'DJs ']) expect(typed(s)).toBe(s); // on the default list
   });
 
   it('honours the switches', () => {

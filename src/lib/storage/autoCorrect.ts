@@ -48,7 +48,7 @@ export const DEFAULT_AUTOCORRECT_LISTS: AutoCorrectLists = {
     'z.B.', 'd.h.', 'bzw.', 'ca.', 'usw.', 'ggf.', 'evtl.', 'Nr.', 'bspw.', 'inkl.', 'vgl.', 'u.a.', 'Abb.',
     'т.д.', 'т.е.', 'т.п.', 'и.о.', 'др.', 'рис.', 'см.', 'стр.', 'тыс.', 'руб.', 'напр.',
   ],
-  twoInitials: ['CDs', 'IDs', 'PCs', 'TVs', 'MHz', 'GHz'],
+  twoInitials: ['CDs', 'IDs', 'PCs', 'TVs', 'DJs', 'MPs', 'MHz', 'GHz', 'THz', 'MSc', 'BSc', 'MPhil', 'DPhil', 'MEng', 'BEng'],
 };
 
 const KEY = 'edentext-autocorrect';
