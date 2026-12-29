@@ -64,6 +64,7 @@ import { withoutGroups } from '../utils/frameGroups';
 import { resolveStyle, styleCss, type StyleSheet } from '../styles/styleSheet';
 import { charStyleProps, listMarkerAttrs } from '../editor/extensions/listMarker';
 import { paragraphHidden } from '../editor/extensions/userFields';
+import { withoutEmptyMergeLines } from '../editor/extensions/mergeField';
 import { listStyleAttrs } from '../editor/extensions/listStyle';
 import { renderFormula } from '../editor/extensions/formula';
 import { placeWraps, WRAP_CSS } from './printWrap';
@@ -1153,7 +1154,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   // A group prints as its members placed on their own, as the static page has no group view.
   // What the page's decorations draw on the text goes in first, by the document's positions.
   const known = [...extensions, PrintLook], schema = getSchema(known);
-  const doc = PMNode.fromJSON(schema, json);
+  const doc = PMNode.fromJSON(schema, withoutEmptyMergeLines(json));
   const shown = linkIndexRows(hoistTextBoxes(bakeStyleHidden(withoutGroups(withLooks(doc, pageLooks(doc)).toJSON()))), sheet, true);
   host.innerHTML = generateHTML(shown, known);
   settleAtoms(host);

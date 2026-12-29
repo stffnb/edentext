@@ -69,6 +69,16 @@ note section. The result is stored as a closed document of this browser with thi
 setup, styles and zones (`keepMergedCopy`, `collab/leave.ts`), named "<name> (merged)", and
 the tab switches to it, as Version history's Open as new document does.
 
+## Empty lines
+
+A paragraph holding only merge fields (and spaces) that are all empty is dropped, as is such
+a line between line breaks, with one of the breaks (`emptyMergeLines`). A list item goes with
+its paragraph; a cell or text box keeps one empty paragraph, and a paragraph starting a page,
+column or section stays, emptied. The merge and the raster PDF drop them from the JSON, the
+preview hides them by decoration (`pm-merge-gone`, also under the formatting marks). Word
+suppresses blank lines and LibreOffice hides paragraphs of empty database fields by default;
+neither was checked for a line ended by a line break or for the space between two fields.
+
 ## Limits
 
 - No merge to PDF or e-mail: merge to a new document, then export that as PDF.

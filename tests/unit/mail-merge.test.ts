@@ -112,6 +112,8 @@ const blocks = (n: N, vars = new Map<string, string>()): string[] => (n.type ===
 const shown = (root: Element): string[] => [...root.querySelectorAll('p')].filter((el) => !el.closest('.pm-merge-gone, .pm-hidden-block')).map((el) => {
   const copy = el.cloneNode(true) as Element;
   copy.querySelectorAll('.pm-merge-gone, .ProseMirror-trailingBreak, .ProseMirror-separator').forEach((x) => x.remove());
+  // An empty paragraph prints with a break holding its line.
+  if (!copy.textContent && copy.querySelectorAll('br').length === 1) return '';
   copy.querySelectorAll('br').forEach((x) => x.replaceWith('/'));
   return copy.textContent ?? '';
 });
@@ -162,5 +164,29 @@ describe('a condition over the record', () => {
   it('hides a paragraph per record', () => {
     const hide = { type: 'hiddenParagraph', attrs: { condition: 'Anrede == "Herr"' } };
     expect(everyWay([p(hide, text('nur Damen')), p(text('Ende'))], source)).toEqual([['Ende'], ['nur Damen', 'Ende']]);
+  });
+});
+
+describe('a line of empty merge fields', () => {
+  const source = { name: 's', fields: ['Firma', 'Zusatz', 'Ort'], records: [{ Firma: 'ACME', Zusatz: 'Lager', Ort: 'Köln' }, { Firma: '', Zusatz: ' ', Ort: 'Bonn' }] };
+  const cell = (...content: N[]) => ({ type: 'tableCell', content });
+  it.each<[string, N[], string[]]>([
+    ['its paragraph', [p(field('Firma')), p(field('Ort')), p(text('C'))], ['Bonn', 'C']],
+    ['two fields and the space between', [p(field('Firma'), text(' '), field('Zusatz')), p(field('Ort'))], ['Bonn']],
+    ['a line in the middle', [p(text('An'), br, field('Firma'), br, field('Ort'))], ['An/Bonn']],
+    ['the first and the last line', [p(field('Firma'), text(' '), br, field('Ort'), br, field('Zusatz'))], ['Bonn']],
+    ['every line', [p(field('Firma'), br, field('Zusatz')), p(field('Ort'))], ['Bonn']],
+    ['not one with text', [p(text('Firma: '), field('Firma')), p(field('Ort'), field('Firma'))], ['Firma: ', 'Bonn']],
+    ['not a blank line beside it', [p(text('A'), br, br, field('Firma'))], ['A/']],
+    ['a list item', [{ type: 'bulletList', content: [li(p(field('Firma'))), li(p(field('Ort')))] }], ['Bonn']],
+    ['a whole list', [{ type: 'bulletList', content: [li(p(field('Firma')))] }, p(field('Ort'))], ['Bonn']],
+    ['not the only paragraph of a cell', [{ type: 'table', content: [{ type: 'tableRow', content: [cell(p(field('Firma'))), cell(p(field('Firma')), p(field('Ort')))] }] }, p(text('C'))], ['', 'Bonn', 'C']],
+  ])('goes with %s', (_what, content, want) => {
+    expect(everyWay(content, source)[1]).toEqual(want);
+  });
+
+  it('keeps the page break its paragraph carries', () => {
+    const merged = mergeDocument({ type: 'doc', content: [p(text('A')), { ...p(field('Firma')), attrs: { breakBefore: 'page' } }, p(text('B'))] }, { ...source, records: [source.records[1]] });
+    expect(merged.content!.map((b) => b.attrs?.breakBefore ?? null)).toEqual([null, 'page', null]);
   });
 });

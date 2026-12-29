@@ -202,9 +202,13 @@ function columnCondition(node: Json, m: Merge) {
   return bound && readsColumn(bound) ? bound : null;
 }
 
-// The blocks this record leaves out: those a condition over its columns hides.
+// The children this record leaves out: the lines of a paragraph holding only empty merge
+// fields, and the blocks with nothing but those or a condition over columns hiding them.
 function goneOf(node: Json, m: Merge): Set<number> {
   const content = node.content ?? [];
+  if (content.some((c) => c.type === 'mergeField')) {
+    return emptyMergeLines(content.map((c) => (c.type === 'mergeField' ? { field: valueOf(c, m.record) } : c.type === 'hardBreak' ? 'break' : c.type === 'hiddenParagraph' ? '' : c.text ?? null))).gone;
+  }
   return goneBlocks(node.type ?? '', content.map((c) => blockGone(c, m)));
 }
 function blockGone(node: Json, m: Merge): boolean {
@@ -213,11 +217,51 @@ function blockGone(node: Json, m: Merge): boolean {
     return LIST_PARTS.has(node.type ?? '') && goneOf(node, m).size === node.content.length;
   }
   if (node.attrs?.breakBefore === 'page' || node.attrs?.breakBefore === 'column' || node.attrs?.sectionBreak) return false;
-  return node.content.some((c) => c.type === 'hiddenParagraph' && conditionHides(c, m));
+  if (node.content.some((c) => c.type === 'hiddenParagraph' && conditionHides(c, m))) return true;
+  return node.content.some((c) => c.type === 'mergeField') && goneOf(node, m).size === node.content.length;
 }
 function conditionHides(node: Json, m: Merge): boolean {
   const c = columnCondition(node, m);
   return !!c && conditionHolds(c, m.vars, m.record);
+}
+
+/** A document without the lines and blocks an open preview's record leaves empty; a field
+ *  whose column the source lacks shows its name there, so its line stays. */
+export function dropEmptyMergeLines(doc: object, record: ReadonlyMap<string, string>): object {
+  const m: Merge = { record: { get: (n) => record.get(n) ?? '«»' }, vars: new Map(), fields: [], names: new Set() };
+  const go = (node: Json): Json => {
+    if (!node.content) return node;
+    const gone = goneOf(node, m);
+    return { ...node, content: node.content.flatMap((c, i) => (gone.has(i) ? [] : [go(c)])) };
+  };
+  return go(doc as Json);
+}
+
+/** One inline node as the empty lines see it: a merge field and its value, a line break,
+ *  a run's text, or anything else (null). */
+export type MergePiece = { field: string } | 'break' | string | null;
+
+/** The pieces that go because their line holds only empty merge fields (and spaces), each
+ *  line with one break; `whole` where no line is left. */
+export function emptyMergeLines(pieces: MergePiece[]): { gone: Set<number>; whole: boolean } {
+  type Line = { at: number[]; end: number | null; empty: boolean };
+  const lines: Line[] = [];
+  let line: Line = { at: [], end: null, empty: true }, field = false;
+  const close = (end: number | null) => { lines.push({ ...line, end, empty: line.empty && field }); line = { at: [], end: null, empty: true }; field = false; };
+  pieces.forEach((p, i) => {
+    if (p === 'break') return close(i);
+    line.at.push(i);
+    if (p && typeof p === 'object') { field = true; if (p.field.trim()) line.empty = false; }
+    else if (p === null || p.trim()) line.empty = false;
+  });
+  close(null);
+  const gone = new Set<number>();
+  const kept = lines.filter((l) => !l.empty);
+  for (const l of lines) {
+    if (l.empty) l.at.forEach((i) => gone.add(i));
+    if (l.end !== null && (l.empty || l === kept[kept.length - 1])) gone.add(l.end);
+  }
+  return { gone, whole: !kept.length };
 }
 
 const LIST_PARTS = new Set(['listItem', 'bulletList', 'orderedList']);

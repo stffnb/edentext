@@ -2860,6 +2860,18 @@ html:is(.shape-drawing, .table-drawing) .editor {
   border-block-width: 0 !important;
   overflow: hidden;
 }
+/* What the previewed record of a mail merge leaves empty, under the formatting marks too. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, li).pm-merge-gone {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin-block: 0 !important;
+  padding-block: 0 !important;
+  border-block-width: 0 !important;
+  overflow: hidden;
+}
+.paper .tiptap :is(span, br).pm-merge-gone {
+  display: none;
+}
 /* A hidden list item keeps no line and no label; in a Word layout it does not count
    either, as Word numbers only what it shows (LibreOffice counts it, probed). */
 .paper:not(.show-formatting-marks) .tiptap li.pm-hidden-item {

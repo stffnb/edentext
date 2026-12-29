@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { dropEmptyMergeLines, emptyMergeLines, goneBlocks, type MergePiece } from '../../utils/mailMerge';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { mergeFieldInstr, mergeFieldOf } from '../../utils/fieldCondition';
 
@@ -37,9 +41,51 @@ export function setMergeRecord(next: MergeRecord | null, editor?: Editor | null)
     const text = mergeFieldText({ name: el.dataset.mergeField });
     if (el.textContent !== text) { el.textContent = text; changed = true; }
   }
-  if (changed && editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FORCE_PAGE_RECALC, true).setMeta('addToHistory', false));
+  if (!editor || editor.isDestroyed) return;
+  const tr = editor.state.tr.setMeta(emptyKey, true).setMeta('addToHistory', false);
+  const hid = !!emptyKey.getState(editor.state)?.find().length;
+  if (changed || hid) editor.view.dispatch(tr.setMeta(FORCE_PAGE_RECALC, true));
 }
 
+const emptyKey = new PluginKey<DecorationSet>('emptyMergeLines');
+
+// The lines and blocks the record leaves empty, hidden while it shows as the merge drops
+// them (mailMerge.ts); `pm-merge-gone` keeps them so under the formatting marks too.
+function emptyLines(doc: PMNode): DecorationSet {
+  if (!record) return DecorationSet.empty;
+  const decos: Decoration[] = [];
+  const hide = (node: PMNode, pos: number, name: string) => decos.push(Decoration.node(pos, pos + node.nodeSize, { class: `${name} pm-merge-gone` }));
+  // Whether a block holds nothing for this record; on the way its lost lines are hidden.
+  const walk = (node: PMNode, pos: number): boolean => {
+    if (node.isTextblock) {
+      const pieces: MergePiece[] = [], at: { from: number; to: number }[] = [];
+      let fields = false;
+      node.forEach((c, offset) => {
+        const name = c.type.name;
+        if (name === 'mergeField') fields = true;
+        pieces.push(name === 'mergeField' ? { field: mergeFieldText(c.attrs) } : name === 'hardBreak' ? 'break' : name === 'hiddenParagraph' ? '' : c.text ?? null);
+        at.push({ from: pos + 1 + offset, to: pos + 1 + offset + c.nodeSize });
+        if (c.childCount) walk(c, pos + 1 + offset);
+      });
+      if (!fields) return false;
+      const { gone, whole } = emptyMergeLines(pieces);
+      if (!whole) for (const i of gone) decos.push(Decoration.inline(at[i].from, at[i].to, { class: 'pm-merge-gone' }));
+      return whole && node.type.name !== 'note' && node.attrs.breakBefore !== 'page' && node.attrs.breakBefore !== 'column' && !node.attrs.sectionBreak;
+    }
+    if (!node.childCount) return false;
+    const empty: boolean[] = [], at: number[] = [];
+    node.forEach((c, offset) => { at.push(pos + 1 + offset); empty.push(walk(c, pos + 1 + offset)); });
+    const gone = goneBlocks(node.type.name, empty);
+    const whole = gone.size === node.childCount;
+    node.forEach((c, _o, i) => { if (gone.has(i)) hide(c, at[i], c.type.name === 'listItem' ? 'pm-hidden-item' : 'pm-hidden-block'); });
+    return whole;
+  };
+  walk(doc, -1);
+  return DecorationSet.create(doc, decos);
+}
+
+/** A document's JSON as it prints: without what the record shown leaves empty. */
+export const withoutEmptyMergeLines = <T extends object>(json: T): T => (record ? dropEmptyMergeLines(json, record) as T : json);
 
 // What an export writes: the target format's own field, its result the field's name.
 export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf') {
@@ -119,6 +165,17 @@ export const MergeField = Node.create({
 
   renderText({ node }) {
     return mergeFieldText(node.attrs);
+  },
+
+  addProseMirrorPlugins() {
+    return [new Plugin<DecorationSet>({
+      key: emptyKey,
+      state: {
+        init: (_, state) => emptyLines(state.doc),
+        apply: (tr, set) => (tr.getMeta(emptyKey) || (record && tr.docChanged) ? emptyLines(tr.doc) : set),
+      },
+      props: { decorations: (state) => emptyKey.getState(state) },
+    })];
   },
 
   addCommands() {
