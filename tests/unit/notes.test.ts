@@ -8,7 +8,7 @@ import {
   clampNoteSettings, DEFAULT_NOTE_SETTINGS, type NoteSettings,
 } from '../../src/lib/storage/noteSettings';
 import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { docxOf } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -181,6 +181,24 @@ describe('a run in a note whose paragraph style differs from the text', () => {
     for (const d of [content, importDocx(await buildDocx(content, ...args)).content, importOdt(await buildOdt(content, ...args)).content]) {
       const find = (n: any): any => (n.text === 'as the text' ? n : (n.content ?? []).map(find).find(Boolean));
       expect(find(d).marks[0].attrs).toMatchObject({ fontFamily: 'Georgia', fontStyle: 'normal', fontSize: '12pt' });
+    }
+  });
+});
+
+describe('a list or table in a note', () => {
+  it('keeps its text as paragraphs of the note', () => {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const p = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+    const word = importDocx(docxOf('<w:p><w:r><w:footnoteReference w:id="2"/></w:r></w:p>', { files: {
+      'word/_rels/document.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rF" Type="x/footnotes" Target="footnotes.xml"/></Relationships>',
+      'word/footnotes.xml': `<w:footnotes ${W}><w:footnote w:id="2">${p('one')}<w:tbl><w:tr><w:tc>${p('two')}</w:tc></w:tr></w:tbl>${p('three')}</w:footnote></w:footnotes>`,
+    } }));
+    const o = (n: string) => `urn:oasis:names:tc:opendocument:xmlns:${n}:1.0`;
+    const odf = importOdt(zipSync({ 'content.xml': strToU8(`<office:document-content xmlns:office="${o('office')}" xmlns:text="${o('text')}"><office:body><office:text><text:p>a<text:note text:note-class="footnote" text:id="f1"><text:note-citation>1</text:note-citation><text:note-body><text:p>one</text:p><text:list><text:list-item><text:p>two</text:p></text:list-item></text:list><text:p>three</text:p></text:note-body></text:note></text:p></office:text></office:body></office:document-content>`) }));
+    for (const { content, warnings } of [word, odf]) {
+      const section = content.content.find((n: any) => n.type === 'noteSection');
+      expect(JSON.stringify(section)).toMatch(/"one".*"two".*"three"/);
+      expect([...warnings]).toHaveLength(1);
     }
   });
 });

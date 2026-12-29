@@ -4483,8 +4483,12 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
   const shown = label ?? (citation?.textContent ?? '').trim();
   const body = e.getElementsByTagNameNS(NS.text, 'note-body')[0] ?? null;
 
-  const paragraphs = Array.from(body?.children ?? [])
-    .filter((para) => para.localName === 'p' || para.localName === 'h')
+  // A note is paragraphs only: those of a list, table or section in it stand on their own.
+  const flat = (el: Element): Element[] => Array.from(el.children).flatMap((c) =>
+    (c.localName === 'p' || c.localName === 'h' ? [c] : c.namespaceURI === NS.text || c.namespaceURI === NS.table ? flat(c) : []));
+  const paras = body ? flat(body) : [];
+  if (paras.some((para) => para.parentElement !== body)) ctx.warnings.add(WARN.structureRepaired);
+  const paragraphs = paras
     .map((para) => ({
       content: convertInline(para, ctx, ctx.resolver.paraTextProps(noteStyleOf(para, ctx, kind)), noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
       styleName: noteBodyStyle(para, ctx, kind),

@@ -3444,8 +3444,12 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, label: string
     const run = ctx.styles.paragraphRun(styleIdOf(fc(para, 'pPr'), ctx));
     return [run, blockDefaults(themed(run, ctx), null, false)];
   };
-  const paragraphs = Array.from(note.children)
-    .filter((para) => para.namespaceURI === W && para.localName === 'p')
+  // A note is paragraphs only: a table's in it stand one after another.
+  const flat = (el: Element): Element[] => Array.from(el.children).flatMap((c) =>
+    (c.namespaceURI !== W ? [] : c.localName === 'p' ? [c] : ['tbl', 'tr', 'tc'].includes(c.localName) ? flat(c) : []));
+  const paras = flat(note);
+  if (paras.some((para) => para.parentElement !== note)) ctx.warnings.add(WARN.structureRepaired);
+  const paragraphs = paras
     .map((para) => ({ content: convertInline(para, noteCtx, ...ownRun(para)), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
   const content = paragraphs[0].content;
