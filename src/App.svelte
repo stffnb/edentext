@@ -3393,6 +3393,7 @@
       await withPrintLayout(() => {
         const json = editor!.getJSON() as TiptapNode;
         return printRaster({
+          onError: (err) => reportLoadFailure(t().dialogs.couldNotPrint, err),
           range: pages ?? undefined,
           hiddenText: s.hiddenText,
           sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
@@ -3432,6 +3433,7 @@
       await withPrintLayout(() => {
         const json = shownJson(view);
         return printPdf({
+          onError: (err) => reportLoadFailure(t().dialogs.couldNotPrintPdf, err),
           json,
           fileName: `${exportBase(json, name)}.pdf`,
           margins: layout.pageMargins,

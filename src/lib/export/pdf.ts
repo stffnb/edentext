@@ -968,7 +968,7 @@ export interface PrintSheets {
 // PDF". Unlike the vector path it never re-paginates, so tables print intact. `range`
 // picks the pages; the comment list follows only a print of every page. `printTo` sends the
 // page elsewhere (the desktop app's printer) instead of the browser's dialog.
-export async function printRaster(opts: PdfOptions & { sheets?: PrintSheets; printTo?: (html: string) => Promise<void> }): Promise<void> {
+export async function printRaster(opts: PdfOptions & { onError?: (err: unknown) => void; sheets?: PrintSheets; printTo?: (html: string) => Promise<void> }): Promise<void> {
   // scale 3 (~288 dpi) for print: near typical printer resolution, sharper on paper
   // than the download's scale-2 raster — at no cost for printing (no file is kept).
   const { images, boxes, pagesOut, scale, cleanup } = await renderPages(opts, 3);
@@ -1045,7 +1045,8 @@ ${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
     iframe.contentWindow!.print();
     setTimeout(cleanupFrame, 120000); // fallback if afterprint never fires
   };
-  void run();
+  // The caller is long done: a failure here goes to it, not to the console alone.
+  void run().catch((err) => { cleanupFrame(); opts.onError?.(err); });
 }
 
 // Vector path: native browser print. Crisp, tiny, fonts embedded by the browser. It
@@ -1053,6 +1054,8 @@ ${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
 // boxes (basic text + page numbers; rich inline formatting isn't expressible there).
 
 export interface PrintPdfOptions {
+  /** Called when the print fails after the promise has settled, in the hidden frame. */
+  onError?: (err: unknown) => void;
   /** The pictures in the first page's top and bottom margin, SVG (`placeFrames`). */
   firstArt?: string;
   json: Json;
@@ -1898,5 +1901,6 @@ export async function printPdf(opts: PrintPdfOptions): Promise<void> {
     iframe.contentWindow!.print();
     setTimeout(cleanup, 120000); // fallback if afterprint never fires
   };
-  void run();
+  // The caller is long done: a failure here goes to it, not to the console alone.
+  void run().catch((err) => { cleanup(); opts.onError?.(err); });
 }
