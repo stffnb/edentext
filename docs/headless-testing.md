@@ -50,7 +50,7 @@ writes a lock to `<cacheDir>/lock/` and fails on a live one of the same command 
 `tests/dom/parallel.mjs` builds (`--no-build` serves the `dist/` there is), starts one
 preview on the first free port pair from 4185 (or `DOM_PORT`) and hands it to every part;
 part 4's dev server at `DOM_PORT+1` has a cache of its own (`devServer`) and so a lock of its
-own. Each part logs to a file (`DOM_LOG_DIR`, else the OS temp dir); the run prints each
+own; the offline check's preview there passes the lock by (`previewServer(port, true)`). Each part logs to a file (`DOM_LOG_DIR`, else the OS temp dir); the run prints each
 part's ✓/✗ and its ✗ lines and fails on a red or crashed part. Past `DOM_PARALLEL_MIN`
 (40) minutes it stops: it signals only the processes it started and their descendants,
 noted by pid and start time while it ran. It takes as long as part 4, which runs as long

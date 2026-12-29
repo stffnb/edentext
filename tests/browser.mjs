@@ -21,14 +21,15 @@ export function checker() {
   return { check, failures };
 }
 
-export async function previewServer(port) {
+// `beside`: next to the one another run of this checkout has up, which Vite's lock would refuse.
+export async function previewServer(port, beside = false) {
   const up = await fetch(`http://localhost:${port}/`).then(() => true).catch(() => false);
   if (up) return null;
   if (!existsSync(join(ROOT, 'dist/index.html'))) {
     console.log('no dist/, building…');
     execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
   }
-  const proc = spawn('npm', ['run', 'preview', '--', '--port', String(port), '--strictPort'],
+  const proc = spawn('npm', ['run', 'preview', '--', '--port', String(port), '--strictPort', ...(beside ? ['--bypass-lock'] : [])],
     { cwd: ROOT, stdio: 'ignore', detached: true });
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 500));

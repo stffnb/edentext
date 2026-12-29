@@ -10,7 +10,7 @@ import { lines, phoneOf, ready, setDoc } from './phone.mjs';
 /** On a server of its own at `port`, which it stops: that is the lost network. */
 export async function phoneOffline(browser, port, check) {
   if (!phoneOf(browser)) return;
-  let server = await previewServer(port);
+  let server = await previewServer(port, true);
   const context = await browser.newContext({ ...devices[phoneOf(browser)], locale: 'en-US' });
   try {
     const page = await context.newPage();
