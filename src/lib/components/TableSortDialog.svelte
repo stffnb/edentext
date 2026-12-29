@@ -12,6 +12,7 @@
     paragraphs = false,
     columns = 1,
     column = 0,
+    headers = [],
     headerRow = false,
     onApply,
     onClose,
@@ -20,6 +21,8 @@
     columns?: number;
     /** The cursor's column, which is what the dialog offers first. */
     column?: number;
+    /** The first row's texts, which name the columns while it is a header. */
+    headers?: string[];
     headerRow?: boolean;
     onApply: (options: TableSortOptions) => void;
     onClose: () => void;
@@ -29,6 +32,11 @@
   const seed = untrack(() => Math.min(Math.max(0, column), Math.max(0, columns - 1)));
   let keys = $state<SortKey[]>(untrack(() => (paragraphs ? [seed] : [seed, -1, -1])).map((c) => ({ column: c, descending: false, type: 'auto' })));
   let header = $state(untrack(() => headerRow));
+  // A name two columns share says which by the letter too.
+  const names = $derived(Array.from({ length: columns }, (_, c) => {
+    const name = header ? headers[c] : '';
+    return !name ? colName(c) : headers.indexOf(name) === headers.lastIndexOf(name) ? name : `${name} (${colName(c)})`;
+  }));
   let root = $state<HTMLElement | null>(null);
 
   $effect(() => {
@@ -64,8 +72,8 @@
       {#if !paragraphs}
         <select bind:value={key.column} aria-label={i === 0 ? t().table.sortBy : t().table.sortThenBy}>
           {#if i > 0}<option value={-1}>{t().table.sortNone}</option>{/if}
-          {#each Array.from({ length: columns }, (_, c) => c) as c}
-            <option value={c}>{colName(c)}</option>
+          {#each names as name, c}
+            <option value={c}>{name}</option>
           {/each}
         </select>
       {/if}
@@ -114,6 +122,7 @@
 
   select {
     min-width: 4.5rem;
+    max-width: 12rem;
     padding: 0.3rem 0.4rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);

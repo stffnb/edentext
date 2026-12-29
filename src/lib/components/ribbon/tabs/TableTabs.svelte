@@ -3,7 +3,6 @@
 <script lang="ts">
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
-  import { wholeState } from '../../../editor/extensions/tableParts';
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, setCellMargin, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
   import { cellSideIndex } from '../../../editor/extensions/tableView';
   import { tableGeometry } from '../../../editor/extensions/tableDistribute';
@@ -32,7 +31,7 @@
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { focusInPlace } from '../../../editor/extensions/overlay';
-  import { hasHeaderRow } from '../../../editor/extensions/tableSort';
+  import { sortSetup } from '../../../editor/extensions/tableSort';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
 
   // Word splits the table's contextual tabs in two: Design paints it, Layout
@@ -59,15 +58,11 @@
   const canMerge = $derived(tick >= 0 && !!editor && editor.can().mergeCells());
   const inTable = $derived(tick >= 0 && !!editor && isInTable(editor.state));
   const autofit = $derived(tick >= 0 && inTable && editor ? autofitOf(selectedRect(editor.state).table) : null);
-  // What the sort and formula popovers open on: the grid around the cursor's cell.
-  const NO_TABLE = { columns: 1, column: 0, headerRow: false, cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
+  // What the formula popover opens on: that of the cursor's cell.
+  const NO_TABLE = { cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
   const grid = $derived.by(() => {
     if (tick < 0 || !inTable || !editor) return NO_TABLE;
-    const rect = selectedRect(wholeState(editor.state));
     return {
-      columns: rect.map.width,
-      column: rect.left,
-      headerRow: hasHeaderRow(rect.table),
       cell: currentCellName(editor.state),
       formula: currentCellFormula(editor.state) || guessFormula(editor.state),
       format: currentCellFormat(editor.state),
@@ -402,9 +397,7 @@
       {#if isMenuOpen('tableSort') && inTable}
         <div class="table-dialog" use:anchored>
           <TableSortDialog
-            columns={grid.columns}
-            column={grid.column}
-            headerRow={grid.headerRow}
+            {...sortSetup(editor!.state)}
             onApply={(options) => { closeMenu(); editor?.chain().focus().sortTable(options).run(); }}
             onClose={cancel}
           />

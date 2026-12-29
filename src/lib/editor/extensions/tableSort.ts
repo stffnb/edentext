@@ -4,8 +4,10 @@ import { keepOuterLines } from './tableEdges';
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { cellGrid } from './tableFormula';
+import { wholeState } from './tableParts';
 import { remapSelection } from './tableReorder';
 import { closeGroup } from '../undo';
 import { headerRowCount } from '../../utils/headerRows';
@@ -56,6 +58,23 @@ export function canSortTable(table: PMNode): boolean {
 /** Whether the table opens with a header row, which a sort then keeps on top. */
 export const hasHeaderRow = (table: PMNode): boolean =>
   table.firstChild?.firstChild?.type.name === 'tableHeader' || headerRowCount(table.attrs.repeatHeader) > 0;
+
+// The tables last sorted under a header row, by position: a session's memory, not the document's.
+const headed = new PluginKey<readonly number[]>('tableSortHeader');
+
+const HEADER_CHARS = 24;
+/** What the sort dialog opens on: the table's columns and the cursor's, the text its first row
+ *  gives each (shortened; '' for none), and whether a sort keeps that row on top. */
+export function sortSetup(editorState: EditorState): { columns: number; column: number; headers: string[]; headerRow: boolean } {
+  const state = wholeState(editorState), rect = selectedRect(state), grid = cellGrid(rect.table);
+  const headers = Array.from({ length: rect.map.width }, (_, col) => {
+    const cell = grid.nodeAt({ row: 0, col }), texts: string[] = [];
+    cell?.descendants((n) => { if (n.isTextblock) texts.push(liveText(n)); return !n.isTextblock; });
+    const text = Array.from(texts.join(' ').replace(/\s+/g, ' ').trim());
+    return text.length > HEADER_CHARS ? `${text.slice(0, HEADER_CHARS - 1).join('').trimEnd()}…` : text.join('');
+  });
+  return { columns: rect.map.width, column: rect.left, headers, headerRow: hasHeaderRow(rect.table) || !!headed.getState(editorState)?.includes(rect.tableStart - 1) };
+}
 
 export type SortCollators = { natural: Intl.Collator; plain: Intl.Collator };
 
@@ -125,6 +144,20 @@ export function sortedRows(
 export const TableSort = Extension.create({
   name: 'tableSort',
 
+  addProseMirrorPlugins() {
+    return [new Plugin<readonly number[]>({
+      key: headed,
+      state: {
+        init: () => [],
+        apply: (tr, old) => {
+          const set = tr.getMeta(headed) as { table: number; on: boolean } | undefined;
+          const kept = tr.docChanged && old.length ? old.map((p) => tr.mapping.map(p, -1)).filter((p) => tr.doc.nodeAt(p)?.type.name === 'table') : old;
+          return set ? [...kept.filter((p) => p !== set.table), ...(set.on ? [set.table] : [])] : kept;
+        },
+      },
+    })];
+  },
+
   addCommands() {
     return onCellsAll({
       sortTable:
@@ -135,11 +168,12 @@ export const TableSort = Extension.create({
           if (!canSortTable(rect.table)) return false;
           if (dispatch) {
             const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()), tableLanguage());
-            // Rows already in order are left alone: no step to undo, nothing unsaved.
-            if (rows.every((row, i) => row === rect.table.child(i))) return true;
-            const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             const from = rect.tableStart - 1;
-            const tr = state.tr.replaceWith(from, from + rect.table.nodeSize, table);
+            const tr = state.tr.setMeta(headed, { table: from, on: options.headerRow });
+            // Rows already in order are left alone: no step to undo, nothing unsaved.
+            if (rows.every((row, i) => row === rect.table.child(i))) { dispatch(tr); return true; }
+            const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
+            tr.replaceWith(from, from + rect.table.nodeSize, table);
             keepOuterLines(tr, rect.table, from, 'row');
             // The caret or the selected cells go along with their row.
             remapSelection(tr, state, rect, (r, c) => [rows.indexOf(rect.table.child(r)), c]);

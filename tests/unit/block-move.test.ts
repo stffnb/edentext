@@ -19,6 +19,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { formatSdt } from '../../src/lib/utils/docxSdt';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
+import { sortSetup } from '../../src/lib/editor/extensions/tableSort';
 import { sortScope } from '../../src/lib/editor/extensions/paragraphSort';
 import { genDoc, int, maybe, mulberry32, pick } from '../fuzzDoc';
 
@@ -268,6 +269,26 @@ describe('whole rows and columns on the clipboard', () => {
     await Promise.resolve();
     expect(grid()).toEqual(['cd', 'ab', 'cd', 'ef']);
     expect(revisions(editor.state.doc).length).toBeGreaterThan(1);
+  });
+});
+
+describe('the sort dialog of a table', () => {
+  it('names the columns by the first row and remembers a sort under it', () => {
+    const keys = [{ column: 0, descending: false, type: 'auto' as const }];
+    open(`<p>a</p><table>${row(td('Name'), td('A heading far too long for a list'), td(''))}${row(td('Zoe'), td('1'), td('2'))}${row(td('Ada'), td('3'), td('4'))}</table>`);
+    caretAt('Zoe');
+    const { headers, ...rest } = sortSetup(editor.state);
+    expect(rest).toEqual({ columns: 3, column: 0, headerRow: false });
+    expect([headers[0], headers[1].length <= 24, headers[2]]).toEqual(['Name', true, '']);
+    editor.commands.sortTable({ keys, headerRow: true });
+    editor.commands.insertContentAt(1, 'typed above ');
+    caretAt('Zoe');
+    expect([grid()[1].slice(0, 3), sortSetup(editor.state).headerRow]).toEqual(['Ada', true]);
+    editor.commands.sortTable({ keys, headerRow: false });
+    expect(sortSetup(editor.state).headerRow).toBe(false);
+    open(`<table>${row('<th><p>Name</p></th>')}${row(td('Zoe'))}</table>`);
+    caretAt('Zoe');
+    expect(sortSetup(editor.state).headerRow).toBe(true);
   });
 });
 

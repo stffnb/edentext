@@ -111,7 +111,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { styleSheet } from '../styles/sheet.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { withShortcut } from '../i18n/shortcut';
-  import { hasHeaderRow } from '../editor/extensions/tableSort';
+  import { sortSetup } from '../editor/extensions/tableSort';
   import '../../styles/editor.css';
 
   let {
@@ -1237,16 +1237,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let tableUiRaf = 0;
   // The popover the table toolbar has open, in its place. One at a time.
   let tableDialog = $state<'split' | 'sort' | 'formula' | null>(null);
-  // What the sort and formula popovers open on: the grid around the cursor's cell.
-  const NO_TABLE = { columns: 1, column: 0, headerRow: false, cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
+  // What the formula popover opens on: that of the cursor's cell.
+  const NO_TABLE = { cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
   let tableGrid = $derived.by(() => {
     const state = uiEditor?.state;
     if (uiTick < 0 || !state || !isInTable(state)) return NO_TABLE;
-    const rect = selectedRect(wholeState(state));
     return {
-      columns: rect.map.width,
-      column: rect.left,
-      headerRow: hasHeaderRow(rect.table),
       cell: currentCellName(state),
       formula: currentCellFormula(state) || guessFormula(state),
       format: currentCellFormat(state),
@@ -2711,9 +2707,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         />
       {:else if tableDialog === 'sort'}
         <TableSortDialog
-          columns={tableGrid.columns}
-          column={tableGrid.column}
-          headerRow={tableGrid.headerRow}
+          {...sortSetup(uiEditor!.state)}
           onApply={(options) => {
             uiEditor?.chain().focus().sortTable(options).run();
             tableDialog = null;

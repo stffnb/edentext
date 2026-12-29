@@ -6,9 +6,7 @@
   import TableSortDialog from '../../TableSortDialog.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { sortScope } from '../../../editor/extensions/paragraphSort';
-  import { hasHeaderRow, type TableSortOptions } from '../../../editor/extensions/tableSort';
-  import { selectedRect } from '../../../editor/extensions/tableSelection';
-  import { wholeState } from '../../../editor/extensions/tableParts';
+  import { sortSetup, type TableSortOptions } from '../../../editor/extensions/tableSort';
   import { t } from '../../../i18n/i18n.svelte';
   import { focusInPlace } from '../../../editor/extensions/overlay';
 
@@ -43,8 +41,7 @@
     {#if asking}
       <div class="sort-panel" use:anchored>
         {#if kind === 'table'}
-          {@const rect = selectedRect(wholeState(editor.state))}
-          <TableSortDialog columns={rect.map.width} column={rect.left} headerRow={hasHeaderRow(rect.table)} onApply={apply} onClose={cancel} />
+          <TableSortDialog {...sortSetup(editor.state)} onApply={apply} onClose={cancel} />
         {:else}
           <TableSortDialog paragraphs onApply={apply} onClose={cancel} />
         {/if}
