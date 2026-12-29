@@ -899,7 +899,12 @@
     lastTap = { key, at };
   }
 
-  function startEdit(zone: HfZone, page: number) {
+  // An open zone of the same kind closes first: another page's may be another section's.
+  async function startEdit(zone: HfZone, page: number) {
+    if (hfActive === zone && page !== editingPage) {
+      hfActive = null;
+      await tick();
+    }
     pendingPage = page;
     hfActive = zone; // the $effect below mounts the live editor
   }
