@@ -12,6 +12,7 @@
   import { MAX_NAME } from '../collab/names';
   import { collabColor, renameCollab } from '../collab/appSession.svelte';
   import { follow, following, jumpTo, whereIs } from '../collab/presence.svelte';
+  import { copyText } from '../utils/copyText';
   import Icon from './ribbon/Icon.svelte';
 
   // Starting a shared session, its link, who is there, and leaving (docs/architecture/collab.md).
@@ -69,12 +70,11 @@
   }
 
   async function copy(which: 'edit' | 'view', text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       copied = which; copyFailed = null;
       clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => (copied = null), 2000);
-    } catch { copyFailed = which; }
+    } else copyFailed = which;
   }
   // A reader's `link` is the read link, so it is offered only that one.
   const links = $derived(!view || view.status === 'invalid' ? []

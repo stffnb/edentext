@@ -55,6 +55,7 @@
   import { RECORDING } from '../editor/extensions/trackChanges';
   import { readSource, sourcesBlock, SOURCE_ACCEPT, type Source } from '../ai/sources';
   import { LANGUAGES } from '../storage/documentLanguage';
+  import { copyText } from '../utils/copyText';
   import Icon from './ribbon/Icon.svelte';
   import PaneResize from './PaneResize.svelte';
 
@@ -340,14 +341,7 @@
   // The reply as it shows, so a paste elsewhere keeps its formatting.
   async function copy(i: number, from: HTMLElement) {
     const content = from.closest('.msg')?.querySelector<HTMLElement>('.content');
-    // No clipboard API outside a secure context (a self-hosted copy over plain HTTP).
-    if (!content || !navigator.clipboard) return;
-    const html = content.innerHTML, plain = content.innerText;
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
-    } catch {
-      await navigator.clipboard.writeText(plain).catch(() => {});
-    }
+    if (!content || !(await copyText(content.innerText, content.innerHTML))) return;
     copied = i;
     setTimeout(() => { if (copied === i) copied = -1; }, 1500);
   }

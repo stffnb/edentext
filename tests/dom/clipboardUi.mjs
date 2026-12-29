@@ -111,7 +111,27 @@ export async function clipboardUi(page, check, MOD, shot) {
     `the copy's HTML without our attributes still carries bold, colour and the heading (${JSON.stringify(trip.foreign)})`);
   await picturePaste(page, check);
   await pictureRoutes(page, check);
+  await copyWithoutApi(page, check);
   await keptInTabs(page, check, MOD, shot);
+}
+
+// Over plain HTTP there is no clipboard API: Copy link still reaches the clipboard, read back
+// by a real paste.
+async function copyWithoutApi(page, check) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    document.querySelector('.tiptap-host .tiptap').editor.chain().setContent('<p><a href="https://example.com/copied">address</a></p>').focus('start').run();
+  });
+  try {
+    await page.locator('.tiptap-host .tiptap a').first().click({ button: 'right' });
+    await page.locator('.cm-menu button', { hasText: /Copy link/i }).first().click();
+    await page.evaluate(() => { document.body.append(Object.assign(document.createElement('textarea'), { id: 'probe', style: 'position:fixed;top:0;left:0;z-index:99999' })); document.getElementById('probe').focus(); });
+    await page.keyboard.press(`${KEY}+V`);
+    const got = await page.evaluate(() => document.getElementById('probe').value);
+    check(got === 'https://example.com/copied', `Copy link without a clipboard API (${got.slice(0, 60)})`);
+  } finally {
+    await page.evaluate(() => { document.getElementById('probe')?.remove(); delete navigator.clipboard; });
+  }
 }
 
 // A picture alone on the clipboard, as a phone's gallery copies it: Home ▸ Paste and the paste
@@ -588,6 +608,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await page.waitForSelector('.tiptap');
     await picturePaste(page, check);
     await pictureRoutes(page, check);
+    await copyWithoutApi(page, check);
     check(!pageErrors.length, `no uncaught page errors${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`);
   } finally {
     await browser.close();

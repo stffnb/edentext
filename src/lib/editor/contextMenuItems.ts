@@ -47,6 +47,7 @@ import { COMMANDS } from '../ai/commands';
 import { editsHeld } from '../collab/reading.svelte';
 import { UPDATE_LINK_EVENT, linkAtCaret } from './extensions/linkedSection';
 import { selectionHasChart } from './extensions/frameGroup';
+import { copyText } from '../utils/copyText';
 
 // The right-click menu's contents, the usual text menu mapped onto this editor. Pure
 // data + closures — ContextMenu.svelte only renders it.
@@ -219,7 +220,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
   });
   if (onLink) {
     const href = editor.getAttributes('link').href as string | undefined;
-    if (href) entries.push({ kind: 'item', label: m.copyLink, reads: true, run: () => void navigator.clipboard?.writeText(href) });
+    if (href) entries.push({ kind: 'item', label: m.copyLink, reads: true, run: () => void copyText(href) });
     entries.push({
       kind: 'item',
       label: m.removeLink,
