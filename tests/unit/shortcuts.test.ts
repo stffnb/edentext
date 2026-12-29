@@ -9,6 +9,7 @@ import { open, select } from '../trackChangesCases';
 import { setLocale } from '../../src/lib/i18n/i18n.svelte';
 import { LOCALES, isRtlLocale } from '../../src/lib/i18n/config';
 import { SHORTCUT_GROUPS, rowCombo } from '../../src/lib/components/shortcutList';
+import { stepFontSize } from '../../src/lib/editor/extensions/shortcuts';
 import { repeatLast } from '../../src/lib/editor/repeat';
 
 // Two ids on one combo means one of them silently never fires — the table is the only
@@ -326,5 +327,29 @@ describe('own keys', () => {
     [{ key: 'q', code: 'KeyQ', metaKey: true }, true, { refused: 'browser' }],
   ] as const)('reads %o as a combo', (init, mac, result) => {
     expect(comboFromEvent(press(init), mac)).toEqual(result);
+  });
+});
+
+describe('growing and shrinking the font', () => {
+  it('steps each run from its own size, over a selection in several', () => {
+    const editor = open({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Head' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'small ' }, { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '24pt', color: '#0070C0' } }] }] },
+    ] });
+    const runs = () => {
+      const out: [string, string, string | null][] = [];
+      editor.state.doc.descendants((n) => { if (n.isText) { const a = n.marks[0]?.attrs ?? {}; out.push([n.text!, a.fontSize, a.color ?? null]); } });
+      return out;
+    };
+    const before = editor.getJSON();
+    editor.commands.selectAll();
+    expect(stepFontSize(editor, -1)).toBe(true);
+    expect(runs()).toEqual([['Head', '16pt', null], ['small ', '11pt', null], ['big', '20pt', '#0070C0']]);
+    expect(stepFontSize(editor, 1)).toBe(true);
+    expect(runs()).toEqual([['Head', '18pt', null], ['small ', '12pt', null], ['big', '24pt', '#0070C0']]);
+    editor.commands.undo();
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
   });
 });

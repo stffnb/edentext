@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension, type Editor } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
-import type { Mark } from '@tiptap/pm/model';
+import { Plugin, type EditorState } from '@tiptap/pm/state';
+import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import { DEFAULT_SHORTCUTS, shortcut, type ShortcutId } from '../shortcuts';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { FONT_SIZES, blockFontSize, coversWholeBlock } from '../../utils/fontSize';
+import { withoutMarkSize } from '../../utils/markRun';
 import { headingStyleName } from '../../styles/styleSheet';
 import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
 import { locale } from '../../i18n/i18n.svelte';
@@ -22,40 +23,68 @@ import { readClipboard } from '../readClipboard';
 
 type Binding = (editor: Editor) => boolean;
 
+const runSize = (marks: readonly Mark[], block: PMNode | null) => parseFloat(
+  (marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize as string | undefined) || blockFontSize(block)) || 12;
+
 // The size to step from — the selection's first run, like the toolbar's size box.
 // A range selection can't use $head: after Ctrl+A it sits outside the paragraph,
 // where marks() is empty and every step would restart from the style default.
-function currentSizePt(editor: Editor): number {
-  const { state } = editor;
-  const { from, to, empty, $head } = state.selection;
-  const markSize = (marks: readonly Mark[]) =>
-    marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize as string | undefined;
+function currentSizePt({ state }: Editor): number {
+  const { empty, $head } = state.selection;
+  if (empty) return runSize(state.storedMarks ?? $head.marks(), $head.parent);
+  return selectedRuns(state)[0]?.pt ?? runSize([], $head.parent);
+}
 
-  let size: string | undefined;
-  if (empty) size = markSize(state.storedMarks ?? $head.marks());
-  else {
-    state.doc.nodesBetween(from, to, (node, _pos, parent) => {
-      if (size || !node.isText) return;
-      size = markSize(node.marks) ?? blockFontSize(parent);
+// The selected stretches of text, each in one size.
+function selectedRuns({ doc, selection }: EditorState): { from: number; to: number; pt: number }[] {
+  const runs: { from: number; to: number; pt: number }[] = [];
+  for (const { $from, $to } of selection.ranges) {
+    doc.nodesBetween($from.pos, $to.pos, (node, pos, parent) => {
+      if (!node.isText) return;
+      const from = Math.max($from.pos, pos), to = Math.min($to.pos, pos + node.nodeSize);
+      if (from < to) runs.push({ from, to, pt: runSize(node.marks, parent) });
     });
   }
-  return parseFloat(size || blockFontSize($head.parent)) || 12;
+  return runs;
 }
 
 // Word's Ctrl+Shift+> / <: jump to the next size on the toolbar's ladder.
 // Also the grow/shrink toolbar buttons.
 export function stepFontSize(editor: Editor, dir: 1 | -1): boolean {
-  const cur = currentSizePt(editor);
   const ladder = dir > 0 ? FONT_SIZES : [...FONT_SIZES].reverse();
-  const next = ladder.find((s) => (dir > 0 ? s > cur : s < cur));
-  if (next === undefined) return false;
-  return applySize(editor, next);
+  return resize(editor, (cur) => ladder.find((s) => (dir > 0 ? s > cur : s < cur)) ?? cur);
 }
 
 // Word's Ctrl+] / Ctrl+[: one point up or down, within the size box's 1–400 pt.
 function nudgeFontSize(editor: Editor, delta: 1 | -1): boolean {
-  const next = Math.min(400, Math.max(1, Math.round(currentSizePt(editor)) + delta));
-  return applySize(editor, next);
+  return resize(editor, (cur) => Math.min(400, Math.max(1, Math.round(cur) + delta)));
+}
+
+// Text in several sizes keeps their order: every run steps from its own.
+function resize(editor: Editor, step: (pt: number) => number): boolean {
+  const runs = selectedRuns(editor.state);
+  if (new Set(runs.map((r) => r.pt)).size < 2) {
+    const cur = currentSizePt(editor), next = step(cur);
+    return next !== cur && applySize(editor, next);
+  }
+  if (runs.every((r) => step(r.pt) === r.pt)) return false;
+  const { ranges } = editor.state.selection;
+  return editor.chain().focus().command(({ tr, state }) => {
+    const type = state.schema.marks.textStyle;
+    for (const { $from, $to } of ranges) {
+      tr.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+        if (node.isTextblock && 'fontSize' in node.attrs && $from.pos <= pos + 1 && $to.pos >= pos + 1 + node.content.size) {
+          const fontSize = `${step(parseFloat(blockFontSize(node)) || 12)}pt`;
+          tr.setNodeMarkup(pos, undefined, { ...node.attrs, fontSize, markRun: withoutMarkSize(node.attrs.markRun) });
+        }
+      });
+    }
+    for (const { from, to, pt } of runs) {
+      const own = tr.doc.nodeAt(from)!.marks.find((m) => m.type === type);
+      tr.addMark(from, to, type.create({ ...own?.attrs, fontSize: `${step(pt)}pt` }));
+    }
+    return true;
+  }).run();
 }
 
 function applySize(editor: Editor, next: number): boolean {
