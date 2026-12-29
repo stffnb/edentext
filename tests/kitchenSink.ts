@@ -21,7 +21,8 @@ type N = any;
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
 // An editable chart (Insert ▸ Chart): its table rides the picture drawn from it.
 const CHART: ChartData = { kind: 'column', stacked: false, title: 'Umsatz & <Kosten>', legend: true, categories: ['Nord', 'Süd', ''],
-  series: [{ name: 'Q1', color: '#4472C4', values: [4.5, -1.25, 3] }, { name: 'Q2', color: '#ED7D31', values: [2, null, 0.5] }] };
+  series: [{ name: 'Q1', color: '#4472C4', values: [4.5, -1.25, 3] }, { name: 'Q2', color: '#ED7D31', values: [2, null, 0.5] }],
+  axis: { log: 2, min: 0.25, max: 8, cross: 0.5, minor: true } };
 const chart = (width: number, height: number, attrs: Record<string, unknown> = {}) =>
   ({ type: 'image', attrs: { src: chartDataSvgUrl(CHART, width, height), width, height, chart: CHART, alt: CHART.title, ...attrs } });
 

@@ -4,8 +4,8 @@
 // the file's own axis bounds, and the 1..n categories a chart without any gets.
 import { describe, it, expect } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { chartDataSvgUrl, chartDataUrl, docxChartData, odfChartDataUrl } from '../../src/lib/import/chart';
-import { chartNumber, type ChartData } from '../../src/lib/utils/chartData';
+import { chartDataSvgUrl, chartDataUrl, docxChartData, odfChartData, odfChartDataUrl } from '../../src/lib/import/chart';
+import { axisAfterEdit, chartNumber, type ChartData } from '../../src/lib/utils/chartData';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -52,6 +52,43 @@ describe('a chart part', () => {
   it('takes the value axis bound from the file, not from the data', () => {
     expect(svgOf(chartXml('c:barChart', { max: '10' }))).toContain('>10<');
     expect(svgOf(chartXml('c:barChart'))).not.toContain('>10<');
+  });
+
+  describe('with a logarithmic axis', () => {
+    // What stands at which height: a tick's label with its line, a bar's or a point's top.
+    const log = (values: number[], scaling = '<c:logBase val="10"/>', o: { cat?: string; plot?: string; grid?: string } = {}) => svgOf(chartXml(o.plot ?? 'c:barChart')
+      .replace(/<c:numCache>.*?<\/c:numCache>/, points(values)).replace('<c:scaling>', `<c:scaling>${scaling}`)
+      .replace('</c:catAx>', `${o.cat ?? ''}</c:catAx>`).replace('<c:majorGridlines/>', `<c:majorGridlines/>${o.grid ?? ''}`));
+    const labels = (svg: string) => [...svg.matchAll(/text-anchor="end">([^<]*)</g)].map((m) => m[1]);
+    const bars = (svg: string) => [...svg.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+    it('puts the powers of its base at equal distances, bars standing on 1', () => {
+      const svg = log([1, 10, 1000]), heights = bars(svg).map(([, h]) => h);
+      expect(labels(svg)).toEqual(['1', '10', '100', '1000']);
+      expect(heights[0]).toBe(0);
+      expect(heights[2]).toBeCloseTo(3 * heights[1], 0);
+      expect(labels(log([3, 9], '<c:logBase val="2"/>'))).toEqual(['1', '2', '4', '8', '16']);
+      // Below 1 they hang down from it.
+      const [low, high] = bars(log([0.01, 100]));
+      expect(low[0]).toBeCloseTo(high[0] + high[1], 1);
+    });
+
+    it('takes the bounds and the crossing from the file, and draws nothing for zero and less', () => {
+      const bounds = '<c:logBase val="10"/><c:max val="10000"/><c:min val="10"/>';
+      expect(labels(log([5, 100, 1000], bounds))).toEqual(['10', '100', '1000', '10000']);
+      const [up, down] = bars(log([1000, 10], '<c:logBase val="10"/>', { cat: '<c:crossesAt val="100"/>' }));
+      expect(up[0] + up[1]).toBeCloseTo(down[0], 1);
+      expect(bars(log([0, -5, 10]))).toHaveLength(1);
+      expect(/<polyline points="([^"]*)"/.exec(log([10, 0, 100], undefined, { plot: 'c:lineChart' }))![1].split(' ')).toHaveLength(2);
+      const lines = (svg: string) => svg.match(/<line /g)!.length;
+      expect(lines(log([1, 10], undefined, { grid: '<c:minorGridlines/>' })) - lines(log([1, 10]))).toBe(8);
+      expect(log([0, 0])).not.toContain('NaN');
+    });
+  });
+
+  it('labels no tick above the maximum the file fixes', () => {
+    const svg = svgOf(chartXml('c:barChart', { min: '20', max: '150' }));
+    expect([...svg.matchAll(/text-anchor="end">([^<]*)</g)].every((m) => Number(m[1]) <= 150)).toBe(true);
   });
 
   // Above 2^53 adding a step may change nothing, so counting up would never end.
@@ -138,6 +175,16 @@ const odfSvg = (cls: string) => {
 };
 
 describe('an ODF chart object', () => {
+  // LibreOffice writes position 0, which no logarithm has, and draws the bars from the low end.
+  it('stands the bars of a logarithmic axis on its low end unless it states a crossing', () => {
+    const chart = (x: string) => odfChartData(new DOMParser().parseFromString(odfChart('chart:bar')
+      .replace('chart:maximum="4"', 'chart:logarithmic="true"').replace('<style:style ', `<style:style style:name="x" style:family="chart"><style:chart-properties ${x}/></style:style><style:style `)
+      .replace('chart:dimension="x"', 'chart:dimension="x" chart:style-name="x"'), 'application/xml'))?.axis;
+    expect(chart('chart:axis-position="0"')).toEqual({ log: 10, cross: 'min' });
+    expect(chart('chart:axis-position="1"')).toEqual({ log: 10 });
+    expect(chart('chart:axis-position="end"')).toEqual({ log: 10, cross: 'max' });
+  });
+
   it('draws its series from the local table, in the file’s own colour', () => {
     const svg = odfSvg('chart:bar');
     expect(svg).toContain('Phase Std');
@@ -289,6 +336,24 @@ describe('a chart in an imported document', () => {
     ] }] });
     const imageOf = (doc: unknown): any => images(doc)[0];
     const expected = (c: ChartData) => (c.kind === 'pie' ? { ...c, series: c.series.slice(0, 1) } : c);
+
+    it.each([{ log: 10 }, { log: 2, min: 0.5, max: 64, cross: 'min' }, { log: 10, max: 1e6, cross: 100, minor: true }, { log: 10, cross: 'max' },
+      { min: -10, max: 0 }, { min: 0 }, { max: 12.5 }] as const)('keeps what the file fixes on the value axis: %j', async (axis) => {
+      const chart: ChartData = { ...table('column'), axis };
+      for (const again of [importDocx(await buildDocx(docOf(chart) as never)), importOdt(await buildOdt(docOf(chart) as never))]) {
+        const { attrs } = imageOf(again.content);
+        expect(attrs.chart).toEqual(chart);
+        expect(decodeURIComponent(attrs.src).toLowerCase()).toBe(decodeURIComponent(chartDataSvgUrl(chart, attrs.width, attrs.height)).toLowerCase());
+      }
+    });
+
+    it('lets go a bound of the axis that an edit passes, not one that cut the chart before', () => {
+      const before: ChartData = { ...table('column'), axis: { min: 0, max: 5 } };
+      const edited = (value: number, was = before) => axisAfterEdit(was, { ...was, series: [{ ...was.series[0], values: [value, 1, 1, 1] }, was.series[1]] });
+      expect(edited(4)).toEqual({ min: 0, max: 5 }); // -2.8 lay below the minimum already
+      expect(edited(9)).toEqual({ min: 0 });
+      expect(edited(9, { ...before, axis: { log: 10, max: 5 } })).toEqual({ log: 10 });
+    });
 
     it.each([
       ['column', false], ['column', true], ['bar', false], ['bar', true], ['line', false], ['area', true], ['pie', false],

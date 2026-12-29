@@ -7,7 +7,7 @@
   import ColorPicker from './ColorPicker.svelte';
   import { applyChart, chartAt } from '../editor/chart';
   import { chartDataSvgUrl } from '../import/chart';
-  import { CHART_KINDS, chartNumber, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
+  import { axisAfterEdit, CHART_KINDS, chartNumber, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
 
   // Insert ▸ Chart and Edit Chart…: type, title, legend and a small table of categories
   // (rows) by series (columns), with a live preview. `pos` is the chart being edited.
@@ -21,6 +21,7 @@
   let stacked = $state(false);
   let title = $state('');
   let legend = $state(true);
+  let opened = $state.raw<ChartData | null>(null); // as it was: its axis is kept through an edit
   let cols = $state<Col[]>([]);
   let rows = $state<Row[]>([]);
 
@@ -41,6 +42,7 @@
     stacked = d.stacked;
     title = d.title;
     legend = d.legend;
+    opened = d;
     cols = d.series.map((s) => ({ name: s.name, color: s.color }));
     rows = d.categories.map((category, i) => ({ category, values: d.series.map((s) => (s.values[i] == null ? '' : String(s.values[i]))), colors: d.series.map((s) => s.points?.[i] ?? null) }));
   });
@@ -49,11 +51,15 @@
   let decimal = $derived(numberLocale(locale()).decimal);
   const num = (s: string): number | null => chartNumber(s, decimal);
 
-  let data = $derived<ChartData>({
+  let table = $derived<ChartData>({
     kind, stacked: stacked && kind !== 'pie', title: title.trim(), legend,
     categories: rows.map((r) => r.category),
     series: cols.map((c, i) => ({ name: c.name, color: c.color, values: rows.map((r) => num(r.values[i] ?? '')),
       ...(rows.some((r) => r.colors[i]) ? { points: rows.map((r) => r.colors[i] ?? null) } : {}) })),
+  });
+  let data = $derived.by<ChartData>(() => {
+    const axis = opened ? axisAfterEdit(opened, table) : undefined;
+    return axis ? { ...table, axis } : table;
   });
   let preview = $derived(open && cols.length ? chartDataSvgUrl(data, 360, 210) : '');
 

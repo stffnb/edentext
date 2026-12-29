@@ -17,12 +17,39 @@ export type ChartData = {
   legend: boolean;
   categories: string[];
   series: ChartSeries[];
+  axis?: ChartAxis;
 };
+/** What a file fixes on the value axis: its bounds and, where it is logarithmic, the base (`log`),
+ *  where the category axis meets it (without: at 1) and whether lines stand between the powers. */
+export type ChartAxis = { min?: number; max?: number; log?: number; cross?: number | 'min' | 'max'; minor?: boolean };
 
 export const CHART_KINDS: ChartKind[] = ['column', 'bar', 'line', 'area', 'pie'];
 // Office's default accent cycle, which a new series takes its colour from.
 export const DEFAULT_ACCENTS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
 export const MAX_ROWS = 200, MAX_SERIES = 50;
+
+/** An axis as a file or storage gives it, without what no axis or no logarithm has. */
+export function asChartAxis(v: unknown): ChartAxis | undefined {
+  const a = v as ChartAxis | null;
+  if (!a || typeof a !== 'object') return undefined;
+  const log = typeof a.log === 'number' && a.log >= 2 && a.log <= 1000 ? a.log : undefined;
+  const fits = (n: unknown): n is number => typeof n === 'number' && Math.abs(n) <= 1e300 && (!log || n >= 1e-300);
+  const min = fits(a.min) ? a.min : undefined, max = fits(a.max) && a.max > (min ?? -Infinity) ? a.max : undefined;
+  const cross = log && ((fits(a.cross) && a.cross !== 1) || a.cross === 'min' || a.cross === 'max') ? a.cross : undefined;
+  const axis = { min, max, log, cross, minor: (log && a.minor === true) || undefined };
+  const stated = Object.entries(axis).filter(([, value]) => value !== undefined);
+  return stated.length ? Object.fromEntries(stated) : undefined;
+}
+
+/** The axis for a table after an edit: a bound its new values pass is let go, since only the
+ *  file could set one. A bound that cut the values before stays. */
+export function axisAfterEdit(before: ChartData, after: ChartData): ChartAxis | undefined {
+  const reach = (c: ChartData) => (c.stacked ? c.categories.map((_, i) => c.series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0))
+    : c.series.flatMap((s) => s.values.filter((v) => v != null))).filter((v) => !c.axis?.log || v > 0);
+  const { min, max, ...rest } = before.axis ?? {}, was = reach(before), now = reach({ ...after, axis: before.axis });
+  const passed = (cuts: (v: number) => boolean) => now.some(cuts) && !was.some(cuts);
+  return asChartAxis({ ...rest, ...(min != null && passed((v) => v < min) ? {} : { min }), ...(max != null && passed((v) => v > max) ? {} : { max }) });
+}
 
 /** The attribute as stored, or null for anything that is not a chart table. */
 export function asChartData(v: unknown): ChartData | null {
@@ -33,7 +60,9 @@ export function asChartData(v: unknown): ChartData | null {
   const okSeries = c.series.every((s) => s && typeof s.name === 'string' && typeof s.color === 'string'
     && (s.points === undefined || (Array.isArray(s.points) && s.points.length <= MAX_ROWS && s.points.every((p) => p === null || /^#[0-9a-f]{6}$/i.test(p))))
     && Array.isArray(s.values) && s.values.length <= MAX_ROWS && s.values.every((v) => v === null || (typeof v === 'number' && Number.isFinite(v))));
-  return okSeries && typeof c.title === 'string' ? { ...c, stacked: !!c.stacked, legend: !!c.legend } : null;
+  if (!okSeries || typeof c.title !== 'string') return null;
+  const { axis: stored, ...rest } = c, axis = asChartAxis(stored);
+  return { ...rest, stacked: !!c.stacked, legend: !!c.legend, ...(axis ? { axis } : {}) };
 }
 
 /** A typed table value as a number, or null for a gap; `decimal` is the UI language's mark. */
@@ -123,11 +152,14 @@ function docxChartXml(c: ChartData): string {
     : `<c:barChart><c:barDir val="${c.kind === 'bar' ? 'bar' : 'col'}"/><c:grouping val="${grouping}"/><c:varyColors val="0"/>${ser}`
       + `<c:gapWidth val="150"/>${c.stacked ? '<c:overlap val="100"/>' : ''}${axIds}</c:barChart>`;
   const side = (cat: boolean) => (c.kind === 'bar') === cat ? 'l' : 'b';
+  const { min, max, log, cross, minor } = c.axis ?? {}, crosses = typeof cross === 'number' ? `<c:crossesAt val="${cross}"/>` : `<c:crosses val="${cross ?? 'autoZero'}"/>`;
+  const scaling = (log ? `<c:logBase val="${log}"/>` : '') + '<c:orientation val="minMax"/>'
+    + (max != null ? `<c:max val="${max}"/>` : '') + (min != null ? `<c:min val="${min}"/>` : '');
   const axes = c.kind === 'pie' ? '' : '<c:catAx><c:axId val="500000001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
     + `<c:axPos val="${side(true)}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
-    + '<c:tickLblPos val="nextTo"/><c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'
-    + '<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
-    + `<c:axPos val="${side(false)}"/><c:majorGridlines/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
+    + `<c:tickLblPos val="nextTo"/><c:crossAx val="500000002"/>${crosses}<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
+    + `<c:valAx><c:axId val="500000002"/><c:scaling>${scaling}</c:scaling><c:delete val="0"/>`
+    + `<c:axPos val="${side(false)}"/><c:majorGridlines/>${minor ? '<c:minorGridlines/>' : ''}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
     + `<c:tickLblPos val="nextTo"/><c:crossAx val="500000001"/><c:crosses val="autoZero"/><c:crossBetween val="${c.kind === 'area' ? 'midCat' : 'between'}"/></c:valAx>`;
   const title = c.title ? `<c:title>${rich(c.title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>';
   const legend = c.legend ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : '';
@@ -174,19 +206,26 @@ function docxObject(c: ChartData): EmbeddedObject {
 
 // ---- ODF -------------------------------------------------------------------
 
+// ODF has no attribute for the base of a logarithmic axis.
+export const EDENTEXT_NS = 'urn:edenoffice:names:edentext:1.0';
 const ODF_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"'
   + ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
   + ' xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"'
   + ' xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"'
-  + ' xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0"';
+  + ` xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:edentext="${EDENTEXT_NS}"`;
 const ODF_CLASS: Record<ChartKind, string> = { column: 'bar', bar: 'bar', line: 'line', area: 'area', pie: 'circle' };
 
 function odfContentXml(c: ChartData): string {
   const n = rowCount(c), rowsOf = Array.from({ length: n });
   const series = c.kind === 'pie' ? c.series.slice(0, 1) : c.series;
   const last = n + 1;
+  const { min, max, log, cross, minor } = (c.kind !== 'pie' && c.axis) || {};
+  const axisStyle = (name: string, props: string) => `<style:style style:name="${name}" style:family="chart"><style:chart-properties chart:display-label="true"${props}/><style:graphic-properties svg:stroke-color="#b3b3b3"/></style:style>`;
   const styles = ['<style:style style:name="chart" style:family="chart"><style:graphic-properties draw:stroke="none" draw:fill-color="#ffffff"/></style:style>',
-    '<style:style style:name="axis" style:family="chart"><style:chart-properties chart:display-label="true"/><style:graphic-properties svg:stroke-color="#b3b3b3"/></style:style>',
+    ...[['grid', '#d9d9d9'], ['grid-minor', '#f2f2f2']].map(([name, color]) => `<style:style style:name="${name}" style:family="chart"><style:graphic-properties svg:stroke-color="${color}"/></style:style>`),
+    axisStyle('axis-x', !log ? '' : ` chart:axis-position="${cross === 'min' ? 'start' : cross === 'max' ? 'end' : cross ?? 1}" chart:tick-mark-position="at-axis"`),
+    axisStyle('axis-y', (log ? ' chart:logarithmic="true"' : '') + (min != null ? ` chart:minimum="${min}"` : '') + (max != null ? ` chart:maximum="${max}"` : '')
+      + (log && log !== 10 ? ` edentext:log-base="${log}"` : '')),
     '<style:style style:name="wall" style:family="chart"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style>',
     `<style:style style:name="plot" style:family="chart"><style:chart-properties chart:vertical="${c.kind === 'bar'}"${c.stacked && c.kind !== 'pie' ? ' chart:stacked="true"' : ''}${c.kind === 'line' ? ' chart:symbol-type="none"' : ''}/></style:style>`,
     ...series.map((s, i) => `<style:style style:name="ser${i}" style:family="chart">${c.kind === 'line' ? '<style:chart-properties chart:symbol-type="none"/>' : ''}`
@@ -201,9 +240,9 @@ function odfContentXml(c: ChartData): string {
     + (rowsOf.some((_, p) => pointColor(c, s, p)) ? rowsOf.map((_, p) => (pointColor(c, s, p) ? `<chart:data-point chart:style-name="pt${i}-${p}"/>` : '<chart:data-point/>')).join('') : '')
     + '</chart:series>').join('');
   // An axis shows its labels only where its style asks for them.
-  const axes = `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="axis"><chart:categories table:cell-range-address="local-table.$A$2:.$A$${last}"/></chart:axis>`
+  const axes = `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="axis-x"><chart:categories table:cell-range-address="local-table.$A$2:.$A$${last}"/></chart:axis>`
     + (c.kind === 'pie' ? '<chart:axis chart:dimension="y" chart:name="primary-y"/>'
-      : '<chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="axis"><chart:grid chart:class="major"/></chart:axis>');
+      : `<chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="axis-y"><chart:grid chart:class="major" chart:style-name="grid"/>${minor ? '<chart:grid chart:class="minor" chart:style-name="grid-minor"/>' : ''}</chart:axis>`);
   const cell = (v: string | number | null) => (typeof v === 'number'
     ? `<table:table-cell office:value-type="float" office:value="${v}"><text:p>${v}</text:p></table:table-cell>`
     : v ? `<table:table-cell office:value-type="string"><text:p>${esc(v)}</text:p></table:table-cell>` : '<table:table-cell/>');

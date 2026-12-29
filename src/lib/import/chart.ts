@@ -5,7 +5,7 @@
 // the kinds the chart dialog knows also gives its table (utils/chartData.ts) to edit.
 
 import { boundedInt, IMPORT_LIMITS, parseImportXml } from './importLimits';
-import { DEFAULT_ACCENTS, type ChartData } from '../utils/chartData';
+import { asChartAxis, DEFAULT_ACCENTS, EDENTEXT_NS, type ChartAxis, type ChartData } from '../utils/chartData';
 
 const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -14,6 +14,7 @@ const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const AXIS_COLOR = '#a6a6a6';
 const TEXT_COLOR = '#595959';
 const GRID_COLOR = '#d9d9d9';
+const MINOR_COLOR = '#f2f2f2';
 
 type Series = { name: string; color: string; values: (number | null)[]; points?: (string | undefined)[] };
 type Chart = {
@@ -26,9 +27,8 @@ type Chart = {
   grid: boolean;
   catTitle: string;
   valTitle: string;
-  // The value axis' own bounds where the file fixes them, else the data decides.
-  axMin: number | null;
-  axMax: number | null;
+  // What the file fixes on the value axis, else the data decides.
+  axis?: ChartAxis;
   // More than one kind of plot (a column and line combination): drawn, not editable.
   mixed?: boolean;
 };
@@ -130,7 +130,13 @@ function parseChart(doc: Document, accents: string[], colorOf?: ColorOf): Chart 
     const v = parseFloat(val(kid(valAx, C, 'scaling'), C, name) ?? '');
     return Number.isFinite(v) ? v : null;
   };
+  // Where the category axis meets the value axis is said on the category axis.
+  const catAx = axes.find((ax) => ax !== valAx && val(ax, C, 'crossAx') === val(valAx, C, 'axId')) ?? null;
+  const crossing = val(catAx, C, 'crosses');
+  const axis = asChartAxis({ log: parseFloat(val(kid(valAx, C, 'scaling'), C, 'logBase') ?? ''), min: bound('min'), max: bound('max'),
+    cross: crossing === 'min' || crossing === 'max' ? crossing : parseFloat(val(catAx, C, 'crossesAt') ?? ''), minor: !!kid(valAx, C, 'minorGridlines') });
   return {
+    ...(axis && kind !== 'pie' ? { axis } : {}),
     kind: kind === 'bar' && val(plot, C, 'barDir') === 'bar' ? 'hbar' : kind,
     stacked: (val(plot, C, 'grouping') ?? '').startsWith('stacked'),
     title: val(chart, C, 'autoTitleDeleted') === '1' ? '' : richText(kid(chart, C, 'title')),
@@ -140,8 +146,6 @@ function parseChart(doc: Document, accents: string[], colorOf?: ColorOf): Chart 
     grid: axes.some((ax) => !!kid(ax, C, 'majorGridlines')),
     catTitle: axisTitle(0),
     valTitle: axisTitle(1),
-    axMin: bound('min'),
-    axMax: bound('max'),
     mixed: Array.from(plotArea?.children ?? []).filter((c) => c.namespaceURI === C && PLOTS[c.localName]).length > 1,
   };
 }
@@ -185,6 +189,37 @@ const tickLabel = (v: number, step: number) => {
   const decimals = Math.max(0, Math.min(6, -Math.floor(Math.log10(step))));
   return v.toFixed(decimals).replace(/\.?0+$/, (m) => (m.includes('.') ? '' : m));
 };
+
+type ValueAxis = { ticks: number[]; minor: number[]; label: (v: number) => string; share: (v: number) => number };
+
+function linearAxis({ min: lo, max: hi }: ChartAxis, values: number[], want: number): ValueAxis {
+  const { min, max, step } = scale(lo ?? least(values), hi ?? most(values), want, lo != null, hi != null);
+  return {
+    ticks: Array.from({ length: Math.floor((max - min) / step + 1e-6) + 1 }, (_, i) => min + i * step), minor: [],
+    label: (v) => tickLabel(v, step),
+    // Drawn within the axis: a bar starts at its low end where that is above zero.
+    share: (v) => Math.max(0, Math.min(1, (v - min) / (max - min))),
+  };
+}
+
+// Whole powers of the base around the data and 1, where the category axis stands and the bars
+// start unless the file says otherwise, as Word draws it. Bounds the file fixes stand as they are.
+function logAxis(base: number, { min: lo, max: hi, cross, minor }: ChartAxis, values: number[], want: number): ValueAxis {
+  const power = (v: number) => Math.log(v) / Math.log(base), near = (v: number, to: (n: number) => number) => (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : to(v));
+  const powers = values.map(power);
+  let from = lo ? power(lo) : near(least(powers), Math.floor), to = hi ? power(hi) : near(most(powers), Math.ceil);
+  if (!(to - from > 1e-9)) { if (hi && !lo) from = near(to, Math.floor) - 1; else to = from + 1; }
+  const every = Math.max(1, Math.ceil((to - from) / (want * 2)));
+  const ticks = Array.from({ length: Math.floor((to - from) / every + 1e-9) + 1 }, (_, i) => base ** (from + i * every));
+  const share = (v: number) => Math.max(0, Math.min(1, (power(v) - from) / (to - from)));
+  const origin = cross === 'min' ? 0 : cross === 'max' ? 1 : share(cross ?? 1);
+  return {
+    ticks,
+    minor: minor && every === 1 && base <= 10 ? ticks.flatMap((t) => Array.from({ length: Math.max(0, Math.ceil(base) - 2) }, (_, i) => t * (i + 2))).filter((v) => power(v) < to) : [],
+    label: (v) => String(Number(v.toPrecision(12))).replace('e', 'E'),
+    share: (v) => (v > 0 ? share(v) : origin),
+  };
+}
 
 // A pie draws its first series only.
 const sliceColor = (c: Chart, i: number): string => c.series[0].points?.[i]
@@ -236,17 +271,16 @@ function chartSvg(c: Chart, width: number, height: number): string {
 
   if (c.kind === 'pie') return `${head}${drawPie(c, width, height - legendH, top)}${legend()}</svg>`;
 
+  // A logarithm has no place for zero and less: such a value is a gap.
+  if (c.axis?.log) c = { ...c, series: c.series.map((s) => ({ ...s, values: s.values.map((v) => (v != null && v > 0 ? v : null)) })) };
   const nums = c.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const sums = c.stacked
     ? c.cats.map((_, i) => c.series.reduce((a, s) => a + (s.values[i] ?? 0), 0))
     : nums;
   const want = Math.max(2, Math.min(100, Math.round(height / 45)));
-  const { min, max, step } = scale(c.axMin ?? least(sums), c.axMax ?? most(sums), want, c.axMin != null, c.axMax != null);
-  const ticks = Array.from({ length: Math.floor((max - min) / step + 0.5) + 1 }, (_, i) => min + i * step);
-  const labelW = Math.max(...ticks.map((t) => tickLabel(t, step).length)) * fs * 0.6;
+  const { ticks, minor, label: tickText, share } = c.axis?.log ? logAxis(c.axis.log, c.axis, sums.filter((v) => v > 0), want) : linearAxis(c.axis ?? {}, sums, want);
+  const labelW = Math.max(...ticks.map((t) => tickText(t).length)) * fs * 0.6;
   const n = Math.max(1, c.cats.length || Math.max(...c.series.map((s) => s.values.length)));
-  // Drawn within the axis: a bar starts at its low end where that is above zero.
-  const share = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
   // No categories in the file means the spreadsheet's own 1..n, which is what it draws.
   const labels = c.cats.length ? c.cats : Array.from({ length: n }, (_, i) => String(i + 1));
   const longest = most(labels.map((l) => l.length));
@@ -259,8 +293,8 @@ function chartSvg(c: Chart, width: number, height: number): string {
     const xOf = (v: number) => plot.x + share(v) * plot.w;
     const slot = plot.h / n, gap = slot * 0.2;
     const bh = (slot - gap) / (c.stacked ? 1 : c.series.length);
-    let body = ticks.map((t) => (c.grid ? `<line x1="${r(xOf(t))}" y1="${r(plot.y)}" x2="${r(xOf(t))}" y2="${r(plot.y + plot.h)}" stroke="${GRID_COLOR}"/>` : '')
-      + text(xOf(t), plot.y + plot.h + fs * 1.3, tickLabel(t, step), fs)).join('')
+    let body = minor.map((t) => `<line x1="${r(xOf(t))}" y1="${r(plot.y)}" x2="${r(xOf(t))}" y2="${r(plot.y + plot.h)}" stroke="${MINOR_COLOR}"/>`).join('') + ticks.map((t) => (c.grid ? `<line x1="${r(xOf(t))}" y1="${r(plot.y)}" x2="${r(xOf(t))}" y2="${r(plot.y + plot.h)}" stroke="${GRID_COLOR}"/>` : '')
+      + text(xOf(t), plot.y + plot.h + fs * 1.3, tickText(t), fs)).join('')
       + `<line x1="${r(xOf(0))}" y1="${r(plot.y)}" x2="${r(xOf(0))}" y2="${r(plot.y + plot.h)}" stroke="${AXIS_COLOR}"/>`;
     const ends = new Array(n).fill(0);
     c.series.forEach((s, si) => {
@@ -285,9 +319,9 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const plot = { x: left, y: top, w: Math.max(10, width - left - right), h: Math.max(10, height - top - bottom) };
   const yOf = (v: number) => plot.y + plot.h - share(v) * plot.h;
 
-  const axes = ticks.map((t) =>
+  const axes = minor.map((t) => `<line x1="${r(plot.x)}" y1="${r(yOf(t))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(t))}" stroke="${MINOR_COLOR}"/>`).join('') + ticks.map((t) =>
     (c.grid ? `<line x1="${r(plot.x)}" y1="${r(yOf(t))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(t))}" stroke="${GRID_COLOR}"/>` : '')
-    + text(plot.x - fs * 0.4, yOf(t) + fs * 0.35, tickLabel(t, step), fs, 'end')).join('')
+    + text(plot.x - fs * 0.4, yOf(t) + fs * 0.35, tickText(t), fs, 'end')).join('')
     + `<line x1="${r(plot.x)}" y1="${r(plot.y)}" x2="${r(plot.x)}" y2="${r(plot.y + plot.h)}" stroke="${AXIS_COLOR}"/>`
     + `<line x1="${r(plot.x)}" y1="${r(yOf(0))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(0))}" stroke="${AXIS_COLOR}"/>`;
 
@@ -449,7 +483,16 @@ function parseOdfChart(doc: Document): Chart | null {
 
   const catAddr = plotArea?.getElementsByTagNameNS(NS_CHART, 'categories')[0]
     ?.getAttributeNS(NS_TABLE, 'cell-range-address') ?? null;
+  const xStyle = axis('x')?.getAttributeNS(NS_CHART, 'style-name') ?? null, axisProp = (style: string | null, name: string) => odfStyleProp(styles, style, NS_CHART, 'chart-properties', name);
+  const position = axisProp(xStyle, 'axis-position');
+  // A position no logarithm has (LibreOffice writes 0) stands at the low end, as it draws it.
+  const own = asChartAxis({
+    log: axisProp(yStyle, 'logarithmic') !== 'true' ? undefined : parseFloat(odfStyleProp(styles, yStyle, EDENTEXT_NS, 'chart-properties', 'log-base') ?? '10'), min: bound('minimum'), max: bound('maximum'),
+    cross: position === 'start' ? 'min' : position === 'end' ? 'max' : parseFloat(position ?? '') || 'min',
+    minor: Array.from(axis('y')?.getElementsByTagNameNS(NS_CHART, 'grid') ?? []).some((g) => g.getAttributeNS(NS_CHART, 'class') === 'minor'),
+  });
   return {
+    ...(own && kind !== 'pie' ? { axis: own } : {}),
     kind: kind === 'bar' && odfStyleProp(styles, plotArea?.getAttributeNS(NS_CHART, 'style-name') ?? null,
       NS_CHART, 'chart-properties', 'vertical') === 'true' ? 'hbar' : kind,
     stacked: odfStyleProp(styles, plotArea?.getAttributeNS(NS_CHART, 'style-name') ?? null,
@@ -461,8 +504,6 @@ function parseOdfChart(doc: Document): Chart | null {
     grid: !!axis('y')?.getElementsByTagNameNS(NS_CHART, 'grid').length,
     catTitle: titleOf(axis('x')),
     valTitle: titleOf(axis('y')),
-    axMin: bound('minimum'),
-    axMax: bound('maximum'),
     mixed: [...classes].some((k) => ODF_PLOTS[k] !== kind),
   };
 }
@@ -486,7 +527,7 @@ function tableOf(c: Chart | null): ChartData | null {
   // Every series is filled up to the longest: past this it is a stray index, not a table to edit.
   if (n * c.series.length > IMPORT_LIMITS.chartPoints * 5) return null;
   return {
-    kind, stacked: c.stacked && kind !== 'pie', title: c.title, legend: c.legend,
+    kind, stacked: c.stacked && kind !== 'pie', title: c.title, legend: c.legend, ...(c.axis ? { axis: c.axis } : {}),
     categories: Array.from({ length: n }, (_, i) => c.cats[i] ?? ''),
     series: c.series.map((s) => {
       // A slice in the colour it takes anyway needs none of its own.
@@ -517,6 +558,6 @@ export function chartDataSvgUrl(d: ChartData, widthPx: number, heightPx: number)
     kind: d.kind === 'column' ? 'bar' : d.kind === 'bar' ? 'hbar' : d.kind,
     stacked: d.stacked && !pie, title: d.title, cats: d.categories,
     series: (pie ? d.series.slice(0, 1) : d.series).map((s) => ({ ...s, points: s.points?.map((p) => p ?? undefined) })), legend: d.legend, grid: !pie,
-    catTitle: '', valTitle: '', axMin: null, axMax: null,
+    catTitle: '', valTitle: '', ...(d.axis && !pie ? { axis: d.axis } : {}),
   }, widthPx, heightPx);
 }
