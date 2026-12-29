@@ -906,7 +906,7 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
       if (i >= job.tabs.length || !job.scale) continue;
       const advance = zoneTabAdvance(job, i);
       if (advance) round.push(advance);
-      else plain.push(job.tabs[i]);
+      else if (!hangsAtEnd(job, i)) plain.push(job.tabs[i]);
     }
     for (const tab of plain) tab.style.tabSize = ''; // the browser's own grid
     for (const { tab, width, over, leader, rtl } of round) {
@@ -930,6 +930,16 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
 }
 
 type ZoneAdvance = { tab: HTMLElement; width: number; over: number; leader: ReturnType<typeof normalizeLeader>; rtl: boolean };
+
+// A last tab with no stop and no room left on the line takes none: Firefox does not let it
+// hang past the end as the others do, but breaks the line before the word in front of it.
+function hangsAtEnd({ para, tabs, scale, origin, lineEnd }: ZoneJob, i: number): boolean {
+  if (i < tabs.length - 1 || textsBehind(tabs[i]).some((t) => t.data.trim())) return false;
+  const cs = getComputedStyle(para), rect = para.getBoundingClientRect(), box = tabs[i].getBoundingClientRect();
+  const start = cmFrom(origin, origin.rtl ? rect.right - parseFloat(cs.paddingRight) * scale : rect.left + parseFloat(cs.paddingLeft) * scale, scale);
+  const x = cmFrom(origin, origin.rtl ? rtlTabBox(tabs[i]).right : box.left, scale);
+  return start + nextStopCm(x - start, [], (parseFloat(cs.tabSize) || 0) / PX_PER_CM) > lineEnd;
+}
 
 // One tab's advance to its stop, read off the layout of the moment (the tabs before it
 // already carry theirs); null where no stop is left on the line.
