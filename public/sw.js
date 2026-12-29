@@ -9,7 +9,8 @@ const SHELL = './';
 
 // The build's asset names carry a content hash, and the entry document is the only
 // place they are written down — so reading them out of it precaches the shell with no
-// build step. What the app loads later (the speller, a dictionary, a picture decoder)
+// build step; it also lists the chunks that open and save files (offlineFiles, vite.config.ts).
+// What the app loads later (the speller, a dictionary, a picture decoder)
 // is kept as it is asked for, which is from the **second** visit on: on the first the
 // worker is still installing while those requests go out. The document is stored last,
 // so a cached one never names an asset the cache lacks.

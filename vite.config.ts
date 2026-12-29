@@ -97,6 +97,31 @@ function licenseFiles(): Plugin {
 // The app's stylesheet loads as a preload, which holds back no engine's first paint, so #splash
 // shows at once (a script-added sheet would in WebKit); loaded, it turns into the stylesheet, and
 // main.ts mounts only once that applies (window.__edentextStyles), so the app never runs unstyled.
+// public/sw.js keeps every asset the entry document names. The chunks that open and save a
+// file load on demand, so without this list the first offline start could write but not save.
+function offlineFiles(): Plugin {
+  return {
+    name: 'offline-files',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const chunks = Object.values(bundle ?? {}).flatMap((c) => (c.type === 'chunk' ? [c] : []));
+        const byName = new Map(chunks.map((c) => [c.fileName, c]));
+        const wanted = new Set<string>();
+        const add = (name: string) => {
+          if (wanted.has(name) || html.includes(name)) return;
+          wanted.add(name);
+          byName.get(name)?.imports.forEach(add);
+        };
+        chunks.filter((c) => /\/src\/lib\/(export|import|storage)\/([a-zA-Z]+\/)?(odt|docx|macros|odf|ooxml|legacy|template|document|rtf|lcid)\.ts$/.test(c.facadeModuleId ?? '')).forEach((c) => add(c.fileName));
+        if (wanted.size < 4) throw new Error('index.html: the chunks that open and save files were not found');
+        return html.replace('</head>', `  <script type="application/json" id="offline-files">${JSON.stringify([...wanted].map((n) => `./${n}`))}</script>\n  </head>`);
+      },
+    },
+  };
+}
+
 function appStylesheet(): Plugin {
   return {
     name: 'app-stylesheet',
@@ -188,7 +213,7 @@ export default defineConfig({
   // Relative asset URLs, so the same build works at the domain root and under a
   // subpath (GitHub Pages project site). sw.js and the manifest are relative too.
   base: './',
-  plugins: [compiledInModule(), svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), attributionLanding(), contentSecurityPolicy(), html2canvasNegativeZ()],
+  plugins: [compiledInModule(), svelte(), licenseFiles(), goatcounter(), localeChunks(), appStylesheet(), offlineFiles(), attributionLanding(), contentSecurityPolicy(), html2canvasNegativeZ()],
   // The browsers the bundle promises to parse in; the CI browser matrix runs the
   // engines behind them (docs/headless-testing.md).
   build: { target: 'baseline-widely-available' },
