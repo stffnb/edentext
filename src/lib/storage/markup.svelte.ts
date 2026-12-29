@@ -5,6 +5,7 @@
 // the Review tab flips them, the page CSS, the review layers and both panes read them.
 
 import { printMarkup } from './printMarkup.svelte';
+import { panesCover } from '../components/paneCover.svelte';
 import { prefs, onRestored } from './prefs';
 
 export type MarkupMode = 'all' | 'simple' | 'none' | 'original';
@@ -79,6 +80,7 @@ export function commentPlace(): MarkupPlace { return commentAt; }
 export function setCommentPlace(p: MarkupPlace): void {
   commentAt = p;
   store(COMMENT_PLACE_KEY, p, p === 'balloons');
+  if (p === 'pane') listed = 'comments';
 }
 
 export function changePlace(): MarkupPlace { return changeAt; }
@@ -86,6 +88,7 @@ export function changePlace(): MarkupPlace { return changeAt; }
 export function setChangePlace(p: MarkupPlace): void {
   changeAt = p;
   store(CHANGE_PLACE_KEY, p, p === 'balloons');
+  if (p === 'pane') listed = 'changes';
 }
 
 /** Whether a resolved comment keeps its card, greyed, as in both word processors. */
@@ -132,10 +135,20 @@ export function markupFilterKey(): string {
 }
 
 // Through markupView, so a stored flag can never outvote the mode that hides its kind.
-export const commentsInMargin = (): boolean => markupView().comments && commentAt === 'balloons';
-export const changesInMargin = (): boolean => markupView().changes && changeAt === 'balloons';
-export const commentsInPane = (): boolean => markupView().comments && commentAt === 'pane';
-export const changesInPane = (): boolean => markupView().changes && changeAt === 'pane';
+export const commentsInMargin = (): boolean => markupView().comments && commentAt === 'balloons' && !noMargin;
+export const changesInMargin = (): boolean => markupView().changes && changeAt === 'balloons' && !noMargin;
+export const commentsInPane = (): boolean => markupView().comments && (panesCover() ? listed === 'comments' : commentAt === 'pane');
+export const changesInPane = (): boolean => markupView().changes && (panesCover() ? listed === 'changes' : changeAt === 'pane');
+
+// A pane that covers the document opens when asked for and is no lasting place; a phone's web
+// view has no margin for balloons either.
+let noMargin = $state(false);
+let listed = $state<'comments' | 'changes' | null>(null);
+
+export function setNoMargin(on: boolean): void { noMargin = on; }
+
+/** Opens the covering pane of comments or changes, or closes it. */
+export function listMarkup(kind: 'comments' | 'changes' | null): void { listed = kind; }
 
 /** What the mode and the two kinds come to: the one truth for the layers and the page. */
 export type MarkupView = {

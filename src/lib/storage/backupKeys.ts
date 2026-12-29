@@ -24,7 +24,7 @@ export const STORAGE_KEYS: ReadonlyMap<string, StorageClass> = new Map([
   ...names('setting', `accent app-language auto-language autocorrect autocorrect-entries autocorrect-lists collab
     date-format default-font favorites field-shading floating-toolbars focus-dim formatting-marks icon-colors
     length-unit markup-change-place markup-changes markup-comment-place markup-comments markup-mode markup-resolved
-    navigator number-recognition page-columns page-labels panes print-markup quick-access ribbon-collapsed ruler
+    navigator number-recognition page-columns page-labels panes phone-view phone-zoom print-markup quick-access ribbon-collapsed ruler
     shortcuts source-library spell-check split text-library theme ui-scale user-dictionary user-name view-mode zoom zoom-fit`),
   // Without the words collected from documents; of the assistant's, only the user's own commands.
   ...names('setting', 'word-completion ai'),

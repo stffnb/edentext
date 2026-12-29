@@ -1344,6 +1344,23 @@ dialog, [popover][role='dialog'] {
   color: var(--color-text);
 }
 
+/* Where a pane beside the document would leave it no room, it lies over it (paneCover.svelte.ts):
+   the document keeps its width, and a strip of it stays to tap on. */
+.editor-row.cover > .pane-cover { position: absolute; inset: 0; z-index: 180; background: rgba(0, 0, 0, 0.28); }
+.editor-row.cover > aside {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  z-index: 181;
+  width: min(340px, calc(100% / var(--zoomed, 1) - 56px));
+  box-sizing: border-box;
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.3);
+  outline: none;
+}
+.editor-row.cover > aside.left { right: auto; left: 0; }
+.editor-row.cover > aside > .pane-resize { display: none; }
+.editor-row.cover > aside > header button { min-width: 40px; min-height: 40px; }
+
 /* Whatever docks beside the editor in .editor-row is a pane on the chrome colour the ribbon
    and status bar share, so a new pane needs no rule; .editor-panes, the page area, keeps the
    app palette. The rulers sit on the same chrome. */

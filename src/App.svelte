@@ -18,6 +18,9 @@
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
+  import { viewModeIcon, viewModeLabel, viewModeTitle } from './lib/components/ribbon/viewModes';
+  import { PHONE_VIEW } from './lib/utils/phone';
+  import { coverPanes, panesCover } from './lib/components/paneCover.svelte';
   import { EDIT_REFUSED_EVENT, editsHeld, reading, refusesEdit, setViewOnly } from './lib/collab/reading.svelte';
   import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
@@ -55,7 +58,7 @@
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
   import type { Node as PmNode } from 'prosemirror-model';
   import { clampZoom, wheelZoomFactor, MIN_ZOOM, MAX_ZOOM, type ZoomFit } from './lib/utils/zoom';
-  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, rulerStored, themeStored, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, loadAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
+  import { loadTheme, saveTheme, applyTheme, loadToolbarExpanded, saveToolbarExpanded, loadToolbarCategory, saveToolbarCategory, loadChromeMode, saveChromeMode, loadFormattingMarks, saveFormattingMarks, loadFieldShading, saveFieldShading, loadPageLabels, savePageLabels, loadRuler, saveRuler, rulerStored, themeStored, loadSplitView, saveSplitView, loadPageColumns, savePageColumns, loadViewMode, saveViewMode, loadPhoneZoom, savePhoneZoom, loadFocusDim, saveFocusDim, type ViewMode, ACCENTS, parseAccentHex, applyAccent, loadAccent, type Accent, type ThemeMode, type ChromeMode, modernChromeAvailable } from './lib/storage/theme';
   import { fitMargins } from './lib/storage/pageMargins';
   import { applyTabIntervalVar } from './lib/storage/tabInterval';
   import { pageDimsCm } from './lib/storage/pageFormat';
@@ -96,7 +99,7 @@
   import { collabRelay, collabServing, collabView, joinCollab, leaveCollab, probeRelay, startCollab, type SessionApp } from './lib/collab/appSession.svelte';
   import { startBridge, notify, type EmbedSettings, type ExportFormat } from './lib/embed/bridge';
   import { printMarkup } from './lib/storage/printMarkup.svelte';
-  import { commentsInPane, changesInPane, markupAttrs, markupView, printingLayout, printView, setPrintingLayout, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
+  import { commentsInMargin, commentsInPane, changesInPane, listMarkup, setNoMargin, markupAttrs, markupView, printingLayout, printView, setPrintingLayout, setShowChanges, setShowComments, showComments } from './lib/storage/markup.svelte';
   import { NO_LANGUAGE, defaultDocumentLanguage, isAsianTag, loadDocumentLanguage, numberingScripts, loadDocumentLanguageOther, pickDocumentLanguage, saveDocumentLanguage, saveDocumentLanguageOther, loadDocumentLanguageTag, saveDocumentLanguageTag, exportLanguageOf, tagForLanguage, westernCode, spellAltCode, type DocumentLanguage } from './lib/storage/documentLanguage';
   import { setTableLanguage } from './lib/storage/tableOptions.svelte';
   import { spellController } from './lib/spell/controller';
@@ -158,7 +161,7 @@
   import { bindDictation, dictationAvailable, stopDictation, toggleDictation } from './lib/dictation/session.svelte';
   import DictationConsent from './lib/components/DictationConsent.svelte';
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
-  import { commentDraft, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
+  import { commentDraft, commentIdAt, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
@@ -497,7 +500,11 @@
   // A zoom the user never chose (no fit stored, as any choice stores one) starts at the installation's.
   const zoomChosen = () => prefs.getItem('edentext-zoom-fit') !== null;
   const presetZoom = zoomChosen() ? undefined : hostDefaults().zoom;
-  let zoom = $state(typeof presetZoom === 'number' ? presetZoom : clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10)));
+  let pageZoom = $state(typeof presetZoom === 'number' ? presetZoom : clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10)));
+  // On a phone web view has a zoom of its own: the page's makes its width fit the screen.
+  let phoneZoom = $state(loadPhoneZoom());
+  const phoneFlow = $derived(PHONE_VIEW && viewMode === 'web');
+  const zoom = $derived(phoneFlow ? phoneZoom : pageZoom);
   // Bumped for each document opened (import, new); Editor hides the page until that
   // document's pagination holds still.
   let documentEpoch = $state(0);
@@ -911,8 +918,29 @@
     savePageColumns(pageColumns);
   });
 
+  // On a phone only a view the user turns to is kept, not the one it starts in nor the
+  // pages laid out for a print or a header.
+  let keptView = untrack(() => viewMode);
   $effect(() => {
-    saveViewMode(viewMode);
+    const mode = viewMode, passing = printingLayout();
+    if (PHONE_VIEW && (mode === keptView || passing || viewBeforePrint !== null || viewBeforeZone !== null)) return;
+    keptView = mode;
+    saveViewMode(mode);
+  });
+  // A header or footer stands on a page, so editing one brings print layout. A phone goes
+  // back to its view after it.
+  let viewBeforeZone: ViewMode | null = null;
+  $effect(() => {
+    const editing = !!hfActive;
+    untrack(() => {
+      if (editing && viewMode !== 'print') {
+        if (PHONE_VIEW) viewBeforeZone = viewMode;
+        viewMode = 'print';
+      } else if (!editing && viewBeforeZone) {
+        if (viewMode === 'print') viewMode = viewBeforeZone;
+        viewBeforeZone = null;
+      }
+    });
   });
 
   $effect(() => {
@@ -1058,16 +1086,24 @@
   });
 
   function setZoom(value: number, keepFit = false) {
+    if (phoneFlow) {
+      phoneZoom = clampZoom(value);
+      savePhoneZoom(phoneZoom);
+      return;
+    }
     if (!keepFit) setZoomFit('none');
-    zoom = clampZoom(value);
-    prefs.setItem('edentext-zoom', String(zoom));
+    pageZoom = clampZoom(value);
+    prefs.setItem('edentext-zoom', String(pageZoom));
   }
   // Page width and whole page follow the window until another zoom is chosen.
   // A first start in a window narrower than the page fits its width rather than cutting it.
-  let zoomFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit'))
-    ?? (typeof presetZoom === 'string' ? presetZoom : presetZoom === undefined && prefs.getItem('edentext-zoom') === null && innerWidth < 860 ? 'pageWidth' : 'none'));
+  let pageFit = $state<ZoomFit>((['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit'))
+    ?? (typeof presetZoom === 'string' ? presetZoom : presetZoom === undefined && (PHONE_VIEW || (prefs.getItem('edentext-zoom') === null && innerWidth < 860)) ? 'pageWidth' : 'none'));
+  const zoomFit = $derived<ZoomFit>(phoneFlow ? 'none' : pageFit);
   function setZoomFit(fit: ZoomFit) {
-    zoomFit = fit;
+    // There is a page to fit in print layout only.
+    if (phoneFlow && fit !== 'none') viewMode = 'print';
+    pageFit = fit;
     prefs.setItem('edentext-zoom-fit', fit);
   }
   let zoomMenuOpen = $state(false);
@@ -1084,9 +1120,11 @@
     'edentext-page-columns': () => { pageColumns = loadPageColumns(); if (pageColumns > 1) splitView = false; },
     'edentext-split': () => (splitView = loadSplitView() && pageColumns < 2),
     'edentext-view-mode': () => (viewMode = loadViewMode()),
+    'edentext-phone-view': () => (viewMode = loadViewMode()),
+    'edentext-phone-zoom': () => (phoneZoom = loadPhoneZoom()),
     'edentext-focus-dim': () => (focusDim = loadFocusDim()),
-    'edentext-zoom': () => (zoom = clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10))),
-    'edentext-zoom-fit': () => (zoomFit = (['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit')) ?? 'none'),
+    'edentext-zoom': () => (pageZoom = clampZoom(parseInt(prefs.getItem('edentext-zoom') ?? '100', 10))),
+    'edentext-zoom-fit': () => (pageFit = (['pageWidth', 'wholePage'] as ZoomFit[]).find((f) => f === prefs.getItem('edentext-zoom-fit')) ?? 'none'),
   };
   for (const [key, reread] of Object.entries(restoredPrefs)) onRestored(key, reread);
 
@@ -2030,12 +2068,57 @@
     const fresh = !commentDraft(editor.state);
     // A comment nobody can see is worse than none: the new one brings its kind back.
     setShowComments(true);
+    if (!commentsInMargin()) listMarkup('comments');
     editor.commands.startCommentDraft();
     askComposer(fresh);
   }
 
   // The page grid has no balloons: a card being written needs the pane there.
   let draftInPane = $derived.by(() => tick >= 0 && !!editor && gridColumns > 1 && !!commentDraft(editor.state));
+
+  $effect(() => setNoMargin(phoneFlow));
+  // The panes beside the document. Where they cover it, opening one closes the others, and
+  // on a phone none is open from the last time.
+  const dockedPanes: [open: () => boolean, close: () => void][] = [
+    [() => navigatorOpen, () => setNavigator({ open: false })],
+    [() => aiEnabled() && aiOpen, () => (aiOpen = false)],
+    [() => !!inSession && chatOpen(), () => setChatOpen(false)],
+    [accessibilityOpen, () => setAccessibilityOpen(false)],
+    [altTextOpen, () => setAltTextOpen(false)],
+    [clipboardPaneOpen, () => setClipboardPaneOpen(false)],
+    [() => textLibraryOpen() && !viewOnly(), () => setTextLibraryOpen(false)],
+    [() => !!editorModule?.pane && modulePaneOpen(), () => setModulePaneOpen(false)],
+    [commentsInPane, () => listMarkup(null)],
+    [changesInPane, () => listMarkup(null)],
+  ];
+  const paneCovers = $derived(panesCover() && (draftInPane || dockedPanes.some(([open]) => open())));
+  function closeCoverPanes() {
+    for (const [open, close] of dockedPanes) if (open()) close();
+    if (draftInPane) editor?.commands.cancelCommentDraft();
+  }
+  let panesWere = dockedPanes.map(() => false);
+  onMount(() => { if (PHONE_VIEW) closeCoverPanes(); });
+  $effect(() => {
+    const now = dockedPanes.map(([open]) => open()), were = panesWere;
+    panesWere = now;
+    if (!panesCover()) return;
+    const fresh = now.findIndex((on, i) => on && !were[i]);
+    if (fresh >= 0) untrack(() => dockedPanes.forEach(([, close], i) => {
+      // The two lists share one place, which the fresh one has taken.
+      if (i !== fresh && now[i] && !(fresh >= dockedPanes.length - 2 && i >= dockedPanes.length - 2)) close();
+    }));
+  });
+  // A tap on a comment opens its card where no balloon shows it; a second one is for the caret.
+  let tappedComment: string | null = null;
+  function onRowClick(e: MouseEvent) {
+    if (!panesCover() || commentsInMargin() || !editor || !(e.target as Element).closest?.('.tiptap')) return;
+    // The selection follows the tap.
+    setTimeout(() => {
+      const id = editor && markupView().comments ? commentIdAt(editor.state) : null;
+      if (id && id !== tappedComment) listMarkup('comments');
+      tappedComment = id;
+    }, 50);
+  }
 
   // Comments hidden while one is being written: it goes with them.
   $effect(() => {
@@ -2800,7 +2883,7 @@
     if (d.theme && !hostSet.theme && !themeStored()) selectTheme(d.theme, false);
     if (d.ruler !== undefined && !hostSet.ruler && !rulerStored()) showRuler = hostRuler = d.ruler;
     if (d.zoom !== undefined && !zoomChosen()) {
-      if (typeof d.zoom === 'number') { zoom = d.zoom; zoomFit = 'none'; } else zoomFit = d.zoom;
+      if (typeof d.zoom === 'number') { pageZoom = d.zoom; pageFit = 'none'; } else pageFit = d.zoom;
     }
   }
 
@@ -3857,7 +3940,8 @@
     class="file-input"
     onchange={handleImportFile}
   />
-  <div class="editor-row" use:trackPaneInset>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="editor-row" class:cover={panesCover()} use:trackPaneInset use:coverPanes={closeCoverPanes} onclick={onRowClick}>
   <EditorComponent
     bind:this={editorView}
     bind:pages={pageBoxes}
@@ -3915,10 +3999,12 @@
     orientation={layout.pageOrientation}
     pageFormat={layout.pageFormat}
   />
+  <!-- For a finger beside the pane; the pane's own button and Escape are for everyone. -->
+  {#if paneCovers}<div class="pane-cover" aria-hidden="true" onclick={(e) => { e.stopPropagation(); closeCoverPanes(); }}></div>{/if}
   <!-- On the right the panes stand in this order; docked left, each sets a CSS order:
        the navigator outermost, the reviewing panes nearest the page. -->
   {#if navigatorOpen}
-    <NavigatorPane {editor} {tick} pages={pageBoxes} {currentPage} onShowPage={(p) => editorView?.showPage(p)} onClose={() => setNavigator({ open: false })} />
+    <NavigatorPane {editor} {tick} pages={pageBoxes} {currentPage} onShowPage={(p) => { if (panesCover()) setNavigator({ open: false }); editorView?.showPage(p); }} onClose={() => setNavigator({ open: false })} />
   {/if}
   {#if aiEnabled() && aiOpen}
     <AiPane {editor} host={aiHost} onClose={() => (aiOpen = false)} onSettings={() => { settingsSection = 'ai'; settingsOpen = true; }} />
@@ -3944,12 +4030,12 @@
     <editorModule.pane host={moduleHost} tick={activeTick} onClose={() => setModulePaneOpen(false)} />
   {/if}
   {#if commentsInPane() || draftInPane}
-    <CommentsPane {editor} {tick} author={authorName()} onClose={() => setShowComments(false)} />
+    <CommentsPane {editor} {tick} author={authorName()} onClose={() => { if (panesCover()) closeCoverPanes(); else setShowComments(false); }} />
   {/if}
   {#if changesInPane()}
-    <RevisionsPane {editor} {tick} onClose={() => setShowChanges(false)} />
+    <RevisionsPane {editor} {tick} onClose={() => { if (panesCover()) closeCoverPanes(); else setShowChanges(false); }} />
   {/if}
-  {#if commentsInPane() || changesInPane()}
+  {#if !panesCover() && (commentsInPane() || changesInPane())}
     <ConnectorLayer {editor} {tick} />
   {/if}
   </div>
@@ -3966,7 +4052,11 @@
       {#if overwriteOn()}
         <button class="sb-overwrite" onclick={() => setOverwrite(false)} title={t().status.overwriteHint}>{t().status.overwrite}</button>
       {/if}
-      <button class="sb-page" data-cmd="goToPage" onclick={() => void goToPage()} title={`${t().keys.goToPage} (${shortcutHint('goToPage')})`}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></button>
+      {#if PHONE_VIEW}
+        {@const other = viewMode === 'print' ? 'web' : 'print'}
+        <button class="sb-view" data-cmd="phoneView" onclick={() => (viewMode = other)} title={viewModeTitle(other)} aria-label={viewModeLabel(other)}><Icon name={viewModeIcon(other)} size={16} /><span class="sb-view-label">{other === 'print' ? t().status.pages : viewModeLabel(other)}</span></button>
+      {/if}
+      {#if !phoneFlow}<button class="sb-page" data-cmd="goToPage" onclick={() => void goToPage()} title={`${t().keys.goToPage} (${shortcutHint('goToPage')})`}><span class="sb-long">{t().status.pageOf(currentPage, numPages)}</span><span class="sb-short" data-short="{currentPage}/{numPages}"></span></button>{/if}
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
           class="wordcount-btn"
@@ -3996,7 +4086,7 @@
             <div class="wc-row"><span>{t().status.charsWithSpaces}</span><span>{t().status.num(docStats.charsWithSpaces)}</span></div>
             <div class="wc-row"><span>{t().status.charsNoSpaces}</span><span>{t().status.num(docStats.charsNoSpaces)}</span></div>
             <div class="wc-row"><span>{t().status.paragraphs}</span><span>{t().status.num(docStats.paragraphs)}</span></div>
-            <div class="wc-row"><span>{t().status.pages}</span><span>{t().status.num(numPages)}</span></div>
+            {#if !phoneFlow}<div class="wc-row"><span>{t().status.pages}</span><span>{t().status.num(numPages)}</span></div>{/if}
             {#if readRows.length}
               <div class="wc-divider"></div>
               <div class="wc-section">{t().status.readability}</div>
@@ -4970,7 +5060,7 @@
     pointer-events: none;
   }
 
-  .wordcount-btn, .sb-page, .sb-overwrite, .sb-signature {
+  .wordcount-btn, .sb-page, .sb-overwrite, .sb-signature, .sb-view {
     border: none;
     background: transparent;
     color: var(--color-text);
@@ -4983,9 +5073,12 @@
     transition: background 0.1s;
   }
 
-  .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover, .sb-signature:hover {
+  .wordcount-btn:hover, .sb-page:hover, .sb-overwrite:hover, .sb-signature:hover, .sb-view:hover {
     background: var(--color-btn-hover);
   }
+  /* The way between text and pages on a phone: a button of a finger's size, over the bar's edge. */
+  .sb-view { display: inline-flex; align-items: center; gap: 4px; position: relative; font-weight: 600; color: var(--w-accent); box-shadow: inset 0 0 0 1px var(--color-border); }
+  .sb-view::after { content: ''; position: absolute; inset: -18px -6px -6px; }
   .sb-overwrite { font-weight: 600; color: var(--w-accent); }
   .sb-signature.broken { color: var(--color-danger); }
 
@@ -5183,6 +5276,7 @@
   .statusbar:global(.c4) .sb-long,
   :global(.statusbar.c5:has(.collab-people)) .sb-center { display: none; }
   /* The short form is drawn, not written, so the bar's text stays the long one. */
+  .statusbar:global(.scrolls) .sb-view-label { display: none; }
   .sb-short { display: none; }
   .statusbar:global(.c4) .sb-short { display: inline; }
   .sb-short::before { content: attr(data-short); }

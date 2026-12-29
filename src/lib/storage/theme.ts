@@ -2,6 +2,8 @@
 
 import { prefs } from './prefs';
 import { hostDefaults } from './hostConfig.svelte';
+import { isPhone, PHONE_VIEW } from '../utils/phone';
+import { clampZoom } from '../utils/zoom';
 import { hostStart } from '../embed/mode';
 
 export type ThemeMode = 'light' | 'dark' | 'allBlack' | 'auto';
@@ -28,6 +30,9 @@ const SPLIT_KEY = 'edentext-split';
 const PAGE_COLUMNS_KEY = 'edentext-page-columns';
 const RECENT_COMMANDS_KEY = 'edentext-recent-commands';
 const VIEW_MODE_KEY = 'edentext-view-mode';
+// A phone's own choices: its view, and the zoom of web view there.
+const PHONE_VIEW_KEY = 'edentext-phone-view';
+const PHONE_ZOOM_KEY = 'edentext-phone-zoom';
 const FOCUS_DIM_KEY = 'edentext-focus-dim';
 
 // How the document is laid out on screen (docs/architecture/views.md): pages, one
@@ -138,7 +143,7 @@ export const rulerStored = (): boolean => prefs.getItem(RULER_KEY) !== null;
 // Unset, the installation's default; else on, except on a phone-wide window, where it only costs a row.
 export function loadRuler(): boolean {
     const v = prefs.getItem(RULER_KEY);
-    return v === null ? hostDefaults().ruler ?? !window.matchMedia('(max-width: 600px)').matches : v === 'true';
+    return v === null ? hostDefaults().ruler ?? !(isPhone() || window.matchMedia('(max-width: 600px)').matches) : v === 'true';
 }
 
 export function saveRuler(enabled: boolean): void {
@@ -157,11 +162,26 @@ export function saveSplitView(enabled: boolean): void {
 
 export function loadViewMode(): ViewMode {
   const saved = prefs.getItem(VIEW_MODE_KEY);
+  if (PHONE_VIEW) {
+    // Print layout under the common key was never chosen here: it was stored on every start.
+    const chosen = prefs.getItem(PHONE_VIEW_KEY) ?? (saved === 'print' ? null : saved);
+    return VIEW_MODES.includes(chosen as ViewMode) ? (chosen as ViewMode) : 'web';
+  }
   return VIEW_MODES.includes(saved as ViewMode) ? (saved as ViewMode) : 'print';
 }
 
 export function saveViewMode(mode: ViewMode): void {
-  prefs.setItem(VIEW_MODE_KEY, mode);
+  prefs.setItem(PHONE_VIEW ? PHONE_VIEW_KEY : VIEW_MODE_KEY, mode);
+}
+
+/** Web view's zoom on a phone: the text at its normal size until another is chosen. */
+export function loadPhoneZoom(): number {
+  const saved = parseInt(prefs.getItem(PHONE_ZOOM_KEY) ?? '', 10), preset = hostDefaults().zoom;
+  return clampZoom(saved || (typeof preset === 'number' ? preset : 100));
+}
+
+export function savePhoneZoom(zoom: number): void {
+  prefs.setItem(PHONE_ZOOM_KEY, String(zoom));
 }
 
 // Focus mode dims every paragraph but the caret's; the mode itself is never kept.

@@ -8,6 +8,7 @@
   import { comments } from '../editor/extensions/comment';
   import { styleSheet } from '../styles/sheet.svelte';
   import { selectRange } from './reviewItems';
+  import { panesCover } from './paneCover.svelte';
   import { bookmarks, goToTarget } from '../editor/extensions/bookmark';
   import type { MenuEntry } from '../editor/contextMenuItems';
   import BookmarkRow from './BookmarkRow.svelte';
@@ -160,8 +161,12 @@
   function jumpTo(pos: number) {
     if (!editor) return;
     const at = Math.min(Math.max(pos, 0), editor.state.doc.content.size);
+    landed();
     selectRange(editor, at, at);
   }
+
+  // A pane lying over the document goes with the jump, else it hides where that led.
+  function landed() { if (panesCover()) onClose(); }
 
   // A chapter dragged onto another row lands before it, or after it on the row's lower
   // half: before the next row shown, else at the body's end.
@@ -377,7 +382,7 @@
       {:else}
         <ul class="hits" bind:this={hitList}>
           {#each hitRows as h, i (i)}
-            <li><button class="jump hit doc-quote" dir="auto" class:current={i === currentHit} data-hit={i} onclick={() => editor?.commands.goToMatch(i)}>
+            <li><button class="jump hit doc-quote" dir="auto" class:current={i === currentHit} data-hit={i} onclick={() => { landed(); editor?.commands.goToMatch(i); }}>
               {h.before}<mark>{h.text}</mark>{h.after}
             </button></li>
           {/each}
@@ -392,7 +397,7 @@
           {#each marks as name (name)}
             <BookmarkRow
               {name}
-              onGoTo={() => editor && goToTarget(editor.view, name)}
+              onGoTo={() => { if (editor) { landed(); goToTarget(editor.view, name); } }}
               onRemove={() => editor?.chain().focus().removeBookmark(name).run()}
               onRename={(to) => !!editor?.chain().focus().renameBookmark(name, to).run()}
             />
@@ -416,7 +421,7 @@
           <div class="group">{group.label}</div>
           <ul>
             {#each group.items as o, i (i)}
-              <li><button class="jump doc-quote" dir="auto" onclick={() => (o.frame && editor ? selectFrameAt(editor, o.pos) : jumpTo(o.pos))} title={o.title ?? o.label}>{o.label}</button></li>
+              <li><button class="jump doc-quote" dir="auto" onclick={() => { if (o.frame && editor) { landed(); selectFrameAt(editor, o.pos); } else jumpTo(o.pos); }} title={o.title ?? o.label}>{o.label}</button></li>
             {/each}
           </ul>
         {/if}

@@ -54,6 +54,32 @@ padding and the balloon strip, divided by the zoom), the text 24px from each sid
 scroller takes the page colour, so the window is the page. Lines break at the window's width; a new width forces a recalc, so the tab stops
 (`tabStops.ts`) measure their advances again.
 
+Footnotes have no page foot to stand at: they rejoin the flow, listed under the text behind one
+line (`editor.css`). Opening a header or footer zone from any view without pages brings print
+layout (`App.svelte`).
+
+## On a phone
+
+A phone (`isPhone`, `utils/phone.ts`: touch as the main pointer and a screen whose short side is
+under 600px, so neither a tablet nor a narrow window, and the same phone turned on its side)
+starts in web view at 100 %, where print layout fits the page's width and shows 12 pt at 7px.
+`PHONE_VIEW` is that outside an embed; a host's frame starts in print layout as before.
+
+- The status bar's first button (`phoneView`) turns to the pages and back; the page count, which
+  no pass keeps up there, stands beside it in print layout only.
+- Only a view the user turns to is stored, as `edentext-phone-view`; `edentext-view-mode` is
+  another device's (a restored backup) or was written by a start, so a `print` there is no choice.
+  Web view's zoom is its own, `edentext-phone-zoom`; the page keeps `edentext-zoom` and its fit.
+  A fit chosen in web view brings the pages.
+- Neither the default nor the choice reaches a file, and a file's own view (`w:view`, the ODF
+  view settings) is neither read nor written.
+- After a header or footer, a print or a PDF the phone is back in its view.
+- `.paper[data-phone-flow]` (`editor.css`): the text reaches both edges less 16px; a frame wider
+  than the text, its offset counted (`--frame-w`), is scaled down as a whole by CSS `zoom`; a table
+  of more than about three columns keeps them legible and scrolls in its wrapper.
+- No margin for balloons (`setNoMargin`, `storage/markup.svelte.ts`): a tap on commented text opens
+  the comments pane, a new comment is written there, Review's places open either list.
+
 ## Draft view
 
 The page's own width and side margins, so every line breaks where it does on the page; top and

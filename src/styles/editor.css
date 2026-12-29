@@ -111,6 +111,25 @@
   --page-margin-right: 24px;
   box-shadow: none;
 }
+/* On a phone nothing may be wider than the screen, as the whole text would scroll sideways:
+   a frame shrinks to the text's width, a table of many columns scrolls in its own place. */
+.paper[data-phone-flow] .tiptap-host > .tiptap {
+  --page-margin-left: 16px;
+  --page-margin-right: 16px;
+}
+.paper[data-phone-flow] .tiptap :is(.image-node, .textbox-node)[style*='--frame-w'] {
+  zoom: min(1, calc(var(--web-text) / var(--frame-w)));
+}
+.paper[data-phone-flow] .tiptap :is(.image-node, .textbox-node) :is(.image-node, .textbox-node) {
+  zoom: 1 !important;
+}
+.paper[data-phone-flow] .tiptap .tableWrapper {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.paper[data-phone-flow] .tiptap .tableWrapper > table {
+  min-width: calc(var(--table-floor, 0px) * 3);
+}
 .paper[data-pageless] :is(.hf-layer, .hf-bg-layer) {
   display: none;
 }
@@ -759,6 +778,21 @@
    the flow and open their own page, where the endnote list also starts. */
 :root[data-collect-footnotes] .paper .tiptap .note[data-note-kind='footnote'] {
   position: static;
+}
+/* So they do in web view, which has no page foot to put them at: one list under the text,
+   behind a line of its own. The offsets a pass left inline go with the pages. */
+.paper[data-view='web'] .tiptap-host .note[data-note-kind='footnote'] {
+  position: relative;
+  inset: auto !important;
+  translate: none;
+}
+.paper[data-view='web'] .tiptap-host .note[data-note-page-first]::after { display: none; }
+.paper[data-view='web'] .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before {
+  content: '';
+  display: block;
+  width: 25%;
+  margin-block: 1em 0.4em;
+  border-top: 1px solid var(--color-page-text);
 }
 /* The separator hangs above the first note of a page, inside the band pageBreaks.ts
    already reserved for it — so it costs the note's own box no height, which is what

@@ -18,7 +18,7 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResi
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -1404,6 +1404,7 @@ class TextBoxView {
     const band = this.attrs().wrap === 'topBottom';
     this.dom.style.width = band ? '100%' : `${bw}px`;
     this.dom.style.height = `${bh}px`;
+    this.dom.style.setProperty('--frame-w', frameReach(bw, this.attrs().wrap === 'inline' ? null : this.offX()));
     this.turn = Math.max(0, bh - h) / 2;
     if (band) this.placeInBand(this.attrs());
   }

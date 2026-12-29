@@ -91,6 +91,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { RESYNC_NOTES } from '../editor/extensions/notes';
   import { applyPageSizeVars, pageDimsCm, type PageFormat } from '../storage/pageFormat';
   import { MAX_PAGE_COLUMNS, type ViewMode } from '../storage/theme';
+  import { PHONE_VIEW } from '../utils/phone';
   import { focusDimKey } from '../editor/extensions/focusDim';
   import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
@@ -1589,7 +1590,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     });
   });
   // Web view's sheet: the scroller's width less its padding and the balloons, at 100%.
-  let webWidth = $derived(Math.max(320, Math.floor(((paneWidths[0] ?? 0) - 32) * 100 / appliedZoom - reviewArea)));
+  // On a phone it reaches both edges and gets narrow enough for any zoom.
+  let phoneFlow = $derived(PHONE_VIEW && viewMode === 'web');
+  let webWidth = $derived(Math.max(phoneFlow ? 160 : 320, Math.floor(((paneWidths[0] ?? 0) - (phoneFlow ? 0 : 32)) * 100 / appliedZoom - reviewArea)));
   // A new web width re-breaks the lines, so the tab stops measure again (tabStops.ts runs
   // on a forced recalc; the page pass itself has nothing to do).
   let webRecalcRaf = 0;
@@ -2529,6 +2532,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   class="editor"
   class:pane-below={splitView && i > 0}
   class:web-view={viewMode === 'web'}
+  class:phone-flow={phoneFlow}
   class:with-vruler={vRuler}
   style:flex={splitView && i === 0 ? `0 0 ${splitRatio}%` : '1'}
   bind:this={scrollers[i]}
@@ -2571,7 +2575,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {#snippet paper(i: number, offsetTop: number, offsetLeft: number)}
     <!-- Unpainted until it holds the editor: Chromium pays for a paper it first painted empty
          with a slower frame on every key of a long document. -->
-    <div bind:this={papers[i]} class="paper" style:visibility={editor ? null : 'hidden'} data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} data-rules-outside={rulesOutside ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:ink-dark={pageInk === 'ink-dark'} class:ink-light={pageInk === 'ink-light'} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--pageless-min-height={pageless && pagelessFill[i] ? `${pagelessFill[i]}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{coarse.current ? ` --per-px: ${100 / appliedZoom};` : ''}{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
+    <div bind:this={papers[i]} class="paper" style:visibility={editor ? null : 'hidden'} data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} data-rules-outside={rulesOutside ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:ink-dark={pageInk === 'ink-dark'} class:ink-light={pageInk === 'ink-light'} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--web-text={phoneFlow ? webWidth - 32 : null} data-phone-flow={phoneFlow ? '' : null} style:--pageless-min-height={pageless && pagelessFill[i] ? `${pagelessFill[i]}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{coarse.current ? ` --per-px: ${100 / appliedZoom};` : ''}{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
       <!-- Dedicated mount point that TipTap fully owns — keeping it free of Svelte
            content avoids Svelte and ProseMirror fighting over the same parent's DOM. -->
       <div bind:this={hosts[i]} class="tiptap-host" data-split-pane={i > 0 ? '' : null} use:pageDir={pageRtl} lang={documentLanguage === NO_LANGUAGE ? null : documentLanguage} style:hyphens={hyphenate ? 'auto' : null}></div>
@@ -2799,6 +2803,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   .editor-panes :global(.editor.web-view) {
     background: var(--color-page-bg);
   }
+  .editor-panes :global(.editor.phone-flow) { padding-inline: 0; }
 
   .split-handle {
     flex: 0 0 6px;

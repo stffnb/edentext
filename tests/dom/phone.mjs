@@ -9,13 +9,15 @@ const BODY = '.tiptap-host .tiptap';
 const DEVICES = { chromium: 'Pixel 7', webkit: 'iPhone 14' };
 export const phoneOf = (browser) => DEVICES[browser.browserType().name()];
 
-/** A context of its own (storage, touch, size) with the app open in one tab. */
-export async function openPhone(browser, port, pageErrors, label = 'phone: ') {
+/** A context of its own (storage, touch, size) with the app open in one tab. `view` is the one
+    chosen before, null for none: the app then opens as a phone first shows it. */
+export async function openPhone(browser, port, pageErrors, label = 'phone: ', view = 'print') {
   const context = await browser.newContext({ ...devices[phoneOf(browser)], locale: 'en-US', serviceWorkers: 'block' });
   // `__killed` is a tab the system ends: whatever it would still say on its way out is unheard.
   await context.addInitScript(() => {
     for (const type of ['pagehide', 'beforeunload', 'visibilitychange']) addEventListener(type, (e) => { if (window.__killed) e.stopImmediatePropagation(); }, true);
   });
+  if (view) await context.addInitScript((view) => { try { localStorage['edentext-phone-view'] ??= view; } catch { /* a blank page */ } }, view);
   const tab = async () => {
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);

@@ -112,6 +112,10 @@ export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.mi
 const COLUMN_WIDTH_CSS =
   'calc(var(--user-page-width) - var(--user-margin-left) - var(--user-margin-right))';
 
+/** How far a frame reaches from the text's edge, unitless: a phone's web view scales one wider than its text (editor.css). */
+export const frameReach = (width: number, offset: unknown): string =>
+  String(Math.round(width + Math.max(0, typeof offset === 'number' ? cmToPx(offset) : 0)));
+
 // An as-character image the file sizes to the column can land under a pixel over it once
 // its cm/EMU width is in px: trim the width so the line holds it, keep the height. A truly
 // wider one keeps its size and overhangs the margin, as LibreOffice draws it.
@@ -1632,6 +1636,7 @@ export class ImageView {
       const bh = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
       this.dom.style.width = `${bw}px`;
       this.dom.style.height = `${bh}px`;
+      this.dom.style.setProperty('--frame-w', frameReach(bw, this.attrWrap() === 'inline' ? null : this.offX()));
       // The line aligns the frame's margin box, as LibreOffice does (probed with from-top).
       const g = wrapGap(this.node.attrs.wrapDist);
       this.dom.style.verticalAlign =

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// A phone opens a document in web view at its text's own size, one tap from the pages; nothing in
+// it is wider than the screen, and a pane lies over the text. A desktop keeps all of its own.
+// run.mjs calls it; alone: `DOM_PORT=n [BROWSER=webkit] node tests/dom/phoneView.mjs`.
+import { pathToFileURL } from 'node:url';
+import { devices } from 'playwright-core';
+import { checker, openApp, previewServer } from '../browser.mjs';
+import { openPhone, phoneOf, ready, setDoc } from './phone.mjs';
+
+const BODY = '.tiptap-host .tiptap';
+const VIEW = '.sb-view';
+const t = (text) => ({ type: 'text', text });
+const p = (...content) => ({ type: 'paragraph', content });
+const svg = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"/>').toString('base64')}`;
+const box = (content, attrs) => ({ type: 'textBox', attrs: { width: 500, height: 80, ...attrs }, content: [p(t(content))] });
+const DOC = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 1 }, content: [t('Report')] },
+    p(t('Body text that is read without a pinch and breaks over several lines on a phone.')),
+    p({ type: 'image', attrs: { src: svg, width: 600, height: 300 } }),
+    p(box('Off to the side', { wrap: 'through', wrapOffset: 9 })),
+    { type: 'table', content: [0, 1, 2].map((r) => ({ type: 'tableRow', content: [0, 1, 2, 3, 4, 5].map((c) => ({ type: 'tableCell', content: [p(t(`Value ${r}.${c}`))] })) })) },
+    ...Array.from({ length: 30 }, (_, i) => p(t(`Paragraph ${i + 1}, long enough to take more than one line of a phone screen.`))),
+    { type: 'heading', attrs: { level: 1 }, content: [t('Second chapter')] },
+    p(t('The end.')),
+  ],
+};
+
+const look = (page) => page.evaluate((b) => {
+  const body = document.querySelector(b), paper = body.closest('.paper'), sc = paper.closest('.editor');
+  const para = body.querySelector('p'), scale = paper.getBoundingClientRect().width / paper.offsetWidth;
+  return {
+    view: paper.dataset.view ?? 'print', px: Math.round(parseFloat(getComputedStyle(para).fontSize) * scale * 10) / 10,
+    over: Math.max(sc.scrollWidth - sc.clientWidth, document.documentElement.scrollWidth - innerWidth),
+    wide: Math.round(sc.getBoundingClientRect().width), top: sc.scrollTop,
+  };
+}, BODY);
+/** The caret's place, and what shows of the screen for it. */
+const caret = (page) => page.evaluate((b) => {
+  const { view, state } = document.querySelector(b).editor, at = view.coordsAtPos(state.selection.head), sc = view.dom.closest('.editor').getBoundingClientRect();
+  return at.left >= 0 && at.right <= innerWidth && at.top >= sc.top && at.bottom <= sc.bottom;
+}, BODY);
+/** Position `by` characters into the first text that starts with `text`. */
+const at = (page, text, by = 0) => page.evaluate(([b, text, by]) => {
+  let pos = null;
+  document.querySelector(b).editor.state.doc.descendants((n, at) => { if (pos === null && n.isText && n.text.startsWith(text)) pos = at + by; });
+  return pos;
+}, [BODY, text, by]);
+const run = async (page, name, ...args) => {
+  await page.evaluate(([b, name, args]) => document.querySelector(b).editor.chain().focus(undefined, { scrollIntoView: false })[name](...args).run(), [BODY, name, args]);
+  await page.waitForTimeout(250);
+};
+async function command(page, tab, cmd) {
+  await page.evaluate((tab) => {
+    const el = [...document.querySelectorAll('.ribbon-tab')].find((e) => e.textContent.trim() === tab);
+    if (el.getAttribute('aria-selected') !== 'true') el.click();
+  }, tab);
+  await page.waitForSelector(`.ribbon [data-cmd="${cmd}"]`, { state: 'attached' });
+  await page.evaluate((cmd) => document.querySelector(`.ribbon [data-cmd="${cmd}"]`).click(), cmd);
+  await page.waitForTimeout(400);
+}
+const until = (page, view) => page.waitForFunction(([b, view]) => (document.querySelector(b).closest('.paper').dataset.view ?? 'print') === view, [BODY, view]);
+
+export async function phoneView(browser, port, check, pageErrors) {
+  if (!phoneOf(browser)) return;
+  const { context, page } = await openPhone(browser, port, pageErrors, 'phone view: ', null);
+  const reload = async () => { await page.reload({ waitUntil: 'load' }); await ready(page); await page.waitForTimeout(300); };
+  try {
+    await setDoc(page, DOC, 3);
+    await page.waitForTimeout(300);
+    let now = await look(page);
+    check(now.view === 'web' && now.px === 16 && now.over <= 0, `phone, a document opens in web view at 12 pt, as wide as the screen (${JSON.stringify(now)})`);
+    const held = await page.evaluate((b) => {
+      const body = document.querySelector(b), table = body.querySelector('.tableWrapper');
+      const frames = [...body.querySelectorAll('.image-node, .textbox-node')].map((e) => e.getBoundingClientRect());
+      return { frames: frames.map((r) => [Math.round(r.left), Math.round(r.right), Math.round(r.width / r.height * 10) / 10]), screen: innerWidth, cell: Math.round(table.querySelector('td').getBoundingClientRect().width), scrolls: table.scrollWidth > table.clientWidth };
+    }, BODY);
+    check(held.frames.length === 2 && held.frames.every(([l, r]) => l >= 0 && r <= held.screen) && held.frames[0][2] === 2, `phone, web view shows a wide picture and a box off to the side whole (${JSON.stringify(held)})`);
+    check(held.scrolls && held.cell > 70, 'phone, web view scrolls a table of many columns in its own place');
+    check(!(await page.evaluate(() => localStorage['edentext-phone-view'])), 'phone, the view it starts in is not kept as a choice');
+
+    // The caret in a column out of sight, and at the foot of the text.
+    await run(page, 'setTextSelection', await at(page, 'Value 1.5', 9));
+    await page.keyboard.type('!');
+    await page.waitForTimeout(200);
+    check(await caret(page), 'phone, web view follows the caret into a column out of sight');
+    await run(page, 'setTextSelection', await at(page, 'The end.', 8));
+    await page.keyboard.type('!');
+    await page.waitForTimeout(200);
+    check(await caret(page), 'phone, web view follows the caret to the foot of the text');
+
+    // Two notes, one under the other under the text.
+    for (const text of ['Body text', 'The end.']) {
+      await run(page, 'setTextSelection', await at(page, text, 4));
+      await run(page, 'insertNote', 'footnote');
+    }
+    const notes = await page.evaluate((b) => [...document.querySelectorAll(`${b} .note[data-note-kind='footnote']`)].map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.top), Math.round(r.bottom)]), BODY);
+    const end = await page.evaluate((b) => [...document.querySelectorAll(`${b} > p`)].at(-1).getBoundingClientRect().bottom, BODY);
+    check(notes.length === 2 && notes[0][0] >= end && notes[1][0] >= notes[0][1] - 1, `phone, web view lists the footnotes under the text (${JSON.stringify(notes)}, text to ${Math.round(end)})`);
+
+    // A header: on its page, and back.
+    await command(page, 'Insert', 'header');
+    await page.waitForSelector('.hf-active .tiptap');
+    await page.keyboard.type('Head');
+    now = await look(page);
+    check(now.view === 'print' && await page.locator('.hf-active').first().isVisible(), 'phone, a header is edited on its page');
+    await page.evaluate(() => document.querySelector('.hf-bar-done').click());
+    await until(page, 'web');
+    check(!(await page.evaluate(() => localStorage['edentext-phone-view'])), 'phone, after a header web view is back');
+
+    // Turned, it stays; one tap brings the pages, and that is kept.
+    const { width, height } = page.viewportSize();
+    await page.setViewportSize({ width: height, height: 360 });
+    await page.waitForTimeout(300);
+    now = await look(page);
+    check(now.view === 'web' && now.over <= 0, `phone, turned on its side it keeps the view (${JSON.stringify(now)})`);
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    await page.locator(VIEW).tap();
+    await until(page, 'print');
+    await page.waitForTimeout(400);
+    now = await look(page);
+    check(now.px < 9 && now.px > 6, `phone, one tap shows the pages, the page as wide as the screen (${JSON.stringify(now)})`);
+    await reload();
+    check((await look(page)).view === 'print', 'phone, the pages chosen are there on the next start');
+    await page.locator(VIEW).tap();
+    await until(page, 'web');
+    await page.waitForTimeout(300);
+    check((await look(page)).px === 16, 'phone, back in web view the text has its own size');
+
+    // Panes over the text, one at a time.
+    await page.evaluate((b) => { document.querySelector(b).closest('.editor').scrollTop = 200; }, BODY);
+    const before = await look(page);
+    const panes = () => page.evaluate(() => [...document.querySelectorAll('.editor-row > aside')].map((e) => e.className.split(' ')[0]).join());
+    await command(page, 'View', 'navigator');
+    const over = await look(page);
+    const pane = await page.evaluate(() => {
+      const e = document.querySelector('.navigator-pane'), r = e.getBoundingClientRect(), x = e.querySelector('header .close, header button:last-of-type').getBoundingClientRect();
+      return { left: r.left, right: r.right, focus: e.contains(document.activeElement), close: Math.min(x.width, x.height) };
+    });
+    check(JSON.stringify(over) === JSON.stringify(before), `phone, a pane leaves the text its size and place (${JSON.stringify(before)} ${JSON.stringify(over)})`);
+    check(pane.left >= 40 && pane.right <= page.viewportSize().width + 1 && pane.focus && pane.close >= 40, `phone, a pane leaves a strip to tap, takes the focus and has a close button for a finger (${JSON.stringify(pane)})`);
+    await page.touchscreen.tap(15, 400);
+    await page.waitForTimeout(200);
+    check(!(await panes()), `phone, a tap beside a pane closes it (${await panes()})`);
+    await command(page, 'View', 'navigator');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    check(!(await panes()), 'phone, Escape closes a pane');
+    await command(page, 'View', 'navigator');
+    await page.locator('.navigator-pane [role=treeitem]').last().tap({ position: { x: 60, y: 10 } });
+    await page.waitForTimeout(500);
+    const chapter = await page.evaluate((b) => [...document.querySelectorAll(`${b} h1`)].at(-1).getBoundingClientRect().top, BODY);
+    check(!(await panes()) && chapter > 0 && chapter < page.viewportSize().height, 'phone, a jump from the navigator shows where it led');
+
+    // Comments and changes without a margin for balloons.
+    await page.evaluate(() => localStorage.setItem('edentext-user-name', 'Ann'));
+    const from = await at(page, 'Body text');
+    await page.evaluate(([b, from]) => document.querySelector(b).editor.chain().setTextSelection({ from, to: from + 9 }).addComment({ author: 'Ann', text: 'Shorter?' }).setTextSelection(1).run(), [BODY, from]);
+    await page.waitForTimeout(300);
+    now = await look(page);
+    check(now.over <= 0 && !(await panes()), `phone, a comment does not widen the text (${JSON.stringify(now)})`);
+    await page.locator(`${BODY} .pm-comment`).first().scrollIntoViewIfNeeded();
+    await page.locator(`${BODY} .pm-comment`).first().tap();
+    await page.waitForTimeout(400);
+    check((await panes()) === 'comments-pane' && (await page.locator('.comments-pane').innerText()).includes('Shorter?'), `phone, a tap on commented text shows the comment (${await panes()})`);
+    await command(page, 'View', 'navigator');
+    check((await panes()) === 'navigator-pane', `phone, one pane at a time (${await panes()})`);
+    await reload();
+    check(!(await panes()), 'phone, no pane covers the text on a start');
+
+    // The rest of the panes and a real print view keep their hands off what is stored.
+    check((await page.evaluate(() => localStorage['edentext-view-mode'] ?? '')) === '', 'phone, the desktop view setting is left alone');
+  } finally {
+    await context.close();
+  }
+
+  // A desktop, a narrow window of it too, a tablet, and a host page's frame.
+  for (const [what, opts, path, view] of [
+    ['a desktop', { viewport: { width: 1280, height: 800 } }, '', 'print'],
+    ['a narrow desktop window', { viewport: { width: 420, height: 800 } }, '', 'print'],
+    ['a tablet', { viewport: { width: 820, height: 1180 }, screen: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }, '', 'print'],
+    ['a phone in a host page', devices[phoneOf(browser)], '?embed=1', 'print'],
+  ]) {
+    const other = await browser.newContext({ ...opts, locale: 'en-US', serviceWorkers: 'block' });
+    try {
+      const page = await other.newPage();
+      await page.goto(`http://localhost:${port}/${path}`, { waitUntil: 'load' });
+      await ready(page);
+      await setDoc(page, DOC, 3);
+      const now = await look(page);
+      check(now.view === view && !(await page.locator(VIEW).count()), `${what} opens on its pages (${JSON.stringify(now)})`);
+      if (what !== 'a desktop') continue;
+      await command(page, 'View', 'navigator');
+      const beside = await look(page);
+      check(beside.wide < now.wide - 200 && !(await page.locator('.pane-cover').count()), `a desktop docks a pane beside the page (${beside.wide} of ${now.wide})`);
+      await page.reload({ waitUntil: 'load' });
+      await ready(page);
+      check(await page.locator('.navigator-pane').count() === 1, 'a desktop has its pane back after a reload');
+    } finally {
+      await other.close();
+    }
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const PORT = +(process.env.DOM_PORT ?? 4185);
+  const { check, failures } = checker();
+  const server = await previewServer(PORT);
+  const { browser, pageErrors } = await openApp(PORT);
+  try {
+    await phoneView(browser, PORT, check, pageErrors);
+    check(!pageErrors.length, `no uncaught page errors${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
+}

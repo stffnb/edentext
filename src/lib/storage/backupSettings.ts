@@ -68,6 +68,8 @@ const PLAIN_READERS: Record<string, Reader> = {
   'edentext-ui-scale': oneOf(UI_SCALES),
   'edentext-icon-colors': oneOf(ICON_COLOR_MODES),
   'edentext-view-mode': oneOf(VIEW_MODES),
+  'edentext-phone-view': oneOf(VIEW_MODES),
+  'edentext-phone-zoom': (raw) => (/^\d{1,3}$/.test(raw) ? raw : null),
   'edentext-page-columns': oneOf(Array.from({ length: MAX_PAGE_COLUMNS }, (_, i) => i + 1)),
   'edentext-zoom': (raw) => (/^\d{1,3}$/.test(raw) ? raw : null),
   'edentext-zoom-fit': oneOf(['pageWidth', 'wholePage', 'none']),
