@@ -36,6 +36,9 @@ const ADDRESS_RE = /(?:https?|ftp):\/\/\S+|(?<![\p{L}\p{N}])www\.\S+|[\p{L}\p{N}
 // exactly the highlighted range. Persian joins a word's parts with U+200C (می‌روم).
 const WORD_RE = /[\p{L}\p{M}]+(?:['’\-\u200C][\p{L}\p{M}]+)*/gu;
 
+// An abbreviation (GIS, CI-CD) is in no word list: a word all in capitals goes unchecked.
+const CAPITALS_RE = /^[\p{Lu}\p{M}'’\-\u200C]+$/u;
+
 // The dictionary a node is checked against: its run's language, else its character
 // style's, else its block's, else the document's (language.ts carries both as full tags). The western language checks
 // the text outside East Asian script, the asian one (`asian`) the words in Hangul.
@@ -79,10 +82,12 @@ function wordDecos(node: PmNode, base: number, decos: Decoration[], outerLang?: 
         // The word is in the language of the run it starts in.
         let r = runs.length - 1;
         while (r > 0 && runs[r].at > m.index) r--;
+        // Neither is the letter part of a word with digits (mp3, 100원짜리).
+        if (word.length < 2 || CAPITALS_RE.test(word) || /\p{N}/u.test((text[at - 1] ?? '') + (text[at + word.length] ?? ''))) continue;
         // Of East Asian script only a word all in Hangul is checked, in the asian language;
-        // not one mixed with other letters or counting a number before it (100원짜리).
+        // not one mixed with other letters.
         const hangul = HANGUL_WORD_RE.test(word);
-        if (word.length < 2 || (hangul ? /\p{N}/u.test(text[m.index - 1] ?? '') : ASIAN_SCRIPT_RE.test(word))) continue;
+        if (!hangul && ASIAN_SCRIPT_RE.test(word)) continue;
         if (spellController.check(word, hangul ? runs[r]?.asian : runs[r]?.code)) continue;
         decos.push(Decoration.inline(from + m.index, from + m.index + word.length, { class: 'pm-spell-error' }));
       }

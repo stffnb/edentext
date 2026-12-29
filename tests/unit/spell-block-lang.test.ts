@@ -59,6 +59,22 @@ describe('a paragraph language', () => {
     editor.destroy();
   });
 
+  it('leaves words in capitals and words with digits alone, in any script', async () => {
+    checks.clear();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({
+      element: el,
+      extensions,
+      content: { type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'GIS CI-CD ÖPNV ГИС mp3 a1bc2d 5th Gis HTMLs last' }] },
+      ] },
+    });
+    for (let i = 0; i < 50 && !checks.has('last'); i++) await new Promise((r) => setTimeout(r, 10));
+    expect([...checks.keys()].sort()).toEqual(['Gis', 'HTMLs', 'last']);
+    editor.destroy();
+  });
+
   it('checks Hangul words in the asian language and leaves Han, kana and mixed tokens alone', async () => {
     checks.clear();
     const el = document.createElement('div');
