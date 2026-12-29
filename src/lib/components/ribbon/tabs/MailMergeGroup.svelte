@@ -68,7 +68,7 @@
     <label class="field" data-cmd="mailMergeRecord">
       <span>{m.record}</span>
       <input type="number" min="1" max={Math.max(1, count)} step="1" value={mailMerge.index + 1} disabled={!mailMerge.preview}
-        onchange={(e) => goToRecord(Number((e.currentTarget as HTMLInputElement).value) - 1, editor)} />
+        onchange={(e) => { const box = e.currentTarget; goToRecord(Number(box.value) - 1, editor); box.value = String(mailMerge.index + 1); }} />
       <span class="of">/ {count}</span>
     </label>
   </div>
