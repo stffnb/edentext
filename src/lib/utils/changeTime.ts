@@ -39,7 +39,7 @@ export function docxTime(el: Element): string {
 }
 
 /** DOCX XML with every change's time as Word states it: the clock marked `Z`, a moment beside it. */
-export const docxTimes = (xml: string): string => xml.replace(/<w:\w+\b[^<>]*? w:date="[^"<>]*"[^<>]*>/g, (tag) =>
+export const docxTimes = (xml: string): string => xml.replace(/<\w+:\w+\b[^<>]*? w:date="[^"<>]*"[^<>]*>/g, (tag) =>
   tag.replace(/ w:date="([^"]*)"/, (_m, time: string) => {
     const utc = isMoment(time) && !tag.includes(':dateUtc=') ? ` w16du:dateUtc="${momentOf(time).toISOString().slice(0, 19)}Z"` : '';
     const clock = clockTime(time);

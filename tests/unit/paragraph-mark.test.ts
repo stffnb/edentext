@@ -287,7 +287,7 @@ describe('a recorded format change of the paragraph mark', () => {
     const res = open(marked(`<w:sz w:val="72"/>${change(48)}`, 20));
     const p = (res.content as N).content[0];
     const fc = p.attrs.markRun.find((m: N) => m.type === 'formatChange');
-    expect(fc?.attrs).toMatchObject({ author: 'Ann', date: '2026-01-02T03:04:05Z' });
+    expect(fc?.attrs).toMatchObject({ author: 'Ann', date: '2026-01-02T03:04:05' });
     const xml = await docXml(res.content, res.styles);
     expect(xml).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPrChange [^>]*w:author="Ann"[^>]*><w:rPr>(?:(?!<\/w:rPr>).)*<w:sz w:val="48"\/>/);
     const back = importDocx(await save(res.content, res.styles)).content as N;

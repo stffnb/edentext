@@ -241,7 +241,7 @@ const TABLE: Record<string, Row> = {
   },
   comments: {
     rare: 'comment',
-    meaningless: 'comment@id,date,initials',
+    meaningless: 'comment@id,initials',
   },
   extras: {
     equivalent: 'range/moveFrom vml/rect vml/picture ole/object part/customXml',
