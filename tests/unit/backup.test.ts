@@ -21,7 +21,7 @@ const entry = (name: string, text = name, shortcut = '', category = '') => ({ na
 describe('the storage keys', () => {
   // Named like a key, and none: events, channels, names inside documents, a slot's suffixes.
   const OTHER = new Set(['edentext', 'edentext.config.json', 'edentext.yjsRedo', 'edentext-ai-chat', 'edentext-ai-comment', 'edentext-backup', 'edentext-backup.json',
-    'edentext-dictation-settings', 'edentext-frame-properties', 'edentext-open-chart-dialog', 'edentext-open-compare', 'edentext-open-record-lock',
+    'edentext-dictation-settings', 'edentext-edit-refused', 'edentext-frame-properties', 'edentext-open-chart-dialog', 'edentext-open-compare', 'edentext-open-record-lock',
     'edentext-open-restrict-editing', 'edentext-placeholder', 'edentext-restored', 'edentext-sheets']);
 
   it('are each classified, so that a new one is a decision', () => {
