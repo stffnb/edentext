@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension, Node, mergeAttributes } from '@tiptap/core';
-import { EditorState, Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Transaction } from '@tiptap/pm/state';
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { AddMarkStep, AttrStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
@@ -529,6 +529,8 @@ export const Notes = Extension.create<NotesOptions>({
         key: notesKey,
 
         props: {
+          handleKeyDown: (view, event) => stayInBody(view, event),
+
           // The note's own marker, as a widget rather than generated content: real text
           // reaches the PDF, the clipboard and every measurement, which is why the index
           // draws its leader dots the same way. Not document content — nothing to edit,
@@ -653,6 +655,30 @@ function stripAnchorMarks(state: EditorState): Transaction | null {
     tr.setNodeMarkup(pos, undefined, node.attrs, kept);
   });
   return tr;
+}
+
+// The notes come last in the editable area, so the browser takes the document's end, and a
+// step past the last line, for a place in them; the text's own end is meant.
+function stayInBody(view: EditorView, event: KeyboardEvent): boolean {
+  if (event.isComposing || event.altKey) return false;
+  const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
+  const toEnd = event.key === (mac ? 'ArrowDown' : 'End') && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+  const dir = event.metaKey || event.ctrlKey ? null : event.key === 'ArrowDown' ? 'down' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowLeft' ? 'left' : null;
+  if (!toEnd && !dir) return false;
+  const { state } = view;
+  const section = findNoteSection(state.doc);
+  const { selection } = state;
+  if (!section || selection.head > section.pos) return false;
+  const end = Selection.findFrom(state.doc.resolve(section.pos), -1, true);
+  if (!end) return false;
+  if (dir) {
+    if (!(selection instanceof TextSelection) || !(event.shiftKey || selection.empty) || !selection.$head.sameParent(end.$head)) return false;
+    if (dir !== 'down' && selection.head !== end.head || !view.endOfTextblock(dir)) return false;
+    view.dispatch(state.tr.scrollIntoView());
+    return true;
+  }
+  view.dispatch(state.tr.setSelection(event.shiftKey ? TextSelection.create(state.doc, selection.anchor, end.head) : end).scrollIntoView());
+  return true;
 }
 
 // A selection reaching across the notes' boundary stops at it: a replace over the

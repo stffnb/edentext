@@ -776,3 +776,35 @@ describe('the language of a note style', () => {
     expect(langOf(importDocx(await buildDocx(r.content, ...args)))).toBe('fr-FR');
   });
 });
+
+// The notes are the last thing in the editable area, where the browser looks for its end.
+describe('the document end key', () => {
+  it.each(['', 'MacIntel'])('stays in the text, and in a note leaves the caret to the browser (platform "%s")', (platform) => {
+    const was = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: '<p>One</p><p>Two</p>' });
+    try {
+      editor.commands.setTextSelection(9);
+      editor.commands.insertNote('footnote');
+      editor.commands.insertContent('note');
+      const press = (shiftKey = false) => {
+        const init = platform ? { key: 'ArrowDown', metaKey: true } : { key: 'End', ctrlKey: true };
+        const event = new KeyboardEvent('keydown', { ...init, shiftKey, bubbles: true, cancelable: true });
+        editor.view.dom.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(press()).toBe(false);
+      editor.commands.setTextSelection(2);
+      expect(press()).toBe(true);
+      expect(editor.state.selection.$head.parent.textContent).toBe('Two');
+      expect(editor.state.selection.$head.parentOffset).toBe(editor.state.selection.$head.parent.content.size);
+      editor.commands.setTextSelection(2);
+      press(true);
+      expect(editor.state.selection.anchor).toBe(2);
+      expect(editor.state.selection.$head.parent.textContent).toBe('Two');
+    } finally {
+      editor.destroy();
+      if (was) Object.defineProperty(navigator, 'platform', was); else delete (navigator as any).platform;
+    }
+  });
+});
