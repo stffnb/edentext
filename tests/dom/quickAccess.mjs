@@ -280,6 +280,7 @@ export async function styleMenu(page, check) {
   // The menu key brings the same menu, for the arrow keys.
   await tile.focus();
   await tile.dispatchEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 });
+  await until(() => page.evaluate(() => !!document.activeElement?.closest('.pin-menu')), 3000);
   await page.keyboard.press('ArrowDown');
   check(await entry('Modify…').evaluate((el) => el === document.activeElement), 'the menu key’s menu takes the arrow keys');
   await page.keyboard.press('Escape');
