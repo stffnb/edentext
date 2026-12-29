@@ -3,7 +3,8 @@
 // The floating toolbars leave what one works on free: a frame's rotate grip can be pressed
 // wherever the frame stands, and the header's bar stays off its pictures and the frame's
 // toolbar. run.mjs calls it; a probe can call it alone.
-import { answerUnsaved, collectErrors } from '../browser.mjs';
+import { pathToFileURL } from 'node:url';
+import { answerUnsaved, checker, collectErrors, devServer, openApp } from '../browser.mjs';
 
 const SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#c33"/></svg>')}`;
 const text = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
@@ -97,8 +98,8 @@ export async function frameTools(browser, port, check, pageErrors) {
 
     // A file's offset counts from the block's top with its space above, in both spacing models.
     const off = [];
-    for (const model of ['add', 'max']) {
-      const title = { type: 'paragraph', attrs: { styleName: 'Title' }, content: [pic({ wrap: 'right', wrapOffsetY: 0.5 }), { type: 'text', text: 'Name' }] };
+    for (const [model, cm, make] of [['add', 0.5, pic], ['max', 0.5, pic], ['add', 0, pic], ['max', 0, pic], ['add', 0, box]]) {
+      const title = { type: 'paragraph', attrs: { styleName: 'Title' }, content: [make({ wrap: 'right', wrapOffsetY: cm }), { type: 'text', text: 'Name' }] };
       const fresh = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' });
       await fresh.addInitScript(([doc, m]) => {
         localStorage.setItem('edentext-doc', doc);
@@ -107,20 +108,35 @@ export async function frameTools(browser, port, check, pageErrors) {
       const opened = await fresh.newPage();
       collectErrors(opened, pageErrors, 'frame tools: ');
       await opened.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-      await opened.waitForSelector('.tiptap-host .tiptap .image-node', { timeout: 10_000 });
+      await opened.waitForSelector('.tiptap-host .tiptap :is(.image-node, .textbox-node)', { timeout: 10_000 });
       await opened.waitForTimeout(600);
       const y = await opened.evaluate(() => {
-        const frame = document.querySelector('.tiptap-host .tiptap .image-node');
+        const frame = document.querySelector('.tiptap-host .tiptap :is(.image-node, .textbox-node)');
         return frame.getBoundingClientRect().top - frame.closest('p').previousElementSibling.getBoundingClientRect().bottom;
       });
       await fresh.close();
-      if (Math.abs(y - 18.9) > 1.5) off.push(`${model}: ${y.toFixed(1)}px`);
+      if (Math.abs(y - cm * 37.8) > 1.5) off.push(`${model} ${cm}cm: ${y.toFixed(1)}px`);
     }
-    check(!off.length, `a side picture 0.5cm down stands there from its block's space above (${off.join('; ') || 'both spacing models'})`);
+    check(!off.length, `a side frame at its block's top or 0.5cm down stands there from the space above (${off.join('; ') || 'both spacing models'})`);
   } catch (err) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/threw.png` });
     check(false, `frame tools threw: ${err.message ?? err}`);
   } finally {
     await context.close();
   }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { check, failures } = checker();
+  const port = +(process.env.DOM_PORT ?? 4185) + 2;
+  const server = await devServer(port);
+  const { browser, pageErrors } = await openApp(port);
+  try {
+    await frameTools(browser, port, check, pageErrors);
+    check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
+  } finally {
+    await browser.close();
+    if (server) process.kill(-server.pid);
+  }
+  process.exit(failures.length ? 1 : 0);
 }

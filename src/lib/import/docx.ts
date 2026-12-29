@@ -2823,7 +2823,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const markRun = emptyMarkRun(ctx.styles === ctx.styles.base ? marksBeyond(own, plain) : own);
     if (markRun) attrs.markRun = markRun;
   }
-  sinkOffsetFrames(content);
+  sinkOffsetFrames(content, twipToCm(attrs.spaceBefore != null ? Number(attrs.spaceBefore) * 20 : ctx.styles.paragraphSpacing(styleId).before ?? 0));
   // Over text that all hides, a hidden mark says nothing more: the export writes one there.
   if (attrs.hiddenMark === true && content.length && content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true))) delete attrs.hiddenMark;
 

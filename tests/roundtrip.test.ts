@@ -270,6 +270,14 @@ describe('Leg 1: editor → buildOdt → importOdt', () => {
     check('image wrap=topBottom round-trips', !!tbImg, tbImg?.attrs);
     // A band counts from its paragraph's top wherever it is anchored, so it leads the block.
     const mid: N = { type: 'doc', content: [P(null, T('text '), IMGN(70, 50, 'Banner', 0, 'topBottom', 1), T('more'))] };
+    // At its block's top a side frame stands above the text only where there is space: there it says so.
+    const beside = (attrs: any) => ({ type: 'doc', content: [P(null, T('Above')), P(attrs, IMGN(20, 20, 'x', undefined, 'left'), T('Beside'))] });
+    for (const [attrs, want] of [[{ spaceBefore: 37 }, 0], [{ styleName: 'Title' }, 0], [null, null]] as const) {
+      for (const [fmt, re] of [['ODT', importOdt(await buildOdt(beside(attrs), margins))], ['DOCX', importDocx(await buildDocx(beside(attrs), margins))]] as const) {
+        const got = (re.content as any).content[1].content[0].attrs;
+        check(`${fmt}: a side picture at the top of ${JSON.stringify(attrs)} has offset ${want}`, (got.wrapOffsetY ?? null) === want, got);
+      }
+    }
     for (const [fmt, re] of [['ODT', importOdt(await buildOdt(mid, margins))], ['DOCX', importDocx(await buildDocx(mid, margins))]] as const) {
       const first = re.content.content?.[0]?.content?.[0];
       check(`${fmt}: a band anchored mid-paragraph leads it`, first?.type === 'image' && first.attrs?.wrapOffsetY === 1, first);

@@ -707,10 +707,10 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
     d.dataset.bandY = String(down ? Math.round(cmToPx(y)) : 0);
     liftBand(d);
   } else { delete d.dataset.bandLift; delete d.dataset.bandY; }
+  // A side float leading its block rises into the space above it, as a band does.
+  if (!wrap && !before && (down || y === 0)) return leadGap(p, cmToPx(y));
   if (leads || !down) return down ? Math.round(cmToPx(y)) : null;
   let gap = Math.round(cmToPx(y));
-  // A side float leading its block rises into the space above it, as a band does.
-  if (!wrap && !before) return leadGap(p, cmToPx(y));
   if (d.previousSibling) {
     d.style.marginTop = '0px';
     const box = p.getBoundingClientRect();
