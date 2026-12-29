@@ -73,7 +73,7 @@ and whether minor gridlines stand between the powers. `asChartAxis` drops what n
 - **Built DOCX chart.** `c:chartSpace` with one plot (`barChart` with `barDir` col/bar,
   `lineChart` without markers, `areaChart`, `pieChart` with a `c:dPt` per slice), each series
   with `c:tx`/`c:cat` string caches and a `c:val` number cache whose formulas point at
-  `Sheet1`, explicit `srgbClr` fills, both axes, gridlines, title or `autoTitleDeleted`,
+  `Sheet1`, explicit `srgbClr` fills, both axes, gridlines in the colours we draw, title or `autoTitleDeleted`,
   a bottom legend. An embedded one-sheet workbook (`Microsoft_Excel_Worksheet.xlsx`,
   inline strings, written with `fflate`) holds the same table, so Edit Data finds it.
 - **ODT.** `applyImages` writes the directory as a free `Object N` with its manifest entries

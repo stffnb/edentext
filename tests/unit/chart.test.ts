@@ -347,6 +347,15 @@ describe('a chart in an imported document', () => {
       }
     });
 
+    it('names in both formats the colours its gridlines are drawn in', async () => {
+      const chart: ChartData = { ...table('column'), axis: { log: 10, minor: true } };
+      const drawn = [...new Set([...decodeURIComponent(chartDataSvgUrl(chart, 400, 300)).matchAll(/<line[^>]*stroke="#(\w+)"/g)].map((m) => m[1].toLowerCase()))];
+      for (const bytes of [await buildDocx(docOf(chart) as never), await buildOdt(docOf(chart) as never)]) {
+        const files = unzipSync(bytes), xml = Object.keys(files).filter((n) => /charts\/chart|^Object 1\/content/.test(n)).map((n) => strFromU8(files[n])).join('').toLowerCase();
+        expect(['d9d9d9', 'f2f2f2'].filter((c) => drawn.includes(c) && xml.includes(c))).toHaveLength(2);
+      }
+    });
+
     it('lets go a bound of the axis that an edit passes, not one that cut the chart before', () => {
       const before: ChartData = { ...table('column'), axis: { min: 0, max: 5 } };
       const edited = (value: number, was = before) => axisAfterEdit(was, { ...was, series: [{ ...was.series[0], values: [value, 1, 1, 1] }, was.series[1]] });

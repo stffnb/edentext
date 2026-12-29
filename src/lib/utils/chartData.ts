@@ -155,11 +155,13 @@ function docxChartXml(c: ChartData): string {
   const { min, max, log, cross, minor } = c.axis ?? {}, crosses = typeof cross === 'number' ? `<c:crossesAt val="${cross}"/>` : `<c:crosses val="${cross ?? 'autoZero'}"/>`;
   const scaling = (log ? `<c:logBase val="${log}"/>` : '') + '<c:orientation val="minMax"/>'
     + (max != null ? `<c:max val="${max}"/>` : '') + (min != null ? `<c:min val="${min}"/>` : '');
+  // Lines without a colour are near black in LibreOffice.
+  const line = (color: string) => `<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></c:spPr>`;
   const axes = c.kind === 'pie' ? '' : '<c:catAx><c:axId val="500000001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
     + `<c:axPos val="${side(true)}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
     + `<c:tickLblPos val="nextTo"/><c:crossAx val="500000002"/>${crosses}<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`
     + `<c:valAx><c:axId val="500000002"/><c:scaling>${scaling}</c:scaling><c:delete val="0"/>`
-    + `<c:axPos val="${side(false)}"/><c:majorGridlines/>${minor ? '<c:minorGridlines/>' : ''}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
+    + `<c:axPos val="${side(false)}"/><c:majorGridlines>${line('d9d9d9')}</c:majorGridlines>${minor ? `<c:minorGridlines>${line('f2f2f2')}</c:minorGridlines>` : ''}<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/>`
     + `<c:tickLblPos val="nextTo"/><c:crossAx val="500000001"/><c:crosses val="autoZero"/><c:crossBetween val="${c.kind === 'area' ? 'midCat' : 'between'}"/></c:valAx>`;
   const title = c.title ? `<c:title>${rich(c.title)}<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>` : '<c:autoTitleDeleted val="1"/>';
   const legend = c.legend ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : '';
