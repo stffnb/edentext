@@ -41,6 +41,12 @@ function unreachable() {
 const FIELDS = 'input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, [contenteditable=true]';
 const TYPED = ['link', 'margins', 'pageSize', 'tableProperties', 'docProperties', 'styleManager', 'paragraph', 'noteOptions', 'printPreview', 'pageDecor'];
 const TOOLS = [['home', 'find'], ['insert', 'table'], ['insert', 'symbol'], ['review', 'newComment'], ['view', 'navigator'], ['insert', 'textLibrary']];
+// A window just closed takes its history entry back (backButton.svelte.ts); a reload meanwhile is aborted.
+async function reload(page) {
+  await page.waitForTimeout(250);
+  await page.reload({ waitUntil: 'load' });
+}
+
 async function overKeyboard(page, [width, height]) {
   const out = [];
   let seen = 0;
@@ -70,7 +76,7 @@ async function overKeyboard(page, [width, height]) {
     await page.evaluate(() => { window.__sweep.closeWindow(); window.__sweep.closeAll(); });
   }
   for (const [tab, cmd] of TOOLS) {
-    await page.reload({ waitUntil: 'load' });
+    await reload(page);
     await ready(page);
     await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().insertContent('some words').selectAll().run());
     await page.locator(`.ribbon-tab[data-tab="${tab}"]`).first().tap();
@@ -118,7 +124,7 @@ export async function phoneScreens(browser, port, check, pageErrors) {
       for (const [ctx, tabs] of Object.entries(CONTEXTS)) {
         for (const tab of tabs) {
           // Afresh, so no pane an earlier tab opened lies over the text.
-          await page.reload({ waitUntil: 'load' });
+          await reload(page);
           await page.waitForSelector('.tiptap-host .tiptap');
           await install(page);
           await page.evaluate(async (c) => { window.__sweep.build(); await window.__sweep.enter(c); }, ctx);
