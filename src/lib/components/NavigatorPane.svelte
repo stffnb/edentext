@@ -20,7 +20,7 @@
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { navigatorSettings, setNavigator, NAVIGATOR_TABS, NAVIGATOR_WIDTH, type NavigatorTab } from '../storage/navigator.svelte';
-  import { viewOnly } from '../storage/hostConfig.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { clampPaneWidth, dockSide } from '../storage/panes.svelte';
 
   // LibreOffice's Navigator and Word's Navigation pane: the chapters of the document as a
@@ -277,16 +277,16 @@
   }
 
   function chapterMenu(r: Row): MenuEntry[] {
-    const can = editor?.can();
+    const can = editor?.can(), held = editsHeld();
     const n = t().navigator;
     return [
-      { kind: 'item', label: n.moveUp, disabled: !can?.moveChapter(r.pos, -1), run: () => move(r, -1) },
-      { kind: 'item', label: n.moveDown, disabled: !can?.moveChapter(r.pos, 1), run: () => move(r, 1) },
-      { kind: 'item', label: n.promote, disabled: !can?.shiftChapterLevel(r.pos, -1), run: () => shift(r, -1) },
-      { kind: 'item', label: n.demote, disabled: !can?.shiftChapterLevel(r.pos, 1), run: () => shift(r, 1) },
+      { kind: 'item', label: n.moveUp, disabled: held || !can?.moveChapter(r.pos, -1), run: () => move(r, -1) },
+      { kind: 'item', label: n.moveDown, disabled: held || !can?.moveChapter(r.pos, 1), run: () => move(r, 1) },
+      { kind: 'item', label: n.promote, disabled: held || !can?.shiftChapterLevel(r.pos, -1), run: () => shift(r, -1) },
+      { kind: 'item', label: n.demote, disabled: held || !can?.shiftChapterLevel(r.pos, 1), run: () => shift(r, 1) },
       { kind: 'sep' },
       { kind: 'item', label: n.selectChapter, run: () => selectChapter(r) },
-      { kind: 'item', label: n.deleteChapter, run: () => editor?.chain().focus().deleteChapter(r.pos).run() },
+      { kind: 'item', label: n.deleteChapter, disabled: held, run: () => editor?.chain().focus().deleteChapter(r.pos).run() },
       ...(r.parent ? [{ kind: 'sep' } as const, { kind: 'item', label: isFolded(r) ? n.expand : n.collapse, run: () => toggle(r) } as const] : []),
     ];
   }
@@ -346,7 +346,7 @@
             <li role="treeitem" data-key={r.key} aria-level={r.level} aria-expanded={r.parent ? !isFolded(r) : undefined}
               aria-selected={r.key === currentKey} class:current={r.key === currentKey} class:found={hitKeys.has(r.key)}
               class:drop-before={drop?.key === r.key && !drop.after} class:drop-after={drop?.key === r.key && drop.after}
-              draggable="true" ondragstart={(e) => { dragKey = r.key; e.dataTransfer?.setData('text/plain', r.text); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+              draggable={!editsHeld()} ondragstart={(e) => { dragKey = r.key; e.dataTransfer?.setData('text/plain', r.text); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
               ondragover={(e) => dragOver(e, r)} ondrop={(e) => dropOn(e, r)} ondragend={() => (dragKey = drop = null)}
               tabindex={r.key === tabKey ? 0 : -1} style:padding-inline-start="calc(2px + {r.level - 1} * 0.9em)"
               onclick={() => { focusKey = r.key; jumpTo(r.pos); }} onkeydown={(e) => rowKey(e, r)} onfocus={() => (focusKey = r.key)}
@@ -359,7 +359,7 @@
                 <svg width="8" height="8" viewBox="0 0 8 8" class="icon-flip" class:folded={isFolded(r)} aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
               <span class="label doc-quote" dir="auto">{#if r.num}<span class="num">{r.num}</span>{/if}{r.text || t().navigator.untitled}</span>
-              {#if !viewOnly()}<span class="ops">
+              {#if !editsHeld()}<span class="ops">
                 <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, -1); }} title={t().navigator.moveUp} aria-label={t().navigator.moveUp}>↑</button>
                 <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, 1); }} title={t().navigator.moveDown} aria-label={t().navigator.moveDown}>↓</button>
                 <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r, -1); }} title={t().navigator.promote} aria-label={t().navigator.promote}>←</button>

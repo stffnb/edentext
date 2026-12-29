@@ -8,6 +8,7 @@
   import RevisionCard from './RevisionCard.svelte';
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout, dockSide } from '../storage/panes.svelte';
 
@@ -98,7 +99,7 @@
       <label>{t().revisions.filterSince}
         <input type="date" bind:value={filter.since} />
       </label>
-      {#if filtered && list.length}
+      {#if filtered && list.length && !editsHeld()}
         <div class="settle">
           <button onclick={() => editor && settleRevisions(editor, list, true)}>{t().revisions.acceptShown}</button>
           <button onclick={() => editor && settleRevisions(editor, list, false)}>{t().revisions.rejectShown}</button>

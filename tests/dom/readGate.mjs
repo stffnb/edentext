@@ -5,7 +5,9 @@
 // too, each control in a closed gate is disabled, greys as a disabled ribbon button does (the
 // pickers' triggers and captions too), and a click on it opens nothing and changes nothing.
 // The gates that read stay open. Dark and light theme.
-// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/readGate.mjs`.
+// Then the other ways to an edit (ruler, keys, double-click, cards, context menu) under every
+// mode: nothing changes, nothing is offered that would be refused, and the status bar says why.
+// run.mjs calls it; alone: `DOM_PORT=n node tests/dom/readGate.mjs [routes]`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, devServer, openApp } from '../browser.mjs';
 
@@ -113,13 +115,77 @@ export async function readGate(browser, port, check, pageErrors) {
   }
 }
 
+const COMMENTED = { type: 'doc', content: [{ type: 'paragraph', content: [
+  { type: 'text', text: 'Hello ' },
+  { type: 'text', text: 'noted', marks: [{ type: 'comment', attrs: { id: 'c1', author: 'Ann', date: '2026-01-01T00:00:00Z', text: 'why', resolved: false, replies: [] } }] },
+  { type: 'text', text: ' and ' },
+  { type: 'text', text: 'added', marks: [{ type: 'insertion', attrs: { id: 'r1', author: 'Ben', date: '2026-01-01T00:00:00Z' } }] },
+  { type: 'text', text: ' ' }, { type: 'variableField', attrs: { name: 'Client', text: 'Acme' } }] }] };
+
+export async function restrictedRoutes(browser, port, check, pageErrors) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, locale: 'en-US', serviceWorkers: 'block' });
+  collectErrors(page, pageErrors, 'restricted routes: ');
+  const ready = () => page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
+  const state = () => page.evaluate(() => JSON.stringify([document.querySelector('.tiptap-host .tiptap').editor.getJSON(), localStorage.getItem('edentext-page-margins')]));
+  const windows = () => page.evaluate(() => [...document.querySelectorAll('dialog[open], [role=dialog]:popover-open')].map((e) => e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 30)));
+  const said = () => page.waitForSelector('[data-hint="reading"]', { timeout: 1500 }).then(() => true, () => false);
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-ruler', 'true'); localStorage.setItem('edentext-doc-properties', JSON.stringify({ variables: [{ name: 'Client', value: 'Acme' }] })); });
+    await page.reload({ waitUntil: 'load' });
+    await ready();
+    await page.evaluate((json) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(json), COMMENTED);
+    for (const mode of ['comments', 'forms', 'readOnly']) {
+      await page.waitForTimeout(1200);
+      await page.evaluate((m) => localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: m })), mode);
+      await page.reload({ waitUntil: 'load' });
+      await ready();
+      await page.waitForSelector('.page-margin', { timeout: 10_000 });
+      const was = await state(), faults = [];
+      for (const [sel, key] of [['.page-margin', 'ArrowRight'], ['.handle', 'ArrowDown']]) {
+        await page.focus(sel).catch(() => {});
+        await page.keyboard.press(key);
+      }
+      await page.waitForTimeout(700);
+      if ((await state()) !== was) faults.push('the rulers moved a margin');
+      for (const [name, act] of [
+        ['Ctrl+K', () => page.keyboard.press('ControlOrMeta+k')],
+        ['a letter', () => page.keyboard.type('x')],
+        ['a double-click on a field', () => page.dblclick('.tiptap-host .tiptap [data-variable-field]', { force: true })],
+      ]) {
+        await page.waitForSelector('[data-hint="reading"]', { state: 'detached', timeout: 6000 });
+        await page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.focus(); ed.commands.setTextSelection(2); });
+        await act();
+        // An uneditable view hands no key or double-click on, forms no press outside a control.
+        if ((mode === 'comments' || name === 'a letter') && !(await said())) faults.push(`${name}: nothing says why`);
+        if ((await windows()).length) faults.push(`${name} opened ${await windows()}`);
+        if ((await state()) !== was) faults.push(`${name} changed the document`);
+        await page.keyboard.press('Escape');
+      }
+      const card = (text) => page.evaluate((w) => [...document.querySelectorAll('button')].some((b) => b.getClientRects().length && b.closest('.actions, .head') && (b.getAttribute('aria-label') ?? b.textContent.trim()) === w), text);
+      for (const [button, want] of [['Accept', false], ['Resolve', mode === 'comments'], ['Reply', mode === 'comments']]) {
+        if ((await card(button)) !== want) faults.push(`a card ${want ? 'lacks' : 'offers'} ${button}`);
+      }
+      await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from: 8, to: 11 }));
+      await page.click('.tiptap-host .tiptap .pm-comment', { button: 'right' });
+      const offered = await page.$$eval('.cm-menu > [role^="menuitem"]:not(:disabled):not([aria-haspopup])', (b) => b.map((x) => x.textContent.trim()));
+      if (offered.some((x) => /^(Cut|Paste|Link|Paragraph|Clear)/.test(x)) || offered.some((x) => /comment/i.test(x)) !== (mode === 'comments')) faults.push(`the context menu offers ${offered.join(', ')}`);
+      await page.keyboard.press('Escape');
+      check(!faults.length, `restricted to ${mode}: rulers, keys, double-click, cards and context menu change and offer nothing${faults.length ? ` — ${faults.join('; ')}` : ''}`);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185) + 2;
   const server = await devServer(port);
   const { browser, pageErrors } = await openApp(port);
   try {
-    await readGate(browser, port, check, pageErrors);
+    if (process.argv[2] !== 'routes') await readGate(browser, port, check, pageErrors);
+    await restrictedRoutes(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();

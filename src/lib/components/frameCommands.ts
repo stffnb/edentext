@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { refusesEdit } from '../collab/reading.svelte';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -29,7 +30,7 @@ export function openFrameProperties(editor: Editor | null, target: EventTarget |
   const sel = editor?.state.selection;
   if (!editor || !(sel instanceof NodeSelection) || !(target instanceof Node)) return false;
   const kind: FrameKind | null = sel.node.type.name === 'image' ? 'picture' : sel.node.type.name === 'textBox' ? 'shape' : null;
-  if (!kind || !editor.view.nodeDOM(sel.from)?.contains(target)) return false;
+  if (!kind || !editor.view.nodeDOM(sel.from)?.contains(target) || refusesEdit()) return false;
   const e = new CustomEvent<FrameKind>(OPEN_FRAME_PROPERTIES_EVENT, { detail: kind, cancelable: true });
   const menu = kind === 'picture' ? 'picture-size' : 'shape-position';
   if (window.dispatchEvent(e) && openMenu() !== menu) toggleMenu(menu);

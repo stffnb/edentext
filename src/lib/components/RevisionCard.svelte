@@ -7,7 +7,7 @@
   import { authorInk } from '../editor/authorColors';
   import { t } from '../i18n/i18n.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
-  import { viewOnly } from '../storage/hostConfig.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
 
   // One recorded change as both reviewing views show it: what it did, to which text, and
   // accept / reject, which return focus to the text without scrolling there. Shared by the
@@ -63,9 +63,9 @@
   <!-- svelte-ignore a11y_autofocus -->
   <textarea class="note" rows="2" aria-label={t().revisions.comment} value={r.comment ?? ''} autofocus onkeydown={onNoteKey} onblur={(e) => editing && finish(e.currentTarget, true)}></textarea>
 {:else if r.comment}
-  <button class="note" title={t().revisions.comment} disabled={viewOnly()} onclick={() => (editing = true)}>{r.comment}</button>
+  <button class="note" title={t().revisions.comment} disabled={editsHeld()} onclick={() => (editing = true)}>{r.comment}</button>
 {/if}
-{#if !viewOnly()}<div class="actions">
+{#if !editsHeld()}<div class="actions">
   {#if !editing && !r.comment}<button onclick={() => (editing = true)}>{t().revisions.comment}</button>{/if}
   <button onclick={() => editor && settleRevisions(editor, [r], true)}>{t().revisions.accept}</button>
   <button onclick={() => editor && settleRevisions(editor, [r], false)}>{t().revisions.reject}</button>

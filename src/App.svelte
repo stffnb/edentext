@@ -18,7 +18,7 @@
   import { formatLosses } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
-  import { reading, setViewOnly } from './lib/collab/reading.svelte';
+  import { EDIT_REFUSED_EVENT, editsHeld, reading, refusesEdit, setViewOnly } from './lib/collab/reading.svelte';
   import { featureOn } from './lib/features';
   import { RIBBON_COMMANDS, TABS, actOnCommand, searchableCommands, styleCommands, tabOf, type RibbonCommand, type Tab } from './lib/components/ribbon/commands';
   import { contextualTabs } from './lib/components/ribbon/contextTabs';
@@ -567,7 +567,7 @@
   // The property whose input File ▸ Properties focuses; a notice after inserting an empty field.
   let docPropsFocus = $state<string | null>(null);
   let fieldNotice = $state<{ message: string; kind: string } | null>(null);
-  function openDocProps(focus: string | null) { if (viewOnly()) return; docPropsFocus = focus; docPropsOpen = true; }
+  function openDocProps(focus: string | null) { if (editsHeld()) return; docPropsFocus = focus; docPropsOpen = true; }
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
@@ -2954,26 +2954,30 @@
     sessionCue = true;
     setTimeout(() => (sessionCue = false), CUE_MS);
   });
-  // Keys that would edit, in a tab that only reads (along in a session, or as the embedding
-  // host asked), say briefly why nothing happens.
+  // Keys that would edit, in a tab that only reads (along in a session, as the embedding
+  // host asked, or under Restrict Editing), say briefly why nothing happens.
   const readingAlong = $derived((!!sessionView?.reading && sessionView.status !== 'closed') || viewOnly());
   let readerNudge = $state(false);
   $effect(() => {
-    if (!readingAlong) return;
+    if (!readingAlong && !restrictionMode()) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const nudge = () => {
+      readerNudge = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => (readerNudge = false), 3000);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, dialog, [contenteditable="true"]')) return;
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, button, dialog, [contenteditable="true"]')) return;
       const mod = e.ctrlKey || e.metaKey;
       const edits = mod ? /^[vxzy]$/i.test(e.key) : !e.altKey && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete');
       if (!edits) return;
       // WebKit goes back a page on Backspace outside a field, an embedding host's page included.
       if (e.key === 'Backspace') e.preventDefault();
-      readerNudge = true;
-      clearTimeout(timer);
-      timer = setTimeout(() => (readerNudge = false), 3000);
+      nudge();
     };
     addEventListener('keydown', onKey, true);
-    return () => { removeEventListener('keydown', onKey, true); clearTimeout(timer); readerNudge = false; };
+    addEventListener(EDIT_REFUSED_EVENT, nudge);
+    return () => { removeEventListener('keydown', onKey, true); removeEventListener(EDIT_REFUSED_EVENT, nudge); clearTimeout(timer); readerNudge = false; };
   });
   $effect(() => {
     if (!collabUnkept) {
@@ -3273,9 +3277,9 @@
       ['navigator', toggleNavigator],
       ['thesaurus', () => { if (!viewOnly()) thesaurusOpen = true; }],
       ['splitView', () => (splitView = !splitView)],
-      ['recordChanges', () => { if (!viewOnly()) void toggleRecordChanges(); }],
+      ['recordChanges', () => { if (!refusesEdit()) void toggleRecordChanges(); }],
       // A header or footer takes no comment, and a reader writes none.
-      ['newComment', () => { if (!hfActive && !readingAlong) void addComment(); }],
+      ['newComment', () => { if (!hfActive && (!editsHeld(true) || !refusesEdit())) void addComment(); }],
       // The body's fields with the focus outside it; inside an editor its keymap took the key.
       ['updateFields', () => editor?.commands.updateFields()],
       ['zoomIn', () => setZoom(zoom + 10)],
@@ -3287,7 +3291,7 @@
       ['goToPage', () => void goToPage()],
       ['nextSpellingError', nextSpellingError],
       ['shortcutsHelp', () => { settingsSection = 'shortcuts'; settingsOpen = true; }],
-      ['characterDialog', () => (activeEditor as Editor | null)?.isEditable && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
+      ['characterDialog', () => activeEditor && !refusesEdit() && window.dispatchEvent(new Event(OPEN_CHARACTER_DIALOG_EVENT))],
     ];
 
     function onKeydown(e: KeyboardEvent) {
@@ -4030,7 +4034,7 @@
       <CollabNews covered={!!collabNotice} endCovered={!!collabNotice || readerNudge} />
     {/if}
     {#if viewOnly()}<span class="view-only" title={t().status.viewOnly}><Icon name="lock" size={14} />{t().collab.readOnly}</span>{/if}
-    {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{viewOnly() ? t().status.viewOnly : t().collab.readingNudge}</span>{/if}
+    {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{viewOnly() ? t().status.viewOnly : readingAlong ? t().collab.readingNudge : t().restrict.activeNote(t().restrict[restrictionMode() ?? 'readOnly'])}</span>{/if}
     <BusyIndicator {editor} task={busyTask} progress={busyProgress} />
     <div class="zoom-controls">
       <button class="zoom-btn" onclick={() => setZoom(zoom - 10)} disabled={zoom <= MIN_ZOOM} title={t().status.zoomOut}>−</button>

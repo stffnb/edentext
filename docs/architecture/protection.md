@@ -27,10 +27,13 @@ change, a plugin's appended repair, `addToHistory: false`, a shared session's re
 and `RESTRICTION_BYPASS`, which `loadContent` (`App.svelte`) sets for an opened document.
 
 Read only also gives the view `editable: false`; `App.svelte` dispatches an empty transaction
-when the mode changes, which is when the view reads it again. The UI greys what edits:
-`ReadGate` and `RibbonGroup` (as for a reader in a shared session), except comment controls
-(`ReadGate comments`) in comments mode; the context menu offers only copying under forms and
-read only; header and footer zones do not open. The assistant's tools refuse every call but
+when the mode changes, which is when the view reads it again. The UI greys what edits by
+`editsHeld()` (`collab/reading.svelte.ts`, also true for a reader in a shared session), never
+by `isEditable` alone, which comments and forms leave on: `ReadGate`, `RibbonGroup`, the
+rulers' margins, panes, cards and the context menu, which keeps copying, with comment controls
+(`editsHeld(true)`) left on in comments mode. The page setup and the document's variables are no
+transactions, so there the greying is the protection. A key or double-click asks `refusesEdit()`;
+it and a refused transaction make the status bar say what is allowed. Header and footer zones do not open. The assistant's tools refuse every call but
 `read_paragraphs`, and the comment tools in comments mode (`runTool`, `ai/tools.ts`).
 
 ## Password

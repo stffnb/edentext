@@ -18,7 +18,7 @@
   import { withShortcut } from '../i18n/shortcut';
   import { autoTextClash, autoTextPreview, folderOf, freeName, inFolderOf, searchEntries, type AutoTextEntry } from '../storage/autoText';
   import { addAutoText, addAutoTextFolder, autoTextEntries, autoTextFolders, removeAutoText, updateAutoText, type AutoTextOutcome } from '../storage/autoText.svelte';
-  import { restrictionMode } from '../storage/editRestriction.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { folderCommand, moveFolder } from '../storage/autoTextCategories';
   import { MAX_FOLDER_DEPTH, allFolders, folderKey, folderLabel, inFolder, moveProblem, samePath, type FolderPath } from '../storage/folders';
   import { pickText, templateOffer, type HostTemplate } from '../storage/hostConfig.svelte';
@@ -54,7 +54,7 @@
 
   const m = () => t().textLibrary;
   const searchLabel = $derived(paneTemplates() ? m().search : t().autoText.search);
-  const editable = $derived(tick >= 0 && !!editor?.isEditable && !restrictionMode());
+  const editable = $derived(tick >= 0 && !!editor?.isEditable && !editsHeld());
   const hasSelection = $derived(tick >= 0 && !!editor && !editor.state.selection.empty);
   const own = $derived(ownTemplateOffer());
   const offer = $derived(templateOffer());

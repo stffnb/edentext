@@ -10,6 +10,7 @@
   import Toggle from './Toggle.svelte';
   import { autoTextFromClip } from '../editor/autoTextContent';
   import { askAutoText } from './AutoTextSaveDialog.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, dockSide, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout } from '../storage/panes.svelte';
 
@@ -27,7 +28,7 @@
 
   const m = () => t().clipboardHistory;
   const items = $derived(clipboardHistory());
-  const editable = $derived(tick >= 0 && !!editor?.isEditable);
+  const editable = $derived(tick >= 0 && !!editor?.isEditable && !editsHeld());
   let list = $state<HTMLUListElement>();
   let query = $state('');
   // Every word typed, case and accents aside, in the text or in what a picture or table is called.

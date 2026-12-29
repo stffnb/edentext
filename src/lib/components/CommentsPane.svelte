@@ -6,7 +6,7 @@
   import { commentDraft, commentIdAt, type CommentRange } from '../editor/extensions/comment';
   import { deleteComments, filterComments, resolveComments, selectRange, type CommentFilter } from './reviewItems';
   import { comments } from '../editor/extensions/comment';
-  import { reading } from '../collab/reading.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import CommentCard from './CommentCard.svelte';
   import CommentComposer from './CommentComposer.svelte';
   import { authorColor, authorColors } from '../editor/authorColors';
@@ -93,7 +93,7 @@
           {#each authors as a}<option value={a}>{a || t().revisions.unknownAuthor}</option>{/each}
         </select>
       </label>
-      {#if list.length && !reading()}
+      {#if list.length && !editsHeld(true)}
         <div class="settle">
           <button disabled={!open.length} onclick={() => editor && resolveComments(editor, open)}>{filtered ? t().comments.resolveShown : t().comments.resolveAll}</button>
           <button onclick={() => editor && deleteComments(editor, list)}>{filtered ? t().comments.deleteShown : t().comments.deleteAll}</button>

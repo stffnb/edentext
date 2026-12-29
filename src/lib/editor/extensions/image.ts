@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { refusesEdit } from '../../collab/reading.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { featureOn } from '../../features';
 import { formatLength } from '../../i18n/lengthUnit.svelte';
@@ -1543,7 +1544,7 @@ export class ImageView {
     else this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
     // A chart reopens its dialog on a double-click (editor/chart.ts).
     this.img.addEventListener('dblclick', (e) => {
-      if (!featureOn('charts') || !asChartData(this.node.attrs.chart) || !this.editor.isEditable) return;
+      if (!featureOn('charts') || !asChartData(this.node.attrs.chart) || refusesEdit()) return;
       e.preventDefault();
       openChartDialog(this.getPos());
     });

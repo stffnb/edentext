@@ -10,6 +10,7 @@
   import { AUTOTEXT_FILE_MAX } from '../storage/autoTextLimits';
   import { autoTextFile, readAutoTextFile } from '../storage/autoTextFile';
   import { autoTextFromSelection, insertAutoTextEntry } from '../editor/autoTextContent';
+  import { editsHeld } from '../collab/reading.svelte';
   import { t } from '../i18n/i18n.svelte';
   import Icon from './ribbon/Icon.svelte';
   import AutoTextFields from './AutoTextFields.svelte';
@@ -37,7 +38,7 @@
 
   // Read on each open: a modal freezes the selection it was opened on.
   const hasSelection = $derived(open && !!editor && !editor.state.selection.empty);
-  const editable = $derived(open && !!editor?.isEditable);
+  const editable = $derived(open && !!editor?.isEditable && !editsHeld());
   const shown = $derived(open ? searchEntries(autoTextEntries(), query) : []);
   const groups = $derived(groupEntries(shown, open && !query.trim() ? autoTextFolders() : []));
   // As listed: the order the arrow keys walk.

@@ -2,8 +2,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { reading } from '../../collab/reading.svelte';
-  import { restrictionMode } from '../../storage/editRestriction.svelte';
+  import { editsHeld } from '../../collab/reading.svelte';
 
   // `onLauncher` renders Word's ↘ corner arrow, which opens the group's dialog.
   // A group edits the document unless it `reads`: a reader's tab, and Restrict Editing, grey all of it.
@@ -18,7 +17,7 @@
   } = $props();
 </script>
 
-<fieldset class="ribbon-group read-gate" class:grow disabled={(reading() || !!restrictionMode()) && !reads}>
+<fieldset class="ribbon-group read-gate" class:grow disabled={editsHeld() && !reads}>
   <div class="ribbon-group-items">{@render children()}</div>
   <div class="ribbon-group-foot">
     <span class="ribbon-group-label">{label}</span>

@@ -43,8 +43,7 @@ import { findNoteSection, noteAt } from './extensions/notes';
 import { whenUnlocked } from '../storage/trackChanges.svelte';
 import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
-import { reading } from '../collab/reading.svelte';
-import { restrictionMode } from '../storage/editRestriction.svelte';
+import { editsHeld } from '../collab/reading.svelte';
 import { UPDATE_LINK_EVENT, linkAtCaret } from './extensions/linkedSection';
 import { selectionHasChart } from './extensions/frameGroup';
 
@@ -52,7 +51,7 @@ import { selectionHasChart } from './extensions/frameGroup';
 // data + closures — ContextMenu.svelte only renders it.
 export type MenuEntry =
   | { kind: 'sep' }
-  | { kind: 'item'; label: string; hint?: string; disabled?: boolean; title?: string; strong?: boolean; checked?: boolean; reads?: boolean; run: () => void }
+  | { kind: 'item'; label: string; hint?: string; disabled?: boolean; title?: string; strong?: boolean; checked?: boolean; reads?: boolean; comments?: boolean; run: () => void }
   | { kind: 'sub'; label: string; items: MenuEntry[]; disabled?: boolean; title?: string };
 
 export interface SpellSection {
@@ -127,11 +126,11 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
         { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), title: selectionHasChart(editor.state) ? t().image.groupNoCharts : undefined, run: () => editor.chain().groupFrames().focus().run() },
       ] satisfies MenuEntry[] : []),
     ];
-    return readsOnly() ? several.map(readOnly) : several;
+    return editsHeld() ? several.map(readOnly) : several;
   }
   if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox' || picked.type.name === 'frameGroup')) {
     const frame = frameMenu(editor, picked, sel.from, body);
-    return readsOnly() ? frame.map(readOnly) : frame;
+    return editsHeld() ? frame.map(readOnly) : frame;
   }
 
   if (opts.spell) {
@@ -258,6 +257,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     entries.push({
       kind: 'item',
       label: m.newComment,
+      comments: true,
       hint: shortcutHint('newComment'),
       disabled: !editor.can().startCommentDraft(),
       run: () => window.dispatchEvent(new CustomEvent(OPEN_COMMENT_EVENT)),
@@ -288,7 +288,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     { kind: 'item', label: m.clearFormatting, hint: shortcutHint('clearFormatting'), run: () => editor.commands.clearDirectFormatting() },
   );
 
-  return readsOnly() ? entries.map(readOnly) : entries;
+  return editsHeld() ? entries.map(readOnly) : entries;
 }
 
 const sep: MenuEntry = { kind: 'sep' };
@@ -425,9 +425,9 @@ function commentEntries(editor: Editor): MenuEntry[] {
     if (text) editor.chain().focus().replyToComment(c.id, { author: authorName(), text }).run();
   };
   return [
-    { kind: 'item', label: m.replyToComment, run: () => void reply() },
-    { kind: 'item', label: c.resolved ? m.reopenComment : m.resolveComment, run: () => editor.chain().focus().updateComment(c.id, { resolved: !c.resolved }).run() },
-    { kind: 'item', label: m.deleteComment, run: () => editor.chain().focus().removeComment(c.id).run() },
+    { kind: 'item', label: m.replyToComment, comments: true, run: () => void reply() },
+    { kind: 'item', label: c.resolved ? m.reopenComment : m.resolveComment, comments: true, run: () => editor.chain().focus().updateComment(c.id, { resolved: !c.resolved }).run() },
+    { kind: 'item', label: m.deleteComment, comments: true, run: () => editor.chain().focus().removeComment(c.id).run() },
     sep,
   ];
 }
@@ -469,11 +469,9 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
   return entries;
 }
 
-// A reader's tab greys every entry that would edit; only those marked `reads` stay.
-// A reader along, or a document only for reading or its forms: copying is all the menu offers.
-const readsOnly = () => reading() || restrictionMode() === 'readOnly' || restrictionMode() === 'forms';
-
+// A reader's tab and Restrict Editing grey every entry that would edit: those marked `reads`
+// stay, and those marked `comments` where comments are allowed.
 function readOnly(entry: MenuEntry): MenuEntry {
   if (entry.kind === 'sub') return { ...entry, items: entry.items.map(readOnly) };
-  return entry.kind === 'item' && !entry.reads ? { ...entry, disabled: true } : entry;
+  return entry.kind === 'item' && !entry.reads && !(entry.comments && !editsHeld(true)) ? { ...entry, disabled: true } : entry;
 }

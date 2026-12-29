@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { refusesEdit } from '../../collab/reading.svelte';
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
@@ -13,7 +14,7 @@ export const EDITABLE_FIELDS = new Set(['dateTimeField', 'crossRef', 'bibliograp
 export type EditFieldDetail = { pos: number; type: string };
 
 export function editField(pos: number, type: string): void {
-  window.dispatchEvent(new CustomEvent<EditFieldDetail>(EDIT_FIELD_EVENT, { detail: { pos, type } }));
+  if (!refusesEdit()) window.dispatchEvent(new CustomEvent<EditFieldDetail>(EDIT_FIELD_EVENT, { detail: { pos, type } }));
 }
 
 export const FieldEdit = Extension.create({

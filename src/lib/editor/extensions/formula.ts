@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { refusesEdit } from '../../collab/reading.svelte';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { atomAttrTr, inlineMargin, parseWrapGap, wrapGapText, type WrapGap } from './image';
@@ -200,6 +201,7 @@ class FormulaView {
     this.render();
     this.dom.addEventListener('dblclick', (e) => {
       e.preventDefault();
+      if (refusesEdit()) return;
       window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
         detail: { pos: getPos(), latex: this.node.attrs.latex, display: this.node.attrs.display, displayStyle: this.node.attrs.displayStyle, spacing: this.node.attrs.spacing, fonts: formulaFonts(this.node.attrs.fonts) },
       }));

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { refusesEdit } from '../../collab/reading.svelte';
 import { getMarkRange } from '@tiptap/core';
 import LinkBase from '@tiptap/extension-link';
 import type { Mark } from '@tiptap/pm/model';
@@ -111,7 +112,7 @@ export const Link = LinkBase.configure({
       };
     }
     const open = () => {
-      window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT));
+      if (!refusesEdit()) window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT));
       return true;
     };
     return [shortcutKeymap(this.editor, { link: open }), ...plugins];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { EDIT_REFUSED_EVENT } from '../../collab/reading.svelte';
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
@@ -75,7 +76,12 @@ export const EditRestriction = Extension.create<{ mode: () => RestrictionMode | 
     const { mode } = this.options;
     return [new Plugin({
       key: new PluginKey('editRestriction'),
-      filterTransaction: (tr) => restrictionAllows(tr, mode()),
+      filterTransaction: (tr) => {
+        const ok = restrictionAllows(tr, mode());
+        // Said by the status bar: a key, a paste or a drop has no greyed control to tell.
+        if (!ok) queueMicrotask(() => window.dispatchEvent(new Event(EDIT_REFUSED_EVENT)));
+        return ok;
+      },
       props: {
         editable: () => mode() !== 'readOnly',
         handleKeyDown: (view, e) => {

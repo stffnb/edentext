@@ -72,7 +72,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { ySyncPluginKey } from '@tiptap/y-tiptap';
   import { isUndoRedo } from '../editor/undo';
   import { pageSetup } from './pageSetupScope.svelte';
-  import { reading } from '../collab/reading.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
   import { dismissSplash } from '../utils/splash';
   import { IDB_SRC } from '../storage/imageStore';
@@ -2523,7 +2523,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   <!-- Follows the edited header/footer zone: its stops are what a left/centre/right
        running head rides on, and the zone spans the same text column as the body. -->
   {#if hRuler}
-    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
+    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
   {/if}
   {#if showPageLabels && scaledWidth && !pageless}
     <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth} height={scaledHeight} />
@@ -2532,7 +2532,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
        Before the first measure (size 0) it's left unsized so .paper isn't clipped. -->
   <div class="paper-scaler" style={scaledWidth ? `width: ${scaledCanvasWidth}px; height: ${scaledHeight}px;` : ''}>
     {#if vRuler}
-      <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!reading() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
+      <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
     {/if}
     {#if scaledWidth && !pageless && !settling}
       <PageShadowLayer {pageBoxes} zoom={appliedZoom} />

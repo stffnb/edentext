@@ -6,6 +6,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { STATE_RESTORED } from '../editor/undo';
 import { setAiHostOff } from '../storage/ai.svelte';
 import { setHostViewOnly, viewOnly } from '../storage/hostConfig.svelte';
+import { restrictionMode } from '../storage/editRestriction.svelte';
 import { spellController } from '../spell/controller';
 
 // A tab joined through a read link (`#view=`) takes no input, greys editing controls
@@ -19,6 +20,24 @@ export const readingKey = new PluginKey('readOnly');
 /** Whether this tab only reads: along in a session, or as its embedding host asked. */
 export function reading(): boolean {
   return on || viewOnly();
+}
+
+/** Whether the text, its layout and its changes are held: a tab that only reads, or
+ *  Restrict Editing in any mode (`comments`: apart from the one that allows those). What
+ *  asks only the view (`isEditable`) misses comments and forms, whose view takes the caret. */
+export function editsHeld(comments = false): boolean {
+  const mode = restrictionMode();
+  return reading() || (!!mode && !(comments && mode === 'comments'));
+}
+
+/** Asks the status bar to say why an edit did not happen (`App.svelte`). */
+export const EDIT_REFUSED_EVENT = 'edentext-edit-refused';
+
+/** `editsHeld` for a key or a double-click, which has no greyed control to show it. */
+export function refusesEdit(): boolean {
+  if (!editsHeld()) return false;
+  window.dispatchEvent(new Event(EDIT_REFUSED_EVENT));
+  return true;
 }
 
 export function setReading(editor: Editor, value: boolean): void {

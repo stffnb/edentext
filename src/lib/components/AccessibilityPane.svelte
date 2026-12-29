@@ -9,6 +9,7 @@
   import PaneResize from './PaneResize.svelte';
   import PaneOptions, { layoutItems } from './PaneOptions.svelte';
   import { styleSheet } from '../styles/sheet.svelte';
+  import { editsHeld } from '../collab/reading.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { clampPaneWidth, paneLayout, setPaneLayout, REVIEW_PANE_WIDTH, type PaneLayout, dockSide } from '../storage/panes.svelte';
 
@@ -107,7 +108,7 @@
               <span class="why">{a().why[f.kind]}</span>
             </button>
             {#if f.fix}
-              <button class="fix" data-fix={f.fix} disabled={f.fix !== 'title' && !editor?.isEditable} onclick={() => void fix(f)}>{a().fix[f.fix]}</button>
+              <button class="fix" data-fix={f.fix} disabled={editsHeld() || (f.fix !== 'title' && !editor?.isEditable)} onclick={() => void fix(f)}>{a().fix[f.fix]}</button>
             {/if}
           </li>
         {/each}

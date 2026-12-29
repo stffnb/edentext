@@ -4,6 +4,7 @@
 // error, for both chromes' buttons. It writes into whichever editor has the focus at the
 // moment a phrase settles, so the dictation follows the caret into a header or a note.
 
+import { editsHeld, refusesEdit } from '../collab/reading.svelte';
 import type { Editor } from '@tiptap/core';
 import { browserRecognizes, dictationEngines, type DictationEngine, type DictationError } from './engine';
 import type { SpeechServer } from './speechServer';
@@ -97,7 +98,7 @@ function showInterim(text: string): void {
 function insert(text: string, lang: string, breaksOnly: boolean): void {
   const ed = target();
   if (!ed || ed.isDestroyed) return;
-  if (!ed.isEditable) return stopDictation(true);
+  if (!ed.isEditable || editsHeld()) return stopDictation(true);
   ed.commands.insertDictation(text, lang, breaksOnly);
 }
 
@@ -124,7 +125,7 @@ function begin(next: DictationEngine, lang: string): void {
 export async function toggleDictation(): Promise<void> {
   if (listening) return stopDictation();
   const ed = target();
-  if (!dictationAvailable() || !ed?.isEditable) return;
+  if (!dictationAvailable() || !ed || refusesEdit()) return;
   const lang = chosen ?? caretLang(ed) ?? docLang() ?? navigator.language;
   error = null;
   for (const next of engines()) {
