@@ -121,12 +121,14 @@ function parseChart(doc: Document, accents: string[], colorOf?: ColorOf): Chart 
 
   const axes = ['catAx', 'valAx', 'dateAx'].flatMap((n) => kids(plotArea, C, n));
   const axisTitle = (i: number) => richText(kid(axes[i] ?? null, C, 'title'));
+  // The value axis the plot names: a scatter chart's second (its first is the x axis), and
+  // never the secondary axis of another plot beside it.
+  const own = kids(plot, C, 'axId').map((a) => a.getAttribute('val'));
+  const valAxes = kids(plotArea, C, 'valAx');
+  const valAx = valAxes.filter((ax) => own.includes(val(ax, C, 'axId'))).sort((a, b) => own.indexOf(val(a, C, 'axId')) - own.indexOf(val(b, C, 'axId'))).pop() ?? valAxes[0] ?? null;
   const bound = (name: string) => {
-    for (const ax of kids(plotArea, C, 'valAx')) {
-      const v = parseFloat(val(kid(ax, C, 'scaling'), C, name) ?? '');
-      if (Number.isFinite(v)) return v;
-    }
-    return null;
+    const v = parseFloat(val(kid(valAx, C, 'scaling'), C, name) ?? '');
+    return Number.isFinite(v) ? v : null;
   };
   return {
     kind: kind === 'bar' && val(plot, C, 'barDir') === 'bar' ? 'hbar' : kind,
@@ -152,15 +154,22 @@ const text = (x: number, y: number, s: string, size: number, anchor = 'middle', 
   `<text x="${r(x)}" y="${r(y)}" font-family="sans-serif" font-size="${r(size)}" fill="${TEXT_COLOR}"` +
   ` text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${r(x)} ${r(y)})"` : ''}>${esc(s)}</text>`;
 
-const r = (n: number) => Math.round(n * 100) / 100;
+// A place in the picture; what a number too large to count with led to stays a number.
+const r = (n: number) => (Number.isFinite(n) ? Math.round(n * 100) / 100 : 0);
+
+// Not spread into Math.min: a chart can hold more points than a call takes arguments.
+const least = (values: number[]) => values.reduce((a, b) => Math.min(a, b), 0);
+const most = (values: number[]) => values.reduce((a, b) => Math.max(a, b), 0);
+const MAX_VALUE = 1e300;
 
 // A tick step of 1, 2 or 5 × a power of ten — the series a spreadsheet picks — and the
 // axis bounds it rounds the data to. A zero baseline is kept whenever the data allows.
 function scale(lo: number, hi: number, want: number, fixLo = false, fixHi = false):
   { min: number; max: number; step: number } {
+  [lo, hi] = [lo, hi].map((v) => Math.max(-MAX_VALUE, Math.min(MAX_VALUE, v)));
   if (!fixLo && lo > 0) lo = 0;
   if (!fixHi && hi < 0) hi = 0;
-  if (!(hi > lo)) hi = lo + Math.max(1, Math.abs(lo) * 1e-6);
+  if (!(hi - lo > 1 / MAX_VALUE)) hi = lo + Math.max(1, Math.abs(lo) * 1e-6);
   const raw = (hi - lo) / Math.max(1, want);
   const mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
@@ -232,19 +241,22 @@ function chartSvg(c: Chart, width: number, height: number): string {
     ? c.cats.map((_, i) => c.series.reduce((a, s) => a + (s.values[i] ?? 0), 0))
     : nums;
   const want = Math.max(2, Math.round(height / 45));
-  const { min, max, step } = scale(c.axMin ?? Math.min(...sums, 0), c.axMax ?? Math.max(...sums, 0), want, c.axMin != null, c.axMax != null);
+  const { min, max, step } = scale(c.axMin ?? least(sums), c.axMax ?? most(sums), want, c.axMin != null, c.axMax != null);
   const ticks = Array.from({ length: Math.floor((max - min) / step + 0.5) + 1 }, (_, i) => min + i * step);
   const labelW = Math.max(...ticks.map((t) => tickLabel(t, step).length)) * fs * 0.6;
   const n = Math.max(1, c.cats.length || Math.max(...c.series.map((s) => s.values.length)));
+  // Drawn within the axis: a bar starts at its low end where that is above zero.
+  const share = (v: number) => Math.max(0, Math.min(1, (v - min) / (max - min)));
   // No categories in the file means the spreadsheet's own 1..n, which is what it draws.
   const labels = c.cats.length ? c.cats : Array.from({ length: n }, (_, i) => String(i + 1));
+  const longest = most(labels.map((l) => l.length));
 
   // A bar chart lies on its side: values along the bottom, the first category lowest.
   if (c.kind === 'hbar') {
-    const catW = Math.min(width / 3, Math.max(...labels.map((l) => l.length)) * fs * 0.6);
+    const catW = Math.min(width / 3, longest * fs * 0.6);
     const plot = { x: catW + fs * 0.8, y: top, w: 0, h: Math.max(10, height - top - fs * 2 - legendH) };
     plot.w = Math.max(10, width - plot.x - fs * 1.5);
-    const xOf = (v: number) => plot.x + ((v - min) / (max - min)) * plot.w;
+    const xOf = (v: number) => plot.x + share(v) * plot.w;
     const slot = plot.h / n, gap = slot * 0.2;
     const bh = (slot - gap) / (c.stacked ? 1 : c.series.length);
     let body = ticks.map((t) => (c.grid ? `<line x1="${r(xOf(t))}" y1="${r(plot.y)}" x2="${r(xOf(t))}" y2="${r(plot.y + plot.h)}" stroke="${GRID_COLOR}"/>` : '')
@@ -262,7 +274,8 @@ function chartSvg(c: Chart, width: number, height: number): string {
         ends[i] = base + v;
       }
     });
-    body += labels.map((l, i) => text(plot.x - fs * 0.4, plot.y + plot.h - slot * (i + 0.5) + fs * 0.35, l, fs, 'end')).join('');
+    const every = Math.ceil(fs / slot);
+    body += labels.map((l, i) => (l && i % every === 0 ? text(plot.x - fs * 0.4, plot.y + plot.h - slot * (i + 0.5) + fs * 0.35, l, fs, 'end') : '')).join('');
     return `${head}${body}${legend()}</svg>`;
   }
 
@@ -270,7 +283,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const right = fs * 0.8;
   const bottom = fs * 2 + (c.catTitle ? fs * 1.4 : 0) + legendH;
   const plot = { x: left, y: top, w: Math.max(10, width - left - right), h: Math.max(10, height - top - bottom) };
-  const yOf = (v: number) => plot.y + plot.h - ((v - min) / (max - min)) * plot.h;
+  const yOf = (v: number) => plot.y + plot.h - share(v) * plot.h;
 
   const axes = ticks.map((t) =>
     (c.grid ? `<line x1="${r(plot.x)}" y1="${r(yOf(t))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(t))}" stroke="${GRID_COLOR}"/>` : '')
@@ -279,7 +292,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
     + `<line x1="${r(plot.x)}" y1="${r(yOf(0))}" x2="${r(plot.x + plot.w)}" y2="${r(yOf(0))}" stroke="${AXIS_COLOR}"/>`;
 
   const slot = plot.w / n;
-  const every = Math.ceil((Math.max(...labels.map((l) => l.length)) * fs * 0.62) / Math.max(1, slot));
+  const every = Math.ceil((longest * fs * 0.62) / Math.max(1, slot));
   const catLabels = labels.map((label, i) => (label && i % every === 0
     ? text(plot.x + slot * (i + 0.5), plot.y + plot.h + fs * 1.3, label, fs) : '')).join('');
   const titles = (c.catTitle ? text(plot.x + plot.w / 2, height - legendH - fs * 0.4, c.catTitle, fs) : '')
@@ -470,6 +483,8 @@ function tableOf(c: Chart | null): ChartData | null {
   const kind = c && !c.mixed ? KIND_OF[c.kind] : undefined;
   if (!c || !kind) return null;
   const n = Math.max(c.cats.length, ...c.series.map((s) => s.values.length));
+  // Every series is filled up to the longest: past this it is a stray index, not a table to edit.
+  if (n * c.series.length > IMPORT_LIMITS.chartPoints * 5) return null;
   return {
     kind, stacked: c.stacked && kind !== 'pie', title: c.title, legend: c.legend,
     categories: Array.from({ length: n }, (_, i) => c.cats[i] ?? ''),

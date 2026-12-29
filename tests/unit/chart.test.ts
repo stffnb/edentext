@@ -60,6 +60,29 @@ describe('a chart part', () => {
     expect(svgOf(chartXml('c:barChart', { min: '5', max: '1' }))).not.toMatch(/NaN|Infinity/);
   });
 
+  it('draws within the axis the plot names, whatever the numbers', () => {
+    const heights = (svg: string) => [...svg.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/g)].map((m) => +m[1] + +m[2]);
+    // A bar over an axis from 1.5 ends on that axis, not below the picture.
+    expect(Math.max(...heights(svgOf(chartXml('c:barChart', { min: '1.5' }))))).toBeLessThan(300);
+    const scaling = (id: number, max: number) => `<c:valAx><c:axId val="${id}"/><c:scaling><c:max val="${max}"/></c:scaling></c:valAx>`;
+    const axes = (own: string) => chartXml('c:scatterChart').replace('</c:scatterChart>', `${own}</c:scatterChart>`)
+      .replace(/<c:valAx>.*<\/c:valAx>/, scaling(7, 900) + scaling(8, 10));
+    expect(svgOf(axes('<c:axId val="7"/><c:axId val="8"/>'))).toContain('>10<');
+    expect(svgOf(axes('<c:axId val="7"/><c:axId val="8"/>'))).not.toContain('>900<');
+    for (const [min, max] of [['0', '1e-323'], ['-1.7e308', '1.7e308'], ['1e308', '1e309']]) {
+      expect(svgOf(chartXml('c:barChart', { min, max }))).not.toMatch(/NaN|Infinity/);
+    }
+    const stacked = chartXml('c:barChart').replace('<c:ser>', '<c:grouping val="stacked"/><c:ser>').replace(/<c:ser>.*<\/c:ser>/, (ser) => (ser + ser).replaceAll('<c:v>3<', '<c:v>1.7e308<'));
+    expect(svgOf(stacked)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('draws more points than a call takes arguments, and a stray index as the few there are', () => {
+    const many = chartXml('c:lineChart').replace(/<c:ser>.*<\/c:ser>/, (ser) => (ser.replace(/<c:numCache>.*<\/c:numCache>/, points(Array.from({ length: 70_000 }, (_, i) => i)))).repeat(2));
+    expect(svgOf(many)).toContain('<polyline');
+    const stray = chartXml('c:barChart', { cats: ['a', 'b', 'c'] }).replace('<c:ser>', '<c:barDir val="bar"/><c:ser>').replaceAll('<c:ptCount val="3"/>', '<c:ptCount val="100000"/>');
+    expect(svgOf(stray).length).toBeLessThan(10_000);
+  });
+
   it('numbers the categories 1..n when the file names none, and keeps the ones it does', () => {
     const plain = svgOf(chartXml('c:barChart'));
     expect(plain).toContain('>1<');
