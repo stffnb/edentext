@@ -220,7 +220,7 @@ const fxCheck = () => ed(() => {
 const docJson = () => ed(() => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()));
 // The key the history is held against, and the count of the columns flow's own rewrites:
 // the flow changes the document outside the history (`FLOW_TX`, columnsFlow.ts), so undo
-// rebases over it — ponytail: such a run has its history left unchecked.
+// rebases over it; such a run has its history left unchecked.
 const watchFlow = () => ed(async () => {
   const { mergeJoinedParagraphsJson } = await import('/src/lib/export/odt.ts');
   // The caches the editor recomputes off the history — a note's label, an index's rows, a

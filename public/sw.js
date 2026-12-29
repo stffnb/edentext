@@ -74,7 +74,7 @@ async function documentFrom(event) {
 // The build's own files carry a content hash, so a cached one can never be stale and is
 // served first. The rest (dictionaries, embed.js, the manifest) keep their names across
 // releases: the cached copy answers at once and the network refreshes it for next time.
-// ponytail: the cache is never version-swept, so a redeploy's old assets stay in it
+// The cache is never version-swept, so a redeploy's old assets stay in it
 // until the browser evicts them. Sweeping needs the build id, which needs a build step.
 async function assetFrom(event) {
   const { request } = event;

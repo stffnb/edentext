@@ -199,7 +199,7 @@ function lintLayout() {
   const issue = (kind, l, extra = {}) => { if (issues.length < 60) issues.push({ kind, page: l.page + 1, text: l.text, at: l.left != null ? box(l) : undefined, ...extra }); };
 
   // Two painted lines on one page may not share their box (a frame may, a formula's
-  // pieces may). ponytail: a sorted sweep, quadratic only across lines that share a band.
+  // pieces may). A sorted sweep, quadratic only across lines that share a band.
   lines.sort((a, b) => a.top - b.top);
   for (let i = 0; i < lines.length; i++) {
     const a = lines[i];
@@ -247,7 +247,7 @@ function lintLayout() {
     const body = { left: s.left + ml, top: s.top + margins.top, right: s.right - mr, bottom: s.bottom - margins.bottom };
     if (l.top < body.top - 3) issue('above the top margin', l, { body: box(body) });
     if (l.bottom > body.bottom + 3) issue('below the bottom margin', l, { body: box(body) });
-    // ponytail: 6px of slack for a justified line's overhang and the sheet's own border.
+    // 6px of slack for a justified line's overhang and the sheet's own border.
     // A table stands where the file indents it, in the margin too; its text is held to it.
     const left = Math.min(body.left, l.within?.left ?? body.left) - 6, right = Math.max(body.right, l.within?.right ?? body.right) + 6;
     if (l.left >= left && l.right <= right) continue;
