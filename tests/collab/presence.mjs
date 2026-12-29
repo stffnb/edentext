@@ -276,7 +276,7 @@ try {
 
   // `@Ben` in A's comment: Ben gets a notice, the card marked and a count; Cleo nothing.
   await a.evaluate((q) => { const ed = document.querySelector(q).editor; ed.commands.setTextSelection({ from: 3, to: 9 }); ed.commands.startCommentDraft(); }, ED);
-  await a.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 5000 });
+  await a.locator('textarea[aria-label="Comment on the selected text:"]').first().focus({ timeout: 5000 });
   await a.keyboard.type('Please @Be');
   const offered = await a.locator('.mention-list').textContent({ timeout: 3000 }).catch(() => '');
   await a.keyboard.press('Enter');

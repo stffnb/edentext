@@ -42,7 +42,9 @@
   const text = $derived(commentText(NEW_COMMENT) ?? '');
 
   $effect(() => {
-    if (asked && untrack(() => takeFocus)) box?.focus();
+    const el = box;
+    // What reacts to the focus reads state of its own; followed here, it would call the box back.
+    if (asked) untrack(() => { if (takeFocus) el?.focus(); });
   });
 
   function cancel() {
