@@ -69,10 +69,19 @@ describe('heading style name', () => {
     };
     expect(enterAt(styled('Title'), 'end')).toEqual(['paragraph::Title', 'paragraph::']);
     expect(enterAt(styled('Title'), 'mid')).toEqual(['paragraph::Title', 'paragraph::Title']);
-    expect(enterAt(styled('Caption'), 'end')).toEqual(['paragraph::Caption', 'paragraph::Caption']);
+    expect(enterAt(styled('Caption'), 'end')).toEqual(['paragraph::Caption', 'paragraph::']);
     expect(enterAt(styled('Lead'), 'end')).toEqual(['paragraph::Lead', 'heading:3:Heading 3']);
     // No next style is the style itself, a heading's included.
     expect(enterAt(styled('Own Heading', 2), 'end')).toEqual(['heading:2:Own Heading', 'heading:2:Own Heading']);
+  });
+
+  it('goes on below a caption at the full width, not in the box under its picture', () => {
+    const editor = makeEditor({ type: 'doc', content: [{ type: 'paragraph', attrs: { styleName: 'Caption', indent: 2, indentRight: 2, textAlign: 'center' }, content: [{ type: 'text', text: 'Ab' }] }] });
+    editor.commands.focus('end');
+    editor.commands.splitBlock();
+    const [caption, next] = editor.getJSON().content as N[];
+    expect(caption.attrs).toMatchObject({ indent: 2, indentRight: 2, textAlign: 'center' });
+    expect(next.attrs).toMatchObject({ styleName: null, indent: null, indentRight: null, textAlign: null });
   });
 
   it('sets an outline level apart from the style, and takes it back', () => {

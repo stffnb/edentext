@@ -71,8 +71,8 @@ on top-level blocks only; list items and cells carry the resolved values.
 Enter at the end of a block opens one in the style's `next` (`applyNextStyle`, run by the split in
 `pageBreak.ts`), a heading if that style has an outline level; no `next` means the style itself,
 as in both formats (ODF `style:next-style-name`, DOCX `w:next`), and a name the sheet lacks means
-Standard. A split inside the text keeps the style. The built-in headings, Title, Subtitle and
-Quotations go on in Standard, Caption in Caption. Both exports define the style a used style names
+Standard. A split inside the text keeps the style. The built-in headings, Title, Subtitle,
+Quotations and Caption go on in Standard, a caption's without the indents that place it under its picture. Both exports define the style a used style names
 as its next one, so the reference resolves; the style manager's paragraph tab sets it.
 
 `styleCss` projects resolved styles into document-scoped CSS. Heading fallbacks apply only to

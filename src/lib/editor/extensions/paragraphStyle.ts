@@ -122,7 +122,11 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
         const type = tr.doc.type.schema.nodes[made ? 'heading' : 'paragraph'];
         if (!type || !$pos.node(-1).canReplaceWith($pos.index(-1), $pos.index(-1) + 1, type)) return false;
         const styleName = target === DEFAULT_STYLE && !made ? null : target;
-        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, styleName, ...made });
+        // A caption's indents, and its centring between two, only place it under its picture.
+        const { indent, indentRight } = before.attrs;
+        const placed = own === 'Caption' && (indent || indentRight)
+          ? { indent: null, indentRight: null, ...(indent && indentRight && { textAlign: null }) } : null;
+        if (dispatch) tr.setNodeMarkup($pos.before(), type, { ...block.attrs, ...placed, styleName, ...made });
         return true;
       },
 

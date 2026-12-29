@@ -251,9 +251,9 @@ const BUILTINS: Style[] = [
     para: { textAlign: 'center' }, text: { fontSizePt: 18 } },
   { name: 'Quotations', parent: DEFAULT_STYLE, next: DEFAULT_STYLE, builtin: true,
     para: { indent: 1, spaceAfter: 14 }, text: {} },
-  // LibreOffice's caption style (probed): 10pt italic, 0.212cm above and below, and it
-  // follows itself. Its per-category children (Figure, Table, …) only rename it.
-  { name: 'Caption', parent: DEFAULT_STYLE, next: 'Caption', builtin: true,
+  // LibreOffice's caption style (probed): 10pt italic, 0.212cm above and below. There it
+  // follows itself inside the picture's frame; a caption in the text goes on as body text (Word).
+  { name: 'Caption', parent: DEFAULT_STYLE, next: DEFAULT_STYLE, builtin: true,
     para: { spaceBefore: 6, spaceAfter: 6 }, text: { fontSizePt: 10, italic: true } },
 ];
 
