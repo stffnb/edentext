@@ -43,7 +43,7 @@ import { codeForTag, NO_LANGUAGE } from '../storage/documentLanguage';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
 
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
-const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'a', auc: 'A', rlc: 'i', ruc: 'I', chi: '*' };
+const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'aa', auc: 'AA', rlc: 'i', ruc: 'I', chi: '*' };
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
 import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
@@ -195,7 +195,7 @@ const FRAME_NUMBERS: Record<string, keyof FramePr> = { posx: 'x', posnegx: 'x', 
 const EMPHASIS_WORDS: Record<string, string> = { accdot: 'dot', acccomma: 'comma', acccircle: 'circle', accunderdot: 'underDot' };
 const COMBINE: TextCombine[] = ['none', 'round', 'square', 'angle', 'curly'];
 
-const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'A', 4: 'a', 22: '01, 02, 03, ...', 62: '001, 002, 003, ...', 63: '0001, 0002, 0003, ...', 64: '00001, 00002, 00003, ...' };
+const NFC_FORMAT: Record<number, string> = { 0: '1', 1: 'I', 2: 'i', 3: 'AA', 4: 'aa', 22: '01, 02, 03, ...', 62: '001, 002, 003, ...', 63: '0001, 0002, 0003, ...', 64: '00001, 00002, 00003, ...' };
 
 // What one stretch of the document collects: the body, a header or footer zone, a note.
 class Sink {

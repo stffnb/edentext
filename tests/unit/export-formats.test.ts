@@ -361,7 +361,7 @@ describe('what a document holds at the formats\' edges', () => {
   it('writes the note settings into RTF, which reads them back with the notes\' text unchanged', () => {
     const cases: [Partial<NoteClassSettings>, Partial<NoteClassSettings>][] = [
       [{}, {}],
-      [{ numFormat: 'a', startAt: 3, restart: 'page', prefix: '(', suffix: ')' }, { numFormat: '1', restart: 'section', suffix: '.' }],
+      [{ numFormat: 'aa', startAt: 3, restart: 'page', prefix: '(', suffix: ')' }, { numFormat: '1', restart: 'section', suffix: '.' }],
       [{ numFormat: '*', position: 'document', restart: 'section' }, { numFormat: 'I', startAt: 2 }],
     ];
     for (const [foot, end] of cases) {

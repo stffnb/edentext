@@ -6709,9 +6709,9 @@ function applyInlineSentinels(odtBytes: Uint8Array): Uint8Array {
 
   content = content.split(LBR).join('<text:line-break/>').split(TAB).join('<text:tab/>')
     .replace(new RegExp(`${SPC}+`, 'g'), (m) => (m.length > 1 ? `<text:s text:c="${m.length}"/>` : '<text:s/>'))
-    .replace(new RegExp(`${PGN}(\\w?)${PGN}`, 'g'), (_m, f: string) =>
-      `<text:page-number text:select-page="current"${f && ` style:num-format="${f}"`}>${pageFieldNumber(1, f || '1')}</text:page-number>`)
-    .replace(new RegExp(`${PGC}(\\w?):(\\w*)${PGC}`, 'g'), (_m, f: string, n: string) => `<text:page-count${f && ` style:num-format="${f}"`}>${n}</text:page-count>`)
+    .replace(new RegExp(`${PGN}(\\w*)${PGN}`, 'g'), (_m, f: string) =>
+      `<text:page-number text:select-page="current"${f && ` ${odfNumFormatAttrs(f)}`}>${pageFieldNumber(1, f || '1')}</text:page-number>`)
+    .replace(new RegExp(`${PGC}(\\w*):(\\w*)${PGC}`, 'g'), (_m, f: string, n: string) => `<text:page-count${f && ` ${odfNumFormatAttrs(f)}`}>${n}</text:page-count>`)
     .replace(new RegExp(`${CHP}(\\d)(?::(\\d))?${CHP}([\\s\\S]*?)${CHP}`, 'g'),
       (_m, level: string, display: string | undefined, name: string) =>
         `<text:chapter text:display="${CHAPTER_DISPLAYS[Number(display ?? 0)]}" text:outline-level="${level}">${name}</text:chapter>`);
@@ -7577,7 +7577,7 @@ function notesConfiguration(settings: NoteSettings): string {
       + ` text:citation-style-name="${odfStyleName(s.citationStyle)}"`
       + ` text:citation-body-style-name="${foot ? 'Footnote_20_anchor' : 'Endnote_20_anchor'}"`
       + ` text:default-style-name="${odfStyleName(s.bodyStyle)}"`
-      + ` style:num-format="${s.numFormat === '*' ? escapeXml(ODF_CHICAGO) : s.numFormat}"${prefix}${suffix}`
+      + ` ${odfNumFormatAttrs(s.numFormat === '*' ? escapeXml(ODF_CHICAGO) : s.numFormat)}${prefix}${suffix}`
       + ` text:start-value="${Math.max(0, s.startAt - 1)}"`
       + (foot ? ` text:footnotes-position="${s.position}" text:start-numbering-at="${s.restart === 'section' ? 'chapter' : s.restart}"` : '')
       + '/>';
@@ -9129,7 +9129,7 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], z
         }
         // The page-number format rides the layout, which is where LibreOffice keeps it.
         if (numFormat) {
-          p = p.replace(/ style:num-(?:format|prefix|suffix)="[^"]*"/g, '')
+          p = p.replace(/ style:num-(?:format|letter-sync|prefix|suffix)="[^"]*"/g, '')
             .replace('<style:page-layout-properties', `$& ${odfPageNumAttrs(numFormat)}`);
         }
         return p;

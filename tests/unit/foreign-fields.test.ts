@@ -147,7 +147,7 @@ describe('a page number or count in the body', () => {
     const line = `<w:p>${complex('PAGE  \\* ROMAN  \\* MERGEFORMAT', 'III')}${simple('PAGE \\* roman', 'iii')}${complex('PAGE \\*Alphabetic', 'C')}${simple('PAGE \\* alphabetic', 'c')}`
       + `${simple('PAGE \\* Arabic', '3')}${simple('NUMPAGES \\* ROMAN', 'VII')}${simple('PAGE', '3')}</w:p>`;
     const doc = importDocx(docxOf(line)).content as N;
-    const all = ['pageNumber I', 'pageNumber i', 'pageNumber A', 'pageNumber a', 'pageNumber 1', 'pageCount I', 'pageNumber '];
+    const all = ['pageNumber I', 'pageNumber i', 'pageNumber AA', 'pageNumber aa', 'pageNumber 1', 'pageCount I', 'pageNumber '];
     expect(formats(doc)).toEqual(all);
     const hf = { ...EMPTY_HF_SET, header: doc, pageCount: 7 };
     for (const back of [importDocx(await buildDocx(doc, undefined, 'portrait', hf)), importOdt(await buildOdt(doc, undefined, 'portrait', hf))]) {

@@ -130,8 +130,9 @@ const isSign = (text: string) => [...text.replace(/\ufe0f/g, '').trim()].length 
 export function wordFmtChar(fmt: string | undefined): string {
   switch (fmt) {
     case 'decimalZero': return '01, 02, 03, ...';
-    case 'lowerLetter': return 'a';
-    case 'upperLetter': return 'A';
+    // Past z they repeat the letter: aa, bb.
+    case 'lowerLetter': return 'aa';
+    case 'upperLetter': return 'AA';
     case 'lowerRoman': return 'i';
     case 'upperRoman': return 'I';
     // LibreOffice reads these as the "аа, аб" kind; the letter-repeating kind writes them too.

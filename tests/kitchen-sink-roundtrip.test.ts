@@ -7,7 +7,7 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, stripFontHoist, stripBoxGrowth, odtEffectFallback } from './normalize';
+import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, wordLetters, stripFontHoist, stripBoxGrowth, odtEffectFallback } from './normalize';
 import { kitchenSinkDoc, kitchenSinkSheet, kitchenSinkOptions } from './kitchenSink';
 
 type N = any;
@@ -85,7 +85,7 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       expect(doubleDrawingIds(bytes)).toEqual([]);
       const res = read(bytes) as N;
       expect(res.warnings ?? []).toEqual([]);
-      expect(firstDiff(_name === 'ODT' ? odtEffectFallback(clean(doc, _name)) : clean(doc), clean(res.content, _name))).toBeNull();
+      expect(firstDiff(_name === 'ODT' ? odtEffectFallback(clean(doc, _name)) : clean(wordLetters(doc)), clean(res.content, _name))).toBeNull();
     });
 
     // The zones are documents of their own, and hold what only they can: the running

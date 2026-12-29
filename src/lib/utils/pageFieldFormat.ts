@@ -5,7 +5,7 @@ import { formatOrdinal, type OrderedTypeDef } from './orderedListTypes';
 // The number format of one page field, where it does not count as its section does: Word's
 // `\*` switch, ODF's style:num-format on the field. '-1-' is Word's ArabicDash alone.
 const SWITCHES: Record<string, string> = {
-  '1': 'Arabic', i: 'roman', I: 'ROMAN', a: 'alphabetic', A: 'ALPHABETIC', '-1-': 'ArabicDash',
+  '1': 'Arabic', i: 'roman', I: 'ROMAN', a: 'alphabetic', A: 'ALPHABETIC', aa: 'alphabetic', AA: 'ALPHABETIC', '-1-': 'ArabicDash',
 };
 
 /** A format as an attribute or a file gives it; null for none or one no field has. */
@@ -16,7 +16,7 @@ export function pageFieldFormatOf(instr: string): string | null {
   for (const [, word] of instr.matchAll(/\\\*\s*([a-z]+)/gi)) {
     const kind = word.toLowerCase(), upper = word[0] !== kind[0];
     if (kind === 'roman') return upper ? 'I' : 'i';
-    if (kind === 'alphabetic') return upper ? 'A' : 'a';
+    if (kind === 'alphabetic') return upper ? 'AA' : 'aa'; // z, aa, bb
     if (kind === 'arabic') return '1';
     if (kind === 'arabicdash') return '-1-';
   }

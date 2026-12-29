@@ -562,7 +562,7 @@ describe('Leg 1a2c: footnotes and endnotes', () => {
     const docx = await buildDocx(notesDoc(), margins, 'portrait', undefined, null, 'A4', builtinStyleSheet(), 1.25, 'add', false, custom);
     const dback = importDocx(docx).notes;
     check('DOCX: format, start and restart survive',
-      dback.footnote.numFormat === 'A' && dback.footnote.startAt === 4 && dback.footnote.restart === 'page', dback.footnote);
+      dback.footnote.numFormat === 'AA' && dback.footnote.startAt === 4 && dback.footnote.restart === 'page', dback.footnote);
   });
 });
 

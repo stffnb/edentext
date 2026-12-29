@@ -95,9 +95,9 @@ describe('letter list numbering', () => {
     }
   });
 
-  // Word has one format per alphabet: the letter-repeating kind comes back as the other.
+  // Word has one format per alphabet: the Latin one repeats the letter, the Russian one reads as аа, аб.
   it('round-trips through DOCX as far as Word can tell them apart', async () => {
-    const back = (key: string) => key.replace('-alpha-sync', '-alpha').replace('-cyrillic-sync', '-cyrillic');
+    const back = (key: string) => key.replace(/-alpha(-sync)?/, '-alpha-sync').replace('-cyrillic-sync', '-cyrillic');
     for (const key of KEYS) {
       expect(listKey(importDocx(await buildDocx(docOf(key) as never, MARGINS, 'portrait')).content), key).toBe(back(key));
     }

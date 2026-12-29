@@ -127,7 +127,7 @@ const lvlTextOf = (attrs: { numPrefix?: unknown; numSuffix?: unknown; numChain?:
 // The page-number formats → Word's own names.
 const DOCX_PAGE_NUM_FORMAT = {
   '1': NumberFormat.DECIMAL, i: NumberFormat.LOWER_ROMAN, I: NumberFormat.UPPER_ROMAN,
-  a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER,
+  a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER, aa: NumberFormat.LOWER_LETTER, AA: NumberFormat.UPPER_LETTER,
   '01, 02, 03, ...': NumberFormat.DECIMAL_ZERO, '-1-': NumberFormat.NUMBER_IN_DASH,
 } as const;
 import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -4641,7 +4641,7 @@ const escapeXmlAttr = (s: string) =>
 
 // Word's num-format ids for the five ODF ones.
 const DOCX_NUM_FMT: Record<string, string> = {
-  '1': 'decimal', a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman', '*': 'chicago',
+  '1': 'decimal', a: 'lowerLetter', A: 'upperLetter', aa: 'lowerLetter', AA: 'upperLetter', i: 'lowerRoman', I: 'upperRoman', '*': 'chicago',
   '01, 02, 03, ...': 'decimalZero',
 };
 

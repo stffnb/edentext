@@ -136,7 +136,7 @@ const formulaSizePt = (n: unknown) => points(((n as { marks?: readonly MarkLike[
   .find((m) => (typeof m.type === 'string' ? m.type : m.type.name) === 'textStyle')?.attrs?.fontSize) ?? 12;
 
 // A note format as the document's footnote (`\\ftnn…`) or endnote (`\\aftnn…`) numbering word.
-export const RTF_NOTE_FORMAT: Record<NoteFormat, string> = { '1': 'ar', a: 'alc', A: 'auc', i: 'rlc', I: 'ruc', '01, 02, 03, ...': '1', '*': 'chi' };
+export const RTF_NOTE_FORMAT: Record<NoteFormat, string> = { '1': 'ar', a: 'alc', A: 'auc', aa: 'alc', AA: 'auc', i: 'rlc', I: 'ruc', '01, 02, 03, ...': 'ar', '*': 'chi' };
 
 /** The document's note words: each kind's format, start and restart, where footnotes sit. */
 function noteWords(n: NoteSettings): string {
@@ -147,7 +147,7 @@ function noteWords(n: NoteSettings): string {
 }
 
 // A page-number format as a section's \pgn word.
-const PGN: Record<string, string> = { '1': '\\pgndec', i: '\\pgnlcrm', I: '\\pgnucrm', a: '\\pgnlcltr', A: '\\pgnucltr', '-1-': '\\pgnid' };
+const PGN: Record<string, string> = { '1': '\\pgndec', i: '\\pgnlcrm', I: '\\pgnucrm', a: '\\pgnlcltr', A: '\\pgnucltr', aa: '\\pgnlcltr', AA: '\\pgnucltr', '-1-': '\\pgnid' };
 // A part that is a section break (its `\sect` ends the paragraph before it), and a table's end.
 const SECT = '\u0001';
 const ROW_END = '\u0000';
@@ -267,7 +267,7 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 }
 
 // The numbering formats RTF names (\levelnfc); any other script counts in digits.
-const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4, '01, 02, 03, ...': 22, '001, 002, 003, ...': 62, '0001, 0002, 0003, ...': 63, '00001, 00002, 00003, ...': 64 };
+const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4, AA: 3, aa: 4, '01, 02, 03, ...': 22, '001, 002, 003, ...': 62, '0001, 0002, 0003, ...': 63, '00001, 00002, 00003, ...': 64 };
 
 type ListLevel = ListLevelLook;
 interface ListDef {

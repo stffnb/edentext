@@ -4925,7 +4925,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             // carries the run's marks so its digits render in the run's font/size.
             if (e.localName === 'page-count'
               || (e.localName === 'page-number' && (ctx.zone || (e.getAttributeNS(NS.text, 'select-page') ?? 'current') === 'current'))) {
-              const format = asPageFieldFormat(e.getAttributeNS(NS.style, 'num-format'));
+              const format = asPageFieldFormat(odfNumFormatOf(e));
               const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) };
               const marks = marksFor(props, ctx.resolver, defaults);
               if (marks.length) field.marks = marks;

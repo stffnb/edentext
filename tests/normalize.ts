@@ -5,6 +5,7 @@
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';
 import { wrapGap } from '../src/lib/editor/extensions/image';
 import { FONTLESS_INLINE } from '../src/lib/import/odt';
+import { childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../src/lib/utils/orderedListTypes';
 import { unzipSync, strFromU8 } from 'fflate';
 
 type N = any;
@@ -386,4 +387,25 @@ export function leftoverSentinels(bytes: Uint8Array): string[] {
     if (hit) out.push(`${path}: ${hit[0]}`);
   }
   return out;
+}
+
+// Word has one letter format, which repeats the letter past z (aa, bb): every plain one (aa, ab)
+// comes back from DOCX and RTF as it, a list on the default cycle by name.
+export function wordLetters<T>(value: T, cycle: OrderedCycle = ROOT_ORDERED_CYCLE, key = '', chain = false): T {
+  if (typeof value === 'string') {
+    if (/^(lower|upper)-alpha(-paren)?$/.test(value)) return value.replace('alpha', 'alpha-sync') as T;
+    return (/format$/i.test(key) && /^[aA]$/.test(value) ? value + value : value) as T;
+  }
+  if (Array.isArray(value)) return value.map((v) => wordLetters(v, cycle, key, chain)) as T;
+  if (!value || typeof value !== 'object') return value;
+  const node = value as N, list = /^(ordered|bullet|task)List$/.test(node.type), ordered = node.type === 'orderedList', named = node.attrs?.listStyleType;
+  // A level of a chain (1.1) or a named list style without a type of its own is not on the cycle.
+  const inChain = list ? named === 'multilevel' || !!node.attrs?.listStyleName || (chain && !named) : chain && node.type !== 'tableCell';
+  const own = ordered ? named ?? (chain || inChain ? 'decimal' : defaultOrderedTypeAt(cycle)) : null;
+  const inner = list ? childCycle(cycle, inChain ? 'multilevel' : own, ordered) : node.type === 'tableCell' ? ROOT_ORDERED_CYCLE : cycle;
+  const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, wordLetters(v, inner, k, inChain)])) as N;
+  // A caption's format is its field's, which the import reads apart from the lists'.
+  if (node.type && node.attrs?.format && !/^page(Number|Count)$/.test(node.type)) out.attrs = { ...out.attrs, format: node.attrs.format };
+  if (own && !named && /alpha/.test(own)) out.attrs = { ...out.attrs, listStyleType: own.replace('alpha', 'alpha-sync') };
+  return out as T;
 }

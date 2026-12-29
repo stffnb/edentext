@@ -18,7 +18,7 @@
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
   import { spreadMargins, type HfSet, type HfZone } from '../../storage/headerFooter';
-  import { DEFAULT_PAGE_NUMBERING, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../storage/pageNumbering';
+  import { DEFAULT_PAGE_NUMBERING, pageFormatEntry, PAGE_NUM_FORMATS, clampPageStart, type PageNumbering } from '../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../storage/lineNumbering';
   import { formatOrdinal } from '../../utils/orderedListTypes';
@@ -341,7 +341,7 @@
   <IslandMenu id="pageNum" icon="pageNumber" cmd="pageNumberFormat" title={t().ribbon.pageNumberFormat}>
     <div class="im-label">{t().ribbon.pageNumberFormat}</div>
     {#each PAGE_NUM_FORMATS as f}
-      <button class:selected={pageNumbering.format === f} onclick={() => (pageNumbering = { ...pageNumbering, format: f })}>
+      <button class:selected={pageFormatEntry(pageNumbering.format) === f} onclick={() => (pageNumbering = { ...pageNumbering, format: f })}>
         <span dir="ltr">{[1, 2, 3].map((n) => formatOrdinal(n, f)).join(', ')}</span>
       </button>
     {/each}
@@ -353,7 +353,7 @@
     {#if ownSection}
       <div class="im-label">{t().ribbon.thisSection}</div>
       {#each PAGE_NUM_FORMATS as f}
-        <button class:selected={sectionNumFormat === f} onclick={() => setSectionProp({ pageNumberFormat: f })}>
+        <button class:selected={pageFormatEntry(sectionNumFormat) === f} onclick={() => setSectionProp({ pageNumberFormat: f })}>
           <span dir="ltr">{[1, 2, 3].map((n) => formatOrdinal(n, f)).join(', ')}</span>
         </button>
       {/each}

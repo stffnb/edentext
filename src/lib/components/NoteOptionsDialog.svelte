@@ -34,6 +34,9 @@
   const cls = $derived(noteSettings()[kind]);
   const sep = $derived(noteSettings().separator);
   // Three running values, so a format reads as a sequence rather than a letter.
+  // The note's own is always there; letters that repeat past z stand for the plain ones.
+  const formatsFor = (own: NoteFormat): NoteFormat[] => (FORMATS.includes(own) ? FORMATS
+    : own === 'aa' || own === 'AA' ? FORMATS.map((f) => (f === own[0] ? own : f)) : [...FORMATS, own]);
   const preview = (f: NoteFormat) => ltrIsland([1, 2, 3].map((n) => (f === '*' ? chicagoMark(n) : formatOrdinal(n, f))).join(', '));
 
   function patch(next: Partial<NoteSettings[NoteKind]>) {
@@ -74,7 +77,7 @@
       <label class="row">
         <span>{t().notesDialog.format}</span>
         <select value={cls.numFormat} onchange={(e) => patch({ numFormat: e.currentTarget.value as NoteFormat, docxFormat: undefined })}>
-          {#each FORMATS.includes(cls.numFormat) ? FORMATS : [...FORMATS, cls.numFormat] as f}<option value={f}>{preview(f)}</option>{/each}
+          {#each formatsFor(cls.numFormat) as f}<option value={f}>{preview(f)}</option>{/each}
         </select>
       </label>
       <label class="row">

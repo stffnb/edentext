@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { wordLetters } from '../normalize';
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8, unzipSync, strFromU8 } from 'fflate';
 import { importOdt } from '../../src/lib/import/odt';
@@ -130,7 +131,7 @@ describe('chapter numbering', () => {
     expect(strFromU8(files['word/styles.xml'])).toMatch(/w:styleId="Heading2"[\s\S]*?<w:numPr><w:ilvl w:val="1"\/>/);
     // Word carries no prefix/suffix of its own — they live in the level text, so what
     // comes back is the same label, split the same way.
-    expect(importDocx(bytes).styles?.outline).toEqual(outline);
+    expect(importDocx(bytes).styles?.outline).toEqual(wordLetters(outline));
   });
 
   it('round-trips the dialog\'s 1 / 1.1 / 1.1.1 preset through both formats', async () => {

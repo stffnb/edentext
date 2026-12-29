@@ -536,7 +536,8 @@ export function odfFixedLabel(def: Element): string | null {
 }
 
 // The menu rows for the scripts the UI or the document is in, the rare ones only with
-// `rare`; the list's own always stays.
+// `rare`; the list's own always stays, for letters that repeat past z in place of the plain ones.
 export function orderedTypesFor(show: { cjk: boolean; cyrillic: boolean; arabic?: boolean; korean?: boolean }, current?: string | null, rare = false): OrderedTypeDef[] {
-  return ORDERED_LIST_TYPES.filter(t => t.key === current || ((!t.script || show[t.script]) && (rare || !t.rare)));
+  const twin = !rare && current?.includes('alpha-sync') ? current.replace('-sync', '') : null;
+  return ORDERED_LIST_TYPES.filter(t => t.key === current || (t.key !== twin && (!t.script || show[t.script]) && (rare || !t.rare)));
 }

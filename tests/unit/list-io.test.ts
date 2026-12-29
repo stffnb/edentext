@@ -2,6 +2,7 @@
 
 // List import, export and round trip: label geometry, level indents, label formatting,
 // style spacing and items holding more than one block.
+import { wordLetters } from '../normalize';
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8, zipSync, strToU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
@@ -765,14 +766,14 @@ describe('a DOCX numbering replacing levels of its list', () => {
   it.each<[string, string, string, string[], string?]>([
     // A replaced level's own start says nothing without a start override (measured in Word).
     ['in format and text, not its start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5))), item(1), ['( upper-roman-paren']],
-    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5), 5)), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha']],
+    ['in format, text and start', num(1, over(0, lvl(0, 'upperRoman', '(%1)', 5), 5)), item(1) + item(1, 1), ['( upper-roman-paren 5', 'lower-alpha-sync']],
     ['with a start override beside it', num(1, over(0, lvl(0, 'decimal', '%1)', 5), 3)), item(1), ['decimal-paren 3']],
     ['on a sub-level, the others staying', num(1, over(1, lvl(1, 'decimal', '%2)', 4), 4)), item(1) + item(1, 1), ['', 'decimal-paren 4']],
     ['with a bullet', num(1, over(0, lvl(0, 'bullet', '–'))), item(1), ['–']],
     // One count, each its own look, so neither continues the other's numbering.
-    ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-paren 2', '3']],
+    ['after a list that does not', num(1) + num(2, over(0, lvl(0, 'upperLetter', '%1)'))), item(1) + item(2) + item(1), ['', 'upper-alpha-sync-paren 2', '3']],
     ['stating no format, which is decimal', num(1, over(0, lvl(0, '', '%1)'))), item(1), ['decimal-paren']],
-    ['of a list style, which stays as it is', num(1) + num(2, '', 1) + num(3, over(0, lvl(0, 'upperLetter', '%1)')), 1), item(2) + item(3), ['L', 'upper-alpha-paren 2'], listStyle(1)],
+    ['of a list style, which stays as it is', num(1) + num(2, '', 1) + num(3, over(0, lvl(0, 'upperLetter', '%1)')), 1), item(2) + item(3), ['L', 'upper-alpha-sync-paren 2'], listStyle(1)],
     ['restarting a list style, whose list it stays', num(1) + num(2, '', 1) + num(3, over(0, '', 4), 1), item(2) + item(2, 1) + item(3) + item(3, 1) + item(3), ['L', '', 'L 4', ''], listStyle(1)],
   ])('%s', async (_, nums, body, want, styles) => {
     const r = imported(body, { numbering: (styles ? linked : abs(0, base)) + nums, styles }) as N;
@@ -809,7 +810,7 @@ describe('a DOCX numbering replacing levels of its list', () => {
     }) as N;
     expect(labels(r)).toEqual(['', 'decimal-paren 7', 'L']);
     expect(r.styles.outline[0]).toMatchObject({ format: 'I', prefix: 'Part ', start: 3 });
-    expect(r.styles.list.L.levels[0].numType).toBe('upper-alpha');
+    expect(r.styles.list.L.levels[0].numType).toBe('upper-alpha-sync');
   });
 
   it('starts the heading numbering where the numbering says', () => {
@@ -855,7 +856,7 @@ describe('a list\'s place and label format, wherever the list stands', () => {
     const { body, header } = make(lists());
     const bytes = await write({ type: 'doc', content: body }, undefined, 'portrait', header ? { header, footer: null, pageCount: 1 } : undefined);
     const back = read(bytes);
-    expect(looks(header ? back.header : back.content)).toEqual(looks({ content: lists() }));
+    expect(looks(header ? back.header : back.content)).toEqual(looks({ content: f === 'docx' ? wordLetters(lists()) : lists() }));
     if (hasXmllint) expect(f === 'odt' ? validateOdt(unzipSync(bytes)) : validateDocx(unzipSync(bytes))).toEqual([]);
   });
   it.each(FORMATS)('a list of a named style keeps the rest of its look when one setting is its own, %s', async (_f, write, read) => {

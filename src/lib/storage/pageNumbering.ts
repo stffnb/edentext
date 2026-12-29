@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { odfNumFormatAttrs, type LetterSyncFormat } from '../utils/orderedListTypes';
 import type { NoteNumFormat } from './noteSettings';
 import { docKey, docStore } from './docScope';
 
@@ -8,8 +9,9 @@ import { docKey, docStore } from './docScope';
 // (`style:num-format`) and the start on the first paragraph (`style:page-number`);
 // Word keeps both in the section's `w:pgNumType`.
 
-// Files also number pages 01, 02 and - 1 -, - 2 - (Word's numberInDash); no menu offers them.
-export type PageNumFormat = NoteNumFormat | '01, 02, 03, ...' | '-1-';
+// Files also number pages 01, 02, in letters that repeat (z, aa, bb) and - 1 -, - 2 - (Word's
+// numberInDash); no menu offers them.
+export type PageNumFormat = NoteNumFormat | LetterSyncFormat | '01, 02, 03, ...' | '-1-';
 export type PageNumbering = { format: PageNumFormat; start: number };
 
 const KEY = docKey('edentext-page-numbering');
@@ -19,11 +21,14 @@ export const DEFAULT_PAGE_NUMBERING: PageNumbering = { format: '1', start: 1 };
 // The five both word processors offer, in their own order.
 export const PAGE_NUM_FORMATS: NoteNumFormat[] = ['1', 'i', 'I', 'a', 'A'];
 
-const FILE_FORMATS: PageNumFormat[] = [...PAGE_NUM_FORMATS, '01, 02, 03, ...', '-1-'];
+const FILE_FORMATS: PageNumFormat[] = [...PAGE_NUM_FORMATS, 'aa', 'AA', '01, 02, 03, ...', '-1-'];
 export const asPageNumFormat = (v: unknown): PageNumFormat => (FILE_FORMATS.includes(v as PageNumFormat) ? v as PageNumFormat : '1');
 
 /** A page layout's number format; the dashes are its prefix and suffix, as ODF has no such format. */
-export const odfPageNumAttrs = (f: PageNumFormat): string => (f === '-1-' ? 'style:num-format="1" style:num-prefix="- " style:num-suffix=" -"' : `style:num-format="${f}"`);
+export const odfPageNumAttrs = (f: PageNumFormat): string => (f === '-1-' ? 'style:num-format="1" style:num-prefix="- " style:num-suffix=" -"' : odfNumFormatAttrs(f));
+
+/** The menus' entry for a format: letters that repeat past z look like the others there. */
+export const pageFormatEntry = (f: PageNumFormat | null | undefined) => (f === 'aa' ? 'a' : f === 'AA' ? 'A' : f);
 
 // The number a page shows: counted from the nearest section at or above it that
 // restarts numbering, else from the document's start. `starts[0]` is the document's;

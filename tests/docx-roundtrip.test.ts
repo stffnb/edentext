@@ -355,16 +355,16 @@ describe('DOCX export → import round trip', () => {
     expect(top.attrs?.bulletChar).toBe('❖');
     expect(nested.attrs?.bulletChar).toBe('➢');
     const ol = walk(doc, 'orderedList')[0];
-    expect(ol.attrs.listStyleType).toBe('lower-alpha');
+    expect(ol.attrs.listStyleType).toBe('lower-alpha-sync'); // Word's letters repeat past z
   });
 
   it('round-trips depth-default and multilevel numbering', () => {
     const ols = walk(doc, 'orderedList');
-    // Attr-less nesting: exports 1. / a. and re-imports as null (cycle suppression).
+    // Attr-less nesting: exports 1. / a.; Word's letters repeat past z, unlike the cycle's.
     const cycleTop = ols.find((o) => walk(o, 'text').some((t) => t.text === 'cycle top'))!;
     expect(cycleTop.attrs?.listStyleType ?? null).toBe(null);
     const cycleSub = walk(cycleTop, 'orderedList').find((o) => o !== cycleTop)!;
-    expect(cycleSub.attrs?.listStyleType ?? null).toBe(null);
+    expect(cycleSub.attrs?.listStyleType).toBe('lower-alpha-sync');
     // Multilevel: "%1.%2." chain lvlText → attr on the top list only.
     const mlTop = ols.find((o) => walk(o, 'text').some((t) => t.text === 'ml one'))!;
     expect(mlTop.attrs?.listStyleType).toBe('multilevel');
@@ -1942,7 +1942,7 @@ describe('DOCX named list styles', () => {
     const imported = result.styles.list['Prüfliste'];
     expect(imported?.levels[0]).toMatchObject({ kind: 'number', numType: 'upper-roman-paren', markerAlign: 'right', indentCm: 0.5 });
     expect(imported?.levels[1]).toMatchObject({ kind: 'bullet', bulletChar: '✓' });
-    expect(imported?.levels[2]).toMatchObject({ kind: 'number', numType: 'lower-alpha', hanging: 0.3, markerSuffix: 'space' });
+    expect(imported?.levels[2]).toMatchObject({ kind: 'number', numType: 'lower-alpha-sync', hanging: 0.3, markerSuffix: 'space' });
   });
 
   it('the style level decides a depth\'s kind — a species-mismatched nest keeps the shared abstract', async () => {
@@ -2024,7 +2024,7 @@ describe('DOCX named list styles', () => {
     expect(list, 'the linked list resolves to numbers, not the bullet fallback').toBeTruthy();
     expect(list!.attrs?.listStyleName).toBe('My Numbering');
     const imported = result.styles.list['My Numbering'];
-    expect(imported?.levels[0]).toMatchObject({ kind: 'number', numType: 'upper-alpha-paren' });
+    expect(imported?.levels[0]).toMatchObject({ kind: 'number', numType: 'upper-alpha-sync-paren' });
     expect(imported?.levels[0]?.indentCm).toBeCloseTo(0.73, 2); // 1134 twips = 2cm → +0.73
   });
 });

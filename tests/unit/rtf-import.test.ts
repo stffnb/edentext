@@ -308,7 +308,7 @@ describe('Word\'s own constructs', () => {
     const head = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s1 heading 1;}{\\s2 heading 2;}}${lists}`;
     const { doc, result } = read('\\pard\\s1\\ls1\\ilvl0 {\\listtext 1.\\tab}Intro\\par\\pard\\s2\\ls1\\ilvl1 Part\\par\\pard\\ls2\\ilvl1 deep\\par', head);
     expect(outline(doc)).toEqual(['doc/heading1:Intro', 'doc/heading2:Part', 'doc/orderedList/listItem/bulletList/listItem/paragraph:deep']);
-    expect(doc.child(2).attrs.listStyleType).toBe('lower-alpha-paren');
+    expect(doc.child(2).attrs.listStyleType).toBe('lower-alpha-sync-paren');
     expect(result.styles.outline?.map((l) => [l.format, l.suffix, l.displayLevels])).toEqual([['1', '. ', 1], ['1', '', 2]]);
   });
 

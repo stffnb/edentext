@@ -7155,7 +7155,7 @@ function docHasMirrorMargins(files: Record<string, Uint8Array>): boolean {
 // Word's "Different Odd & Even Pages" toggle lives in settings.xml, not the sectPr.
 // Word's num-format ids, reversed onto the five ODF ones.
 const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
-  decimal: '1', lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I', chicago: '*', decimalZero: '01, 02, 03, ...',
+  decimal: '1', lowerLetter: 'aa', upperLetter: 'AA', lowerRoman: 'i', upperRoman: 'I', chicago: '*', decimalZero: '01, 02, 03, ...',
 };
 
 // The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator is not
@@ -7243,7 +7243,7 @@ function docTabInterval(files: Record<string, Uint8Array>): number {
 // w:pgNumType on the first section: how the page-number field counts.
 const DOCX_PAGE_NUM_FORMAT: Record<string, PageNumFormat> = {
   decimalZero: '01, 02, 03, ...', numberInDash: '-1-',
-  decimal: '1', lowerRoman: 'i', upperRoman: 'I', lowerLetter: 'a', upperLetter: 'A',
+  decimal: '1', lowerRoman: 'i', upperRoman: 'I', lowerLetter: 'aa', upperLetter: 'AA',
 };
 
 function docxPageNumbering(sectPr: Element | null): PageNumbering {

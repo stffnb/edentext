@@ -3,7 +3,7 @@
 import { docKey, docStore } from './docScope';
 import { normalizeColor } from '../utils/color';
 import { carriedFormat } from '../utils/docxLevel';
-import { MAX_NUMBER } from '../utils/orderedListTypes';
+import { MAX_NUMBER, type LetterSyncFormat } from '../utils/orderedListTypes';
 
 const KEY = docKey('edentext-notes');
 
@@ -16,8 +16,9 @@ export type NoteKind = 'footnote' | 'endnote';
 // five, where a list also offers the CJK formats.
 export type NoteNumFormat = '1' | 'a' | 'A' | 'i' | 'I';
 // A note also counts in symbols: '*' is the Chicago sequence *, †, ‡, §, then doubled
-// (Word's `chicago`, ODF's `*, †, ‡, §, **, ††, ...`), and in 01, 02 where its file does.
-export type NoteFormat = NoteNumFormat | '*' | '01, 02, 03, ...';
+// (Word's `chicago`, ODF's `*, †, ‡, §, **, ††, ...`), and in 01, 02 or in letters that repeat
+// (z, aa, bb) where its file does.
+export type NoteFormat = NoteNumFormat | LetterSyncFormat | '*' | '01, 02, 03, ...';
 // Where the count starts over: at each level-1 heading ('chapter', ODF's value) or at
 // each section break ('section', Word's eachSect; ODF has no such value).
 export type NoteRestart = 'document' | 'page' | 'chapter' | 'section';
@@ -94,7 +95,7 @@ export const DEFAULT_NOTE_SETTINGS: NoteSettings = {
 export const NOTE_FONT_SIZE_PT = 10;
 export const NOTE_INDENT_CM = 0.6;
 
-const NUM_FORMATS: NoteFormat[] = ['1', 'a', 'A', 'i', 'I', '*', '01, 02, 03, ...'];
+const NUM_FORMATS: NoteFormat[] = ['1', 'a', 'A', 'aa', 'AA', 'i', 'I', '*', '01, 02, 03, ...'];
 const CHICAGO = ['*', '\u2020', '\u2021', '\u00a7'];
 // The ODF spelling of the symbol sequence, as LibreOffice writes and reads it (probed).
 export const ODF_CHICAGO = '*, \u2020, \u2021, \u00a7, **, \u2020\u2020, ...';
