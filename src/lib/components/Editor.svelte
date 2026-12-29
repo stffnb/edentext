@@ -8,7 +8,7 @@
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { touchDrag } from '../editor/touchDrag';
   import { watchKeyboard } from '../utils/visibleHeight';
-  import { showCaret } from '../editor/revealCaret';
+  import { revealCaretAfterLayout, showCaret } from '../editor/revealCaret';
   import { MediaQuery } from 'svelte/reactivity';
   import { Editor, getSchema } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
@@ -100,7 +100,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
-  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand } from '../editor/extensions/pageBreaks';
+  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
@@ -567,6 +567,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
         if (block) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(view.posAtDOM(block, 0)))).setMeta('addToHistory', false));
       }
       focusInPlace(view);
+      // The zone may have been opened a screen away from the caret.
+      revealCaretAfterLayout(view, () => isPaginating(view));
     });
   });
   let rulerPage = $derived(hfActive ? hfEditingPage : Math.max(1, Math.min(numPages, caretPage)));

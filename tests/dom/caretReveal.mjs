@@ -115,8 +115,24 @@ export async function checkCaretReveal({ page: tab, check, mod }) {
   await tab.waitForTimeout(1500);
   const foot = await zoneSeen();
   check(foot.ok, `a footer opened by putting a page number in it is scrolled into view (zone ${foot.at}, view ${foot.view})`);
-  await tab.keyboard.press('Escape');
-  await tab.waitForTimeout(300);
+  // Closed again, by the keyboard, its own bar or the ribbon, the caret it left is in view.
+  const closers = {
+    Escape: () => tab.keyboard.press('Escape'),
+    'its bar': () => tab.click('.hf-bar-done'),
+    'the ribbon': () => tab.locator('.ribbon [data-cmd="closeHf"]').click(),
+  };
+  for (const [label, close] of Object.entries(closers)) {
+    if (label !== 'Escape') {
+      await toPageTwo(tab);
+      await tab.click('[data-tab="insert"]');
+      await tab.click('button[data-cmd="footer"]');
+      await tab.waitForTimeout(1500);
+    }
+    const before = await caretSeen(tab);
+    await close();
+    const after = await waitSeen(tab);
+    check(!before.ok && after.ok, `closing a footer by ${label} shows the caret again (caret ${before.caret} → ${after.caret}, view ${after.view})`);
+  }
 
   // A header opened from the ribbon is the caret's page's, at its top a screen above.
   await tab.evaluate(() => {
