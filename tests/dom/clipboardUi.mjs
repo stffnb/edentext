@@ -479,8 +479,9 @@ export async function pictureRoutes(main, check) {
       await fire('paste', ['a.heic', 'b.png']);
       const taken = await fire('drop', ['a.heic', 'b.png'], BODY, await spot(`${BODY} p`));
       await page.waitForTimeout(700);
-      const got = [await shown(), await said(), taken];
-      check(got.join() === [before, '', true].join(), `picture routes: restricted to ${mode}, a pasted and a dropped picture change nothing (${got.join(' · ')})`);
+      const hint = await page.locator('[data-hint="reading"]').count();
+      const got = [await shown(), await said(), taken, hint];
+      check(got.join() === [before, '', true, 1].join(), `picture routes: restricted to ${mode}, a pasted and a dropped picture change nothing, and the status bar says why (${got.join(' · ')})`);
     });
     check(!errors.length, `picture routes: no page error (${errors.join(' | ')})`);
   } finally { await context.close(); }

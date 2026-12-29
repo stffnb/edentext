@@ -9,6 +9,7 @@ import { readPicture } from '../utils/pictureData';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
 import { isPictureFile } from '../import/fileType';
+import { refusesEdit } from '../collab/reading.svelte';
 import { modeInForce } from '../storage/editRestriction.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { ltrIsland } from '../i18n/shortcut';
@@ -62,7 +63,7 @@ const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor
  * none of them, and what was selected meanwhile is not replaced.
  */
 export async function insertPictureFiles(editor: Editor, files: Blob[]): Promise<void> {
-  if (!files.length || !takesPictures(editor)) return;
+  if (!files.length || refusesEdit() || !takesPictures(editor)) return;
   const failed: Blob[] = [];
   let left = false;
   const watch = ({ transaction }: { transaction: Transaction }) => { left ||= !!transaction.getMeta(DOCUMENT_OPENED); };
@@ -97,7 +98,7 @@ export function pictureEvents(editor: () => Editor | null) {
       const files = imageFilesFrom(e.dataTransfer), ed = editor();
       if (!files.length || !ed) return false;
       e.preventDefault();
-      if (!takesPictures(ed)) return true;
+      if (refusesEdit() || !takesPictures(ed)) return true;
       const at = view.posAtCoords({ left: e.clientX, top: e.clientY });
       if (at) ed.commands.setTextSelection(at.pos);
       void insertPictureFiles(ed, files);
