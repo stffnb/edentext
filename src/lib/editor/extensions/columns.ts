@@ -10,7 +10,7 @@ import { carryPos } from '../shownChange';
 import { mergeJoinedBlocks, mergeParts, seamDepth, wholeCopy } from '../joinParts';
 import { LIST_NODES } from './listJoin';
 import { drawnZoom } from '../../utils/zoom';
-import { sectionOpenerEl } from '../../utils/sectionOpener';
+import { sectionOpenerEl, sectionOpeners } from '../../utils/sectionOpener';
 import { columnWidthsAttr, sameColumns } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
@@ -302,15 +302,24 @@ function strandedJoins(doc: PMNode): number[] {
   return out;
 }
 
-// With no selection, columns apply to the whole document. Wrappable runs
-// (absorbing existing sections) become one section each; boxes/TOCs stay
-// between them. Replacements run bottom-up so earlier positions stay valid.
-function applyToWholeDoc(state: EditorState, tr: Transaction, attrs: ColumnsAttrs): boolean {
+// The top-level range of the page section holding `pos` (utils/sectionOpener.ts): all of a
+// document without section breaks.
+function pageSectionAt(doc: PMNode, pos: number): { from: number; to: number } {
+  const starts = sectionOpeners(doc).map((o) => o.top).filter((top) => top > 0);
+  return { from: starts.findLast((top) => top <= pos) ?? 0, to: starts.find((top) => top > pos) ?? doc.content.size };
+}
+
+// With no selection, columns apply to the caret's page section, else to the whole
+// document. Wrappable runs (absorbing existing sections) become one section each; boxes/TOCs
+// stay between them. Replacements run bottom-up so earlier positions stay valid.
+function applyToPageSection(state: EditorState, tr: Transaction, attrs: ColumnsAttrs): boolean {
+  const range = pageSectionAt(state.doc, state.selection.from);
   const type = state.schema.nodes.columns;
   type Run = { from: number; to: number; blocks: PMNode[] };
   const runs: Run[] = [];
   let run: Run | null = null;
   state.doc.forEach((n, offset) => {
+    if (offset < range.from || offset >= range.to) return;
     if (WRAPPABLE.has(n.type.name) || n.type.name === 'columns') {
       const blocks = n.type.name === 'columns' ? childArray(n) : [n];
       if (run) { run.to = offset + n.nodeSize; run.blocks.push(...blocks); }
@@ -515,7 +524,7 @@ export const Columns = Node.create({
     return {
       // A selection: its blocks get the columns, splitting a section it lies in (1
       // takes them out). A bare cursor in a section: 1 unwraps its whole chain, 2/3
-      // update its count; elsewhere the whole document gets columns.
+      // update its count; elsewhere its page section, or a document without any, gets columns.
       setColumns:
         (count: number) =>
         ({ state, dispatch }) => {
@@ -534,7 +543,8 @@ export const Columns = Node.create({
             return true;
           }
           if (found) {
-            const chain = columnsChain(state, found.pos);
+            const range = pageSectionAt(state.doc, found.pos);
+            const chain = columnsChain(state, found.pos).filter((f) => f.pos >= range.from && f.pos < range.to);
             if (dispatch) {
               const tr = state.tr;
               if (count <= 1) {
@@ -557,7 +567,7 @@ export const Columns = Node.create({
           if (count <= 1) return false;
           const attrs: ColumnsAttrs = { count: clampColumnCount(count), gapCm: DEFAULT_COLUMN_GAP_CM };
           const tr = state.tr;
-          if (!applyToWholeDoc(state, tr, attrs)) return false;
+          if (!applyToPageSection(state, tr, attrs)) return false;
           if (dispatch) {
             tr.setSelection(TextSelection.near(tr.doc.resolve(carryPos(state.doc, tr.doc, $from.pos))));
             dispatch(tr.setMeta(REBUILDING, true));

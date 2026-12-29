@@ -544,4 +544,25 @@ describe('blocks put ahead of one a break stands before', () => {
     expect(editor.state.doc.content.content.map((n) => n.attrs.index ?? n.textContent)).toEqual(['one', 'toc', 'figures', 'typed', 'two']);
     editor.destroy();
   });
+
+  it('columns from a bare caret stay in its section', () => {
+    for (const [caret, wrapped] of [[2, 0], [14, 1]]) {
+      const editor = new Editor({
+        element: document.createElement('div'), extensions: fullExtensions,
+        content: { type: 'doc', content: [text('one'), text('two'), text('three', section), text('four')] },
+      });
+      editor.commands.setTextSelection(caret);
+      editor.commands.setColumns(2);
+      const at = editor.state.doc.content.content.findIndex((n) => n.type.name === 'columns');
+      expect(at).toBe(wrapped ? 2 : 0);
+      expect(editor.state.doc.child(at).textContent).toBe(wrapped ? 'threefour' : 'onetwo');
+      let sections = 0;
+      editor.state.doc.descendants((n) => { if (n.attrs.sectionBreak) sections++; });
+      expect(sections).toBe(1);
+      editor.commands.setColumns(3);
+      editor.commands.setColumns(1);
+      expect(editor.state.doc.content.content.filter((n) => n.type.name === 'columns')).toEqual([]);
+      editor.destroy();
+    }
+  });
 });
