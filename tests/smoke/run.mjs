@@ -27,6 +27,8 @@ try {
   check(true, 'app boots, editor mounts');
 
   // Typing and a keyboard command reach ProseMirror.
+  check(await page.waitForFunction(() => document.activeElement?.classList.contains('tiptap'), null, { timeout: 5000 }).then(() => true, () => false),
+    'the empty page takes the keys without a click');
   await page.click('.tiptap');
   await page.keyboard.type('Hello smoke ');
   await page.keyboard.press(`${MOD}+b`);

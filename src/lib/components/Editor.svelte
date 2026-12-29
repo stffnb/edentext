@@ -81,6 +81,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { readableDocument } from '../import/newerContent';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
   import { dismissSplash } from '../utils/splash';
+  import { embedded } from '../embed/mode';
   import { IDB_SRC } from '../storage/imageStore';
   import { applyMarginVars, cmToPx, PX_PER_CM, DEFAULT_MARGINS, type PageMargins } from '../storage/pageMargins';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
@@ -2019,6 +2020,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
     else document.addEventListener('visibilitychange', markDocumentLoaded, { once: true });
     // The start screen (utils/splash.ts) gives way at the same moment, or unseen without frames.
     dismissSplash();
+    // The empty page asks to start typing, so it has the keys at once; a touch screen would
+    // open its keyboard, and an embedding page keeps its own focus.
+    // The paper turns visible, and so focusable, only once `editor` has reached the page.
+    flushSync();
+    if (editor.isEmpty && !embedded && !coarse.current && document.activeElement === document.body) focusInPlace(editor.view);
   });
 
   function onEditorScroll(pane: number) {
