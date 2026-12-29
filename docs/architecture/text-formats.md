@@ -192,7 +192,8 @@ a `blockquote`'s paragraphs take the Quotations style (1 cm), each nested quote 
 and `pre`, `code`, `kbd`, `samp`, `tt` the monospaced font. A `div` of text alone and a
 quote's loose text are paragraphs first (`textContainers`), so a mail's quoted reply keeps its
 look. A CSS colour name becomes hex (`normalizeColor`), as neither format takes a name; a
-keyword or a fully transparent colour is no highlight. A `line-height` is the block's
+keyword or a fully transparent colour is no highlight. A colour stated on the block itself
+goes onto its runs, links and black aside (`blockLooks`). A `line-height` is the block's
 spacing (`lineSpacings`): a percentage as it is, a bare number over the font's own line, as
 CSS counts it from the size, a length as a least height, unless Word's
 `mso-line-height-rule` says exactly. The editor's own copy skips all this.

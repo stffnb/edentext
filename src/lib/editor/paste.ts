@@ -410,6 +410,41 @@ function columnSpans(doc: Document): boolean {
   return spans.length > 0;
 }
 
+// What a block states for its text: the schema reads a run's look off its spans.
+function onRuns(el: Element, css: string): void {
+  let span: HTMLElement | null = null;
+  for (const node of Array.from(el.childNodes)) {
+    // A link has a colour of its own; a block inside passes the look on to its runs.
+    const deeper = node instanceof Element && (node.matches('a, table') || node.querySelector('a') || !node.matches(INLINE));
+    if (deeper || (node.nodeType !== Node.TEXT_NODE && node.nodeType !== Node.ELEMENT_NODE)) {
+      span = null;
+      if (deeper && !node.matches('a, table, br, img, svg, math')) onRuns(node, css);
+      continue;
+    }
+    if (!span) {
+      if (!node.textContent?.trim()) continue;
+      span = el.ownerDocument.createElement('span');
+      span.style.cssText = css;
+      node.before(span);
+    }
+    span.append(node);
+  }
+}
+
+/** A block's own colour (a web page's heading) on its runs. Black is what text shows
+ *  anyway. True = any. */
+function blockLooks(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${TEXT_BLOCKS}, li, div, blockquote, td, th`)).reverse()) {
+    const color = normalizeColor(el.style.color);
+    el.style.removeProperty('color');
+    if (!color?.startsWith('#') || color === '#000000') continue;
+    onRuns(el, `color: ${color}`);
+    changed = true;
+  }
+  return changed;
+}
+
 /** A block's stated line spacing. A percentage counts from the font's own line, as word
  *  processors write it, a bare number from its size; a length is a least height, unless
  *  Word calls it exact. True = any. */
@@ -566,13 +601,13 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height|color:/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [headingBlocks(doc), lineSpacings(doc), fontTags(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
+  const foreign = own ? [] : [headingBlocks(doc), lineSpacings(doc), fontTags(doc), blockLooks(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
     webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
