@@ -254,7 +254,7 @@ async function keys(page, frame) {
   await frame.click('.tiptap p');
   await page.keyboard.type('typed ');
   for (const k of ['Enter', 'Backspace', 'Delete', 'Tab', `${MOD}+b`, `${MOD}+Enter`, `${MOD}+z`, `${MOD}+y`]) await page.keyboard.press(k);
-  await frame.evaluate(() => {
+  await frame.evaluate((png) => {
     const dom = document.querySelector('.tiptap');
     const data = () => { const d = new DataTransfer(); d.setData('text/plain', 'pasted'); d.setData('text/html', '<p><b>pasted</b></p>'); return d; };
     dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data(), bubbles: true, cancelable: true }));
@@ -262,11 +262,14 @@ async function keys(page, frame) {
     const r = dom.querySelector('p').getBoundingClientRect();
     const files = new DataTransfer();
     files.items.add(new File(['new text'], 'other.txt', { type: 'text/plain' }));
-    for (const dataTransfer of [data(), files]) for (const target of [dom, document.body]) for (const type of ['dragover', 'drop']) {
+    const pictures = new DataTransfer();
+    pictures.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'photo.png', { type: 'image/png' }));
+    dom.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: pictures }));
+    for (const dataTransfer of [data(), files, pictures]) for (const target of [dom, document.body]) for (const type of ['dragover', 'drop']) {
       target.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true, clientX: r.x + 20, clientY: r.y + 5 }));
     }
     dom.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'x', bubbles: true, cancelable: true }));
-  });
+  }, PNG.split(',')[1]);
   await page.keyboard.type('more');
   await page.keyboard.press(`${MOD}+s`);
   await frame.waitForTimeout(400);

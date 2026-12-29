@@ -901,6 +901,11 @@ try {
       const dt = new DataTransfer();
       dt.setData('text/plain', 'Pasted');
       ed.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      const png = await new Promise((done) => Object.assign(document.createElement('canvas'), { width: 9, height: 9 }).toBlob(done));
+      const pics = new DataTransfer();
+      pics.items.add(new File([png], 'photo.png', { type: 'image/png' }));
+      ed.view.dom.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: pics }));
+      ed.view.dom.dispatchEvent(Object.defineProperty(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }), 'dataTransfer', { value: pics }));
       const ran = [ed.commands.insertContent('Cmd'), ed.chain().selectAll().toggleBold().run(), ed.commands.setTextSelection(1) && ed.commands.deleteSelection()];
       ed.view.dispatch(ed.state.tr.insertText('Raw', 1));
       return { editable: ed.isEditable, ai: (await import('/src/lib/storage/ai.svelte.ts')).aiHostOff(), ran: ran.length };

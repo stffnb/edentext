@@ -140,8 +140,8 @@ describe('context menu items', () => {
     const entries = buildContextMenu(editor);
     const wrap = entries.find((e): e is Extract<MenuEntry, { kind: 'sub' }> => e.kind === 'sub' && e.label === 'Wrap Text')!;
     expect(wrap.items.find((e) => e.kind === 'item' && e.checked)).toMatchObject({ label: 'In line with text' });
-    expect(labels(entries)).toEqual(expect.arrayContaining(['Delete', 'Insert Caption…', 'Edit Alt Text…']));
-    expect(labels(entries)).not.toContain('Paste');
+    expect(labels(entries)).toEqual(expect.arrayContaining(['Paste', 'Paste without formatting', 'Delete', 'Insert Caption…', 'Edit Alt Text…']));
+    expect(labels(entries)).not.toContain('Paragraph…');
     item(wrap.items, 'Behind text')!.run();
     expect(editor.state.doc.nodeAt(1)!.attrs.wrap).toBe('through');
     item(entries, 'Delete')!.run();
