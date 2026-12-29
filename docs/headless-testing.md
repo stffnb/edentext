@@ -56,6 +56,14 @@ noted by pid and start time while it ran. It takes as long as part 4, which runs
 alone (on a laptop 10 min in Chromium, 7 in Firefox, 12 in WebKit; the read gate's
 control-by-control walk is 2 × 140 s of it), against about 30 for the parts one after another.
 
+**On a phone.** `phoneInput.mjs` (writing with the keyboard on the screen) and
+`phoneSafety.mjs` (a hidden tab the system ends) run in the DOM run as a Pixel 7 in Chromium
+and an iPhone 14 in WebKit, about 15 s together; Firefox skips them. Alone: `DOM_PORT=n
+[BROWSER=webkit] node tests/dom/phoneInput.mjs`. Their helpers are in `tests/dom/phone.mjs`:
+`openPhone`, `phoneKeyboard`, `hide`, `killAndRestore`. Android's compositions come over CDP and
+are the browser's own; the hidden state is a dispatched `visibilitychange` and the kill a reload
+whose leaving events nobody hears. On iOS keys and inserted text stand in for the keyboard.
+
 `npm run test:layout` and `npm run test:monkey` run against the dev server (Vite serves
 TypeScript, so a page imports `src/` and `tests/` modules directly). A dev server `devServer`
 starts itself is first warmed: it requests the whole module graph, lazy chunks included,
