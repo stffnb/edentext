@@ -1537,7 +1537,7 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
     for (const c of Array.from(el.children)) {
       if (c.namespaceURI !== NS.draw) continue;
       if (c.localName === 'g' || c.localName === 'a') collect(c);
-      else leaves.push(c);
+      else leaves.push(roomyLine(c));
     }
   };
   collect(g);
@@ -1574,9 +1574,82 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
   return [groupJson(box, members.map(({ node, box: b }) => memberJson(node, b.x - minX, b.y - minY, inFront))) as Node, ...others];
 }
 
+const ownText = (el: Element): Element[] => Array.from(el.children).filter((c) => c.textContent?.trim()
+  && ((c.namespaceURI === NS.text && /^(p|h|list)$/.test(c.localName)) || (c.localName === 'table' && [NS.table, NS.loext].some((ns) => ns === c.namespaceURI))));
+
+const LINE_ROOM_CM = 0.6; // about one line of text
+
+// A line's or a dimension line's text needs a box to stand in, so one holding text reads as
+// a connector with that room about it; a level or upright connector without any is a line.
+function roomyLine(el: Element): Element {
+  const box = /^(line|measure|connector)$/.test(el.localName) ? drawBox(el) : null;
+  if (!box || (el.localName === 'connector' && box.w && box.h)) return el;
+  const text = ownText(el).length > 0;
+  if (!text && el.localName !== 'connector') return el;
+  const out = el.ownerDocument.createElementNS(NS.draw, text ? 'draw:connector' : 'draw:line');
+  for (const a of Array.from(el.attributes)) out.setAttributeNS(a.namespaceURI, a.name, a.value);
+  out.append(...Array.from(el.childNodes, (c) => c.cloneNode(true)));
+  if (!text) return out;
+  const at = (name: string) => lengthToCm(el.getAttributeNS(NS.svg, name)) ?? 0;
+  const w = Math.max(box.w, LINE_ROOM_CM), h = Math.max(box.h, LINE_ROOM_CM);
+  const mid = (size: number, own: number, back: boolean) => (own ? [back ? size : 0, back ? 0 : size] : [size / 2, size / 2]);
+  const [x1, x2] = mid(w, box.w, at('x2') < at('x1')), [y1, y2] = mid(h, box.h, at('y2') < at('y1'));
+  const set = (name: string, v: string) => out.setAttributeNS(NS.svg, `svg:${name}`, v);
+  set('viewBox', `0 0 ${w} ${h}`);
+  set('d', `M${x1} ${y1}L${x2} ${y2}`);
+  set('x', `${(placedAt(el, 'x') ?? box.x) - (w - box.w) / 2}cm`);
+  set('y', `${(placedAt(el, 'y') ?? box.y) - (h - box.h) / 2}cm`);
+  set('width', `${w}cm`);
+  set('height', `${h}cm`);
+  return out;
+}
+
+// The text of a drawing the editor has no model for, in a text box in its place.
+function boxOfText(el: Element, blocks: Element[], ctx: Ctx): Node | null {
+  if (!blocks.length) return null;
+  const doc = el.ownerDocument, box = drawBox(el);
+  const frame = doc.createElementNS(NS.draw, 'draw:frame'), textBox = doc.createElementNS(NS.draw, 'draw:text-box');
+  for (const a of Array.from(el.attributes)) frame.setAttributeNS(a.namespaceURI, a.name, a.value);
+  if (box.w) frame.setAttributeNS(NS.svg, 'svg:width', `${box.w}cm`);
+  if (box.h) textBox.setAttributeNS(NS.fo, 'fo:min-height', `${box.h}cm`);
+  textBox.append(...blocks.map((b) => b.cloneNode(true)));
+  frame.append(textBox);
+  return convertTextBoxFrame(frame, textBox, ctx);
+}
+
+const DR3D = 'urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0';
+const FORM = 'urn:oasis:names:tc:opendocument:xmlns:form:1.0';
+
+// What a form control shows (its label, state and value; never a password), as paragraphs.
+function controlText(el: Element): Element[] {
+  const doc = el.ownerDocument, id = el.getAttributeNS(NS.draw, 'control');
+  const control = id && Array.from(doc.getElementsByTagNameNS(FORM, '*')).find((c) => c.getAttributeNS(FORM, 'id') === id || c.getAttribute('xml:id') === id);
+  if (!control || control.localName === 'password') return [];
+  const own = ownText(control);
+  if (own.length) return own;
+  const a = (name: string) => control.getAttributeNS(FORM, `current-${name}`) ?? control.getAttributeNS(FORM, name) ?? '';
+  const label = control.getAttributeNS(FORM, 'label') ?? '';
+  let shown = label || a('value');
+  if (control.localName === 'checkbox') shown = `${a('state') === 'checked' ? '☒' : '☐'} ${label}`;
+  if (control.localName === 'radio') shown = `${a('selected') === 'true' ? '◉' : '○'} ${label}`;
+  if (control.localName === 'listbox') {
+    shown = Array.from(control.getElementsByTagNameNS(FORM, 'option'))
+      .filter((o) => (o.getAttributeNS(FORM, 'current-selected') ?? o.getAttributeNS(FORM, 'selected')) === 'true')
+      .map((o) => o.getAttributeNS(FORM, 'label') ?? o.getAttributeNS(FORM, 'value') ?? '').join(', ');
+  }
+  const style = el.getAttributeNS(NS.draw, 'text-style-name');
+  return shown.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+    const p = doc.createElementNS(NS.text, 'text:p');
+    if (style) p.setAttributeNS(NS.text, 'text:style-name', style);
+    p.textContent = line;
+    return p;
+  });
+}
+
 // Dispatch any draw:* element: an image stays inline; a text box / shape is a block
-// node; a group is its members; everything else is dropped with a warning.
-function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node; group?: Node[] } | null {
+// node; a group is its members; of everything else only the text stays, with a warning.
+function convertDrawElement(drawn: Element, ctx: Ctx): { inline?: Node; block?: Node; group?: Node[] } | null {
+  const e = roomyLine(drawn);
   // The watermark is not a drawing: it rides the page decoration instead
   // (storage/pageDecor.ts), so it must not also arrive as a shape in the header.
   if (e.getAttributeNS(NS.draw, 'name')?.startsWith(WATERMARK_NAME) || pictureMarkFrame(e)) return null;
@@ -1607,12 +1680,12 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
   }
   // A legacy callout (draw:caption) is its text's box; its pointer is not drawn.
   if (['rect', 'ellipse', 'circle', 'caption', 'custom-shape'].includes(e.localName)) {
-    const shape = convertShape(e, ctx);
+    const shape = convertShape(e, ctx) ?? boxOfText(e, ownText(e), ctx);
     return shape ? { block: shape } : null;
   }
   if (e.localName === 'polygon' || e.localName === 'polyline' || e.localName === 'path'
     || e.localName === 'connector') {
-    const shape = convertFreeform(e, ctx);
+    const shape = convertFreeform(e, ctx) ?? boxOfText(e, ownText(e), ctx);
     return shape ? { block: shape } : null;
   }
   if (e.localName === 'g') {
@@ -1634,7 +1707,8 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
     return null;
   }
   ctx.warnings.add(WARN.drawingsRemoved);
-  return null;
+  const text = boxOfText(e, e.localName === 'control' ? controlText(e) : ownText(e), ctx);
+  return text && { block: text };
 }
 
 // ---- editor defaults to suppress on import -----------------------------------
@@ -1712,6 +1786,8 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
   resolver.tabsFromIndent = odfTabsFromIndent(files);
   const warnings = new Set<string>();
+  // A 3D scene has no place among the drawings and holds no text.
+  if ([contentDoc, stylesDoc].some((d) => d?.getElementsByTagNameNS(DR3D, 'scene').length)) warnings.add(WARN.drawingsRemoved);
 
   const body = contentDoc.getElementsByTagNameNS(NS.office, 'text')[0];
   if (!body) throw new Error(en.importError.odtNoBody);

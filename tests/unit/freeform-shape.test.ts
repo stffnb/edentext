@@ -452,6 +452,42 @@ describe('a drawing of another kind', () => {
     for (const d of [doc, ...await saves(doc)]) expect(text(d)).toContain('inside');
   });
 
+  const LINE = 'draw:style-name="gr1" text:anchor-type="paragraph" svg:x1="1cm" svg:y1="1cm" svg:x2="5cm"';
+  it.each([
+    ['line', `${LINE} svg:y2="1cm"`], ['line', `${LINE} svg:y2="3cm"`], ['measure', `${LINE} svg:y2="1cm"`],
+    ['connector', `${LINE} svg:y2="1cm" svg:viewBox="0 0 4001 1" svg:d="M0 0h4000"`],
+    ['regular-polygon', `${FRAME} draw:corners="6"`], ['custom-shape', FRAME],
+  ])('keeps the text of an ODF %s (%s)', async (name, own) => {
+    const el = `<draw:${name} ${own}><text:p>inside</text:p></draw:${name}>`;
+    for (const body of [`<text:p>x${el}</text:p>`, `<text:p>x<draw:g text:anchor-type="paragraph">${el}<draw:rect ${FRAME}/></draw:g></text:p>`]) {
+      const doc = importOdt(odt(body)).content as N;
+      for (const d of [doc, ...await saves(doc)]) expect(text(d)).toContain('inside');
+    }
+  });
+
+  it('keeps a level connector, with and without text', () => {
+    const at = (inner: string) => shape(importOdt(odt(`<text:p>x<draw:connector ${LINE} svg:y2="1cm" svg:viewBox="0 0 4001 1" svg:d="M0 0h4000">${inner}</draw:connector></text:p>`))).attrs;
+    expect(at('')).toMatchObject({ shapeKind: 'line', width: 151.18, height: 0 });
+    expect(at('<text:p>a</text:p>')).toMatchObject({ shapePath: 'M 0 50 L 100 50', width: 151.18 });
+  });
+
+  it('keeps what a form control shows, but no password, and reports a 3D scene', async () => {
+    const FORM = 'xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"';
+    const controls = ['<form:fixed-text form:id="c0" form:label="Name:"/>', '<form:text form:id="c1" form:value="old" form:current-value="Ada"/>',
+      '<form:textarea form:id="c2"><text:p>first</text:p><text:p>second</text:p></form:textarea>', '<form:checkbox form:id="c3" form:label="Yes" form:current-state="checked"/>',
+      '<form:listbox form:id="c4"><form:option form:label="red"/><form:option form:label="blue" form:current-selected="true"/></form:listbox>',
+      '<form:password form:id="c5" form:value="secret"/>'];
+    const { content, warnings } = importOdt(odt(`<office:forms ${FORM}><form:form>${controls.join('')}</form:form></office:forms>`
+      + controls.map((_, i) => `<text:p>x<draw:control ${FRAME} draw:control="c${i}"/></text:p>`).join('')));
+    for (const d of [content, ...await saves(content)]) {
+      const t = text(d as N);
+      for (const said of ['Name:', 'Ada', 'first', 'second', '☒ Yes', 'blue']) expect(t).toContain(said);
+      expect(t).not.toMatch(/secret|old|red/);
+    }
+    expect(warnings).toHaveLength(1);
+    expect(importOdt(odt('<text:p>x<dr3d:scene xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0"/></text:p>')).warnings).toHaveLength(1);
+  });
+
   it('draws the part of an ellipse draw:kind names', () => {
     const path = (own: string) => shape(importOdt(odt(`<text:p>x<draw:ellipse ${FRAME} ${own}/></text:p>`))).attrs.shapePath;
     expect(path('draw:kind="section" draw:start-angle="0" draw:end-angle="90"')).toMatch(/^M 100 50 C .* 50 0 L 50 50 Z$/);
