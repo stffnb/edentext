@@ -2,6 +2,7 @@
 
 import { pinNamed, sweepImages } from './imageStore';
 import { collabKey, embedded } from '../embed/mode';
+import { isTouchApp } from '../utils/phone';
 import { prefKey, prefs, storageBlocked, tabPrefs, type Prefs } from './prefs';
 
 // Which document this tab edits. Every document-scoped key hangs off the id, so two
@@ -56,6 +57,27 @@ function mark(id: string, at: number): void {
   } catch { /* a full localStorage costs the marker, not the document */ }
 }
 
+// The document the installed app on a phone or tablet had open last. The system ends such an app
+// in the background, sessionStorage with it, and the next start goes on with this document.
+const APP_KEY = 'edentext-app-doc';
+const touchApp = isTouchApp() && !collabKey && !storageBlocked;
+// The locks held as the page began to load (index.html); absent where they are not known yet.
+const heldAtStart = (): string[] | undefined => (globalThis as { __edentextLocks?: string[] }).__edentextLocks;
+let undecided = false;
+let resumed = false;
+
+// That document, unless another window holds it, or it is to go once closed and was closed: an
+// app that was ended never negated its marker. A shared file (`share`) starts a new document.
+function lastOfApp(held = heldAtStart()): string | null {
+  if (!touchApp || new URLSearchParams(location.search).has('share')) return null;
+  const id = localStorage.getItem(APP_KEY);
+  const at = id === null ? undefined : markers()[id];
+  if (id === null || !at || loadRetention() === 'none') return null;
+  if (at < 0 && (loadRetention() !== 'keep' || localStorage.getItem(keyOf(id, 'edentext-doc-protected')) === '1')) return null;
+  if (!held) undecided = !!navigator.locks;
+  return !held || held.includes(LOCK + id) ? null : id;
+}
+
 function resolve(): string {
   // An embedded or joining editor keeps nothing, so it claims no slot among the app's own documents.
   if (embedded || collabKey) return '';
@@ -63,7 +85,9 @@ function resolve(): string {
     // The tab's own slot, unconditionally: after a reload — or a crash — it has to get
     // its document back, and nothing but this tab knows which one that was.
     const mine = sessionStorage.getItem(TAB_KEY);
-    const id = mine ?? pickSlot(markers(), Date.now());
+    const last = mine === null ? lastOfApp() : null;
+    resumed = last !== null;
+    const id = mine ?? last ?? pickSlot(markers(), Date.now());
     // Refused, the id still holds for this page: the empty one may be another tab's.
     try { if (mine === null) sessionStorage.setItem(TAB_KEY, id); } catch { /* full */ }
     // Claimed here rather than from main.ts: the storage modules read their keys while
@@ -203,13 +227,32 @@ try {
   for (const [key, value] of volatile ? [] : JSON.parse(tabPrefs.getItem(docKey(UNKEPT_KEY)) ?? '[]')) { unkept.set(key, value); pinNamed(value); }
 } catch { /* nothing carried over */ }
 
-/** Keep this tab's marker fresh, and sign it off when the tab goes away; `mark` writes none when `volatile`. */
-export function startTabPresence(): void {
-  navigator.locks?.request(LOCK + docId, () => new Promise<never>(() => {})).catch(() => {});
+/**
+ * Keep this tab's marker fresh, and sign it off when the tab goes away; `mark` writes none when
+ * `volatile`. True = the page reloads into another document: the app's last one, where the locks
+ * came in too late to tell (`undecided`), or a new one, where another window was faster.
+ */
+export async function startTabPresence(): Promise<boolean> {
+  const hold = () => new Promise<never>(() => {});
+  if (undecided) {
+    const last = lastOfApp(await heldLocks());
+    if (last !== null) { openDocument(last); return true; }
+  }
+  const mine = !resumed || !navigator.locks || await new Promise<boolean>((done) => {
+    navigator.locks.request(LOCK + docId, { ifAvailable: true }, (lock) => { done(!!lock); return lock ? hold() : undefined; }).catch(() => done(true));
+  });
+  if (!mine) { freshSlot(); location.reload(); return true; }
+  if (!resumed) navigator.locks?.request(LOCK + docId, hold).catch(() => {});
+  if (touchApp && !volatile) {
+    const last = () => { if (document.visibilityState === 'visible') try { localStorage.setItem(APP_KEY, docId); } catch { /* the next start is a new document's */ } };
+    last();
+    document.addEventListener('visibilitychange', last);
+  }
   setInterval(() => mark(docId, Date.now()), BEAT_MS);
   addEventListener('pagehide', () => mark(docId, -Date.now()));
   // A page revived from the back/forward cache is holding its document again.
   addEventListener('pageshow', () => mark(docId, Date.now()));
+  return false;
 }
 
 function dropDocument(id: string): void {
@@ -227,14 +270,16 @@ function dropDocument(id: string): void {
   indexedDB.deleteDatabase(`edentext-macros${suffix}`);
 }
 
+// Refused where the storage is blocked, and then no document is listed.
+const heldLocks = async (): Promise<string[]> =>
+  ((await navigator.locks.query().catch((): LockManagerSnapshot => ({}))).held ?? []).map((l) => l.name ?? '');
+
 // Whether another tab holds `id`: its lock where the browser has them, else its marker.
 async function heldBy(): Promise<(id: string, at: number) => boolean> {
   const now = Date.now();
   if (typeof navigator === 'undefined' || !navigator.locks) return (_, at) => at > 0 && now - at <= STALE_MS;
-  // Refused where the storage is blocked, and then no document is listed.
-  const { held = [] } = await navigator.locks.query().catch((): LockManagerSnapshot => ({}));
-  const ids = new Set(held.map((l) => l.name?.startsWith(LOCK) && l.name.slice(LOCK.length)));
-  return (id) => ids.has(id);
+  const names = new Set(await heldLocks());
+  return (id) => names.has(LOCK + id);
 }
 
 // The start's prune, which listing waits for so it never offers a document being dropped.
@@ -291,7 +336,7 @@ function firstText(node: { text?: string; marks?: { type?: string }[]; content?:
 }
 
 /** The key document `id` keeps `name` under. */
-export const keyOf = (id: string, name: string) => (id === '' ? name : `${name}@${id}`);
+export function keyOf(id: string, name: string): string { return id === '' ? name : `${name}@${id}`; }
 
 type Json = { type?: string; content?: Json[] };
 

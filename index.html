@@ -47,6 +47,8 @@
         document.documentElement.dataset.theme = t === 'light' || t === 'dark' || t === 'allBlack' ? t
           : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       } catch {}
+      // Which documents other windows hold, by the time the app picks its own (docScope.ts).
+      if (!embed) navigator.locks?.query().then(({ held }) => { window.__edentextLocks = held.map((l) => l.name); }, () => {});
       document.documentElement.classList.add('js');
       // Embedded the start screen says "Powered by" above the wordmark.
       if (embed) document.documentElement.classList.add('sp-embed');

@@ -55,6 +55,7 @@ import { printedPages } from './printedPages.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { hostilePaste } from './hostilePaste.mjs';
 import { linkedPicture } from './linkedPicture.mjs';
+import { phoneApp } from './phoneApp.mjs';
 import { phoneInput } from './phoneInput.mjs';
 import { phoneSafety } from './phoneSafety.mjs';
 import { phoneView } from './phoneView.mjs';
@@ -4706,6 +4707,8 @@ try {
     await phoneInput(browser, PORT, check, pageErrors).catch((err) => check(false, `phone input threw: ${err.message ?? err}`));
     await phoneSafety(browser, PORT, check, pageErrors).catch((err) => check(false, `phone safety threw: ${err.message ?? err}`));
     await phoneView(browser, PORT, check, pageErrors).catch((err) => check(false, `phone view threw: ${err.message ?? err}`));
+    // The installed app: its last document again, the Back button, what other apps share (phoneApp.mjs).
+    await phoneApp(browser, PORT, check, pageErrors);
     // A file, a page count and a print from web view, phone and desktop (viewNumbers.mjs).
     await viewNumbers(browser, PORT, check, pageErrors).catch((err) => check(false, `view numbers threw: ${err.message ?? err}`));
     await webSizes(browser, PORT, check, pageErrors).catch((err) => check(false, `web sizes threw: ${err.message ?? err}`));

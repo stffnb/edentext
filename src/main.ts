@@ -20,10 +20,11 @@ import { warmUp } from './lib/utils/warmUp';
 // This tab holds its document while it lives; the ones no tab has held for a while
 // and that fell out of the newest few are dropped here. An embedded editor holds none, nor
 // one joining a session: its empty slot id would name the first document.
-if (!embedded && !collabKey) {
-    startTabPresence();
-    void pruneOldDocuments();
-}
+// Settled before the app mounts: the page may reload into the document it should show.
+const reloading = embedded || collabKey ? null : startTabPresence().then((yes) => {
+    if (!yes) void pruneOldDocuments();
+    return yes;
+});
 
 dragDialogs();
 
@@ -74,6 +75,7 @@ if (import.meta.env.PROD && !embedded && !storageBlocked && 'serviceWorker' in n
 const styles = (window as { __edentextStyles?: Promise<unknown> }).__edentextStyles;
 
 void Promise.all([presetLook, loadCatalog(locale()), styles]).then(async () => {
+    if (await reloading) return;
     // A document a newer version stored loses what this one does not know, once kept whole.
     await settleNewerContent().catch((err) => console.error('[autosave] Could not check the stored document', err));
     // Drop the static crawler copy (index.html) — mount() appends instead of replacing
