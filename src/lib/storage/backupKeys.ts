@@ -31,8 +31,8 @@ export const STORAGE_KEYS: ReadonlyMap<string, StorageClass> = new Map([
   ...names('library', 'autotext own-templates'),
   ...names('service', 'dictation grammar-check grammar-server'),
   ...names('local', 'ai-width chrome clipboard-keep download-hint features keep-documents toolbar-category toolbar-expanded'),
-  ...names('trace', 'clipboard recent recent-chars recent-commands recent-files recent-fonts'),
-  ...names('document', `app-doc balance-spaces comment-drafts doc doc-app doc-behind doc-broken doc-file doc-format doc-language doc-language-other
+  ...names('trace', 'clipboard recent recent-chars recent-commands recent-files recent-fonts share'),
+  ...names('document', `app-doc balance-spaces caret comment-drafts doc doc-app doc-behind doc-broken doc-file doc-format doc-language doc-language-other
     doc-language-tag doc-loading doc-name doc-properties doc-protected docx-compat docx-protection docx-section
     edit-restriction fold-marks fonts footer footer-even footer-first header header-even header-first hf-different-first
     hf-distances hf-frames hf-odd-even hf-sections hyphenation images justify-before-break justify-shrink line-grid

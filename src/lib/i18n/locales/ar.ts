@@ -2723,6 +2723,8 @@ const ar: Messages = {
     resetZoom: 'إعادة التعيين إلى 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `هل تريد إدراج المحتوى المُشارَك في «${name}»؟`,
+    shareFailed: 'لم يصل المحتوى المُشارَك. إذا كان حجمه أكبر من 100 ميغابايت، فاحفظه كملف ثم افتح الملف.',
     unsavedQuestion: (name: string) => `هل تريد حفظ التغييرات على «${name}» أولًا؟`,
     unsavedKept: (place: string) => `إن لم تحفظ، تبقى هذه النسخة في هذا المتصفح ضمن ${place}.`,
     unsavedLost: 'إن لم تحفظ، ستضيع التغييرات.',

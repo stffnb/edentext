@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { onRestored, prefs } from './lib/storage/prefs';
+  import { onRestored, prefs, tabPrefs } from './lib/storage/prefs';
   import ReadGate from './lib/components/ReadGate.svelte';
   import { flushSync, onMount, tick as domUpdated, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
@@ -19,7 +19,7 @@
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
   import { viewModeIcon, viewModeLabel, viewModeTitle } from './lib/components/ribbon/viewModes';
-  import { PHONE_VIEW } from './lib/utils/phone';
+  import { PHONE_VIEW, isTouchApp } from './lib/utils/phone';
   import { backCloses, startBackButton } from './lib/utils/backButton.svelte';
   import { coverPanes, panesCover } from './lib/components/paneCover.svelte';
   import { EDIT_REFUSED_EVENT, editsHeld, reading, refusesEdit, setViewOnly } from './lib/collab/reading.svelte';
@@ -70,7 +70,7 @@
   import { setStyleSheet, showAllStyles, styleSheet } from './lib/styles/sheet.svelte';
   import { noteSettings, setNoteSettings } from './lib/storage/notes.svelte';
   import { OPEN_COMPARE_EVENT, OPEN_RECORD_LOCK_EVENT, recordChanges, recordLock, setRecordChanges, setRecordLock } from './lib/storage/trackChanges.svelte';
-  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction, hasPassword, restrictionMode, setEditRestriction, type RestrictKind } from './lib/storage/editRestriction.svelte';
+  import { OPEN_RESTRICT_EDITING_EVENT, editRestriction, hasPassword, modeInForce, restrictionMode, setEditRestriction, type RestrictKind } from './lib/storage/editRestriction.svelte';
   import { RESTRICTION_BYPASS, stepToControl } from './lib/editor/extensions/editRestriction';
   import RestrictEditingDialog from './lib/components/RestrictEditingDialog.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
@@ -126,7 +126,7 @@
   import BrowserDocumentsDialog from './lib/components/BrowserDocumentsDialog.svelte';
   import VersionHistoryDialog from './lib/components/VersionHistoryDialog.svelte';
   import ResumeCard from './lib/components/ResumeCard.svelte';
-  import { volatile, documentReplaced, listDocuments, storedDocument, type BrowserDocument } from './lib/storage/docScope';
+  import { volatile, docKey, documentReplaced, listDocuments, storedDocument, type BrowserDocument } from './lib/storage/docScope';
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
   import PromptDialog from './lib/components/PromptDialog.svelte';
   import { askComposer } from './lib/components/CommentComposer.svelte';
@@ -179,7 +179,9 @@
   import NoteOptionsDialog from './lib/components/NoteOptionsDialog.svelte';
   import SaveFormatDialog from './lib/components/SaveFormatDialog.svelte';
   import ExportDialog, { type ExportKind } from './lib/components/ExportDialog.svelte';
-  import UnsavedDialog, { askUnsaved } from './lib/components/UnsavedDialog.svelte';
+  import { insertPictureFiles } from './lib/components/pictureFile';
+  import { takeShare, type Shared } from './lib/import/shareTarget';
+  import UnsavedDialog, { askShared, askUnsaved } from './lib/components/UnsavedDialog.svelte';
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
   import { localeTag } from './lib/utils/dateTime';
   import { isLocale } from './lib/i18n/config';
@@ -1500,7 +1502,8 @@
 
   function isDocNonEmpty(): boolean {
     if (!editor) return false;
-    const body = editor.state.doc.textContent.length > 0 || editor.state.doc.childCount > 1;
+    // More than the one empty paragraph: a picture or a table alone is content too.
+    const body = editor.state.doc.content.size > 2;
     return body || !hfIsEmpty(headerDoc) || !hfIsEmpty(footerDoc) || !hfIsEmpty(headerFirstDoc) || !hfIsEmpty(footerFirstDoc) || !hfIsEmpty(headerEvenDoc) || !hfIsEmpty(footerEvenDoc);
   }
 
@@ -2329,6 +2332,51 @@
       alert(t().dialogs.couldNotOpen);
     }
   }
+
+  // What another app shared: a document opens as any file does; text and pictures go to the
+  // caret, after a question where there is a document already.
+  let shareTaken = false;
+  $effect(() => {
+    if (!editor || embedded || shareTaken) return;
+    shareTaken = true;
+    void takeShare().then((shared) => shared && openShared(shared));
+  });
+
+  async function openShared(shared: Shared) {
+    await restored();
+    if (shared === 'failed') return alert(t().dialogs.shareFailed);
+    if ('document' in shared) {
+      try {
+        await applyImport(new Uint8Array(await shared.document.arrayBuffer()), null, shared.document.name);
+      } catch (err) {
+        console.error('[open] Failed to open a shared file:', err);
+        alert(t().dialogs.couldNotOpen);
+      }
+      return;
+    }
+    if (!editor) return;
+    if (isDocNonEmpty() || !editor.isEditable || modeInForce()) {
+      const choice = editor.isEditable && !modeInForce() ? await askShared(documentName || t().app.untitled) : 'new';
+      if (choice === 'cancel') return;
+      if (choice === 'new') {
+        if (!(await settleUnsaved())) return;
+        startBlank();
+      }
+    }
+    if (!editor) return;
+    // The share reloaded the page: back to where the caret was, else to the end.
+    const { doc } = editor.state, caret = Number(tabPrefs.getItem(docKey(CARET_KEY)) ?? NaN);
+    editor.commands.focus(caret <= doc.content.size ? caret : 'end');
+    if (shared.text) editor.view.pasteText(shared.text);
+    if ('pictures' in shared) await insertPictureFiles(editor, shared.pictures);
+  }
+  const CARET_KEY = 'edentext-caret';
+  onMount(() => {
+    if (!isTouchApp()) return;
+    const keep = () => { if (editor) tabPrefs.setItem(docKey(CARET_KEY), String(editor.state.selection.head)); };
+    window.addEventListener('pagehide', keep);
+    return () => window.removeEventListener('pagehide', keep);
+  });
 
   async function handleOpen() {
     if (!editor || embedded) return;

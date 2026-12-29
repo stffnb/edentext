@@ -33,5 +33,32 @@
         "application/vnd.ms-word.template.macroEnabled.12": [".dotm"]
       }
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            ".odt", ".ott", ".odm", ".docx", ".dotx", ".docm", ".dotm", ".txt", ".md", ".markdown", ".html", ".htm", ".rtf", ".doc",
+            "application/vnd.oasis.opendocument.text",
+            "application/vnd.oasis.opendocument.text-template",
+            "application/vnd.oasis.opendocument.text-master",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+            "application/vnd.ms-word.document.macroEnabled.12",
+            "application/vnd.ms-word.template.macroEnabled.12",
+            "text/plain", "text/markdown", "text/html", "application/rtf", "text/rtf", "application/msword",
+            "image/*"
+          ]
+        }
+      ]
+    }
+  }
 }

@@ -2727,6 +2727,8 @@ const pl: Messages = {
     resetZoom: 'Przywróć 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Wstawić udostępnioną treść do „${name}”?`,
+    shareFailed: 'Udostępniona treść nie dotarła. Jeśli ma ponad 100 MB, zapisz ją jako plik i otwórz ten plik.',
     unsavedQuestion: (name: string) => `Najpierw zapisać zmiany w „${name}”?`,
     unsavedKept: (place: string) => `Bez zapisu ta wersja zostanie w tej przeglądarce, w ${place}.`,
     unsavedLost: 'Bez zapisu zmiany zostaną utracone.',

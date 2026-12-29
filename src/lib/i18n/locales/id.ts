@@ -2703,6 +2703,8 @@ const id: Messages = {
     resetZoom: 'Kembalikan ke 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Sisipkan konten yang dibagikan ke “${name}”?`,
+    shareFailed: 'Konten yang dibagikan tidak diterima. Jika ukurannya lebih dari 100 MB, simpan sebagai file lalu buka file itu.',
     unsavedQuestion: (name: string) => `Simpan dulu perubahan pada “${name}”?`,
     unsavedKept: (place: string) => `Kalau tidak disimpan, versi ini tetap ada di browser ini, di ${place}.`,
     unsavedLost: 'Kalau tidak disimpan, perubahan akan hilang.',

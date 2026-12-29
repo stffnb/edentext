@@ -2721,6 +2721,8 @@ const ru: Messages = {
     resetZoom: 'Вернуть 100 %',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Вставить полученное содержимое в «${name}»?`,
+    shareFailed: 'Не удалось получить содержимое. Если оно больше 100 МБ, сохраните его как файл и откройте этот файл.',
     unsavedQuestion: (name: string) => `Сначала сохранить изменения в «${name}»?`,
     unsavedKept: (place: string) => `Если не сохранять, эта версия останется в браузере: ${place}.`,
     unsavedLost: 'Если не сохранять, изменения будут потеряны.',

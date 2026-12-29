@@ -2706,6 +2706,8 @@ const zhHans: Messages = {
     resetZoom: '恢复到 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `将分享的内容插入到“${name}”吗？`,
+    shareFailed: '未能收到分享的内容。如果超过 100 MB，请先将其保存为文件，再打开该文件。',
     unsavedQuestion: (name: string) => `先保存对“${name}”的更改吗？`,
     unsavedKept: (place: string) => `如果不保存，此版本仍会保留在此浏览器的“${place}”中。`,
     unsavedLost: '如果不保存，更改将会丢失。',

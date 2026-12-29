@@ -2704,6 +2704,8 @@ const it: Messages = {
     resetZoom: 'Ripristina al 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Inserire il contenuto condiviso in «${name}»?`,
+    shareFailed: 'Il contenuto condiviso non è arrivato. Se supera i 100 MB, salvarlo come file e aprire il file.',
     unsavedQuestion: (name: string) => `Salvare prima le modifiche a «${name}»?`,
     unsavedKept: (place: string) => `Se non salvi, questa versione resta in questo browser, in ${place}.`,
     unsavedLost: 'Se non salvi, le modifiche andranno perse.',

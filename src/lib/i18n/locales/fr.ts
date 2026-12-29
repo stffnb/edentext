@@ -2715,6 +2715,8 @@ const fr: Messages = {
     resetZoom: 'Rétablir à 100 %',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Insérer le contenu partagé dans « ${name} » ?`,
+    shareFailed: 'Le contenu partagé n’a pas été reçu. S’il dépasse 100 Mo, enregistrez-le dans un fichier, puis ouvrez ce fichier.',
     unsavedQuestion: (name: string) => `Enregistrer d’abord les modifications de « ${name} » ?`,
     unsavedKept: (place: string) => `Sans enregistrement, cette version reste dans ce navigateur, sous ${place}.`,
     unsavedLost: 'Sans enregistrement, vos modifications seront perdues.',

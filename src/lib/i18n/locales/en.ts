@@ -2725,6 +2725,8 @@ const en = {
     resetZoom: 'Reset to 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Insert the shared content into “${name}”?`,
+    shareFailed: 'The shared content did not arrive. If it is larger than 100 MB, save it as a file and open that.',
     unsavedQuestion: (name: string) => `Save the changes to “${name}” first?`,
     unsavedKept: (place: string) => `If you don't save, this version stays in this browser under ${place}.`,
     unsavedLost: 'If you don\'t save, your changes are lost.',

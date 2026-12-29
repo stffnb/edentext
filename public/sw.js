@@ -6,6 +6,12 @@ const CACHE = 'edentext-v4';
 // The entry document under one key, whichever path asked for it. Relative, so it
 // resolves against this script's own directory — the app root under any base path.
 const SHELL = './';
+// What other apps share with the installed one waits here for the page that takes it
+// (src/lib/import/shareTarget.ts). Any site can post it, so its size and number are limited.
+const SHARES = 'edentext-share';
+const SHARE_BYTES = 100 * 1024 * 1024;
+const SHARE_FILES = 20;
+const SHARES_WAITING = 3;
 
 // The build's asset names carry a content hash, and the entry document is the only
 // place they are written down — so reading them out of it precaches the shell with no
@@ -33,7 +39,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARES).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -104,8 +110,39 @@ async function pageFrom(event) {
   }
 }
 
+// The manifest's `share_target` posts a form here. It is kept, and the app opens to take it,
+// which works offline and leaves no form a reload would send again.
+async function shareFrom({ request }) {
+  const root = new URL(SHELL, self.location).href;
+  let id = 'failed';
+  try {
+    const kept = new FormData();
+    let size = 0;
+    for (const [name, value] of await request.formData()) {
+      if (typeof value === 'string' ? !['title', 'text', 'url'].includes(name) : name !== 'files') continue;
+      size += typeof value === 'string' ? value.length : value.size;
+      if (typeof value === 'string') kept.append(name, value);
+      else kept.append(name, value, value.name);
+    }
+    if (!size) id = '';
+    else if (size <= SHARE_BYTES && kept.getAll('files').length <= SHARE_FILES) {
+      const cache = await caches.open(SHARES);
+      const waiting = await cache.keys();
+      for (const key of waiting.slice(0, Math.max(0, waiting.length - SHARES_WAITING + 1))) await cache.delete(key);
+      const name = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      await cache.put(`${root}share-target/${name}`, new Response(kept));
+      id = name;
+    }
+  } catch { /* the app says that it failed */ }
+  // A page that moves on, not a redirect: Chromium follows one past the worker, to a network
+  // that may not be there.
+  return new Response(`<!doctype html><meta name="color-scheme" content="light dark"><title>EdenText</title><meta http-equiv="refresh" content="0;url=${root}${id && `?share=${id}`}">`,
+    { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  if (request.method === 'POST' && request.mode === 'navigate' && request.url === new URL('./share-target', self.location).href) return event.respondWith(shareFrom(event));
   if (request.method !== 'GET') return;
   // A request that asks to revalidate (embed.config.json) means it: no cached answer.
   if (['no-cache', 'no-store', 'reload'].includes(request.cache)) return;

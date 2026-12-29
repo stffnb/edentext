@@ -97,4 +97,4 @@ Read `docs/architecture/import.md` before changing parsing, style resolution, de
 suppression, image conversion, headers/footers, or format-specific edge cases. Read the
 focused architecture document for tables, frames, formulas, formatting, notes, or encryption.
 
-Exercise `npm test` for importer changes; use `npm run test:lo` for format I/O changes.
+Exercise `npm test` for importer changes; use `npm run test:lo` for format I/O changes. **Shared files** (`shareTarget.ts`): what another app shares with the installed one comes through the service worker and opens as any file; a type `openAccept` gains also goes into the manifest's `share_target` (`docs/architecture/share-target.md`).

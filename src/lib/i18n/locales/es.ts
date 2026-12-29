@@ -2707,6 +2707,8 @@ const es: Messages = {
     resetZoom: 'Volver al 100 %',
   },
   dialogs: {
+    shareQuestion: (name: string) => `¿Insertar el contenido compartido en «${name}»?`,
+    shareFailed: 'El contenido compartido no ha llegado. Si ocupa más de 100 MB, guárdelo como archivo y ábralo.',
     unsavedQuestion: (name: string) => `¿Guardar primero los cambios de «${name}»?`,
     unsavedKept: (place: string) => `Si no guardas, esta versión se queda en este navegador, en ${place}.`,
     unsavedLost: 'Si no guardas, se perderán los cambios.',

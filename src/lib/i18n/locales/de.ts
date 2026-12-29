@@ -2712,6 +2712,8 @@ const de: Messages = {
     resetZoom: 'Auf 100 % zurücksetzen',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Geteilte Inhalte in „${name}“ einfügen?`,
+    shareFailed: 'Die geteilten Inhalte sind nicht angekommen. Sind sie größer als 100 MB, bitte als Datei speichern und diese öffnen.',
     unsavedQuestion: (name: string) => `Änderungen an „${name}“ zuerst speichern?`,
     unsavedKept: (place: string) => `Ohne Speichern bleibt diese Fassung in diesem Browser unter ${place} erhalten.`,
     unsavedLost: 'Ohne Speichern gehen die Änderungen verloren.',

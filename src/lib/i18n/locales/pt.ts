@@ -2705,6 +2705,8 @@ const pt: Messages = {
     resetZoom: 'Repor a 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `Inserir o conteúdo partilhado em «${name}»?`,
+    shareFailed: 'O conteúdo partilhado não chegou. Se tiver mais de 100 MB, guarde-o como ficheiro e abra esse ficheiro.',
     unsavedQuestion: (name: string) => `Guardar primeiro as alterações a «${name}»?`,
     unsavedKept: (place: string) => `Se não guardar, esta versão fica neste navegador, em ${place}.`,
     unsavedLost: 'Se não guardar, as alterações perdem-se.',

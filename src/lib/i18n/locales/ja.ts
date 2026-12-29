@@ -2708,6 +2708,8 @@ const ja: Messages = {
     resetZoom: '100% に戻す',
   },
   dialogs: {
+    shareQuestion: (name: string) => `共有された内容を「${name}」に挿入しますか？`,
+    shareFailed: '共有された内容を受け取れませんでした。100 MB を超える場合は、ファイルとして保存してから開いてください。',
     unsavedQuestion: (name: string) => `先に「${name}」の変更を保存しますか？`,
     unsavedKept: (place: string) => `保存しない場合も、この版はこのブラウザーの ${place} に残ります。`,
     unsavedLost: '保存しない場合、変更は失われます。',

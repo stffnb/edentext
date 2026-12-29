@@ -2716,6 +2716,8 @@ const fa: Messages = {
     resetZoom: 'بازنشانی به 100%',
   },
   dialogs: {
+    shareQuestion: (name: string) => `محتوای هم‌رسانی‌شده در «${name}» درج شود؟`,
+    shareFailed: 'محتوای هم‌رسانی‌شده دریافت نشد. اگر حجم آن بیش از ۱۰۰ مگابایت است، آن را به‌صورت پرونده ذخیره و سپس باز کنید.',
     unsavedQuestion: (name: string) => `تغییرات «${name}» ذخیره شود؟`,
     unsavedKept: (place: string) => `اگر ذخیره نکنید، این نسخه در این مرورگر در ${place} می‌ماند.`,
     unsavedLost: 'اگر ذخیره نکنید، تغییرات از دست می‌روند.',

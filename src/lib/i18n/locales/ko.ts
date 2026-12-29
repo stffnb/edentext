@@ -2708,6 +2708,8 @@ const ko: Messages = {
     resetZoom: '100%로 되돌리기',
   },
   dialogs: {
+    shareQuestion: (name: string) => `공유된 내용을 “${name}”에 삽입할까요?`,
+    shareFailed: '공유된 내용을 받지 못했습니다. 100MB보다 크면 파일로 저장한 다음 여세요.',
     unsavedQuestion: (name: string) => `먼저 “${name}”의 변경 내용을 저장할까요?`,
     unsavedKept: (place: string) => `저장하지 않아도 이 버전은 이 브라우저의 ${place}에 남습니다.`,
     unsavedLost: '저장하지 않으면 변경 내용이 사라집니다.',
