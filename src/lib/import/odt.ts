@@ -1766,8 +1766,8 @@ function odfMarkerStyles(files: Record<string, Uint8Array>): boolean {
   return /ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph"[^>]*>true</.test(xml);
 }
 
-// A paragraph naming no style is in `Standard`, a header's or footer's in that zone's own (probed;
-// ODF leaves it open). A frame's or drawing's takes the family default, a note's its class's.
+// A paragraph naming no style is in `Standard`, a header's or footer's in that zone's own, as
+// LibreOffice reads it (probed). A frame's or drawing's takes the family default, a note's its class's.
 function nameBareParagraphs(doc: Document | null, resolver: StyleResolver): void {
   const named = (name: string) => resolver.namedAncestor(name, 'paragraph') === name;
   if (!doc || !named(DEFAULT_STYLE)) return;
