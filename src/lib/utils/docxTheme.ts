@@ -222,8 +222,9 @@ function effectEntry(el: Element, theme: DocxTheme, shift: (hex: string, el: Ele
 }
 
 /** Notes on every properties element of a part what of it comes from the theme; `shift`
- *  applies a DrawingML colour's modifiers. */
-export function noteThemeLinks(doc: Document, theme: DocxTheme, shift: (hex: string, el: Element, ns: string) => string): void {
+ *  applies a DrawingML colour's modifiers. `linked` false (the theme does not travel with the
+ *  document) only sets the values. */
+export function noteThemeLinks(doc: Document, theme: DocxTheme, shift: (hex: string, el: Element, ns: string) => string, linked = true): void {
   const notes = new Map<Element, string[]>();
   const add = (el: Element, entries: (string | null)[]) => {
     const said = entries.filter((e) => e !== null);
@@ -245,7 +246,7 @@ export function noteThemeLinks(doc: Document, theme: DocxTheme, shift: (hex: str
   for (const name of ['glow', 'shadow', 'textOutline']) {
     for (const el of Array.from(doc.getElementsByTagNameNS(W14, name))) add(el, [effectEntry(el, theme, shift)]);
   }
-  for (const [box, entries] of notes) {
+  if (linked) for (const [box, entries] of notes) {
     const el = doc.createElementNS(W, `w:${THEME_NOTE}`);
     el.setAttributeNS(W, 'w:val', entries.join('+'));
     box.insertBefore(el, box.firstChild);

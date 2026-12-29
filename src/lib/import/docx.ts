@@ -432,10 +432,11 @@ function carryControls(roots: unknown, files: Record<string, Uint8Array>, ctx: C
 
 // The opened file's theme, for the parts read after it.
 let docTheme: DocxTheme | null = null;
+let themeTravels = false;
 
 function parseXml(xml: string): Document {
   const doc = parseImportXml(xml, 'docx');
-  if (docTheme && /[Tt]heme\w*="/.test(xml)) noteThemeLinks(doc, docTheme, shiftColor);
+  if (docTheme && /[Tt]heme\w*="/.test(xml)) noteThemeLinks(doc, docTheme, shiftColor, themeTravels);
   // A symbol (w:sym) reads as the text it shows wherever a run's text does (a field's result,
   // a comment, a note's mark); its font and code stay on the element for the run's mark.
   for (const sym of list(doc.getElementsByTagNameNS(W, 'sym'))) {
@@ -502,6 +503,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   // Read whole, also where it is too large or incomplete to travel with the document.
+  themeTravels = !!ownTheme;
   docTheme = themeWithSettings(themeDoc, docCompatSwitches(files, 15));
   const docDoc = parseXml(strFromU8(docBytes));
   const pageTheme = ownTheme && pageThemeEntry(docDoc);
