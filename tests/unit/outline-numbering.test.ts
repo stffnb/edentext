@@ -314,6 +314,25 @@ describe('chapter numbering', () => {
     expect(await again(bare)).toEqual([['', '1.1', '', '1.2'], ['', '1.1', '', '1.2']]);
   });
 
+  it('keeps the chapters\' levels where Heading 1 has no number, headings stand deeper and an appendix has its own list', async () => {
+    const files = unzipSync(wordDocx([], ['', 'Heading2', 'Heading3']));
+    const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', num = (l: number, id: number) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${id}"/></w:numPr>`;
+    const app = [0, 1].map((l) => `<w:style w:type="paragraph" w:styleId="App${l}"><w:name w:val="App ${l}"/><w:basedOn w:val="Normal"/><w:pPr>${num(l, 2)}<w:outlineLvl w:val="${l}"/></w:pPr></w:style>`).join('');
+    files['word/styles.xml'] = strToU8(strFromU8(files['word/styles.xml']).replace(/<w:numPr><w:ilvl w:val="0"\/>.*?<\/w:numPr>/, '').replace('</w:styles>', `${app}</w:styles>`));
+    const xml = strFromU8(files['word/numbering.xml']), [chapters] = /<w:abstractNum [\s\S]*<\/w:abstractNum>/.exec(xml)!;
+    const appendix = chapters.replace('abstractNumId="0"', 'abstractNumId="1"').replace(/Heading(\d)/g, (_, l) => `App${Number(l) - 1}`).replace('w:val="decimal"', 'w:val="upperLetter"').replace('<w:lvlText', '<w:pStyle w:val="App0"/><w:lvlText');
+    files['word/numbering.xml'] = strToU8(xml.replace(chapters, chapters + appendix).replace('</w:numbering>', '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>'));
+    const body = [['Heading1'], ['Heading2'], ['Heading2'], ['Heading1'], ['Heading2'], ['Heading2', num(5, 1)], ['Heading1', num(5, 1)], ['Heading2'], ['App0'], ['App1'], ['App0']];
+    files['word/document.xml'] = strToU8(`<w:document ${w}><w:body>${body.map(([id, own]) => `<w:p><w:pPr><w:pStyle w:val="${id}"/>${own ?? ''}</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`).join('')}</w:body></w:document>`);
+    const labels = ['', '1.1', '1.2', '', '1.3', '1.3.1.1.1.1', '1.3.1.1.1.2', '1.4', 'A', 'A.1', 'B'];
+    const read = importDocx(zipSync(files));
+    const rtf = importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(read.content), { widthCm: 21, heightCm: 29.7, margins: PAGE }, { title: 'T' }, read.styles!)));
+    expect(labelsOf(read.content, read.styles!.outline!)).toEqual(labels);
+    expect([...await again(read), labelsOf(rtf.content, rtf.styles!.outline!)]).toEqual([labels, labels, labels]);
+    // A new Heading 2 counts with the sections, not in the appendix.
+    expect([read, rtf].map((d) => d.styles!.outline!.slice(0, 2).map((l) => l.format))).toEqual([['1', '1'], ['1', '1']]);
+  });
+
   it('names the outline in an ODT style under a heading\'s that numbered chapters wear', async () => {
     const sheet = { ...builtinStyleSheet(), outline: decimalOutline() };
     for (const name of ['Clause', 'Mixed']) sheet.paragraph = { ...sheet.paragraph, [name]: { name, family: 'paragraph', parent: 'Heading 1', para: {}, text: {} } };

@@ -1475,11 +1475,21 @@ class Reader {
     const id = (l: ListRef) => `${l.key}:${l.level}`;
     const listed = this.headings.flatMap(({ level, list }) => (list ? [{ level, list }] : []));
     const picked: (ListRef | undefined)[] = [];
+    // The list most headings stand in at their own depth: where some of a level have no number,
+    // or stand elsewhere in that list, another list's or level's says nothing about the level.
+    const inPlace = new Map<string, number>();
+    for (const { level, list } of listed) if (list.level === level - 1) inPlace.set(list.key, (inPlace.get(list.key) ?? 0) + 1);
+    const main = [...inPlace].sort((a, b) => b[1] - a[1])[0]?.[0];
+    let passed = false;
     for (let i = 0; i < 9; i++) {
       const tally = new Map<string, { list: ListRef; n: number }>();
       for (const { level, list } of listed) if (level === i + 1) tally.set(id(list), { list, n: (tally.get(id(list))?.n ?? 0) + 1 });
       const by = [...tally.values()].sort((a, b) => b.n - a.n), above = picked.findLast((p) => p);
-      picked.push((by.find((t) => t.list.key === above?.key) ?? by[0])?.list);
+      const plain = this.headings.some((h) => h.level === i + 1 && !h.list), key: string | undefined = above?.key ?? (plain || passed ? main : undefined);
+      const list: ListRef | undefined = (by.find((t) => t.list.key === key) ?? by[0])?.list;
+      const stray: boolean = !!list && (list.key === main ? list.level !== i : plain && !above);
+      passed ||= stray;
+      picked.push(stray ? undefined : list);
     }
     for (const { list } of listed) {
       if (!picked[list.level] && !picked.some((p) => p && id(p) === id(list)) && picked.some((p) => p?.key === list.key)) picked[list.level] = list;
