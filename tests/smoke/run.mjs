@@ -280,11 +280,11 @@ try {
     `a new comment grows in the margin with no dialog (${rows}→${grown}px${held.length ? ': ' + held.join(', ') : ''})`);
   await page.keyboard.press(`${MOD}+Enter`);
   await settle();
-  const added = await page.evaluate(() => ({
-    open: !!document.querySelector('.balloon textarea'),
+  const added = await page.evaluate((sel) => ({
+    open: !!document.querySelector(sel),
     body: [...document.querySelectorAll('.balloon .body')].some((b) => b.textContent.startsWith('line one\nline two')),
     marked: document.querySelector('.tiptap .pm-comment')?.closest('.tiptap')?.textContent.includes('Absatz 5.'),
-  }));
+  }), composer);
   check(!added.open && added.body && added.marked, 'the added comment keeps its lines and its text');
 
   await selectWord('Absatz 6.');
@@ -294,8 +294,8 @@ try {
   await page.keyboard.type('never mind');
   await page.keyboard.press('Escape');
   await settle();
-  check(await page.evaluate(() => !document.querySelector('.balloon textarea')
-    && ![...document.querySelectorAll('.tiptap .pm-comment')].some((c) => c.textContent === 'Absatz 6.')),
+  check(await page.evaluate((sel) => !document.querySelector(sel)
+    && ![...document.querySelectorAll('.tiptap .pm-comment')].some((c) => c.textContent === 'Absatz 6.'), composer),
   'a cancelled comment leaves nothing behind');
 
   // An installation's templates (edentext.config.json): its files on another origin with
