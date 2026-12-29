@@ -140,6 +140,22 @@ export function holdScrollAnchor(view: EditorView | null | undefined): void {
   if (t) schedule(t);
 }
 
+/** The first line in view and its height in the scroller; null at the top of the paper. */
+export function readerPlace(view: EditorView): { pos: number; top: number } | null {
+  const t = trackers.get(view);
+  if (!t) return null;
+  record(t);
+  return t.anchor && t.anchor.pos !== null ? { pos: t.anchor.pos, top: t.anchor.top } : null;
+}
+
+/** Scrolls so that place is shown again; held there while the pages are laid out. */
+export function toReaderPlace(view: EditorView, { pos, top }: { pos: number; top: number }): void {
+  const t = trackers.get(view), sc = scrollerOf(view);
+  if (!t || !sc) return;
+  sc.scrollTop += coordsAt(view, pos, 1).top - sc.getBoundingClientRect().top - top;
+  record(t);
+}
+
 export const ScrollAnchor = Extension.create({
   name: 'scrollAnchor',
 

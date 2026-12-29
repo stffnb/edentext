@@ -398,8 +398,8 @@ export function storedDocument(id: string): { doc: Json; styles: unknown } | nul
   return { doc, styles };
 }
 
-/** Not a copy's: a broken or half-loaded text, what the storage refused, a comment still being written, and the file, which stays with the one bound to it. */
-export const NOT_COPIED = new Set(['edentext-doc-loading', 'edentext-doc-broken', BEHIND, 'edentext-doc-file', 'edentext-comment-drafts']);
+/** Not a copy's: a broken or half-loaded text, what the storage refused, a comment still being written, the reader's place, and the file, which stays with the one bound to it. */
+export const NOT_COPIED = new Set(['edentext-doc-loading', 'edentext-doc-broken', BEHIND, 'edentext-doc-file', 'edentext-comment-drafts', 'edentext-caret']);
 
 /** This tab's document as stored, by the names `docKey` has resolved. */
 export function documentEntries(): [string, string][] {

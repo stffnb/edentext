@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { devices } from 'playwright-core';
 import { checker, collectErrors, openApp, previewServer } from '../browser.mjs';
-import { hide, lines, openPhone, phoneOf, ready, setDoc } from './phone.mjs';
+import { hide, killAndRestore, lines, openPhone, phoneOf, ready, setDoc } from './phone.mjs';
 
 /** Makes the pages of `context` the installed app's windows. */
 export const asInstalled = (context) => context.addInitScript(() => {
@@ -42,6 +42,27 @@ async function reopens(browser, port, check, pageErrors) {
     page = await tab();
     check(await text(page) === 'Letter in the app and more' && !page.dialogs.length, `phone app: ended in the background, it starts on its document (${await text(page)}; asked ${page.dialogs.length})`);
     check(!(await page.locator('aside.resume').count()), 'phone app: and offers no other');
+
+    // Where the reader was, the caret elsewhere, with no keyboard, and the same after the layout.
+    await setDoc(page, Array.from({ length: 200 }, (_, i) => `<p>Line ${i} of a long letter</p>`).join(''), 2200);
+    const first = () => page.evaluate(() => {
+      const sc = document.querySelector('.editor'), top = sc.getBoundingClientRect().top + 2;
+      const p = [...document.querySelectorAll('.tiptap-host .tiptap p')].find((p) => p.getBoundingClientRect().top >= top);
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      return { line: p?.textContent, y: Math.round(p?.getBoundingClientRect().top - top), caret: editor.state.selection.head, focus: editor.isFocused };
+    });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap p')][120].scrollIntoView({ block: 'start' }));
+    await page.waitForTimeout(400);
+    for (const how of ['app', 'tab']) {
+      const was = await first();
+      if (how === 'app') { await end(); page = await tab(); } else { await hide(page); await killAndRestore(page); }
+      const seen = [await first()];
+      for (let i = 0; i < 12; i++) { await page.waitForTimeout(150); seen.push(await first()); }
+      check(/Line 1[12]\d/.test(was.line) && seen.every((s) => s.line === was.line && Math.abs(s.y - was.y) <= 2 && s.caret === was.caret && !s.focus),
+        `phone app: ${how === 'app' ? 'it' : 'a tab the system ended'} opens where one was reading (${JSON.stringify([was, seen[0], seen.at(-1)])})`);
+    }
+    await write('Letter in the app and more');
 
     const second = await tab();
     check(await text(second) === '', `phone app: a second window leaves the document to the first (${await text(second)})`);
@@ -136,6 +157,24 @@ async function goesBack(browser, port, check, pageErrors) {
     check(!(await has('.hf-active .tiptap')) && (await page.locator('.hf-zone.hf-header').first().innerText()).includes('Head'), 'phone back: the header is left, its text kept');
     await home('the header');
 
+    // Modes that end by Escape end by Back too.
+    const modes = {
+      'focus mode': ['.focus-exit', () => document.querySelector('.ribbon [data-cmd="focusMode"]').click()],
+      cropping: ['.image-cropping', () => { const { editor } = document.querySelector('.tiptap-host .tiptap'); editor.commands.setContent(`<p>x</p><img src="${document.createElement('canvas').toDataURL()}">`); let at = 0; editor.state.doc.descendants((n, p) => { if (n.type.name === 'image') at = p; }); editor.chain().setNodeSelection(at).toggleCropMode().run(); }],
+      'drawing a table': ['.shape-draw-hint', () => document.querySelector('[data-cmd="drawTable"]').click()],
+      'drawing a shape': ['.shape-draw-hint', () => document.querySelector('.shape-tile').click()],
+    };
+    for (const [what, [sel, start]] of Object.entries(modes)) {
+      if (what === 'focus mode') await page.locator('.ribbon-tab', { hasText: /^View$/ }).first().tap();
+      if (what.startsWith('drawing')) { await page.locator('.ribbon-tab', { hasText: /^Insert$/ }).first().tap(); await page.locator(what.endsWith('table') ? '.ribbon [data-cmd="table"] button' : '.ribbon .shape-btn').first().tap(); await wait(400); }
+      await page.evaluate(start);
+      await wait(400);
+      const on = await has(sel);
+      await back();
+      check(on === 1 && !(await has(sel)) && page.url() === url, `phone back: ${what} (${on}, ${page.url()})`);
+      await home(what);
+    }
+
     // A dialog that holds against Escape holds against Back, which then asks again.
     await file();
     await page.locator('.ribbon-menu [data-cmd="saveAs"]').tap();
@@ -157,24 +196,6 @@ async function goesBack(browser, port, check, pageErrors) {
     await page.evaluate((u) => history.replaceState(history.state, '', u), url);
 
     await file();
-    // Modes that end by Escape end by Back too.
-    const modes = {
-      'focus mode': ['.focus-exit', () => document.querySelector('.ribbon [data-cmd="focusMode"]').click()],
-      cropping: ['.image-cropping', () => { const { editor } = document.querySelector('.tiptap-host .tiptap'); editor.commands.setContent(`<p>x</p><img src="${document.createElement('canvas').toDataURL()}">`); let at = 0; editor.state.doc.descendants((n, p) => { if (n.type.name === 'image') at = p; }); editor.chain().setNodeSelection(at).toggleCropMode().run(); }],
-      'drawing a table': ['.shape-draw-hint', () => document.querySelector('[data-cmd="drawTable"]').click()],
-      'drawing a shape': ['.shape-draw-hint', () => document.querySelector('.shape-tile').click()],
-    };
-    for (const [what, [sel, start]] of Object.entries(modes)) {
-      if (what === 'focus mode') await page.locator('.ribbon-tab', { hasText: /^View$/ }).first().tap();
-      if (what.startsWith('drawing')) { await page.locator('.ribbon-tab', { hasText: /^Insert$/ }).first().tap(); await page.locator(what.endsWith('table') ? '.ribbon [data-cmd="table"] button' : '.ribbon .shape-btn').first().tap(); await wait(400); }
-      await page.evaluate(start);
-      await wait(400);
-      const on = await has(sel);
-      await back();
-      check(on === 1 && !(await has(sel)) && page.url() === url, `phone back: ${what} (${on}, ${page.url()})`);
-      await home(what);
-    }
-
     await page.reload({ waitUntil: 'load' });
     await ready(page);
     await wait(800);
@@ -265,6 +286,7 @@ async function shared(browser, port, check, pageErrors) {
     await answer(page, 'discard');
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').textContent === 'Mine').catch(() => {});
     check(await text(page) === 'Mine', `share: the document opens (${await text(page)})`);
+    check(await page.getByText('Only “\u2068Shared letter.docx\u2069” was opened').or(page.getByText('Only “Shared letter.docx” was opened')).count() === 1, 'share: of several documents it says which one opened');
 
     // The app is started by it, without a network: a new document, the last one stays as it is.
     process.kill(-server.pid);
@@ -286,7 +308,6 @@ async function shared(browser, port, check, pageErrors) {
 
     await share(page, site, port, { files: [{ name: 'broken.docx', mimeType: docx.mimeType, buffer: Buffer.from('PK\x03\x04 broken') }] });
     await page.waitForTimeout(800);
-    check(await page.getByText('Only “\u2068Shared letter.docx\u2069” was opened').or(page.getByText('Only “Shared letter.docx” was opened')).count() === 1, 'share: of several documents it says which one opened');
     check(page.said.length === 1 && await text(page) === 'Second', `share: a broken file is told and changes nothing (${JSON.stringify(page.said)}, ${await text(page)})`);
     page.said.length = 0;
     await share(page, site, port, { files: Array.from({ length: 21 }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: PNG })) });

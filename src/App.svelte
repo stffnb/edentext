@@ -19,7 +19,8 @@
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
   import { viewModeIcon, viewModeLabel, viewModeTitle } from './lib/components/ribbon/viewModes';
-  import { PHONE_VIEW, isTouchApp } from './lib/utils/phone';
+  import { PHONE_VIEW } from './lib/utils/phone';
+  import { backToPlace, keepPlace, keptCaret } from './lib/editor/lastPlace';
   import { backCloses, startBackButton } from './lib/utils/backButton.svelte';
   import { coverPanes, panesCover } from './lib/components/paneCover.svelte';
   import { EDIT_REFUSED_EVENT, editsHeld, reading, refusesEdit, setViewOnly } from './lib/collab/reading.svelte';
@@ -2176,10 +2177,10 @@
   ];
   const paneCovers = $derived(panesCover() && (draftInPane || dockedPanes.some(([open]) => open())));
   // Header and footer editing first, so a menu opened in it is closed before it.
-  backCloses(() => !!hfActive, () => (hfActive = null));
   backCloses(() => focusMode, () => (focusMode = false));
   const cropper = $derived(tick >= 0 && activeEditor ? activeEditor as Editor : null);
   backCloses(() => !!cropper && isCropping(cropper.state), () => cropper?.commands.toggleCropMode());
+  backCloses(() => !!hfActive, () => (hfActive = null));
   backCloses(() => findOpen, closeFind);
   backCloses(() => paneCovers, closeCoverPanes);
   backCloses(() => openMenu() !== null, closeMenu);
@@ -2284,12 +2285,12 @@
     };
   });
 
-  async function openDropped(files: File[]) {
   // Of several files that came at once, one opens: the notice says which.
   function tellOthers(opened: string) {
     lossNotice = [t().dialogs.onlyOneOpened(isolated(opened)), lossNotice].filter(Boolean).join(' ');
   }
 
+  async function openDropped(files: File[]) {
     const doc = files.find(isDocumentFile);
     if (doc && !embedded) {
       try {
@@ -2375,17 +2376,18 @@
     }
     if (!editor) return;
     // The share reloaded the page: back to where the caret was, else to the end.
-    const { doc } = editor.state, caret = Number(tabPrefs.getItem(docKey(CARET_KEY)) ?? NaN);
-    editor.commands.focus(caret <= doc.content.size ? caret : 'end');
+    editor.commands.focus(keptCaret(editor.state.doc.content.size) ?? 'end');
     if (shared.text) editor.view.pasteText(shared.text);
     if ('pictures' in shared) await insertPictureFiles(editor, shared.pictures);
   }
-  const CARET_KEY = 'edentext-caret';
-  onMount(() => {
-    if (!isTouchApp()) return;
-    const keep = () => { if (editor) tabPrefs.setItem(docKey(CARET_KEY), String(editor.state.selection.head)); };
-    window.addEventListener('pagehide', keep);
-    return () => window.removeEventListener('pagehide', keep);
+  onMount(() => keepPlace(() => editor?.view));
+  // Once per page, as its stored document stands.
+  let placed = false;
+  $effect(() => {
+    if (!editor || placed) return;
+    placed = true;
+    const { view } = editor;
+    untrack(() => backToPlace(view));
   });
 
   async function handleOpen() {
