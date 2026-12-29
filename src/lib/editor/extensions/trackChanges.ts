@@ -269,6 +269,10 @@ const tableLine = (node: PMNode): 'row' | 'column' | null => {
   return role === 'row' ? 'row' : role === 'cell' || role === 'header_cell' ? 'column' : null;
 };
 
+// What a change's card quotes of a run: its text, or what a field in it shows.
+const textOf = (node: PMNode, pos: number): string => node.text
+  ?? (node.type.spec.toText as ((p: { node: PMNode; pos: number }) => string) | undefined)?.({ node, pos }) ?? '';
+
 // Every recorded change in document order, adjacent runs of one change merged, across a
 // paragraph mark of it too. Text one author inserted and another struck through is in
 // both: the insertion and its deletion.
@@ -316,7 +320,7 @@ function collectRevisions(doc: PMNode): Revision[] {
         if (span?.[1] === pos) span[1] = pos + node.nodeSize;
         else prev.spans.push([pos, pos + node.nodeSize]);
         prev.to = pos + node.nodeSize;
-        prev.text += node.text ?? '';
+        prev.text += textOf(node, pos);
         continue;
       }
       out.push(last[kind] = {
@@ -324,7 +328,7 @@ function collectRevisions(doc: PMNode): Revision[] {
         id: String(mark.attrs.id ?? ''),
         author: String(mark.attrs.author ?? ''),
         date: String(mark.attrs.date ?? ''),
-        from: pos, to: pos + node.nodeSize, text: node.text ?? '',
+        from: pos, to: pos + node.nodeSize, text: textOf(node, pos),
         spans: [[pos, pos + node.nodeSize]], marks: [],
         ...(mark.attrs.moveId ? { moveId: String(mark.attrs.moveId) } : {}),
         ...(mark.attrs.comment ? { comment: String(mark.attrs.comment) } : {}),

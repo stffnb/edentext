@@ -125,6 +125,15 @@ describe('comparing two documents', () => {
     }
   });
 
+  it('quotes a field that is all a change holds', () => {
+    const e = open('<p>Date</p>');
+    const { tr } = e.state, other = open('<p>Date</p>');
+    other.commands.insertContentAt(5, { type: 'dateTimeField', attrs: { kind: 'date', format: 'mdy_long', fixed: true, value: '2026-12-29T21:17:10' } });
+    recordDifferences(tr, e.schema.nodeFromJSON(other.getJSON()), 'Ann', true);
+    e.view.dispatch(tr);
+    expect(revisions(e.state.doc).map((r) => r.text)).toEqual(['December 29, 2026']);
+  });
+
   it('compares the notes\' text, paired in order, whatever the files number them', () => {
     const doc = (a: string, id: string) => ({ type: 'doc', content: [
       { type: 'paragraph', content: [{ type: 'text', text: 'body' }, { type: 'noteRef', attrs: { id, kind: 'footnote' } }] },
