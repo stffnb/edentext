@@ -436,3 +436,61 @@ describe('a group of frames', () => {
     }
   });
 });
+
+// Kinds of drawing the editor has no model for: what they hold must still open and be saved.
+describe('a drawing of another kind', () => {
+  const text = (n: N): string => n?.text ?? (n?.content ?? []).map(text).join('|');
+  const saves = async (doc: N) => [importDocx(await buildDocx(doc)).content, importOdt(await buildOdt(doc)).content];
+  const FRAME = 'draw:style-name="gr1" text:anchor-type="paragraph" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="4cm"';
+
+  it.each([
+    ['circle', ''], ['ellipse', 'draw:kind="section" draw:start-angle="0" draw:end-angle="90"'], ['caption', ''],
+    ['polygon', 'svg:viewBox="0 0 10 10" draw:points="0,0 10,0 5,10"'],
+    ['connector', 'svg:viewBox="0 0 10 10" svg:d="M0 0H5V10H10"'],
+  ])('keeps the text of an ODF %s', async (name, own) => {
+    const doc = importOdt(odt(`<text:p>x<draw:${name} ${FRAME} ${own}><text:p>inside</text:p></draw:${name}></text:p>`)).content as N;
+    for (const d of [doc, ...await saves(doc)]) expect(text(d)).toContain('inside');
+  });
+
+  it('draws the part of an ellipse draw:kind names', () => {
+    const path = (own: string) => shape(importOdt(odt(`<text:p>x<draw:ellipse ${FRAME} ${own}/></text:p>`))).attrs.shapePath;
+    expect(path('draw:kind="section" draw:start-angle="0" draw:end-angle="90"')).toMatch(/^M 100 50 C .* 50 0 L 50 50 Z$/);
+    expect(path('draw:kind="full"')).toBeFalsy();
+  });
+
+  const OFFICE = 'http://schemas.microsoft.com/office';
+  const DML = 'http://schemas.openxmlformats.org/drawingml/2006';
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  const xfrm = (x: number) => `<a:xfrm><a:off x="${x}" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm>`;
+  const box = (t: string, x: number, more = '') => `<wps:wsp><wps:cNvSpPr/><wps:spPr>${xfrm(x)}<a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>${t}</w:t></w:r></w:p>${more}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>`;
+  const pic = `<pic:pic><pic:blipFill><a:blip r:embed="rP"/></pic:blipFill><pic:spPr>${xfrm(1905000)}</pic:spPr></pic:pic>`;
+  const drawing = (inner: string, uri = 'x') => `<w:drawing><wp:inline><wp:extent cx="2857500" cy="952500"/><a:graphic><a:graphicData uri="${uri}">${inner}</a:graphicData></a:graphic></wp:inline></w:drawing>`;
+  const beside = (inner: string, fallback: string) => `<mc:AlternateContent><mc:Choice Requires="x">${inner}</mc:Choice><mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
+  const group = (inner: string) => `<wpg:wgp><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/><a:chOff x="0" y="0"/><a:chExt cx="1905000" cy="952500"/></a:xfrm></wpg:grpSpPr>${inner}</wpg:wgp>`;
+  const word = (run: string) => importDocx(zipSync({
+    'word/document.xml': strToU8(`<w:document xmlns:w="${W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="${DML}/wordprocessingDrawing" xmlns:a="${DML}/main" xmlns:pic="${DML}/picture" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="${OFFICE}/word/2010/wordprocessingShape" xmlns:wpg="${OFFICE}/word/2010/wordprocessingGroup" xmlns:wpc="${OFFICE}/word/2010/wordprocessingCanvas" xmlns:w14="${OFFICE}/word/2010/wordml" xmlns:cx="${OFFICE}/drawing/2014/chartex"><w:body><w:p><w:r>${run}</w:r></w:p></w:body></w:document>`),
+    'word/_rels/document.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rP" Type="x/image" Target="media/i.png"/><Relationship Id="rX" Type="x/chartEx" Target="charts/chartEx1.xml"/></Relationships>'),
+    'word/media/i.png': PNG, 'word/charts/chartEx1.xml': strToU8('<cx:chartSpace xmlns:cx="x"/>'),
+  })).content as N;
+  const pictures = (n: N): N[] => (n?.type === 'image' && !/^data:image\/svg/.test(n.attrs.src) ? [n] : []).concat((n?.content ?? []).flatMap(pictures));
+
+  it('opens every member of a Word drawing canvas', async () => {
+    const doc = word(drawing(`<wpc:wpc><wpc:bg/>${box('one', 0)}${group(box('two', 952500))}${beside('<w14:contentPart/>', pic)}</wpc:wpc>`));
+    expect(shapes({ content: doc }).map((s) => s.attrs.wrapOffset)).toEqual([0, 2.646]);
+    for (const d of [doc, ...await saves(doc)]) {
+      expect(text(d)).toMatch(/one.*two/);
+      expect(pictures(d).filter((p) => p.attrs.width === 100)).toHaveLength(1);
+    }
+  });
+
+  it("keeps a text box whose text holds a group", () => {
+    const doc = word(drawing(box('outer', 0, `<w:p><w:r>${drawing(group(box('inner', 0)))}</w:r></w:p>`)));
+    expect(text(doc)).toMatch(/outer.*inner/);
+  });
+
+  it.each([['ink', '<w14:contentPart/>'], ['a chart of Office 2016', '<cx:chart r:id="rX"/>']])('shows the picture Word saves beside %s', async (_, inner) => {
+    const doc = word(beside(drawing(inner), drawing(pic)));
+    for (const d of [doc, ...await saves(doc)]) expect(pictures(d)).toHaveLength(1);
+    expect(Object.keys(unzipSync(new Uint8Array(await buildDocx(doc)))).filter((f) => /chart/i.test(f))).toEqual([]);
+  });
+});

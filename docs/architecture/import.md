@@ -157,6 +157,7 @@ Page-anchored frames are out of flow and require page-relative positioning. Floa
 without free-position support collapse to the nearest supported wrap mode. A chart is an SVG
 picture that keeps the chart's own parts for a save in its format (`charts.md`); one it cannot
 draw is a placeholder under `chartsReplaced` (DOCX) or its replacement picture (ODT).
+Ink, a 3D model and Office 2016's charts (`cx:chart`) are the picture Word saves in their `mc:Fallback`.
 Unknown hyperlinks flatten only with warnings.
 A `w:altChunk` (an HTML, RTF or DOCX part standing in for its content) is not read, in body,
 cell, zone or note, and reported as `embeddedPartsRemoved`.

@@ -77,7 +77,7 @@ Nested groups flatten into one level (both word processors keep them; the gain i
   the line or wrapping text leaves a clear picture holding its box, which the members run
   over (in the line counting from it, `wrapFromCarrier`), so the text does not reflow.
   One undo step each (`closeGroup`). No shortcut: Ctrl+G and Ctrl+Shift+G are taken.
-- **Import.** `convertDrawGroup` (ODT), `convertGroup` (DOCX `wpg:wgp`, `groupLeaves`) and
+- **Import.** `convertDrawGroup` (ODT), `convertGroup` (DOCX `wpg:wgp` and the drawing canvas `wpc:wpc`, `groupLeaves`) and
   `convertVmlGroup` emit one group: the group's anchor or style places the union, the
   members their offsets in it. Anything but a picture or a box (a formula) follows the
   group on its own. A group holding a box inside a box opens as its members

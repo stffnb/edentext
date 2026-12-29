@@ -10,7 +10,7 @@ import { readDocxSect } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { carriedSwitches, deepestLevel, headingRange, indexSeparator, indexSwitches, keptSwitches, listedStyles, olderOwnContents } from './docxTocField';
 import { dropMadeUpTocStyles } from './docxTocStyles';
-import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
+import { DocxStyles, fixedLabel, parseRunProps, mergeRunProps, runFill, readNumPr, readSpacing, readTabStops, applyTabs, toggle as onOff, wordFmtChar, wVal, W, R, WP, A, B, WPS, WPG, WPC, MC, VML, O, W10, PKG_REL, IMPORT_NS, type RunProps, type ParaSpacing } from './docxStyles';
 import { cellBorderSide, cellMarginsCm, cellOwnMargins, marginAreas, styleRowFlag, cellVAlign, condAreasFor, condFill, docxBorderAttr, docxBorderLine, docxLookFlags, footAreas, hexColor, shadingFill, vMergeRows, type CellSide, type CondArea, type GridBox } from './docxTableAreas';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { AUTO_COLOR } from '../utils/color';
@@ -83,7 +83,7 @@ import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
 import type { ChartData } from '../utils/chartData';
-import { contentTypeOf, cropKey, asEmbeddedObject, readDocxObject, readOlePart, readDocxDiagram, resolvePart, smartArtSig, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
+import { contentTypeOf, cropKey, asEmbeddedObject, readDocxObject, readOlePart, readDocxDiagram, resolvePart, smartArtSig, DOCX_CHART_URI, DOCX_DIAGRAM_URI, type EmbeddedObject } from '../utils/embeddedObject';
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
@@ -3729,7 +3729,10 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         const drawing = choice?.getElementsByTagNameNS(W, 'drawing')[0];
         const pict = fallback?.getElementsByTagNameNS(W, 'pict')[0];
         if (object(choice)) drawn(object(choice)!, convertObject);
-        else if (drawing) {
+        else if (drawing && !readsDrawing(drawing) && fallback?.getElementsByTagNameNS(W, 'drawing')[0]) {
+          ctx.warnings.add(WARN.objectsAsPictures);
+          drawn(fallback.getElementsByTagNameNS(W, 'drawing')[0], convertDrawing);
+        } else if (drawing) {
           if (object(fallback)) ctx.warnings.add(WARN.objectsAsPictures);
           drawn(drawing, convertDrawing);
         } else if (object(fallback)) drawn(object(fallback)!, convertObject);
@@ -4592,6 +4595,14 @@ function keepLinked(attrs: Record<string, unknown>, ctx: Ctx, ...ids: (string | 
 }
 const blipIds = (blip: Element) => [blip.getAttributeNS(R, 'link'), blip.getAttributeNS(R, 'embed')];
 
+// Whether a drawing is of a kind the editor reads. Ink, a 3D model and the charts of
+// Office 2016 (cx:chart) are not; Word saves a picture of each in the mc:Fallback.
+function readsDrawing(drawing: Element): boolean {
+  const data = Array.from(drawing.getElementsByTagNameNS(A, 'graphicData'))[0];
+  return !data || data.getAttribute('uri') === DOCX_DIAGRAM_URI || Array.from(data.children).some((c) =>
+    [DOCX_CHART_URI, PIC_NS, WPS, WPG, WPC].includes(c.namespaceURI ?? ''));
+}
+
 // A frame's link, DrawingML's a:hlinkClick on its docPr, rides the node as a link mark.
 function convertDrawing(drawing: Element, ctx: Ctx): Node | Node[] | null {
   const node = drawingNode(drawing, ctx);
@@ -4614,10 +4625,11 @@ function drawingNode(drawing: Element, ctx: Ctx): Node | Node[] | null {
   if (!root) return null;
   const anchor = root.localName === 'anchor' ? root : undefined;
   // SmartArt shows as the drawing its file saved beside it, a group of shapes.
-  const diagram = Array.from(root.getElementsByTagNameNS(A, 'graphicData')).find((g) => g.getAttribute('uri') === DOCX_DIAGRAM_URI);
-  if (diagram) return convertSmartArt(diagram, root, anchor, ctx);
-  // A group holds shapes and pictures of its own, so it is read before either.
-  const wgp = root.getElementsByTagNameNS(WPG, 'wgp')[0];
+  // Its own content only: a text box may hold a diagram or a group in its text.
+  const data = nsChild(nsChild(root, A, 'graphic'), A, 'graphicData');
+  if (data?.getAttribute('uri') === DOCX_DIAGRAM_URI) return convertSmartArt(data, root, anchor, ctx);
+  // A group or a drawing canvas holds shapes and pictures of its own, so it is read before either.
+  const wgp = nsChild(data, WPG, 'wgp') ?? nsChild(data, WPC, 'wpc');
   if (wgp) return convertGroup(wgp, root, anchor, ctx);
   // A wordprocessingShape (text box / preset shape) has no blip — convert it first.
   const wsp = root.getElementsByTagNameNS(WPS, 'wsp')[0];
@@ -4923,10 +4935,13 @@ function groupLeaves(group: Element, outerFill: Element | null): GroupLeaf[] {
   const own = Array.from(spPr?.children ?? []).find((c) => c.namespaceURI === A && FILLS.includes(c.localName));
   const fill = own && own.localName !== 'grpFill' ? own : outerFill;
   const out: GroupLeaf[] = [];
-  for (const kid of Array.from(group.children)) {
+  for (const child of Array.from(group.children)) {
+    // Ink in a group or canvas comes beside a picture of it.
+    const fallback = child.namespaceURI === MC ? Array.from(child.children).find((c) => c.localName === 'Fallback') : null;
+    const kid = fallback?.children[0] ?? child;
     let leaves: GroupLeaf[];
-    if (kid.namespaceURI === WPG && kid.localName === 'grpSp') leaves = groupLeaves(kid, fill);
-    else if (kid.localName === 'pic' || (kid.namespaceURI === WPS && kid.localName === 'wsp') || (kid.namespaceURI === WPG && kid.localName === 'graphicFrame')) {
+    if (kid.namespaceURI === WPG && (kid.localName === 'grpSp' || kid.localName === 'wgp')) leaves = groupLeaves(kid, fill);
+    else if (kid.localName === 'pic' || (kid.namespaceURI === WPS && kid.localName === 'wsp') || kid.localName === 'graphicFrame') {
       // A graphic frame (a chart) places itself by its own wpg:xfrm.
       const x = (kid.localName === 'graphicFrame' ? nsChild(kid, WPG, 'xfrm') : kid.getElementsByTagNameNS(A, 'xfrm')[0]) ?? null;
       const at = (name: string, axis: string) => intAttr(nsChild(x, A, name), '', axis) ?? 0;
@@ -4964,11 +4979,12 @@ function placedMember(l: GroupLeaf): Element {
   return el;
 }
 
-// A drawing group (wpg:wgp): each member at the place groupLeaves gives it, in one group node.
+// A drawing group (wpg:wgp) or canvas (wpc:wpc, as large as its frame): each member at the
+// place groupLeaves gives it, in one group node.
 function convertGroup(wgp: Element, root: Element, anchor: Element | undefined, ctx: Ctx): Node[] {
   const xfrm = nsChild(nsChild(wgp, WPG, 'grpSpPr'), A, 'xfrm');
   const origin = (axis: string) => intAttr(nsChild(xfrm, A, 'off'), '', axis) ?? 0;
-  const size = (axis: 'cx' | 'cy') => framePx(emuToPx(intAttr(nsChild(xfrm, A, 'ext'), '', axis) ?? 0));
+  const size = (axis: 'cx' | 'cy') => framePx(emuToPx(intAttr(wgp.localName === 'wpc' ? nsChild(root, WP, 'extent') : nsChild(xfrm, A, 'ext'), '', axis) ?? 0));
   const members: GroupMember[] = [];
   for (const leaf of groupLeaves(wgp, null)) {
     const kid = placedMember(leaf);
@@ -5167,7 +5183,7 @@ function themeAccents(theme: Document | null): string[] {
 
 // <c:chart r:id> → the path of the chart part it names.
 function chartPart(drawing: Element, ctx: Ctx): string | null {
-  const ref = Array.from(drawing.getElementsByTagName('*')).find((e) => e.localName === 'chart' && e.getAttributeNS(R, 'id'));
+  const ref = Array.from(drawing.getElementsByTagNameNS(DOCX_CHART_URI, 'chart')).find((e) => e.getAttributeNS(R, 'id'));
   const rel = ref ? ctx.rels.get(ref.getAttributeNS(R, 'id')!) : undefined;
   return rel && !rel.external ? resolvePart('word/', rel.target) : null;
 }
