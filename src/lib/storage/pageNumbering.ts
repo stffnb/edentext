@@ -10,7 +10,7 @@ import { docKey, docStore } from './docScope';
 // Word keeps both in the section's `w:pgNumType`.
 
 // Files also number pages 01, 02, in letters that repeat (z, aa, bb) and - 1 -, - 2 - (Word's
-// numberInDash); no menu offers them.
+// numberInDash); a menu offers them only where they are in force.
 export type PageNumFormat = NoteNumFormat | LetterSyncFormat | '01, 02, 03, ...' | '-1-';
 export type PageNumbering = { format: PageNumFormat; start: number };
 
@@ -27,8 +27,11 @@ export const asPageNumFormat = (v: unknown): PageNumFormat => (FILE_FORMATS.incl
 /** A page layout's number format; the dashes are its prefix and suffix, as ODF has no such format. */
 export const odfPageNumAttrs = (f: PageNumFormat): string => (f === '-1-' ? 'style:num-format="1" style:num-prefix="- " style:num-suffix=" -"' : odfNumFormatAttrs(f));
 
-/** The menus' entry for a format: letters that repeat past z look like the others there. */
-export const pageFormatEntry = (f: PageNumFormat | null | undefined) => (f === 'aa' ? 'a' : f === 'AA' ? 'A' : f);
+/** The menus' formats: the five, with the one in force where a file brings another. */
+export function pageFormatsFor(own: PageNumFormat | null | undefined): PageNumFormat[] {
+  if (own === 'aa' || own === 'AA') return PAGE_NUM_FORMATS.map((f) => (f === own[0] ? own : f));
+  return !own || PAGE_NUM_FORMATS.includes(own as NoteNumFormat) ? PAGE_NUM_FORMATS : [...PAGE_NUM_FORMATS, own];
+}
 
 // The number a page shows: counted from the nearest section at or above it that
 // restarts numbering, else from the document's start. `starts[0]` is the document's;
