@@ -2,7 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { DOCUMENT_OPENED } from '../editor/extensions/overlay';
 import { clipStoredPictures, copiedWithoutSquares, fetchPictureBlob } from '../editor/paste';
 import { readPicture } from '../utils/pictureData';
@@ -19,17 +19,47 @@ import { ltrIsland } from '../i18n/shortcut';
  * data; a site that withholds its pictures from other pages (CORS) gets a message.
  */
 export async function insertPictureFromUrl(editor: Editor | null): Promise<void> {
-  if (!editor) return;
+  if (!editor || refusesEdit() || !takesPictures(editor)) return;
   const m = t().image;
   const raw = (await askText(m.urlPrompt, '', 'https://…'))?.trim();
   if (!raw) return;
   let url: URL | null = null;
   try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`); } catch { /* reported below */ }
-  const blob = url && /^https?:$/.test(url.protocol) ? await fetchPictureBlob(url.href) : null;
-  const pic = blob && await readPicture(blob);
-  if (!pic) { alert(m.urlFailed); return; }
-  const name = decodeURIComponent(url!.pathname.split('/').pop() ?? '') || url!.hostname;
-  editor.chain().focus().setImage({ src: pic.src, alt: name, ...fitPicture(editor, pic.width, pic.height) }).run();
+  const before = editor.state.selection;
+  const got = await stillThere(editor, (async () => {
+    const blob = url && /^https?:$/.test(url.protocol) ? await fetchPictureBlob(url.href) : null;
+    return { pic: blob && await readPicture(blob) };
+  })());
+  if (!got || !takesPictures(editor)) return;
+  if (!got.pic) { alert(m.urlFailed); return; }
+  putPicture(editor, got.pic, nameInUrl(url!), before);
+}
+
+function nameInUrl(url: URL): string {
+  const last = url.pathname.split('/').pop() ?? '';
+  // A lone % in an address is no escape.
+  try { return decodeURIComponent(last) || url.hostname; } catch { return last; }
+}
+
+/**
+ * What `work` gives, or null where the document it was for is gone by then, another one opened
+ * in its place.
+ */
+export async function stillThere<T>(editor: Editor, work: Promise<T>): Promise<T | null> {
+  let left = false;
+  const watch = ({ transaction }: { transaction: Transaction }) => { left ||= !!transaction.getMeta(DOCUMENT_OPENED); };
+  editor.on('transaction', watch);
+  try {
+    const got = await work;
+    return left || editor.isDestroyed ? null : got;
+  } finally { editor.off('transaction', watch); }
+}
+
+// What was selected since `before` is not replaced: the picture goes after it.
+function putPicture(editor: Editor, pic: { src: string; width: number; height: number }, alt: string, before: Selection): void {
+  const { selection } = editor.state;
+  if (!selection.empty && !selection.eq(before)) editor.commands.setTextSelection(selection.to);
+  editor.chain().focus().setImage({ src: pic.src, alt, ...fitPicture(editor, pic.width, pic.height) }).run();
 }
 
 /** The pictures a drop or a paste holds as files. */
@@ -65,21 +95,14 @@ const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor
 export async function insertPictureFiles(editor: Editor, files: Blob[]): Promise<void> {
   if (!files.length || refusesEdit() || !takesPictures(editor)) return;
   const failed: Blob[] = [];
-  let left = false;
-  const watch = ({ transaction }: { transaction: Transaction }) => { left ||= !!transaction.getMeta(DOCUMENT_OPENED); };
-  editor.on('transaction', watch);
-  try {
-    let replaced = editor.state.selection;
-    for (const file of files) {
-      const pic = await readPicture(file);
-      if (left || !takesPictures(editor)) return;
-      if (!pic) { failed.push(file); continue; }
-      const { selection } = editor.state;
-      if (!selection.empty && !selection.eq(replaced)) editor.commands.setTextSelection(selection.to);
-      editor.chain().focus().setImage({ src: pic.src, alt: file instanceof File ? file.name : '', ...fitPicture(editor, pic.width, pic.height) }).run();
-      replaced = editor.state.selection;
-    }
-  } finally { editor.off('transaction', watch); }
+  let replaced = editor.state.selection;
+  for (const file of files) {
+    const got = await stillThere(editor, readPicture(file).then((pic) => ({ pic })));
+    if (!got || !takesPictures(editor)) return;
+    if (!got.pic) { failed.push(file); continue; }
+    putPicture(editor, got.pic, file instanceof File ? file.name : '', replaced);
+    replaced = editor.state.selection;
+  }
   if (failed.length) tellUnreadable(failed);
 }
 
