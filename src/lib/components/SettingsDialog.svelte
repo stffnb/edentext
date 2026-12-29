@@ -924,6 +924,11 @@
   .choice:hover { background: var(--w-hover); }
   .choice.on { border-color: var(--w-accent-fill); background: var(--w-accent-soft); }
 
+  /* A phone held sideways: the sections scroll. */
+  @media (max-height: 460px) {
+    nav { min-height: 0; overflow-y: auto; }
+    .nav-item { flex: none; }
+  }
   /* A phone: the side bar becomes a row of tabs above the pane. */
   @media (max-width: 600px) {
     .shell { flex-direction: column; }
