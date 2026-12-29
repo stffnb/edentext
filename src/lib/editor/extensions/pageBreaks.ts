@@ -563,6 +563,12 @@ export function pageOfElement(view: EditorView, el: HTMLElement, grid: PageGrid)
   return grid.pageAt(topInEditor(view, el));
 }
 
+// The page the block holding `pos` starts on, in a laid-out view.
+export function pageOfPos(view: EditorView, pos: number): number {
+  const at = view.state.doc.resolve(pos), el = at.depth ? view.nodeDOM(at.before()) : null;
+  return el instanceof HTMLElement ? pageOfElement(view, el, readVerticalMargins(view.dom as HTMLElement).grid) : 1;
+}
+
 // The page each top-level block starts on, or undefined without a page layout (web view,
 // a view not yet painted): what a DOCX save anchors a page's frames by.
 export function blockPages(view: EditorView): number[] | undefined {

@@ -95,10 +95,46 @@ async function numbers(page, check, label) {
   }
 }
 
+/** Web view, read at chapter 4 with the caret at the start: what the count of pages and the dialogs' "Current page" say. */
+async function counts(page, check, label) {
+  await toView(page, 'print');
+  await setDoc(page, DOC, 3);
+  await page.waitForTimeout(1500);
+  await toView(page, 'web');
+  await page.evaluate((b) => {
+    const { editor } = document.querySelector(b);
+    editor.commands.insertContentAt(editor.state.doc.content.size, Array.from({ length: 120 }, () => ({ type: 'paragraph', content: [{ type: 'text', text: 'More' }] })));
+    const all = editor.view.dom.querySelectorAll('h1'), sc = editor.view.dom.closest('.editor');
+    sc.scrollTop += all[all.length - 1].getBoundingClientRect().top - sc.getBoundingClientRect().top - 4;
+  }, BODY);
+  await page.waitForTimeout(300);
+  const top = () => page.evaluate((b) => Math.round(document.querySelector(b).closest('.editor').scrollTop), BODY);
+  const was = await top(), out = {};
+  await page.evaluate(() => document.querySelector('.ribbon-tab-file').click());
+  await page.waitForSelector('.ribbon-menu [data-cmd="docProperties"]');
+  await page.evaluate(() => document.querySelector('.ribbon-menu [data-cmd="docProperties"]').click());
+  await page.waitForTimeout(1500);
+  out.stats = await page.evaluate(() => /Pages\s*(\d+)/.exec(document.querySelector('dialog[open]').textContent)?.[1]);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.querySelector('.ribbon-tab-file').click());
+  await page.waitForSelector('.ribbon-menu [data-cmd="printPreview"]');
+  await page.evaluate(() => document.querySelector('.ribbon-menu [data-cmd="printPreview"]').click());
+  await page.waitForSelector('dialog[open]');
+  await page.waitForTimeout(1500);
+  out.current = await page.evaluate(() => /Current page \((\d+)\)/.exec(document.querySelector('dialog[open]').textContent)?.[1]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  out.moved = Math.abs(await top() - was);
+  await toView(page, 'print');
+  await page.waitForTimeout(1000);
+  out.print = await page.evaluate(() => /of (\d+)/.exec(document.querySelector('.statusbar').textContent)?.[1]);
+  check(out.stats === out.print && out.current === '3' && out.moved < 3, `${label}: the properties count the pages, print knows the page read, the view stays at it (${JSON.stringify(out)})`);
+}
+
 export async function viewNumbers(browser, port, check, pageErrors) {
   if (phoneOf(browser)) {
     const { context, page } = await openPhone(browser, port, pageErrors, 'view numbers: ', null);
-    try { await numbers(page, check, 'phone'); } finally { await context.close(); }
+    try { await counts(page, check, 'phone'); await numbers(page, check, 'phone'); } finally { await context.close(); }
   }
   const context = await browser.newContext({ viewport: { width: 1300, height: 900 }, locale: 'en-US', serviceWorkers: 'block' });
   try {
@@ -107,6 +143,7 @@ export async function viewNumbers(browser, port, check, pageErrors) {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForSelector(BODY);
     await page.waitForFunction(() => !document.getElementById('splash'));
+    await counts(page, check, 'desktop');
     await numbers(page, check, 'desktop');
   } finally { await context.close(); }
 }

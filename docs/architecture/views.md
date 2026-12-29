@@ -19,7 +19,11 @@ Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
   view keeps a pass of its own (below).
 - **Field rounds** (`scheduleFieldRound`) do not run while pageless: an index's page numbers,
   a page-number field and a page cross-reference would read the stale grid, and their cached
-  results are saved. The jobs wait; the first pass with pages runs them.
+  results are saved. The jobs wait; the first pass with pages runs them. An index made or
+  renewed asks for that pass at once (`PAGES_WANTED`): the app lays the pages out for a moment.
+- **Files** (`fileBytes`, `handleExportText`): a document with an index, a reference, a page
+  count, a wrapped picture or a text box (`readsPages`) is laid out as pages before it is read,
+  or its numbers go out empty and its frames with offsets and heights of the view's lines.
 - **`columnsFlow.ts`** cuts no section into page fragments in web or outline view; the cuts it
   made stay as they are (they are joined on export either way). Draft view cuts (below).
 - **Frames**: Picture ▸ Anchor ▸ To page is refused (`setFrameAnchor`), as there is no page to
@@ -27,7 +31,9 @@ Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
 - **PDF and print** lay the pages out first (`withPrintLayout`, `App.svelte`, which also
   turns the formatting marks off), then return to the chosen mode.
   The PDF dialog checks a typed page range against the pages so laid out (`pageCount`),
-  since the last count is stale here.
+  since the last count is stale here. That dialog, the print preview, the properties and the
+  word count lay them out as they open (`countPages`), which also tells the page being read.
+  Every such layout gives the scroller its place back (`backAt`).
 
 What the layers do: `PageSheetLayer`, `PageDecorLayer`, `FoldMarkLayer`, `LineNumberLayer`,
 the table break bands and the page labels are not rendered; the header/footer layer stays

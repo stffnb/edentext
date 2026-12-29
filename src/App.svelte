@@ -41,7 +41,7 @@
   import { repairContent, repairZones } from './lib/import/repairContent';
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
-  import { blockPages, fieldsDue, getPageBreakDebug, isLayingOut, isPaginating, PAGES_WANTED } from './lib/editor/extensions/pageBreaks';
+  import { blockPages, fieldsDue, getPageBreakDebug, isLayingOut, isPaginating, pageOfPos, PAGES_WANTED } from './lib/editor/extensions/pageBreaks';
   import { RECORDING, UNRECORDED, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
@@ -575,7 +575,7 @@
   // The property whose input File ▸ Properties focuses; a notice after inserting an empty field.
   let docPropsFocus = $state<string | null>(null);
   let fieldNotice = $state<{ message: string; kind: string } | null>(null);
-  function openDocProps(focus: string | null) { if (editsHeld()) return; docPropsFocus = focus; docPropsOpen = true; }
+  function openDocProps(focus: string | null) { if (editsHeld()) return; docPropsFocus = focus; docPropsOpen = true; void countPages(); }
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
@@ -1390,6 +1390,15 @@
     const doc = editor!.state.doc;
     return squareless((view.hideDeletions || view.hideInsertions ? settledDoc(doc, view.hideDeletions) : doc).toJSON() as TiptapNode);
   }
+  const bodyScroller = () => editor?.view.dom.closest('.editor') ?? null;
+  // Out of the pages, at the text's own height and then its zoom, the reader is where they were.
+  async function backAt(top: number): Promise<void> {
+    for (let i = 0; i < 2; i++) {
+      await painted();
+      const el = bodyScroller();
+      if (el) el.scrollTop = top;
+    }
+  }
   // One at a time: a second would take the first's pages for the view to go back to.
   let layoutTurn: Promise<unknown> = Promise.resolve();
   function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
@@ -1414,6 +1423,7 @@
   async function laidOut<T>(run: () => Promise<T>, marksOn: boolean): Promise<T> {
     const marks = showFormattingMarks, mode = viewMode, printing = printingLayout();
     if ((marks === marksOn && mode === 'print' && (printing || printMarkup()) && !editorModule?.screenOnly?.()) || !editor) return run();
+    const top = bodyScroller()?.scrollTop ?? 0;
     showFormattingMarks = marksOn;
     viewMode = 'print';
     setPrintingLayout(true);
@@ -1426,7 +1436,20 @@
       showFormattingMarks = marks;
       viewMode = mode;
       setPrintingLayout(printing);
+      if (mode !== 'print') await backAt(top);
     }
+  }
+  // The page a view without pages shows the text of, counted with the pages for a dialog that
+  // offers it or their number; null in print layout, whose own count stands.
+  let pageRead = $state<number | null>(null);
+  async function countPages(): Promise<void> {
+    pageRead = null;
+    if (!editor || viewMode === 'print') return;
+    const view = editor.view, box = view.dom.getBoundingClientRect(), screen = view.dom.closest('.editor')?.getBoundingClientRect() ?? box;
+    const pos = view.posAtCoords({ left: box.left + box.width / 2, top: Math.max(box.top, screen.top) + 8 })?.pos ?? view.state.selection.head;
+    busyTask ??= 'updating';
+    await withPrintLayout(async () => { pageRead = pageOfPos(view, pos); });
+    if (busyTask === 'updating') busyTask = null;
   }
   // The page grid builds a view of the whole document per cell, seconds on a long one,
   // so the editor takes a new page count only once the spinner is on screen.
@@ -2780,6 +2803,7 @@
     if (kind !== 'pdf') return void handleExportText(kind, name);
     pdfExportName = name;
     pdfDialogOpen = true;
+    void countPages();
   }
   // The base of an exported file's name: the one typed in Export, else the document's.
   const exportBase = (json: TiptapNode, typed?: string | null) =>
@@ -3264,25 +3288,30 @@
     else if (inDesktopApp) handlePrintPreview();
     else void printNow({ ...DEFAULT_PRINT }, null);
   }
-  function handlePrintPreview() {
+  async function handlePrintPreview() {
     if (!editor) return;
     exportMenuOpen = false;
-    if (!printOpen && !pdfBusy) printOpen = true;
+    if (printOpen || pdfBusy) return;
+    await countPages();
+    printOpen = true;
   }
   // While the preview is open the page is laid out as it will print, hidden text or not,
   // and as pages in every view.
   let marksBeforePrint: boolean | null = null;
   let viewBeforePrint: typeof viewMode | null = null;
+  let topBeforePrint = 0;
   function previewLayout(hidden: boolean | null) {
     if (hidden === null) {
       if (marksBeforePrint === null) return;
       showFormattingMarks = marksBeforePrint;
       if (viewBeforePrint !== null) viewMode = viewBeforePrint;
+      if (viewBeforePrint !== null && viewBeforePrint !== 'print') void backAt(topBeforePrint);
       marksBeforePrint = viewBeforePrint = null;
       setPrintingLayout(false);
       return;
     }
     marksBeforePrint ??= showFormattingMarks;
+    if (viewBeforePrint === null) topBeforePrint = bodyScroller()?.scrollTop ?? 0;
     viewBeforePrint ??= viewMode;
     showFormattingMarks = hidden;
     viewMode = 'print';
@@ -4130,7 +4159,7 @@
       <div class="wordcount-wrap" use:wordCountClickOutside>
         <button
           class="wordcount-btn"
-          onclick={() => (wordCountOpen = !wordCountOpen)}
+          onclick={() => { wordCountOpen = !wordCountOpen; if (wordCountOpen && !phoneFlow) void countPages(); }}
           title={t().status.statistics}
           aria-haspopup="dialog"
           aria-expanded={wordCountOpen}
@@ -4274,9 +4303,9 @@
   <PromptDialog />
   <AutoTextSaveDialog />
   <ExportDialog bind:open={exportOpen} name={documentName.trim() || (namePlaceholder === t().app.untitled ? '' : namePlaceholder)} placeholder={namePlaceholder} onPick={pickExport} />
-  <PdfExportDialog bind:open={pdfDialogOpen} {numPages} {currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
+  <PdfExportDialog bind:open={pdfDialogOpen} {numPages} currentPage={pageRead ?? currentPage} desktop={!!desktopPrintToPdf} onExport={exportPdfAs}
     pageCount={viewMode === 'print' && !showFormattingMarks && printMarkup() ? undefined : () => withPrintLayout(async () => numPages)} />
-  <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} {currentPage} busy={pdfBusy}
+  <PrintPreviewDialog bind:this={printDialog} bind:open={printOpen} {editor} {tick} pages={pageBoxes} currentPage={pageRead ?? currentPage} busy={pdfBusy}
     onPrint={(s, pages, device) => void printNow(s, pages, device)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
     onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
