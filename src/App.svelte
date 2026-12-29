@@ -41,7 +41,7 @@
   import { repairContent, repairZones } from './lib/import/repairContent';
   import en from './lib/i18n/locales/en';
   import { PASTE_NOTICE_EVENT, dropOrphanPictures, holdsPictureSquare, withoutPictureSquares } from './lib/editor/paste';
-  import { blockPages, getPageBreakDebug, isLayingOut, isPaginating } from './lib/editor/extensions/pageBreaks';
+  import { blockPages, fieldsDue, getPageBreakDebug, isLayingOut, isPaginating, PAGES_WANTED } from './lib/editor/extensions/pageBreaks';
   import { RECORDING, UNRECORDED, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
@@ -1376,7 +1376,42 @@
   // Printing hidden text lays it out the other way round: with the marks on.
   // Web and draft view have no pages to copy, so those are laid out as pages meanwhile,
   // and the page shows the markup the print does (`printView`).
-  async function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
+  // Settled is a layout whose fields have read it: an index's numbers follow the pass, and their
+  // width can ask for another.
+  async function pagesSettled(until: number): Promise<void> {
+    for (let quiet = 0; quiet < 2 && editor && Date.now() < until;) {
+      quiet = isPaginating(editor.view) || fieldsDue(editor.view) ? 0 : quiet + 1;
+      await painted();
+    }
+  }
+  // The document as `view` shows it (a finished text finished, merged paragraphs included), read
+  // once the pages are laid out: its fields took their numbers from them.
+  function shownJson(view = printView()): TiptapNode {
+    const doc = editor!.state.doc;
+    return squareless((view.hideDeletions || view.hideInsertions ? settledDoc(doc, view.hideDeletions) : doc).toJSON() as TiptapNode);
+  }
+  // One at a time: a second would take the first's pages for the view to go back to.
+  let layoutTurn: Promise<unknown> = Promise.resolve();
+  function withPrintLayout<T>(run: () => Promise<T>, marksOn = false): Promise<T> {
+    const turn = layoutTurn.then(() => laidOut(run, marksOn));
+    layoutTurn = turn.catch(() => {});
+    return turn;
+  }
+  // An index made or renewed in a view without pages gets its rows and numbers at once.
+  let wanting = false;
+  $effect(() => {
+    const dom = editor?.view.dom;
+    if (!dom) return;
+    const wanted = () => {
+      if (viewMode === 'print' || wanting) return;
+      wanting = true;
+      busyTask ??= 'updating';
+      void withPrintLayout(async () => {}).finally(() => { wanting = false; if (busyTask === 'updating') busyTask = null; });
+    };
+    dom.addEventListener(PAGES_WANTED, wanted);
+    return () => dom.removeEventListener(PAGES_WANTED, wanted);
+  });
+  async function laidOut<T>(run: () => Promise<T>, marksOn: boolean): Promise<T> {
     const marks = showFormattingMarks, mode = viewMode, printing = printingLayout();
     if ((marks === marksOn && mode === 'print' && (printing || printMarkup()) && !editorModule?.screenOnly?.()) || !editor) return run();
     showFormattingMarks = marksOn;
@@ -1385,8 +1420,7 @@
     try {
       await painted();
       await painted();
-      const until = Date.now() + 15_000;
-      while (isPaginating(editor.view) && Date.now() < until) await painted();
+      await pagesSettled(Date.now() + 15_000);
       return await run();
     } finally {
       showFormattingMarks = marks;
@@ -2368,11 +2402,24 @@
   }
   // A file never shows a paste's grey square: one still there goes as a failed fetch would.
   const squareless = <T,>(v: T): T => (editor ? withoutPictureSquares(v, editor.schema) : v);
+  // Whether the file holds what only pages tell: an index's and a reference's numbers, the page
+  // count, a frame's place in its paragraph and a box's height.
+  function readsPages(): boolean {
+    let found = JSON.stringify(hfOpts()).includes('"type":"pageCount"');
+    editor?.state.doc.descendants((n) => {
+      found ||= ['tableOfContents', 'crossRef', 'pageCount', 'textBox'].includes(n.type.name) || (n.type.name === 'image' && !!n.attrs.wrap && n.attrs.wrap !== 'inline');
+      return !found;
+    });
+    return found;
+  }
   // The file for `kind`: a template is relabelled, and the document's macros go where the
   // kind holds them (.odt/.ott for ODF ones, .docm/.dotm for VBA), nowhere else.
   async function fileBytes(kind: SaveKind, json: TiptapNode, write?: FileWrite): Promise<Uint8Array> {
     const odf = kind === 'odt' || kind === 'ott';
-    let bytes = await buildBytes(odf ? 'odt' : 'docx', json, write);
+    const build = () => buildBytes(odf ? 'odt' : 'docx', json, write);
+    await layoutTurn;
+    if (editor && fieldsDue(editor.view)) await pagesSettled(Date.now() + 15_000);
+    let bytes = await (viewMode !== 'print' && readsPages() ? withPrintLayout(build) : build());
     if (kind === 'ott' || kind === 'dotx' || kind === 'dotm') {
       const { odtToOtt, docxToDotx } = await import('./lib/export/template');
       bytes = odf ? odtToOtt(bytes) : docxToDotx(bytes);
@@ -2744,6 +2791,7 @@
     if (!editor) return;
     exportMenuOpen = false;
     try {
+      if (viewMode !== 'print' && readsPages()) await withPrintLayout(async () => {});
       const json = withPictures(await picturesHere(editor.getJSON() as TiptapNode));
       const doc = (await import('./lib/export/textExport')).joinedColumns(settledDoc(editor.schema.nodeFromJSON(json), true));
       const lang = exportLanguage();
@@ -2807,27 +2855,26 @@
     busyTask = 'pdf';
     await painted();
     try {
-      // A view showing a finished text prints it finished, merged paragraphs included.
-      const view = printView();
-      const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
-      const json = shown.toJSON() as TiptapNode;
-      return await withPrintLayout(() => exportPdf({
-        toBytes,
-        source: editor!.view.dom as HTMLElement,
-        json,
-        fileName: `${exportBase(json, name)}.pdf`,
-        orientation: layout.pageOrientation,
-        pageFormat: layout.pageFormat,
-        numPages,
-        pages: pageBoxes,
-        range: choice?.range ?? undefined,
-        bookmarks: choice?.bookmarks ?? true,
-        pdfa: choice?.pdfa ?? false,
-        info: pdfInfo(),
-        commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
-        printMarkup: printMarkup(),
-        onProgress: (done) => { busyProgress = done; },
-      }));
+      return await withPrintLayout(() => {
+        const json = shownJson();
+        return exportPdf({
+          toBytes,
+          source: editor!.view.dom as HTMLElement,
+          json,
+          fileName: `${exportBase(json, name)}.pdf`,
+          orientation: layout.pageOrientation,
+          pageFormat: layout.pageFormat,
+          numPages,
+          pages: pageBoxes,
+          range: choice?.range ?? undefined,
+          bookmarks: choice?.bookmarks ?? true,
+          pdfa: choice?.pdfa ?? false,
+          info: pdfInfo(),
+          commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
+          printMarkup: printMarkup(),
+          onProgress: (done) => { busyProgress = done; },
+        });
+      });
     } catch (err) {
       if (toBytes) throw err;
       console.error('[pdf] Export failed:', err);
@@ -3257,23 +3304,25 @@
     busyTask = 'print';
     await painted();
     try {
-      const json = editor.getJSON() as TiptapNode;
-      await withPrintLayout(() => printRaster({
-        range: pages ?? undefined,
-        hiddenText: s.hiddenText,
-        sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
-        source: editor!.view.dom as HTMLElement,
-        json,
-        fileName: suggestedFilename(json),
-        orientation: layout.pageOrientation,
-        pageFormat: layout.pageFormat,
-        numPages,
-        pages: pageBoxes,
-        commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
-        printMarkup: printMarkup(),
-        onProgress: (done) => { busyProgress = done; },
-        printTo: device && desktopPrint ? (html) => desktopPrint!(html, device).catch((e) => { if (!/cancelled/.test(String(e))) throw e; }) : undefined,
-      }), s.hiddenText);
+      await withPrintLayout(() => {
+        const json = editor!.getJSON() as TiptapNode;
+        return printRaster({
+          range: pages ?? undefined,
+          hiddenText: s.hiddenText,
+          sheets: { perSheet: s.perSheet, reverse: s.reverse, grayscale: s.grayscale },
+          source: editor!.view.dom as HTMLElement,
+          json,
+          fileName: suggestedFilename(json),
+          orientation: layout.pageOrientation,
+          pageFormat: layout.pageFormat,
+          numPages,
+          pages: pageBoxes,
+          commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
+          printMarkup: printMarkup(),
+          onProgress: (done) => { busyProgress = done; },
+          printTo: device && desktopPrint ? (html) => desktopPrint!(html, device).catch((e) => { if (!/cancelled/.test(String(e))) throw e; }) : undefined,
+        });
+      }, s.hiddenText);
     } catch (err) {
       console.error('[pdf] Print failed:', err);
       reportLoadFailure(t().dialogs.couldNotPrint, err);
@@ -3292,36 +3341,37 @@
     try {
       // This page is built from the document, so a view showing a finished text gets it settled.
       const view = printView();
-      const shown = view.hideDeletions || view.hideInsertions ? settledDoc(editor.state.doc, view.hideDeletions) : editor.state.doc;
-      let json = shown.toJSON() as TiptapNode;
-      json = await picturesHere(json);
+      await picturesHere(editor.getJSON() as TiptapNode);
       // Laid out as printed: the frames take their places from the page (`placeFrames`).
-      await withPrintLayout(() => printPdf({
-        json,
-        fileName: `${exportBase(json, name)}.pdf`,
-        margins: layout.pageMargins,
-        orientation: layout.pageOrientation,
-        pageFormat: layout.pageFormat,
-        headerDoc,
-        footerDoc,
-        headerFirstDoc,
-        footerFirstDoc,
-        differentFirstPage: layout.differentFirstPage,
-        headerEvenDoc,
-        footerEvenDoc,
-        differentOddEven: layout.differentOddEven,
-        sections: extraHfSections,
-        rtl: layout.pageRtl,
-        commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
-        pageDecor: layout.pageDecor,
-        hfDistances: layout.hfDistances,
-        printMarkup: printMarkup(),
-        markupAttrs: markupAttrs(view),
-        spacingModel: layout.spacingModel,
-        rulesOutside: layout.rulesOutside,
-        bookmarks,
-        info: pdfInfo(),
-      }));
+      await withPrintLayout(() => {
+        const json = shownJson(view);
+        return printPdf({
+          json,
+          fileName: `${exportBase(json, name)}.pdf`,
+          margins: layout.pageMargins,
+          orientation: layout.pageOrientation,
+          pageFormat: layout.pageFormat,
+          headerDoc,
+          footerDoc,
+          headerFirstDoc,
+          footerFirstDoc,
+          differentFirstPage: layout.differentFirstPage,
+          headerEvenDoc,
+          footerEvenDoc,
+          differentOddEven: layout.differentOddEven,
+          sections: extraHfSections,
+          rtl: layout.pageRtl,
+          commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
+          pageDecor: layout.pageDecor,
+          hfDistances: layout.hfDistances,
+          printMarkup: printMarkup(),
+          markupAttrs: markupAttrs(view),
+          spacingModel: layout.spacingModel,
+          rulesOutside: layout.rulesOutside,
+          bookmarks,
+          info: pdfInfo(),
+        });
+      });
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       console.error('[pdf] Print failed:', err);

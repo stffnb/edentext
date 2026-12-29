@@ -1250,6 +1250,15 @@ export function scheduleFieldRound(view: EditorView, owner: object, read: FieldR
   if (round.raf === null) round.raf = requestAnimationFrame(() => runFieldRound(view));
 }
 
+// True while a field round is due: what its fields show and hold is about to change.
+export function fieldsDue(view: EditorView): boolean {
+  const round = fieldRounds.get(view);
+  return !!round && (round.raf !== null || (round.jobs.size > 0 && !isPageless(view)));
+}
+
+// Bubbles from an index to renew in a view without pages: the app lays them out for a moment.
+export const PAGES_WANTED = 'pm-pages-wanted';
+
 function runFieldRound(view: EditorView): void {
   const round = fieldRounds.get(view);
   if (!round) return;

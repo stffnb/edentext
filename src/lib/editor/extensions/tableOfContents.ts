@@ -22,7 +22,7 @@ import { formatTabStops, nextStopCm, normalizeLeader, parseTabStops, type TabSto
 import { inNote } from './notes';
 import { columnWidthsAttr } from '../../utils/columnWidths';
 import type { EditorView } from '@tiptap/pm/view';
-import { leadingBelow, pageOfElement, topInEditor, scheduleFieldRound, isSplitPane, FORCE_PAGE_RECALC, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
+import { leadingBelow, pageOfElement, topInEditor, scheduleFieldRound, isPageless, isSplitPane, FORCE_PAGE_RECALC, PAGES_WANTED, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 
 // A generated index: a block atom listing every source with its page number — the
 // headings for a table of contents, the captions of one category for a list of figures
@@ -781,6 +781,7 @@ class TocView {
   private schedule(): void {
     if (this.editor.isDestroyed || isSplitPane(this.view)) return;
     scheduleFieldRound(this.editor.view, this, (vm) => this.measure(vm));
+    if (this.updating && isPageless(this.view)) this.dom.dispatchEvent(new CustomEvent(PAGES_WANTED, { bubbles: true }));
   }
 
   // What the index lists, in document order: the headings down to its own level, or —
