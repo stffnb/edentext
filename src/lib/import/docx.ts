@@ -3528,7 +3528,8 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
 function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
   const run = ctx.styles.paragraphRun(styleId), base = ctx.styles.paragraphRun(null);
   if (run.sizeHalfPt !== 20) return false;
-  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'shdFill', 'hlFill', 'caps', 'outline', 'shadow', 'relief', 'hidden', 'textOutline', 'textShadow', 'textGlow'] as const;
+  const keys = ['bold', 'italic', 'underline', 'strike', 'color', 'font', 'fontTheme', 'shdFill', 'hlFill', 'caps', 'outline', 'shadow', 'relief', 'hidden', 'textOutline', 'textShadow', 'textGlow',
+    'lang', 'langEastAsia', 'spacingTwip', 'scalePct', 'fontEastAsia'] as const;
   if (!keys.every((k) => (run[k] ?? null) === (base[k] ?? null))) return false;
   if (ctx.styles.paragraphAlign(styleId) !== ctx.styles.paragraphAlign(null)) return false;
   const sp = ctx.styles.paragraphSpacing(styleId);

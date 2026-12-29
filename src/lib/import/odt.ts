@@ -4553,7 +4553,8 @@ function isStockNoteStyle(resolver: StyleResolver, name: string): boolean {
   const sameT = (k: string) => (text[k] ?? '') === (baseT[k] ?? '');
   const sameP = (k: string) => (para[k] ?? '') === (baseP[k] ?? '');
   const sameCm = (k: string) => Math.abs(cm(para[k]) - cm(baseP[k])) < 0.03;
-  return ['fo:font-family', 'style:font-name', 'fo:font-style', 'fo:font-weight', 'fo:color', 'fo:background-color', 'style:text-underline-style'].every(sameT)
+  return ['fo:font-family', 'style:font-name', 'fo:font-style', 'fo:font-weight', 'fo:color', 'fo:background-color', 'style:text-underline-style', 'style:text-line-through-style',
+    'fo:language', 'fo:country', 'style:language-asian', 'fo:letter-spacing', 'fo:font-variant', 'fo:text-transform', 'style:text-scale', 'style:font-name-asian'].every(sameT)
     && ['fo:text-align', 'fo:line-height'].every(sameP)
     && ['fo:margin-top', 'fo:margin-bottom', 'fo:margin-right'].every(sameCm);
 }

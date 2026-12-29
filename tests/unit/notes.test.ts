@@ -750,3 +750,29 @@ it("a file's own note styles are the only ones of their name, for its notes and 
   expect(all[ids.indexOf('ListParagraph')]).toContain('="720"');
   expect(all[ids.indexOf('Hyperlink')]).toContain('<w:i/>');
 });
+
+// A style that looks like the word processors' own note style but names a language.
+describe('the language of a note style', () => {
+  const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+  const odt = () => importOdt(zipSync({
+    'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="12pt" fo:language="en" fo:country="US"/></style:default-style>
+      <style:style style:name="Standard" style:family="paragraph"/><style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="0.6cm" fo:text-indent="-0.6cm"/><style:text-properties fo:font-size="10pt" fo:language="fr" fo:country="FR"/></style:style></office:styles></office:document-styles>`),
+    'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:text><text:p text:style-name="Standard">Body<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Footnote">note</text:p></text:note-body></text:note></text:p></office:text></office:body></office:document-content>`),
+  }));
+  const docx = () => importDocx(docxOf('<w:p><w:r><w:t>Body</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>', {
+    styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="en-US"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="340" w:hanging="340"/></w:pPr><w:rPr><w:sz w:val="20"/><w:lang w:val="fr-FR"/></w:rPr></w:style>',
+    files: { 'word/footnotes.xml': '<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:id="2"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:footnoteRef/></w:r><w:r><w:t>note</w:t></w:r></w:p></w:footnote></w:footnotes>' },
+  }));
+  const langOf = (r: any) => {
+    const note = r.content.content.find((n: any) => n.type === 'noteSection').content[0];
+    return note.content[0].marks?.find((m: any) => m.type === 'textStyle')?.attrs.lang ?? r.styles.paragraph[note.attrs.styleName]?.text.lang;
+  };
+  it.each([['ODT', odt], ['DOCX', docx]] as const)('reaches the note from %s and stays in both formats', async (_name, read) => {
+    const r = read() as any;
+    expect(langOf(r)).toBe('fr-FR');
+    const args = [undefined, undefined, undefined, { language: 'en', country: 'US' }, 'A4', r.styles] as const;
+    expect(langOf(importOdt(await buildOdt(r.content, ...args)))).toBe('fr-FR');
+    expect(langOf(importDocx(await buildDocx(r.content, ...args)))).toBe('fr-FR');
+  });
+});
