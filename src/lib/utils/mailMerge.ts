@@ -165,14 +165,14 @@ type Json = { type?: string; attrs?: Record<string, unknown>; marks?: Mark[]; co
 // condition over columns its outcome, comments left out, and bookmark names, the references
 // to them and recorded changes' ids made the copy's own.
 const REVISION = new Set(['insertion', 'deletion', 'formatChange']);
-type Merge = { record: { get: (column: string) => string | undefined }; vars: ReadonlyMap<string, string>; fields: string[]; names: ReadonlySet<string> };
+// `missing`: what a merge field shows whose column the source lacks, where not nothing.
+type Merge = { record: ReadonlyMap<string, string>; missing?: string; vars: ReadonlyMap<string, string>; fields: readonly string[]; names: ReadonlySet<string> };
 function fill(node: Json, m: Merge, copy: number): Json | Json[] | null {
-  const { record, names } = m;
-  const cond = node.type === 'conditionalText' || node.type === 'hiddenParagraph' ? columnCondition(node, m) : null;
-  if (cond && node.type === 'hiddenParagraph') return null;
-  if (node.type === 'mergeField' || cond) {
+  const { names } = m;
+  if (node.type === 'hiddenParagraph' && columnCondition(node, m)) return null;
+  const value = filledWith(node, m);
+  if (value !== null) {
     const marks = node.marks?.length ? { marks: node.marks.map((k) => own(k, copy, names)) } : {};
-    const value = cond ? String((conditionHolds(cond, m.vars, record) ? node.attrs?.then : node.attrs?.else) ?? '') : valueOf(node, record);
     // A value of several lines keeps them as line breaks.
     return value.split(/\r\n?|\n/).flatMap((text, i): Json[] => [...(i ? [{ type: 'hardBreak', ...marks }] : []), ...(text ? [{ type: 'text', text, ...marks }] : [])]);
   }
@@ -193,8 +193,6 @@ function fill(node: Json, m: Merge, copy: number): Json | Json[] | null {
   return out;
 }
 
-const valueOf = (node: Json, record: Merge['record']): string => record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? '';
-
 // A node's condition where it reads a column, which the record then settles; else null.
 function columnCondition(node: Json, m: Merge) {
   const c = parseCondition(String(node.attrs?.condition ?? ''));
@@ -202,12 +200,20 @@ function columnCondition(node: Json, m: Merge) {
   return bound && readsColumn(bound) ? bound : null;
 }
 
+// What the record puts for a merge field or a condition over columns; null for any other node.
+function filledWith(node: Json, m: Merge): string | null {
+  if (node.type === 'mergeField') return m.record.get(String(node.attrs?.name ?? '').toLowerCase()) ?? m.missing ?? '';
+  const c = node.type === 'conditionalText' ? columnCondition(node, m) : null;
+  return c && String((conditionHolds(c, m.vars, m.record) ? node.attrs?.then : node.attrs?.else) ?? '');
+}
+
 // The children this record leaves out: the lines of a paragraph holding only empty merge
 // fields, and the blocks with nothing but those or a condition over columns hiding them.
 function goneOf(node: Json, m: Merge): Set<number> {
   const content = node.content ?? [];
-  if (content.some((c) => c.type === 'mergeField')) {
-    return emptyMergeLines(content.map((c) => (c.type === 'mergeField' ? { field: valueOf(c, m.record) } : c.type === 'hardBreak' ? 'break' : c.type === 'hiddenParagraph' ? '' : c.text ?? null))).gone;
+  const values = content.map((c) => filledWith(c, m));
+  if (values.some((v) => v !== null)) {
+    return emptyMergeLines(content.map((c, i) => (values[i] !== null ? { field: values[i] } : c.type === 'hardBreak' ? 'break' : c.type === 'hiddenParagraph' ? '' : c.text ?? null))).gone;
   }
   return goneBlocks(node.type ?? '', content.map((c) => blockGone(c, m)));
 }
@@ -218,7 +224,7 @@ function blockGone(node: Json, m: Merge): boolean {
   }
   if (node.attrs?.breakBefore === 'page' || node.attrs?.breakBefore === 'column' || node.attrs?.sectionBreak) return false;
   if (node.content.some((c) => c.type === 'hiddenParagraph' && conditionHides(c, m))) return true;
-  return node.content.some((c) => c.type === 'mergeField') && goneOf(node, m).size === node.content.length;
+  return node.content.some((c) => filledWith(c, m) !== null) && goneOf(node, m).size === node.content.length;
 }
 function conditionHides(node: Json, m: Merge): boolean {
   const c = columnCondition(node, m);
@@ -227,8 +233,8 @@ function conditionHides(node: Json, m: Merge): boolean {
 
 /** A document without the lines and blocks an open preview's record leaves empty; a field
  *  whose column the source lacks shows its name there, so its line stays. */
-export function dropEmptyMergeLines(doc: object, record: ReadonlyMap<string, string>): object {
-  const m: Merge = { record: { get: (n) => record.get(n) ?? '«»' }, vars: new Map(), fields: [], names: new Set() };
+export function dropEmptyMergeLines(doc: object, record: ReadonlyMap<string, string>, vars: ReadonlyMap<string, string>, fields: readonly string[]): object {
+  const m: Merge = { record, missing: '«»', vars, fields, names: new Set() };
   const go = (node: Json): Json => {
     if (!node.content) return node;
     const gone = goneOf(node, m);

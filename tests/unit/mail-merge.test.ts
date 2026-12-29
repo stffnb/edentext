@@ -170,11 +170,14 @@ describe('a condition over the record', () => {
 describe('a line of empty merge fields', () => {
   const source = { name: 's', fields: ['Firma', 'Zusatz', 'Ort'], records: [{ Firma: 'ACME', Zusatz: 'Lager', Ort: 'Köln' }, { Firma: '', Zusatz: ' ', Ort: 'Bonn' }] };
   const cell = (...content: N[]) => ({ type: 'tableCell', content });
+  const cond = (condition: string, then = 'ja') => ({ type: 'conditionalText', attrs: { condition, then, else: '' } });
   it.each<[string, N[], string[]]>([
     ['its paragraph', [p(field('Firma')), p(field('Ort')), p(text('C'))], ['Bonn', 'C']],
     ['two fields and the space between', [p(field('Firma'), text(' '), field('Zusatz')), p(field('Ort'))], ['Bonn']],
     ['a line in the middle', [p(text('An'), br, field('Firma'), br, field('Ort'))], ['An/Bonn']],
     ['the first and the last line', [p(field('Firma'), text(' '), br, field('Ort'), br, field('Zusatz'))], ['Bonn']],
+    ['a condition with no outcome', [p(cond('Firma == "ACME"')), p(cond('«Ort» == "Bonn"')), p(text('A'), br, cond('Ort == "Rom"'), field('Firma'))], ['ja', 'A']],
+    ['not a condition over variables alone', [p(cond('stadt == "Rom"')), p(cond('Ort == stadt'))], ['']],
     ['every line', [p(field('Firma'), br, field('Zusatz')), p(field('Ort'))], ['Bonn']],
     ['not one with text', [p(text('Firma: '), field('Firma')), p(field('Ort'), field('Firma'))], ['Firma: ', 'Bonn']],
     ['not a blank line beside it', [p(text('A'), br, br, field('Firma'))], ['A/']],
@@ -182,7 +185,7 @@ describe('a line of empty merge fields', () => {
     ['a whole list', [{ type: 'bulletList', content: [li(p(field('Firma')))] }, p(field('Ort'))], ['Bonn']],
     ['not the only paragraph of a cell', [{ type: 'table', content: [{ type: 'tableRow', content: [cell(p(field('Firma'))), cell(p(field('Firma')), p(field('Ort')))] }] }, p(text('C'))], ['', 'Bonn', 'C']],
   ])('goes with %s', (_what, content, want) => {
-    expect(everyWay(content, source)[1]).toEqual(want);
+    expect(everyWay(content, source, [{ name: 'stadt', value: 'Ulm' }])[1]).toEqual(want);
   });
 
   it('keeps the page break its paragraph carries', () => {

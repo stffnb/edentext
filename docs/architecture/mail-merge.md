@@ -71,7 +71,8 @@ the tab switches to it, as Version history's Open as new document does.
 
 ## Empty lines
 
-A paragraph holding only merge fields (and spaces) that are all empty is dropped, as is such
+A paragraph holding only merge fields, conditional text over a column (and spaces) that are all
+empty is dropped, as is such
 a line between line breaks, with one of the breaks (`emptyMergeLines`). A list item goes with
 its paragraph; a cell or text box keeps one empty paragraph, and a paragraph starting a page,
 column or section stays, emptied. The merge and the raster PDF drop them from the JSON, the

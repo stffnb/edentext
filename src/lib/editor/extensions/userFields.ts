@@ -6,7 +6,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { ReplaceStep, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
-import { mergeColumns, shownRecord } from './mergeField';
+import { LINES_CHANGED, mergeColumns, shownRecord } from './mergeField';
 import { NO_MERGE_SOURCE, bindColumns, columnsOfOdf, conditionHolds, conditionVars, docVariableInstr, formatCondition, parseCondition, readsColumn, wordIfField, type Condition, type WordField } from '../../utils/fieldCondition';
 
 // User variables (LibreOffice's user fields, Word's document variables) and the fields
@@ -54,6 +54,13 @@ export function conditionalResult(attrs: Record<string, unknown>, vars: Readonly
   return String((holds(c, vars) ? attrs.then : attrs.else) ?? '');
 }
 
+/** What conditional text shows by the mail merge's record; null where it reads no column. */
+export function columnOutcome(attrs: Record<string, unknown>): string | null {
+  const c = conditionOf(attrs.condition, current);
+  return c && readsColumn(c) ? String((holds(c, current) ? attrs.then : attrs.else) ?? '') : null;
+}
+export const shownVariables = (): ReadonlyMap<string, string> => current;
+
 /** The variables now in force; every field on the page (zone copies too) shows them. */
 export function setVariables(list: UserVariable[] | undefined, editor?: Editor | null): void {
   described = new Map((list ?? []).map((v) => [v.name, v.description ?? '']));
@@ -76,7 +83,7 @@ export function refreshUserFields(editor?: Editor | null): void {
   if (!editor || editor.isDestroyed) return;
   // The hidden paragraphs read the variables again; a layout pass where anything moved.
   const hides = hiddenKey.getState(editor.state)?.find().length;
-  const tr = editor.state.tr.setMeta(hiddenKey, true).setMeta('addToHistory', false);
+  const tr = editor.state.tr.setMeta(hiddenKey, true).setMeta(LINES_CHANGED, true).setMeta('addToHistory', false);
   editor.view.dispatch(changed || hides ? tr.setMeta(FORCE_PAGE_RECALC, true) : tr);
 }
 

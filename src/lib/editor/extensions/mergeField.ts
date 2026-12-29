@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { dropEmptyMergeLines, emptyMergeLines, goneBlocks, type MergePiece } from '../../utils/mailMerge';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
+import { columnOutcome, shownVariables } from './userFields';
 import { mergeFieldInstr, mergeFieldOf } from '../../utils/fieldCondition';
 
 // A mail-merge field: a column of the data source by name, «Name» on the page, the column's
@@ -42,11 +43,13 @@ export function setMergeRecord(next: MergeRecord | null, editor?: Editor | null)
     if (el.textContent !== text) { el.textContent = text; changed = true; }
   }
   if (!editor || editor.isDestroyed) return;
-  const tr = editor.state.tr.setMeta(emptyKey, true).setMeta('addToHistory', false);
+  const tr = editor.state.tr.setMeta(LINES_CHANGED, true).setMeta('addToHistory', false);
   const hid = !!emptyKey.getState(editor.state)?.find().length;
   if (changed || hid) editor.view.dispatch(tr.setMeta(FORCE_PAGE_RECALC, true));
 }
 
+/** Meta of a transaction after which the lines left empty are looked for again. */
+export const LINES_CHANGED = 'mergeLinesChanged';
 const emptyKey = new PluginKey<DecorationSet>('emptyMergeLines');
 
 // The lines and blocks the record leaves empty, hidden while it shows as the merge drops
@@ -62,8 +65,9 @@ function emptyLines(doc: PMNode): DecorationSet {
       let fields = false;
       node.forEach((c, offset) => {
         const name = c.type.name;
-        if (name === 'mergeField') fields = true;
-        pieces.push(name === 'mergeField' ? { field: mergeFieldText(c.attrs) } : name === 'hardBreak' ? 'break' : name === 'hiddenParagraph' ? '' : c.text ?? null);
+        const value = name === 'mergeField' ? mergeFieldText(c.attrs) : name === 'conditionalText' ? columnOutcome(c.attrs) : null;
+        if (value !== null) fields = true;
+        pieces.push(value !== null ? { field: value } : name === 'hardBreak' ? 'break' : name === 'hiddenParagraph' ? '' : c.text ?? null);
         at.push({ from: pos + 1 + offset, to: pos + 1 + offset + c.nodeSize });
         if (c.childCount) walk(c, pos + 1 + offset);
       });
@@ -85,7 +89,7 @@ function emptyLines(doc: PMNode): DecorationSet {
 }
 
 /** A document's JSON as it prints: without what the record shown leaves empty. */
-export const withoutEmptyMergeLines = <T extends object>(json: T): T => (record ? dropEmptyMergeLines(json, record) as T : json);
+export const withoutEmptyMergeLines = <T extends object>(json: T): T => (record ? dropEmptyMergeLines(json, record, shownVariables(), columns) as T : json);
 
 // What an export writes: the target format's own field, its result the field's name.
 export function mergeFieldAsForeign(node: { attrs?: Record<string, unknown>; marks?: unknown[] }, format: 'docx' | 'odf') {
@@ -172,7 +176,7 @@ export const MergeField = Node.create({
       key: emptyKey,
       state: {
         init: (_, state) => emptyLines(state.doc),
-        apply: (tr, set) => (tr.getMeta(emptyKey) || (record && tr.docChanged) ? emptyLines(tr.doc) : set),
+        apply: (tr, set) => (tr.getMeta(LINES_CHANGED) || (record && tr.docChanged) ? emptyLines(tr.doc) : set),
       },
       props: { decorations: (state) => emptyKey.getState(state) },
     })];
