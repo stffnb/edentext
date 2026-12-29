@@ -60,7 +60,11 @@ export async function sweepValues({ port, check, only }) {
       // Each window open while the language changes: its text as when opened in that language.
       const lang = [];
       const close = async () => { await page.keyboard.press('Escape'); await page.evaluate(() => window.__sweep.closeWindow()); };
-      const text = (l) => page.evaluate((l) => window.__vals.windowText(l), l);
+      // A version's words are counted after its window opens.
+      const text = async (l) => {
+        await page.waitForFunction(() => !document.querySelector('[data-window] .meta:empty'), null, { timeout: 3000 }).catch(() => {});
+        return page.evaluate((l) => window.__vals.windowText(l), l);
+      };
       const differ = async (a, b) => JSON.stringify(await page.evaluate(([a, b]) => window.__vals.diffText(a, b), [a, b]));
       for (const w of WINDOWS.filter((w) => !['accessibilityCheck', 'altText', 'zoneBar', 'manageSources'].includes(w))) {
         if ((await page.evaluate((w) => window.__sweep.openWindow(w), w)) < 0) { lang.push(`${w}: did not open`); continue; }
