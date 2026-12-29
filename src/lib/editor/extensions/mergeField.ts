@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { dropEmptyMergeLines, emptyMergeLines, goneBlocks, type MergePiece } from '../../utils/mailMerge';
@@ -178,7 +178,21 @@ export const MergeField = Node.create({
         init: (_, state) => emptyLines(state.doc),
         apply: (tr, set) => (tr.getMeta(LINES_CHANGED) || (record && tr.docChanged) ? emptyLines(tr.doc) : set),
       },
-      props: { decorations: (state) => emptyKey.getState(state) },
+      props: {
+        decorations: (state) => emptyKey.getState(state),
+        handleDOMEvents: {
+          // Beside a hidden line break Firefox takes the break out for a letter typed there.
+          beforeinput(view, event) {
+            const { selection: sel } = view.state, text = event.data;
+            if (event.inputType !== 'insertText' || !text || view.composing || !view.editable) return false;
+            if (!(sel instanceof TextSelection) || !emptyKey.getState(view.state)?.find(sel.from, sel.to).length) return false;
+            event.preventDefault();
+            const plain = () => view.state.tr.insertText(text).scrollIntoView();
+            if (!view.someProp('handleTextInput', (f) => f(view, sel.from, sel.to, text, plain))) view.dispatch(plain());
+            return true;
+          },
+        },
+      },
     })];
   },
 
