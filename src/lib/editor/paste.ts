@@ -3,6 +3,7 @@
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { MarkType, Node as PMNode, Schema } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
+import { isInTable } from '@tiptap/pm/tables';
 import { Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { pageRoomExtra } from './extensions/webColumn';
@@ -11,6 +12,7 @@ import { INDENT_MAX_CM } from './extensions/indent';
 import { RECORDING } from './extensions/trackChanges';
 import { SETTLED } from './yjsMoves';
 import { wordLists, wordPictures } from './wordPaste';
+import { pastedTables, sheetClasses } from './tablePaste';
 import { dropChapterNumbers, ownStyles } from '../export/textExport';
 import { HEADING_TAGS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
@@ -49,7 +51,8 @@ const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
 type Size = { width: number; height: number };
 /** Where a paste's fetched pictures land: the live view, and the size a picture gets in it. */
-export type PasteTarget = { view: () => EditorView | null; fit?: (src: string) => Promise<Size | null> };
+// `room`: the width (px) a table has at the caret.
+export type PasteTarget = { view: () => EditorView | null; fit?: (src: string) => Promise<Size | null>; room?: () => number };
 // `data`: undefined while the fetch runs, null once it failed.
 type Pending = { url: string; width: number | null; height: number | null; data?: string | null; size?: Size | null; told?: boolean };
 
@@ -410,7 +413,8 @@ function columnSpans(doc: Document): boolean {
   return spans.length > 0;
 }
 
-// What a block states for its text: the schema reads a run's look off its spans.
+// What a block or cell states for its text: the schema reads a run's look off its spans.
+const RUN_PROPS = ['color', 'font-weight', 'font-style', 'font-family', 'font-size', 'text-decoration'];
 function onRuns(el: Element, css: string): void {
   let span: HTMLElement | null = null;
   for (const node of Array.from(el.childNodes)) {
@@ -431,15 +435,18 @@ function onRuns(el: Element, css: string): void {
   }
 }
 
-/** A block's own colour (a web page's heading) on its runs. Black is what text shows
- *  anyway. True = any. */
+/** A block's own colour (a web page's heading) and a cell's own text look (a spreadsheet's)
+ *  on their runs. Black is what text shows anyway. True = any. */
 function blockLooks(doc: Document): boolean {
   let changed = false;
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${TEXT_BLOCKS}, li, div, blockquote, td, th`)).reverse()) {
-    const color = normalizeColor(el.style.color);
-    el.style.removeProperty('color');
-    if (!color?.startsWith('#') || color === '#000000') continue;
-    onRuns(el, `color: ${color}`);
+    const props = el.matches('td, th') ? RUN_PROPS : ['color'];
+    const css = props.map((name) => [name, el.style.getPropertyValue(name)])
+      .filter(([name, value]) => value && !(name === 'color' && (!normalizeColor(value)?.startsWith('#') || normalizeColor(value) === '#000000')))
+      .map(([name, value]) => `${name}: ${value}`).join('; ');
+    for (const name of props) el.style.removeProperty(name);
+    if (!css) continue;
+    onRuns(el, css);
     changed = true;
   }
   return changed;
@@ -601,14 +608,16 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height|color:/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height|color:|<t[dh]\b/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [headingBlocks(doc), lineSpacings(doc), fontTags(doc), blockLooks(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
-    webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
+  const at = target?.view()?.state;
+  const inTable = !!at && isInTable(at);
+  const foreign = own ? [] : [headingBlocks(doc), sheetClasses(doc), lineSpacings(doc), columnSpans(doc), pastedTables(doc, target?.room, inTable), fontTags(doc), blockLooks(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
+    webBlocks(doc), blankLines(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
   const restyled = own || numbered || foreign.includes(true);

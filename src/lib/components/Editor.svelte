@@ -1945,7 +1945,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           ...pictureEvents(() => editor),
         },
         // The direct prop wins over every plugin's, so the fitting fixes run here.
-        transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: (src) => fittedSize(src) }),
+        transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: (src) => fittedSize(src), room: () => (editor ? fitPicture(editor, 1e5, 1).width : 0) }),
         transformPasted: (raw, view) => fitPastedSlice(raw, view.state),
         transformCopied: (slice) => copiedWithoutSquares(slice),
         // Other applications get real lists and tables with resolved fonts and colours, and

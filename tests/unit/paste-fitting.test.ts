@@ -253,9 +253,59 @@ describe('a paste\'s blank lines and column widths', () => {
   });
 });
 
-describe('a pasted block keeps what it states', () => {
-  const parse = (html: string) => PMDOMParser.fromSchema(schema)
-    .parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+describe('a pasted table and block keep what they state', () => {
+  const parse = (html: string, room?: number) => PMDOMParser.fromSchema(schema)
+    .parse(new DOMParser().parseFromString(localPastedHtml(html, room ? { view: () => null, room: () => room } : undefined), 'text/html').body);
+  const table = (html: string, room?: number) => {
+    let margin = 0;
+    const cells: { text: string; lines: string; width: number | undefined; marks: string }[] = [];
+    parse(html, room).descendants((n) => {
+      if (n.type.name === 'table') margin = n.attrs.marginRight;
+      if (n.type.name !== 'tableCell') return;
+      const sides = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'].map((s) => n.attrs[s] as string | null);
+      let marks = '';
+      n.descendants((t) => { if (t.isText) marks = t.marks.map((m) => (m.type.name === 'textStyle' ? m.attrs.color ?? '' : m.type.name)).filter(Boolean).join(' '); });
+      cells.push({ text: n.textContent, lines: sides.map((v) => (v == null ? '?' : v === 'none' ? '-' : v)).join('|'), width: n.attrs.colwidth?.[0], marks });
+    });
+    return { margin, cells };
+  };
+
+  it('from a spreadsheet: the lines, formats and widths of its cells, none it does not have', () => {
+    const excel = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><style><!--table {mso-displayed-decimal-separator:"\\.";}
+td {padding-top:1px; color:black; font-size:11.0pt; border:none; white-space:nowrap;}
+.xl65 {font-weight:700; color:#C00000;}
+.xl66 {border:.5pt solid windowtext;}
+.xl67 {border-top:none; border-bottom:.5pt hairline windowtext;}
+--></style></head><body><table border=0 cellpadding=0 cellspacing=0 width=192 style='border-collapse:collapse;width:144pt'>
+<col width=64 span=2 style='width:48pt'><col width=64 style='width:48pt'>
+<tr height=20><td height=20 class=xl65 width=64>Head</td><td width=64>b</td><td class=xl66 width=64>c</td></tr>
+<tr height=20><td height=20>d</td><td class=xl67>e</td><td>f</td></tr></table></body></html>`;
+    const { margin, cells } = table(excel, 640);
+    const line = '0.5pt solid #000000';
+    expect(cells).toEqual([
+      { text: 'Head', lines: '-|-|-|-', width: 64, marks: '#C00000 bold' },
+      { text: 'b', lines: `-|${line}|-|-`, width: 64, marks: '' },
+      { text: 'c', lines: [line, line, line, line].join('|'), width: 64, marks: '' },
+      { text: 'd', lines: '-|-|-|-', width: 64, marks: '' },
+      { text: 'e', lines: `-|-|${line}|-`, width: 64, marks: '' },
+      { text: 'f', lines: `${line}|-|-|-`, width: 64, marks: '' },
+    ]);
+    expect(margin).toBeCloseTo((640 - 192) * 2.54 / 96, 2);
+    // One wider than the line is fitted to it, and so is one that says it fills it.
+    expect(table(excel, 150).margin).toBe(0);
+    expect(table('<table border="0" width="100%"><col width="50"><tr><td>a</td></tr></table>', 640).margin).toBe(0);
+  });
+
+  it('from a word processor: a table with and without lines, its widths stated on the cells', () => {
+    const word = (border: number, td: string) => `<table class=MsoTableGrid border=${border} style='border-collapse:collapse;border:none'>
+<tr><td width=100 style='width:75.0pt;${td}'><p class=MsoNormal>a</p></td><td width=300 style='width:225.0pt;${td}'><p class=MsoNormal>b</p></td></tr></table>`;
+    const grid = table(word(1, 'border:solid windowtext 1.0pt;mso-border-alt:solid windowtext .5pt;padding:0cm 5.4pt 0cm 5.4pt'));
+    expect(grid.cells.map((c) => [c.lines, c.width])).toEqual([100, 300].map((w) => [Array(4).fill('0.5pt solid #000000').join('|'), w]));
+    expect(table(word(0, 'padding:0cm 5.4pt 0cm 5.4pt')).cells.map((c) => [c.lines, c.width])).toEqual([['-|-|-|-', 100], ['-|-|-|-', 300]]);
+    // A table that says nothing of lines keeps the editor's.
+    expect(table('<table><tr><td>a</td></tr></table>').cells[0].lines).toBe('?|?|?|?');
+  });
+
   it('a paragraph its line spacing, a block its own colour', () => {
     const spacing = (css: string) => parse(`<p style="${css}">x</p>`).firstChild!.attrs.lineHeight;
     expect(['line-height:150%', 'line-height:1.38', 'line-height:1.15', 'line-height:100%', 'line-height:normal', 'line-height:24px', 'line-height:18.0pt;mso-line-height-rule:exactly', 'line-height:0'].map(spacing))
