@@ -131,6 +131,8 @@ A chevron at the strip's end drops the band, leaving the strip (`edentext-ribbon
 | `.rb-captioned` (global.css) | Wraps a reused picker standing alone in a group: its trigger grows to the big button's 32px box and 28px glyph, so a group of pickers and a group of buttons are the same size |
 | `tabs/` | One file per tab |
 
+A style in a gallery or menu carries `data-style` (and `data-family`, unless a paragraph style's): the right click (`styleItems`, `Ribbon.svelte`) then offers Modify…, the style manager on it, and for text styles Update from selection (`styleFromSelection.ts`, shared with the manager) before the entries for its button.
+
 Reading what the selection formats is **not** here: `utils/selectionFormat.ts` answers it framework-free (`uniformFont`, `uniformFontSize`, `shownPara`, `shownIndent`), each returning the shared value or `''` (a paragraph property: `undefined`) when the selection mixes two. A paragraph property is the one in force, its style's where the block has none; its fields commit through `utils/fieldCommit.ts`, which leaves the document alone unless something else was typed.
 
 ## Tabs
