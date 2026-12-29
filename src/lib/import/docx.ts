@@ -3422,7 +3422,7 @@ function stripPlaceholderGray(marks: Mark[]): Mark[] {
 // A w:footnoteReference → the anchor node, with the note's own paragraphs collected
 // into ctx for the section the document end gets. Word's numbering is implicit, so the
 // citation is counted here.
-function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults, label: string | null = null): Node | null {
+function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, label: string | null = null): Node | null {
   const note = wid == null ? null : ctx.noteParts[kind].get(wid);
   if (!note) return null;
   // A picture or a link in a note is related from the note's own part, not the document's.
@@ -3439,9 +3439,14 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, baseRun: RunP
     if (styleId && styleName) ctx.usedStyles.add(styleId);
     return styleName;
   };
+  // Its runs are measured against its own style, not the paragraph the anchor stands in.
+  const ownRun = (para: Element): [RunProps, BlockDefaults] => {
+    const run = ctx.styles.paragraphRun(styleIdOf(fc(para, 'pPr'), ctx));
+    return [run, blockDefaults(themed(run, ctx), null, false)];
+  };
   const paragraphs = Array.from(note.children)
     .filter((para) => para.namespaceURI === W && para.localName === 'p')
-    .map((para) => ({ content: convertInline(para, noteCtx, baseRun, defaults), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
+    .map((para) => ({ content: convertInline(para, noteCtx, ...ownRun(para)), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
   const content = paragraphs[0].content;
   // Word opens the note with its own marker run and a tab; the editor draws both from
@@ -3531,12 +3536,7 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
 }
 
 // A note is no part of the table its anchor stands in: the table style leaves its text alone.
-function noteScope(ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults): [Ctx, RunProps, BlockDefaults] {
-  const { base } = ctx.styles;
-  if (ctx.styles === base) return [ctx, baseRun, defaults];
-  const run = base.paragraphRun(null);
-  return [{ ...ctx, styles: base }, run, blockDefaults(themed(run, ctx), null, false)];
-}
+const noteScope = (ctx: Ctx): Ctx => (ctx.styles === ctx.styles.base ? ctx : { ...ctx, styles: ctx.styles.base });
 
 // Resolved marks for a run element (font/size/color/etc.), including a link mark.
 function runMarksOf(r: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockDefaults, linkHref?: string): Mark[] {
@@ -3873,7 +3873,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             label = (child.parentElement?.getElementsByTagNameNS(W, 't')[0]?.textContent ?? '') || null;
             if (label) customMark = label;
           }
-          const ref = ctx.zone ? null : noteRefNode(child.getAttributeNS(W, 'id'), kind, ...noteScope(ctx, baseRun, defaults), label);
+          const ref = ctx.zone ? null : noteRefNode(child.getAttributeNS(W, 'id'), kind, noteScope(ctx), label);
           if (ref) out.push(ref);
           break;
         }

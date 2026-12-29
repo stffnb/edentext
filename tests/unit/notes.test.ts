@@ -165,6 +165,26 @@ describe('a note under a styled anchor paragraph', () => {
   });
 });
 
+describe('a run in a note whose paragraph style differs from the text', () => {
+  it('keeps what sets it back to the look of the text round the anchor', async () => {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+    const file = docxOf('<w:p><w:r><w:t>text</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>', {
+      styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>'
+        + '<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:i/><w:sz w:val="18"/></w:rPr></w:style>',
+      files: {
+        'word/_rels/document.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rF" Type="x/footnotes" Target="footnotes.xml"/></Relationships>',
+        'word/footnotes.xml': `<w:footnotes ${W}><w:footnote w:id="2"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:t xml:space="preserve">as styled </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:i w:val="0"/><w:sz w:val="24"/></w:rPr><w:t>as the text</w:t></w:r></w:p></w:footnote></w:footnotes>`,
+      },
+    });
+    const { content, styles } = importDocx(file);
+    const args = [undefined, 'portrait', undefined, null, 'A4', styles] as const;
+    for (const d of [content, importDocx(await buildDocx(content, ...args)).content, importOdt(await buildOdt(content, ...args)).content]) {
+      const find = (n: any): any => (n.text === 'as the text' ? n : (n.content ?? []).map(find).find(Boolean));
+      expect(find(d).marks[0].attrs).toMatchObject({ fontFamily: 'Georgia', fontStyle: 'normal', fontSize: '12pt' });
+    }
+  });
+});
+
 describe('the notes sync after typing', () => {
   it('numbers a note inserted where the document had none, and drops it with its anchor', () => {
     const editor = new Editor({ element: document.createElement('div'), extensions, content: '<p>text</p>' });
