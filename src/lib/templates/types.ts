@@ -14,6 +14,8 @@ export interface TemplateData {
   /** Named paragraph styles the template ships, merged over the built-ins. */
   styles?: Style[];
   foldMarks?: boolean;
+  /** The page runs right to left; a letter's geometry stays left to right. */
+  rtl?: boolean;
 }
 
 // name/description/build read t() at call time, so a template follows the UI locale.

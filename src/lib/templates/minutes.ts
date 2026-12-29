@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { t } from '../i18n/i18n.svelte';
+import { t, uiRtl } from '../i18n/i18n.svelte';
 import type { TemplateData, TemplateEntry } from './types';
-import { BOLD, H, P, PLH, ROW, T, TBL, TC, dateField, type N } from './builders';
+import { BOLD, H, P, PLH, ROW, T, TBL, TC, THC, dateField, type N } from './builders';
 
-// Meeting minutes: a facts table (date, place, time, participants, recorder) under
-// the title, then numbered agenda items with a decision and an action line each.
+// Meeting minutes: under the title a facts table (date, place, time, participants,
+// recorder), the numbered agenda, the decisions, a table of who does what by when.
 const LABEL_W = [2400];
 const VALUE_W = [7600];
+// Proportional column weights: task, responsible, due.
+const TASK_COLS = [5400, 2800, 1800];
 
 function buildMinutes(): TemplateData {
   const L = t().templates.letter;
@@ -17,19 +19,19 @@ function buildMinutes(): TemplateData {
       TC({ colwidth: LABEL_W }, P(null, T(label, BOLD))),
       TC({ colwidth: VALUE_W }, P(null, ...value)),
     );
-  const item = (no: number): N[] => [
-    H(2, T(`${M.item} ${no}: `), PLH(M.itemTopic)),
-    P(null, PLH(M.discussion)),
-    P(null, T(M.decision, BOLD), PLH(M.decisionText)),
-    P(null, T(M.action, BOLD), PLH(M.actionTask), T(M.actionOwner), PLH(M.ownerName), T(M.actionDue), PLH(M.dueDate)),
-  ];
+  const taskRow = (cell: typeof TC, ...parts: N[]): N =>
+    ROW(...parts.map((part, i) => cell({ colwidth: [TASK_COLS[i]] }, P(null, part))));
+  const list = (type: string, ...items: N[][]): N => ({ type, content: items.map((content) => ({ type: 'listItem', content })) });
+  const topic = [P(null, PLH(M.itemTopic, BOLD)), P(null, PLH(M.discussion))];
+  const decision = [P(null, PLH(M.decisionText))];
+  const task = () => taskRow(TC, PLH(M.actionTask), PLH(M.ownerName), PLH(M.dueDate));
   return {
     margins: { top: 2, bottom: 2, left: 2, right: 2 },
+    rtl: uiRtl(),
     content: {
       type: 'doc',
       content: [
-        H(1, T(M.title), PLH(M.topic)),
-        P(null),
+        P({ styleName: 'Title' }, T(M.title), PLH(M.topic)),
         TBL({ tableStyle: 'Simple Grid' },
           factsRow(M.dateLabel, dateField()),
           factsRow(M.place, PLH(L.place)),
@@ -37,12 +39,17 @@ function buildMinutes(): TemplateData {
           factsRow(M.participants, PLH(M.participantNames)),
           factsRow(M.recorder, PLH(M.recorderName)),
         ),
+        H(1, T(M.agenda)),
+        list('orderedList', topic, topic, topic),
+        H(1, T(M.decisions)),
+        list('bulletList', decision, decision),
+        H(1, T(M.actions)),
+        TBL({ tableStyle: 'Simple Grid' },
+          taskRow(THC, T(M.actionTask), T(M.responsible), T(M.due)),
+          task(), task(), task(),
+        ),
         P(null),
-        ...item(1),
-        P(null),
-        ...item(2),
-        P(null),
-        P(null, T(M.next, BOLD), PLH(M.dueDate)),
+        P(null, T(M.next, BOLD), PLH(M.dueDate), T(' · '), PLH(L.place)),
       ],
     },
   };

@@ -1741,7 +1741,7 @@
     layout.foldMarks = data.foldMarks === true;
     documentName = name;
     if (template) cleanFromFile = true;
-    else layout.pageRtl = defaultPageRtl(documentLanguage);
+    layout.pageRtl = template ? data.rtl === true : defaultPageRtl(documentLanguage);
     markOpened();
     editor.commands.focus();
   }

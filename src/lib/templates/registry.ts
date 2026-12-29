@@ -10,7 +10,7 @@ import { minutes } from './minutes';
 import type { TemplateEntry } from './types';
 
 // What the gallery offers.
-export const TEMPLATES: TemplateEntry[] = [din5008b, din5008a, privateLetter, usLetter];
+export const TEMPLATES: TemplateEntry[] = [din5008b, din5008a, privateLetter, usLetter, minutes];
 
 // Drafts kept compiling and tested but not selectable; move up once settled.
-export const SHELVED: TemplateEntry[] = [coverLetter, cv, invoice, minutes];
+export const SHELVED: TemplateEntry[] = [coverLetter, cv, invoice];
