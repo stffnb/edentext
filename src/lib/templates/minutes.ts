@@ -32,7 +32,7 @@ function buildMinutes(): TemplateData {
       type: 'doc',
       content: [
         P({ styleName: 'Title' }, T(M.title), PLH(M.topic)),
-        TBL({ tableStyle: 'Simple Grid' },
+        TBL({ tableStyle: 'Simple Grid', tableLook: 'firstColumn' },
           factsRow(M.dateLabel, dateField()),
           factsRow(M.place, PLH(L.place)),
           factsRow(M.time, PLH(M.timeValue)),
@@ -44,7 +44,7 @@ function buildMinutes(): TemplateData {
         H(1, T(M.decisions)),
         list('bulletList', decision, decision),
         H(1, T(M.actions)),
-        TBL({ tableStyle: 'Simple Grid' },
+        TBL({ tableStyle: 'Simple Grid', tableLook: 'headerRow' },
           taskRow(THC, T(M.actionTask), T(M.responsible), T(M.due)),
           task(), task(), task(),
         ),
