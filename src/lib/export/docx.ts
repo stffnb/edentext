@@ -6709,7 +6709,16 @@ const LINE_RESTART = {
 } as const;
 
 // ---- entry point -----------------------------------------------------------
-export async function buildDocx(
+/** The document as .docx bytes. One file at a time: the writer keeps its state in this module
+ *  across awaits, and a backup may start while the user saves. */
+export function buildDocx(...args: Parameters<typeof writeDocx>): Promise<Uint8Array> {
+  const file = lastFile.then(() => writeDocx(...args));
+  lastFile = file.catch(() => {});
+  return file;
+}
+let lastFile: Promise<unknown> = Promise.resolve();
+
+async function writeDocx(
   docJson: TiptapNode,
   margins: PageMargins = DEFAULT_MARGINS,
   orientation: Orientation = 'portrait',
