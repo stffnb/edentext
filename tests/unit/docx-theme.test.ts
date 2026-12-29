@@ -31,6 +31,20 @@ describe('the theme of an opened DOCX', () => {
     expect(out.theme).toContain('name="Own"');
   });
 
+  it('reads every font slot from the theme, also one too large or incomplete to carry', () => {
+    const fonts = theme('336699').replace('<a:cs typeface=""/>', '<a:cs typeface=""/><a:font script="Jpan" typeface="Mincho"/><a:font script="Arab" typeface="Naskh"/>').replace(/<a:minorFont>[^]*?<\/a:minorFont>/, '<a:minorFont><a:latin typeface="Cambria"/></a:minorFont>');
+    const named = 'w:ascii="N1" w:hAnsi="N2" w:eastAsia="N3" w:cs="N4"', linked = 'w:asciiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:cstheme="majorBidi"';
+    const own = (id: string, rFonts: string, base = '') => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${id}"/>${base && `<w:basedOn w:val="${base}"/>`}<w:rPr><w:rFonts ${rFonts}/></w:rPr></w:style>`;
+    const styles = own('Named', named) + own('Linked', linked, 'Named') + own('Again', named, 'Linked');
+    const p = (style: string, rFonts = '') => `<w:p><w:pPr>${style && `<w:pStyle w:val="${style}"/>`}</w:pPr><w:r><w:rPr>${rFonts && `<w:rFonts ${rFonts}/>`}</w:rPr><w:t>a</w:t></w:r><w:r><w:rPr>${rFonts && `<w:rFonts ${rFonts}/>`}<w:rtl/></w:rPr><w:t>\u0633</w:t></w:r></w:p>`;
+    for (const part of [fonts, fonts.replace(/<a:fmtScheme[^]*<\/a:fmtScheme>/, ''), fonts.replace('<a:fmtScheme', `<a:extraClrSchemeLst>${'<a:x name="long enough"/>'.repeat(4000)}</a:extraClrSchemeLst><a:fmtScheme`)]) {
+      const r = importDocx(docxOf(`${p('', `${named} ${linked}`)}${p('Linked')}${p('Again')}<w:sectPr/>`, { styles, settings: '<w:themeFontLang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/>', files: { 'word/theme/theme1.xml': part } })) as N;
+      const complex = r.content.content.map((b: N) => b.content[1].marks.find((m: N) => m.type === 'textStyle').attrs.fontFamily);
+      expect([styleOf(r).fontFamily, styleOf(r).fontFamilyAsian, ...complex]).toEqual(['Georgia', 'Mincho', 'Naskh', 'Naskh', 'N4']);
+      expect(['Linked', 'Again'].map((n) => { const t = r.styles.paragraph[n].text; return `${t.fontFamily} ${t.fontFamilyAsian}`; })).toEqual(['Georgia Mincho', 'N1 N3']);
+    }
+  });
+
   it('loses the link of an edited colour, and in a theme with another colour there', async () => {
     const edited = importDocx(file) as N;
     styleOf(edited).color = '#C00000';

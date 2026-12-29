@@ -16,7 +16,7 @@ import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/scr
 import { AUTO_COLOR } from '../utils/color';
 import { W14 } from '../utils/w14Effects';
 import { runRawBeyond, withThemeFonts } from '../utils/docxRunRaw';
-import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeOfEntries, modifiedColor, type DocxTheme } from '../utils/docxTheme';
+import { asStated, carriedTheme, linksColor, mergeThemeNotes, noteThemeLinks, pageThemeEntry, pickThemeNote, THEME_NOTE, themeLinkOf, themeNoteOf, themeWithSettings, modifiedColor, type DocxTheme } from '../utils/docxTheme';
 import { carriedTableStyles } from '../utils/docxTableStyles';
 import { lengthToPt, WATERMARK_NAME } from './styleResolver';
 import { normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -501,8 +501,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   showBoundData = boundDataShower(files);
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
-  const theming = themeOfEntries([...(ownTheme ? [ownTheme] : []), ...docCompatSwitches(files, 15)]);
-  docTheme = theming?.theme ?? null;
+  // Read whole, also where it is too large or incomplete to travel with the document.
+  docTheme = themeWithSettings(themeDoc, docCompatSwitches(files, 15));
   const docDoc = parseXml(strFromU8(docBytes));
   const pageTheme = ownTheme && pageThemeEntry(docDoc);
   // Word's w:gutterAtTop binds at the top edge; mirror margins keep the gutter inside.

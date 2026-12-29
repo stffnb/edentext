@@ -204,7 +204,8 @@ function fontEntries(el: Element, theme: DocxTheme): string[] {
     const font = theme.font(name);
     // The theme's font wins over a name beside it; the importer reads a Latin one by its kind.
     if (font && slot !== 'cs') {
-      if (/HAnsi|Ascii/.test(name) && slot !== 'eastAsia') el.removeAttributeNS(W, slot);
+      // One Latin font is modelled, the ascii slot's: a named hAnsi would stand in for it.
+      if (/HAnsi|Ascii/.test(name) && slot !== 'eastAsia') for (const s of slot === 'ascii' ? ['ascii', 'hAnsi'] : [slot]) el.removeAttributeNS(W, s);
       else el.setAttributeNS(W, `w:${slot}`, font);
     } else if (font) el.setAttributeNS(W, 'w:cs', font);
     return [`rFonts.${slot}/${encodeURIComponent(font)}/${name}`];
@@ -439,11 +440,14 @@ export function carriedThemeEntry(entry: string): string | null {
 /** The theme the carried settings hold, with their mapping and theme languages. */
 export function themeOfEntries(entries: readonly string[]): { xml: string; theme: DocxTheme } | null {
   const xml = entries.map(carriedThemeEntry).find(Boolean);
-  if (!xml) return null;
+  const theme = xml ? themeWithSettings(parseTheme(xml), entries) : null;
+  return xml && theme ? { xml, theme } : null;
+}
+/** A theme part read with the mapping and languages among the carried settings. */
+export function themeWithSettings(doc: Document | null, entries: readonly string[]): DocxTheme | null {
   const mapping = Object.fromEntries([...(entries.find((e) => e.startsWith('<w:clrSchemeMapping ')) ?? '').matchAll(/ w:(\w+)="(\w+)"/g)].map((m) => [m[1], m[2]]));
   const [, eastAsia, bidi] = (entries.find((e) => e.startsWith('themeFontLang=')) ?? '').slice('themeFontLang='.length).split('|');
-  const theme = readTheme(parseTheme(xml), mapping, { eastAsia, bidi });
-  return theme && { xml, theme };
+  return readTheme(doc, mapping, { eastAsia, bidi });
 }
 
 /** The theme added to a package's files, and every part's notes turned into links. */
