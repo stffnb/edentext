@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { takeBreak } from './pageBreak';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { pageRoomExtra } from './webColumn';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -400,6 +401,7 @@ export const SequenceField = Node.create({
               },
               content: content(),
             })
+            .command(({ tr }) => { if (above) takeBreak(tr, at); return true; })
             .focus()
             .run();
         },

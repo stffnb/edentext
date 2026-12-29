@@ -15,7 +15,8 @@ import { onPageLabels, sheetPrint } from './pageField';
 import { bibliographyEntries, bibliographyRows } from './bibliographyEntry';
 import { isCitationStyle, type CitationStyle, type CiteBrackets } from '../../utils/citationStyle';
 import { t } from '../../i18n/i18n.svelte';
-import { Selection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Selection, type Transaction } from '@tiptap/pm/state';
+import { carriesBreak, takeBreak } from './pageBreak';
 import type { NodeType, ResolvedPos } from '@tiptap/pm/model';
 import { splitListAt } from './listStyle';
 import { formatTabStops, nextStopCm, normalizeLeader, parseTabStops, type TabStop } from './tabStops';
@@ -607,8 +608,19 @@ export const TableOfContents = Node.create({
             return true;
           }
           // An index has no form for a change; over a selection the text goes recorded.
-          if (state.selection.empty) tr.setMeta(REBUILDING, true);
-          return commands.insertContent(content);
+          const { empty, $from } = state.selection;
+          if (empty) tr.setMeta(REBUILDING, true);
+          const inEmpty = empty && $from.parent.content.size === 0, atStart = empty && !inEmpty && $from.parentOffset === 0;
+          if (!commands.insertContent(content)) return false;
+          if (atStart && $from.depth && tr.doc.nodeAt($from.before())?.type === this.type) takeBreak(tr, $from.before());
+          const put = tr.selection;
+          if (!(put instanceof NodeSelection) || put.node.type !== this.type) return true;
+          // Writing goes on below the index, on its page: left selected, the next key or a
+          // second index would replace it.
+          const next = tr.doc.nodeAt(put.to);
+          if (!next || (inEmpty && (!next.isTextblock || carriesBreak(next)))) tr.insert(put.to, state.schema.nodes.paragraph.create());
+          tr.setSelection(Selection.near(tr.doc.resolve(put.to))).scrollIntoView();
+          return true;
         },
       // Every index of the document regenerates, as LibreOffice's Update All does; 'pages'
       // keeps each index's rows and renews only their page numbers, Word's other choice.

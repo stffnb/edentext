@@ -506,3 +506,42 @@ describe('blocks put in place of an empty one a break stands before', () => {
     editor.destroy();
   });
 });
+
+describe('blocks put ahead of one a break stands before', () => {
+  const section = { breakBefore: 'page', sectionBreak: true };
+  const text = (t: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+  const put: [string, (e: Editor) => boolean][] = [
+    ['a caption above', (e) => e.commands.insertCaption({ category: 'table', label: 'Table', separator: ': ', text: 'x', above: true })],
+    ['an index at the start', (e) => e.commands.setTableOfContents()],
+  ];
+  it.each(put)('%s opens the section itself', (_name, insert) => {
+    const removed: number[][] = [];
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [...fullExtensions, SectionMerge.configure({ onRemoved: (gone) => { removed.push(gone); return []; } })],
+      content: { type: 'doc', content: [text('one'), text('two', section), text('three')] },
+    });
+    const before = editor.getJSON();
+    editor.commands.setTextSelection(6);
+    expect(insert(editor)).toBe(true);
+    expect(editor.state.doc.child(1).attrs).toMatchObject(section);
+    expect(editor.state.doc.child(2).attrs).toMatchObject({ breakBefore: null, sectionBreak: null });
+    expect(removed).toEqual([]);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    editor.destroy();
+  });
+
+  it('leaves the caret below a new index, on its page, so a second one follows it', () => {
+    const editor = new Editor({
+      element: document.createElement('div'), extensions: fullExtensions,
+      content: { type: 'doc', content: [text('one'), { type: 'paragraph' }, text('two', section)] },
+    });
+    editor.commands.setTextSelection(6);
+    editor.commands.setTableOfContents();
+    editor.commands.setTableOfContents('figures');
+    editor.commands.insertContent('typed');
+    expect(editor.state.doc.content.content.map((n) => n.attrs.index ?? n.textContent)).toEqual(['one', 'toc', 'figures', 'typed', 'two']);
+    editor.destroy();
+  });
+});

@@ -119,8 +119,20 @@ function markSplit(tr: Transaction): ((atEnd: boolean) => void) | null {
   };
 }
 
-const carriesBreak = (node: PMNode | null | undefined): boolean =>
+export const carriesBreak = (node: PMNode | null | undefined): boolean =>
   !!node && (!!breakKind(node.attrs.breakBefore) || node.attrs.sectionBreak === true);
+
+// Hands the break before the block following the one at `pos` to that one, put in ahead of it
+// (a caption above a table, an index at a chapter's start): it opens the page or section now.
+export function takeBreak(tr: Transaction, pos: number): void {
+  const node = tr.doc.nodeAt(pos);
+  const after = node && pos + node.nodeSize;
+  const next = after && tr.doc.nodeAt(after);
+  if (!node || !after || !next || !carriesBreak(next) || carriesBreak(node) || !('breakBefore' in node.attrs)) return;
+  const { breakBefore, sectionBreak } = next.attrs;
+  tr.setNodeMarkup(after, undefined, { ...next.attrs, breakBefore: null, sectionBreak: null })
+    .setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore, sectionBreak });
+}
 
 // What goes in place of an empty block a break stands before (a table, an index, pasted
 // blocks) stands after that break too: its first block takes it.
