@@ -5,7 +5,7 @@
 // browser's caret never sits in the table's wrapper and a typed letter reaches the document;
 // the table selected whole types nothing there either.
 // run.mjs calls it; `node tests/dom/tableCaret.mjs` runs it alone.
-import { checker, openApp, previewServer, settle } from '../browser.mjs';
+import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
 
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const cell = (text) => ({ type: 'tableCell', content: [para(text)] });
@@ -56,6 +56,34 @@ export async function tableCaret(page, check) {
   await settle(page);
 }
 
+// The Table Layout tab's dialogs open on the cell the caret is in now, and Cancel gives the
+// text the keys back; the width buttons show the table's own setting as it changes.
+export async function tableDialogs(page, check) {
+  const num = (t) => ({ type: 'tableCell', content: [t ? para(t) : { type: 'paragraph' }] });
+  await page.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), [
+    { type: 'table', content: [['a', '5', ''], ['b', '6', ''], ['c', '', '']].map((r) => ({ type: 'tableRow', content: r.map(num) })) }, para('after')]);
+  await settle(page);
+  const cellAt = (i) => page.locator('.tiptap td').nth(i);
+  const active = () => page.evaluate(() => document.activeElement?.classList.contains('tiptap'));
+  await cellAt(0).click();
+  await page.locator('.ribbon [role="tab"]', { hasText: /^\s*Table Layout\s*$/ }).click();
+  const guesses = [], keys = [];
+  for (const i of [2, 7, 5]) {
+    await cellAt(i).click();
+    await page.locator('.ribbon [data-cmd="tableFormula"]').click();
+    const box = page.locator('.table-dialog .formula-dialog');
+    guesses.push(await box.locator('input').inputValue());
+    if (i === 5) await page.keyboard.press('Escape');
+    else await box.locator('.formula-cancel').click();
+    keys.push(await until(active, 3000));
+  }
+  check(guesses.join() === '=SUM(LEFT),=SUM(ABOVE),=SUM(LEFT)', `the formula dialog guesses for the caret's cell (${guesses})`);
+  check(keys.every(Boolean), `leaving the formula dialog gives the text the keys back (${keys})`);
+  const fit = page.locator('.ribbon [data-cmd="autofitContent"]');
+  await fit.click();
+  check(await until(async () => (await fit.getAttribute('aria-pressed')) === 'true', 3000), 'a width button shows as pressed once chosen');
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = +(process.env.DOM_PORT ?? 4185);
   const { check, failures } = checker();
@@ -68,6 +96,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await page.waitForSelector('.tiptap');
     await settle(page, true);
     await tableCaret(page, check);
+    await tableDialogs(page, check);
   } catch (err) {
     check(false, `table caret threw: ${err.message ?? err}`);
   } finally {

@@ -31,6 +31,7 @@
   import { t } from '../../../i18n/i18n.svelte';
   import { openTableConvert } from '../../../editor/extensions/tableConvert';
   import { shortcutHint } from '../../../editor/shortcuts';
+  import { focusInPlace } from '../../../editor/extensions/overlay';
   import { hasHeaderRow } from '../../../editor/extensions/tableSort';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol, withUnit } from '../../../i18n/lengthUnit.svelte';
 
@@ -49,14 +50,19 @@
     cmd(editor.chain().focus()).run();
   }
 
+  function cancel() {
+    closeMenu();
+    if (editor) focusInPlace(editor.view);
+  }
+
   const canSplitTable = $derived(tick >= 0 && !!editor && editor.can().splitTable());
   const canMerge = $derived(tick >= 0 && !!editor && editor.can().mergeCells());
   const inTable = $derived(tick >= 0 && !!editor && isInTable(editor.state));
-  const autofit = $derived(inTable && editor ? autofitOf(selectedRect(editor.state).table) : null);
+  const autofit = $derived(tick >= 0 && inTable && editor ? autofitOf(selectedRect(editor.state).table) : null);
   // What the sort and formula popovers open on: the grid around the cursor's cell.
   const NO_TABLE = { columns: 1, column: 0, headerRow: false, cell: null as string | null, formula: '=SUM(ABOVE)', format: null as CellFormat | null };
   const grid = $derived.by(() => {
-    if (!inTable || !editor) return NO_TABLE;
+    if (tick < 0 || !inTable || !editor) return NO_TABLE;
     const rect = selectedRect(wholeState(editor.state));
     return {
       columns: rect.map.width,
@@ -243,7 +249,7 @@
         <div class="table-dialog" use:anchored>
           <TableSplitDialog
             onApply={(cols, rows) => { closeMenu(); editor?.chain().focus().splitCellInto(cols, rows).run(); }}
-            onClose={closeMenu}
+            onClose={cancel}
           />
         </div>
       {/if}
@@ -400,7 +406,7 @@
             column={grid.column}
             headerRow={grid.headerRow}
             onApply={(options) => { closeMenu(); editor?.chain().focus().sortTable(options).run(); }}
-            onClose={closeMenu}
+            onClose={cancel}
           />
         </div>
       {/if}
@@ -416,7 +422,7 @@
             initial={grid.formula}
             initialFormat={grid.format}
             onApply={(formula, format) => { closeMenu(); editor?.chain().focus().setCellFormula(formula, format).run(); }}
-            onClose={closeMenu}
+            onClose={cancel}
           />
         </div>
       {/if}

@@ -30,7 +30,7 @@ import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
 import { listStartUi } from './listStartUi.mjs';
-import { tableCaret } from './tableCaret.mjs';
+import { tableCaret, tableDialogs } from './tableCaret.mjs';
 import { quickAccess } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
@@ -4637,6 +4637,7 @@ try {
     await boxHeadings(page, check).catch((err) => check(false, `box headings threw: ${err.message ?? err}`));
     // A caret set beside or inside a table but not in its text lands in text (tableCaret.mjs).
     await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
+    await tableDialogs(page, check).catch((err) => check(false, `table dialogs threw: ${err.message ?? err}`));
     // The quick access bar: its commands from any tab, menus at its buttons, right click and dialog (quickAccess.mjs); clears the storage too.
     await quickAccess(page, check).catch((err) => check(false, `quick access threw: ${err.message ?? err}`));
     // The Favorites tab: right click, groups, dialog, its commands from closed tabs (favorites.mjs); clears the storage too.

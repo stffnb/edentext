@@ -106,7 +106,7 @@
   let isBold       = $derived(shown('bold'));
   let isItalic     = $derived(shown('italic'));
   let isUnderline  = $derived(shown('underline'));
-  let underlineColor = $derived(isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
+  let underlineColor = $derived(tick >= 0 && isUnderline ? ((editor!.getAttributes('underline').lineColor as string | null) ?? null) : null);
   let isStrike     = $derived(shown('strike'));
   let isBulletList = $derived(tick >= 0 && !!editor && listShows(editor.state, 'bullet'));
   let isChecklist = $derived(tick >= 0 && !!editor && checklistActive(editor.state));
