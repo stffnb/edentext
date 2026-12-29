@@ -21,9 +21,9 @@ const apart = (insert: PmCommand): PmCommand => (state, dispatch) => {
 };
 
 /**
- * A row or column insert whose new cells take the formatting of the row or column they
- * were inserted from — cell fill and borders, the paragraph's attrs and the row's height —
- * as in LibreOffice; prosemirror-tables creates them bare.
+ * A row or column insert whose new cells take the look of the line they were inserted from
+ * (fill, borders, the paragraph's attrs, the row's height), as in LibreOffice; not its formula,
+ * whose cell names would still read the old line.
  */
 export function inheritingInsert(insert: PmCommand, axis: 'row' | 'column', side: 'before' | 'after'): Command {
   return (state, dispatch) => {
@@ -86,7 +86,7 @@ function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', li
     done.add(cellPos);
     const cell = table.nodeAt(cellPos)!;
     const src = table.nodeAt(srcPos)!;
-    const { colspan: _c, rowspan: _r, colwidth: _w, revMark: _rev, ...look } = src.attrs;
+    const { colspan: _c, rowspan: _r, colwidth: _w, revMark: _rev, formula: _f, ...look } = src.attrs;
     tr.setNodeMarkup(tableStart + cellPos, null, { ...cell.attrs, ...look, revFormat: null, docxSdt: null, docxRaw: inheritedTableRaw('cell', look.docxRaw) });
     const para = cell.firstChild;
     const from = src.firstChild;
