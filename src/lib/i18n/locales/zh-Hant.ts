@@ -2727,6 +2727,7 @@ const zhHant: Messages = {
     smartArtAsShapes: '此格式會將 SmartArt 圖形儲存為一般圖案。只有 DOCX 會保留 SmartArt。',
     fileChangedElsewhere: (name: string) => `「${name}」自上次開啟或儲存後，已在 EdenText 以外的地方變更。仍要覆寫嗎？否則文件會以新名稱儲存。`,
     scriptBlocked: '應用程式的一部分未能載入——指令碼封鎖程式（uBlock Origin、NoScript、嚴格的隱私模式）擋住了它。請允許此網站後再試一次。',
+    notHereOffline: '應用程式的這一部分尚未儲存到此裝置，且目前沒有網路連線，無法載入。請連線後再試一次。',
     appUpdated: '自從開啟此分頁以來，EdenText 已更新，舊版本的這一部分已無法使用。請重新載入頁面。若自動儲存已關閉，未儲存到檔案的變更會在重新載入時遺失。',
     couldNotLoadGrammar: '無法載入文法檢查。',
     grammarServerFailed: '文法伺服器沒有回應。稍後會再檢查一次。',

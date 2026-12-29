@@ -2723,6 +2723,7 @@ const id: Messages = {
     smartArtAsShapes: 'Dalam format ini, grafik SmartArt disimpan sebagai bentuk biasa. Grafik tersebut hanya tetap menjadi SmartArt dalam DOCX.',
     fileChangedElsewhere: (name) => `“${name}” telah diubah di luar EdenText sejak terakhir dibuka atau disimpan. Tetap timpa? Jika tidak, dokumen disimpan dengan nama baru.`,
     scriptBlocked: 'Sebagian aplikasi tidak dapat dimuat — pemblokir skrip (uBlock Origin, NoScript, mode privasi ketat) memblokirnya. Izinkan situs ini, lalu coba lagi.',
+    notHereOffline: 'Bagian aplikasi ini belum ada di perangkat, dan tidak ada koneksi untuk mengambilnya. Coba lagi setelah Anda online.',
     appUpdated: 'EdenText telah diperbarui sejak tab ini dibuka, dan bagian dari versi lama ini tidak lagi tersedia. Muat ulang halaman. Jika Simpan otomatis mati, perubahan yang belum disimpan ke file akan hilang saat dimuat ulang.',
     couldNotLoadGrammar: 'Pemeriksaan tata bahasa tidak dapat dimuat.',
     grammarServerFailed: 'Server tata bahasa tidak merespons. Pemeriksaan akan mencoba lagi sebentar lagi.',

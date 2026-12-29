@@ -2743,6 +2743,7 @@ const nl: Messages = {
     smartArtAsShapes: 'SmartArt-afbeeldingen worden in deze indeling als gewone vormen opgeslagen. Alleen in DOCX blijven ze SmartArt.',
     fileChangedElsewhere: (name: string) => `“${name}” is buiten EdenText gewijzigd sinds het voor het laatst is geopend of opgeslagen. Toch overschrijven? Anders wordt het document onder een nieuwe naam opgeslagen.`,
     scriptBlocked: 'Een deel van de app kan niet worden geladen, omdat een scriptblokker (uBlock Origin, NoScript, strikte privacymodus) het tegenhoudt. Sta deze site toe en probeer het opnieuw.',
+    notHereOffline: 'Dit deel van de app staat nog niet op dit apparaat en er is geen verbinding om het op te halen. Probeer het opnieuw zodra u online bent.',
     appUpdated: 'EdenText is bijgewerkt sinds dit tabblad is geopend, en dit deel van de oude versie is niet meer beschikbaar. Laad de pagina opnieuw. Als Automatisch opslaan uitstaat, gaan wijzigingen die niet in een bestand zijn opgeslagen bij het herladen verloren.',
     couldNotLoadGrammar: 'De grammaticacontrole kan niet worden geladen.',
     grammarServerFailed: 'De grammaticaserver reageert niet. De controle probeert het zo opnieuw.',

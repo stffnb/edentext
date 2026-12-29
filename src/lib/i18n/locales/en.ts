@@ -2745,6 +2745,7 @@ const en = {
     smartArtAsShapes: 'SmartArt graphics are saved as plain shapes in this format. They only stay SmartArt in DOCX.',
     fileChangedElsewhere: (name: string) => `“${name}” has been changed outside EdenText since it was last opened or saved. Overwrite it anyway? Otherwise the document is saved under a new name.`,
     scriptBlocked: 'Part of the app could not be loaded — a script blocker (uBlock Origin, NoScript, strict privacy mode) is blocking it. Allow this site and try again.',
+    notHereOffline: 'This part of the app is not on this device yet, and there is no connection to fetch it. Try again once you are online.',
     appUpdated: 'EdenText has been updated since this tab was opened, and this part of the old version is no longer available. Reload the page. With Autosave off, changes not saved to a file are lost on reload.',
     couldNotLoadGrammar: 'The grammar check could not be loaded.',
     grammarServerFailed: 'The grammar server is not responding. The check will try again shortly.',

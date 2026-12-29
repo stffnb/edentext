@@ -2728,6 +2728,7 @@ const ko: Messages = {
     smartArtAsShapes: '이 형식에서는 SmartArt 그래픽이 일반 도형으로 저장됩니다. SmartArt로 남는 것은 DOCX뿐입니다.',
     fileChangedElsewhere: (name: string) => `"${name}" 파일이 마지막으로 열거나 저장한 후 EdenText 밖에서 변경되었습니다. 그래도 덮어쓰시겠습니까? 덮어쓰지 않으면 문서가 새 이름으로 저장됩니다.`,
     scriptBlocked: '앱의 일부를 불러올 수 없습니다. 스크립트 차단 기능(uBlock Origin, NoScript, 엄격한 개인 정보 보호 모드)이 차단하고 있습니다. 이 사이트를 허용한 후 다시 시도하십시오.',
+    notHereOffline: '앱의 이 부분은 아직 기기에 없으며, 연결이 없어 불러올 수 없습니다. 온라인 상태가 되면 다시 시도하세요.',
     appUpdated: '이 탭을 연 후 EdenText가 업데이트되어 이전 버전의 이 부분을 더 이상 사용할 수 없습니다. 페이지를 새로 고치십시오. 자동 저장이 꺼져 있으면 파일로 저장하지 않은 변경 내용은 새로 고칠 때 사라집니다.',
     couldNotLoadGrammar: '문법 검사를 불러올 수 없습니다.',
     grammarServerFailed: '문법 서버가 응답하지 않습니다. 잠시 후 다시 검사합니다.',

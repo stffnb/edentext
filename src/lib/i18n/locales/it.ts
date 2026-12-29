@@ -2724,6 +2724,7 @@ const it: Messages = {
     smartArtAsShapes: 'In questo formato gli elementi grafici SmartArt vengono salvati come forme semplici. Restano SmartArt solo in DOCX.',
     fileChangedElsewhere: (name: string) => `“${name}” è stato modificato al di fuori di EdenText dall'ultima apertura o dall'ultimo salvataggio. Sovrascriverlo comunque? In caso contrario, il documento viene salvato con un nuovo nome.`,
     scriptBlocked: 'Non è stato possibile caricare una parte dell\'app: a impedirlo è un blocco degli script (uBlock Origin, NoScript, modalità privacy rigorosa). Consenti questo sito e riprova.',
+    notHereOffline: 'Questa parte dell’app non è ancora su questo dispositivo e manca la connessione per caricarla. Riprova quando sarai di nuovo online.',
     appUpdated: 'EdenText è stato aggiornato dopo l\'apertura di questa scheda e questa parte della versione precedente non è più disponibile. Ricarica la pagina. Con il salvataggio automatico disattivato, ricaricando si perdono le modifiche non salvate in un file.',
     couldNotLoadGrammar: 'Impossibile caricare il controllo grammaticale.',
     grammarServerFailed: 'Il server della grammatica non risponde. Il controllo riproverà tra poco.',

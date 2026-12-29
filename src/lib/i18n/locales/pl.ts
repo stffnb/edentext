@@ -2747,6 +2747,7 @@ const pl: Messages = {
     smartArtAsShapes: 'W tym formacie grafiki SmartArt są zapisywane jako zwykłe kształty. Jako SmartArt zostają tylko w DOCX.',
     fileChangedElsewhere: (name: string) => `Plik „${name}” został zmieniony poza programem EdenText od czasu ostatniego otwarcia lub zapisania. Czy mimo to chcesz go zastąpić? W przeciwnym razie dokument zostanie zapisany pod nową nazwą.`,
     scriptBlocked: 'Nie można wczytać części aplikacji – blokuje ją narzędzie do blokowania skryptów (uBlock Origin, NoScript, ścisły tryb prywatności). Zezwól na tę witrynę i spróbuj ponownie.',
+    notHereOffline: 'Tej części aplikacji nie ma jeszcze na tym urządzeniu, a bez połączenia nie można jej pobrać. Spróbuj ponownie, gdy będziesz online.',
     appUpdated: 'Program EdenText został zaktualizowany od czasu otwarcia tej karty, a ta część starej wersji nie jest już dostępna. Załaduj stronę ponownie. Przy wyłączonym autozapisie zmiany niezapisane w pliku zostaną utracone.',
     couldNotLoadGrammar: 'Nie można wczytać sprawdzania gramatyki.',
     grammarServerFailed: 'Serwer gramatyki nie odpowiada. Sprawdzanie wkrótce spróbuje ponownie.',

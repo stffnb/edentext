@@ -2728,6 +2728,7 @@ const ja: Messages = {
     smartArtAsShapes: 'この形式では SmartArt グラフィックは通常の図形として保存されます。SmartArt のまま残るのは DOCX だけです。',
     fileChangedElsewhere: (name: string) => `「${name}」は、最後に開いた、または保存した後に EdenText 以外で変更されています。それでも上書きしますか? 上書きしない場合は、新しい名前で保存されます。`,
     scriptBlocked: 'アプリの一部を読み込めませんでした。スクリプト ブロッカー (uBlock Origin、NoScript、厳格なプライバシー モードなど) がブロックしています。このサイトを許可して、もう一度お試しください。',
+    notHereOffline: 'アプリのこの部分はまだこの端末になく、接続がないため読み込めません。オンラインになってから、もう一度お試しください。',
     appUpdated: 'このタブを開いた後に EdenText が更新され、旧バージョンのこの部分は利用できなくなりました。ページを再読み込みしてください。自動保存がオフの場合、ファイルに保存していない変更は再読み込みで失われます。',
     couldNotLoadGrammar: '文法チェックを読み込めませんでした。',
     grammarServerFailed: '文法サーバーが応答しません。しばらくしてからもう一度チェックします。',

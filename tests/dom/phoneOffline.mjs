@@ -42,6 +42,19 @@ export async function phoneOffline(browser, port, check) {
     await page.waitForTimeout(3000);
     const now = await lines(page);
     check(now.join().replace('|', '').includes('Written without a network'), `offline: the file opens (${now}; ${await page.evaluate(() => document.querySelector('dialog[open]')?.innerText.slice(0, 120) ?? 'no dialog')})`);
+    // What was never fetched says so, blaming no script blocker.
+    const says = [];
+    page.on('dialog', (d) => says.push(d.message()));
+    for (const cmd of ['print', 'export']) {
+      says.length = 0;
+      await page.evaluate(() => document.querySelector('.ribbon-tab-file').click());
+      await page.waitForSelector(`.ribbon-menu [data-cmd="${cmd}"]`);
+      await page.evaluate((cmd) => document.querySelector(`.ribbon-menu [data-cmd="${cmd}"]`).click(), cmd);
+      // The kind of file, then the PDF's own window.
+      if (cmd === 'export') for (let i = 0; i < 2; i++) { await page.locator('dialog[open] button', { hasText: /^Export$/ }).click(); await page.waitForTimeout(600); }
+      for (let i = 0; i < 50 && !says.length; i++) await page.waitForTimeout(100);
+      check(says.length === 1 && says[0].includes('there is no connection'), `offline: ${cmd} names the missing connection (${JSON.stringify(says)})`);
+    }
   } catch (e) { check(false, `offline: ${String(e.message ?? e).slice(0, 200)}`); } finally {
     await context.close();
     if (server) process.kill(-server.pid);

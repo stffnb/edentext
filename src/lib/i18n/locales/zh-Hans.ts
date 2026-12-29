@@ -2726,6 +2726,7 @@ const zhHans: Messages = {
     smartArtAsShapes: '此格式会将 SmartArt 图形保存为普通形状。只有 DOCX 会保留 SmartArt。',
     fileChangedElsewhere: (name: string) => `“${name}”自上次打开或保存后已在 EdenText 之外发生更改。仍要覆盖吗？否则文档将以新名称保存。`,
     scriptBlocked: '应用的一部分未能加载——脚本拦截器（uBlock Origin、NoScript、严格的隐私模式）拦截了它。请为本站点放行后重试。',
+    notHereOffline: '应用的这一部分尚未保存到此设备，且当前没有网络连接，无法加载。请联网后重试。',
     appUpdated: '自从打开此标签页以来，EdenText 已更新，旧版本的这一部分已不可用。请重新加载页面。如果自动保存已关闭，未保存到文件的更改会在重新加载时丢失。',
     couldNotLoadGrammar: '无法加载语法检查。',
     grammarServerFailed: '语法服务器没有响应。检查稍后会再试一次。',

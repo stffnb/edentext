@@ -2732,6 +2732,7 @@ const de: Messages = {
     smartArtAsShapes: 'In diesem Format werden SmartArt-Grafiken als einfache Formen gespeichert. SmartArt bleiben sie nur in DOCX.',
     fileChangedElsewhere: (name: string) => `„${name}“ wurde seit dem letzten Öffnen oder Speichern außerhalb von EdenText geändert. Trotzdem überschreiben? Andernfalls wird das Dokument unter einem neuen Namen gespeichert.`,
     scriptBlocked: 'Ein Teil der App konnte nicht geladen werden, weil ein Skriptblocker (uBlock Origin, NoScript, strenger Schutzmodus) ihn blockiert. Bitte diese Seite zulassen und erneut versuchen.',
+    notHereOffline: 'Dieser Teil der App ist noch nicht auf dem Gerät, und es besteht keine Verbindung, um ihn zu laden. Versuchen Sie es noch einmal, sobald Sie wieder online sind.',
     appUpdated: 'EdenText wurde aktualisiert, seit dieser Tab geöffnet ist, und dieser Teil der alten Version ist nicht mehr verfügbar. Bitte die Seite neu laden. Ist das automatische Speichern aus, gehen dabei Änderungen verloren, die nicht in einer Datei gespeichert sind.',
     couldNotLoadGrammar: 'Die Grammatikprüfung konnte nicht geladen werden.',
     grammarServerFailed: 'Der Grammatikserver antwortet nicht. Die Prüfung versucht es gleich noch einmal.',

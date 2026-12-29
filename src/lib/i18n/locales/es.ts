@@ -2727,6 +2727,7 @@ const es: Messages = {
     smartArtAsShapes: 'En este formato, los gráficos SmartArt se guardan como formas sencillas. Solo siguen siendo SmartArt en DOCX.',
     fileChangedElsewhere: (name: string) => `«${name}» se ha modificado fuera de EdenText desde la última vez que se abrió o guardó. ¿Desea sobrescribirlo de todos modos? De lo contrario, el documento se guardará con otro nombre.`,
     scriptBlocked: 'Una parte de la aplicación no se ha podido cargar: un bloqueador de scripts (uBlock Origin, NoScript, modo de privacidad estricto) lo impide. Permita este sitio e inténtelo de nuevo.',
+    notHereOffline: 'Esta parte de la aplicación aún no está en este dispositivo y no hay conexión para cargarla. Vuelva a intentarlo cuando tenga conexión.',
     appUpdated: 'EdenText se ha actualizado desde que se abrió esta pestaña y esta parte de la versión anterior ya no está disponible. Vuelva a cargar la página. Con el autoguardado desactivado, los cambios que no se hayan guardado en un archivo se pierden al recargar.',
     couldNotLoadGrammar: 'No se ha podido cargar la revisión gramatical.',
     grammarServerFailed: 'El servidor de gramática no responde. La revisión volverá a intentarlo en breve.',
