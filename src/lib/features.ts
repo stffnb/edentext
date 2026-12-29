@@ -22,7 +22,7 @@ export const FEATURE_COMMANDS: Record<Feature, readonly string[]> = {
   shapes: ['shapes', 'shape'],
   wordArt: ['wordArt', 'textWarp'],
   multiFrame: ['alignObjects', 'groupObjects'],
-  mailMerge: ['mailMergeSource', 'mailMergeField', 'mailMergePreview', 'mailMergeNext', 'mailMergePrevious', 'mailMergeToDocument'],
+  mailMerge: ['mailMergeSource', 'mailMergeField', 'mailMergePreview', 'mailMergeNext', 'mailMergePrevious', 'mailMergeToDocument', 'mailMergeLabels'],
   masterDocs: [],
   variables: ['userVariables', 'conditionalText', 'hiddenParagraph'],
   restrictEditing: ['restrictEditing'],

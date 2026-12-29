@@ -7,6 +7,8 @@
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { t } from '../../../i18n/i18n.svelte';
   import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../../storage/mailMerge.svelte';
+  import { openLabelsDialog } from '../../LabelsDialog.svelte';
+  import { embedded } from '../../../embed/mode';
   import { askMergeField, mergeToNewDocument, pickMergeSource } from '../../mailMerge';
 
   // References ▸ Mail Merge (docs/architecture/mail-merge.md): the data source, its fields,
@@ -83,6 +85,10 @@
       </div>
     {/if}
   </div>
+
+  {#if !embedded}
+    <RibbonButton variant="big" icon="labels" cmd="mailMergeLabels" label={`${m.labels}…`} title={m.labelsHint} disabled={!editor} onclick={openLabelsDialog} />
+  {/if}
 </RibbonGroup>
 
 <style>

@@ -117,10 +117,11 @@
   import PoweredBy from './lib/components/PoweredBy.svelte';
   import SettingsDialog, { type Section as SettingsSection } from './lib/components/SettingsDialog.svelte';
   import TemplateGalleryDialog from './lib/components/TemplateGalleryDialog.svelte';
-  import type { TemplateEntry } from './lib/templates/types';
+  import type { TemplateData, TemplateEntry } from './lib/templates/types';
   import DocPropertiesDialog from './lib/components/DocPropertiesDialog.svelte';
   import VariablesDialog from './lib/components/VariablesDialog.svelte';
   import ConditionalTextDialog from './lib/components/ConditionalTextDialog.svelte';
+  import LabelsDialog from './lib/components/LabelsDialog.svelte';
   import PdfExportDialog, { type PdfChoice } from './lib/components/PdfExportDialog.svelte';
   import PrintPreviewDialog from './lib/components/PrintPreviewDialog.svelte';
   import { DEFAULT_PRINT, type PrintSettings } from './lib/export/printLayout';
@@ -1708,7 +1709,23 @@
     if (!editor || (!asked && leaveFirst({ template: entry.id }))) return;
     if (!asked && !(await settleUnsaved())) return;
     if (!editor) return;
-    const data = entry.build();
+    openBuilt(entry.build(), entry.name(), true);
+  }
+
+  // The mail merge's labels, from its data source or a typed address: nowhere saved yet, so
+  // the next New asks. The source stays, so a corrected sheet can be made from it again.
+  async function applyLabels(data: TemplateData, asked = false) {
+    if (!editor || (!asked && leaveFirst({ built: data }))) return;
+    if ((!asked && !(await settleUnsaved())) || !editor) return;
+    const source = mailMerge.source;
+    openBuilt(data, t().mailMerge.labels, false);
+    setMergeSource(source, editor);
+  }
+
+  // A document this app builds: a full reset, then its content and side-cars. One from a
+  // template counts as unchanged until edited; the reader's own data takes the page's direction.
+  function openBuilt(data: TemplateData, name: string, template: boolean) {
+    if (!editor) return;
     loadContent(data.content);
     documentEpoch++;
     resetHistory();
@@ -1722,8 +1739,9 @@
       setStyleSheet({ ...sheet, paragraph });
     }
     layout.foldMarks = data.foldMarks === true;
-    documentName = entry.name();
-    cleanFromFile = true;
+    documentName = name;
+    if (template) cleanFromFile = true;
+    else layout.pageRtl = defaultPageRtl(documentLanguage);
     markOpened();
     editor.commands.focus();
   }
@@ -3323,7 +3341,8 @@
       else if (mine) await applyOwnTemplate(mine, true);
       else if (entry && offer.builtIn) applyTemplate(entry, true);
       else startBlank();
-    } else {
+    } else if ('built' in opening) await applyLabels(opening.built, true);
+    else {
       startBlank();
       editor?.commands.focus();
     }
@@ -4407,6 +4426,7 @@
     onPrint={(s, pages, device) => void printNow(s, pages, device)} onLayout={previewLayout} />
   <VariablesDialog bind:open={variablesOpen} variables={docProps.variables ?? []} onApply={applyVariables}
     onInsert={(name) => (activeEditor as Editor | null)?.chain().focus().insertVariableField(name).run()} />
+  <LabelsDialog {editor} onApply={(data) => void applyLabels(data)} />
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
   <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
     onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />

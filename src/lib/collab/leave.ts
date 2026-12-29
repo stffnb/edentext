@@ -9,6 +9,7 @@ import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
 import { tabPrefs } from '../storage/prefs';
 import type { Parts } from '../storage/snapshots';
+import type { TemplateData } from '../templates/types';
 
 // Leaving a joined session (docs/architecture/collab.md, Storage). A joiner holds the
 // document in memory only, so it either keeps it as a new document of this browser or
@@ -84,8 +85,8 @@ export function reloadAlone(fresh = false): void {
   location.reload();
 }
 
-/** What a joiner opens once it has left, carried over the reload: a file, a template (built in or the installation's) or a new document. */
-export type Opening = { file: { bytes: Uint8Array; name: string; handle: FileSystemFileHandle | null } } | { template: string } | { blank: true };
+/** What a joiner opens once it has left, carried over the reload: a file, a template (built in or the installation's), a document made by a command, or a new one. */
+export type Opening = { file: { bytes: Uint8Array; name: string; handle: FileSystemFileHandle | null } } | { template: string } | { built: TemplateData } | { blank: true };
 
 // One entry per tab, named in its sessionStorage, so another tab loading meanwhile takes none.
 const DB = 'edentext-opening';

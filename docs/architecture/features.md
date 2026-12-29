@@ -25,7 +25,7 @@ through the same generic controls as before.
 | `shapes` | Insert ▸ Shapes (drawing by drag), the shape picker on Shape Format and the text box toolbar; the assistant's `border-radius`/`shape:` |
 | `wordArt` | Insert ▸ WordArt, Shape Format ▸ Transform and the text box toolbar's warp list |
 | `multiFrame` | Layout ▸ Arrange (Align, Group), Shift+click adding frames, the several-frames and Ungroup context entries |
-| `mailMerge` | References ▸ Mail Merge and the island's merge tools |
+| `mailMerge` | References ▸ Mail Merge with its Labels and the island's merge tools |
 | `masterDocs` | Insert Text from File's *Link* option, Update Link, `.odm` in the open dialogs and drop |
 | `variables` | Variables, Conditional Text and Hidden Paragraph in both Field menus and the Header & Footer tab |
 | `restrictEditing` | Review ▸ Restrict Editing (both chromes); shown while an opened document's restriction holds, so it can be lifted |

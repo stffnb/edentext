@@ -7,6 +7,11 @@ import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { IMPORT_LIMITS } from '../../src/lib/import/importLimits';
 import { mergeDocument, readMergeSource } from '../../src/lib/utils/mailMerge';
+import { LABEL_SHEETS, labelDocument, labelsTooFull } from '../../src/lib/utils/labels';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
 import { goToRecord, setMergePreview, setMergeSource } from '../../src/lib/storage/mailMerge.svelte';
 import { conditionalResult, setVariables, variableMap } from '../../src/lib/editor/extensions/userFields';
 import { buildBodyHtml } from '../../src/lib/export/pdf';
@@ -191,5 +196,39 @@ describe('a line of empty merge fields', () => {
   it('keeps the page break its paragraph carries', () => {
     const merged = mergeDocument({ type: 'doc', content: [p(text('A')), { ...p(field('Firma')), attrs: { breakBefore: 'page' } }, p(text('B'))] }, { ...source, records: [source.records[1]] });
     expect(merged.content!.map((b) => b.attrs?.breakBefore ?? null)).toEqual([null, 'page', null]);
+  });
+});
+
+describe('a sheet of labels', () => {
+  const sheet = LABEL_SHEETS[3]; // 3 × 7 with a gap between the columns
+  type Node = { type: string; text?: string; attrs?: Record<string, unknown>; content?: Node[] };
+  const line = (n: Node): string => (n.type === 'hardBreak' ? '/' : n.text ?? (n.content ?? []).map(line).join(''));
+  const rowsOf = (doc: Node) => doc.content!.find((b) => b.type === 'table')!.content!;
+  // The labels row by row, without the cells of the gaps.
+  const labelsOf = (doc: Node) => rowsOf(doc).flatMap((r) => r.content!.filter((_, i) => i % 2 === 0)).map((c) => c.content!.map(line).join('|'));
+  const heights = (doc: Node) => rowsOf(doc).map((r) => Math.round(Number(r.attrs?.rowHeight)));
+
+  it('repeats a typed address from the first free label on', () => {
+    const labels = labelsOf(labelDocument(sheet, 'Ada Lovelace\nLondon\n', null, 5).content as Node);
+    expect(labels).toEqual([...Array(4).fill(''), ...Array(17).fill('Ada Lovelace|London')]);
+  });
+
+  it('makes one label per record without its empty lines, the same read back from both formats', async () => {
+    const source = { name: 's', fields: ['Name', 'Extra', 'City'], records: Array.from({ length: 25 }, (_, i) => ({ Name: `N${i}`, Extra: i % 2 ? 'c/o' : '', City: 'Köln' })) };
+    const built = labelDocument(sheet, '«name»\n«Extra»\n«City»', source);
+    const doc = built.content as Node, labels = labelsOf(doc);
+    expect(labels.length).toBe(42);
+    expect(labels.slice(0, 2)).toEqual(['N0|Köln', 'N1|c/o|Köln']);
+    expect(labels.filter(Boolean).length).toBe(25);
+    for (const back of [importDocx(await buildDocx(doc, built.margins, 'portrait', undefined, null, built.format)), importOdt(await buildOdt(doc, built.margins, 'portrait', undefined, null, built.format))]) {
+      expect(labelsOf(back.content as Node)).toEqual(labels);
+      expect(heights(back.content as Node)).toEqual(heights(doc));
+      expect(rowsOf(back.content as Node).every((r) => r.attrs?.fixedHeight)).toBe(true);
+    }
+  });
+
+  it('says when a text is too tall for its label', () => {
+    expect(labelsTooFull(sheet, 'Ada Lovelace\nLondon')).toBe(false);
+    expect(labelsTooFull(sheet, Array(20).fill('line').join('\n'))).toBe(true);
   });
 });

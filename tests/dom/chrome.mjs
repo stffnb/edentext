@@ -250,7 +250,7 @@ const ALL_WINDOWS = ['character', 'paragraph', 'styleManager', 'tableProperties'
   'settings', 'shortcutsHelp', 'docProperties', 'manageSources', 'zoneBar', 'accessibilityCheck', 'altText',
   'printPreview', 'chart', 'versionHistory', 'newFromTemplate', 'browserDocuments', 'protect', 'restrictEditing', 'collab', 'about',
   'autoCorrect', 'autoTextManage', 'wordCount', 'pageDecor', 'headingNumbering', 'tocOptions', 'dropCap-options',
-  'userVariables', 'conditionalText', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings', 'positionMenu', 'spellLanguage'];
+  'userVariables', 'conditionalText', 'mailMergeLabels', 'coverPage', 'hfOptions', 'lineSpacingOptions', 'numberFormat', 'reviewSettings', 'positionMenu', 'spellLanguage'];
 export const WINDOWS = process.env.SWEEP_WINDOWS ? process.env.SWEEP_WINDOWS.split(',') : ALL_WINDOWS;
 
 async function windowsPass(page, lang, theme) {

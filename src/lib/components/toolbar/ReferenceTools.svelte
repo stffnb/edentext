@@ -19,6 +19,8 @@
   import { featureOn } from '../../features';
   import { shortcutHint } from '../../editor/shortcuts';
   import { mailMerge, setMergeSource, setMergePreview, goToRecord } from '../../storage/mailMerge.svelte';
+  import { openLabelsDialog } from '../LabelsDialog.svelte';
+  import { embedded } from '../../embed/mode';
   import { askMergeField, mergeToNewDocument, pickMergeSource } from '../mailMerge';
   import { focusInPlace } from '../../editor/extensions/overlay';
 
@@ -121,6 +123,7 @@
   <IslandMenu id="mailMergeFinish" icon="finishMerge" cmd="mailMergeFinish" title={mergeCount ? t().mailMerge.finish : t().mailMerge.needsSource} disabled={!editor || !mergeCount}>
     <button data-cmd="mailMergeToDocument" title={t().mailMerge.toDocumentHint} onclick={() => { closeMenu(); void mergeToNewDocument(editor); }}>{t().mailMerge.toDocument}</button>
   </IslandMenu>
+  {#if !embedded}<IslandButton icon="labels" cmd="mailMergeLabels" title={t().mailMerge.labelsHint} disabled={!editor} onclick={openLabelsDialog} />{/if}
 </div>
 {/if}
 

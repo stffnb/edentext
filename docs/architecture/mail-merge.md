@@ -81,6 +81,34 @@ preview hides them by decoration (`pm-merge-gone`, also under the formatting mar
 suppresses blank lines and LibreOffice hides paragraphs of empty database fields by default;
 neither was checked for a line ended by a line break or for the space between two fields.
 
+## Labels
+
+Labels… (`mailMergeLabels`, `components/LabelsDialog.svelte`, `utils/labels.ts`) makes a new
+document of address labels: the typed text on every label of one sheet, or one label per
+record, `«Column»` standing for its value (the column buttons set it at the caret). The sheet
+is a preset (A4, Letter) or typed measures; the first free label lets a partly used sheet
+start further on. Unsaved work is asked about as before New, the data source stays, and what
+the dialog was given stays for its next opening. An embedded editor has no such command.
+
+`labelDocument` builds one borderless table of exact rows (`rowHeight`, `fixedHeight`), a gap
+between columns or rows as empty cells or rows, and the page margins as what the sheet leaves
+around the grid, so a label's place is in the file itself and needs no repeat per page:
+
+- A page margin holds at most 10 cm (`MAX_LABEL_MARGIN`): past that the table's own
+  `marginRight` and a filler row between the sheets take the rest.
+- The page's end keeps `TAIL` (0.8 mm) free for the 1pt paragraph after the table; a sheet
+  filled to its edge takes it from its last row.
+- Cells have no top or bottom margin: LibreOffice adds the bottom one to an exact row.
+- Fields are filled and empty lines dropped as in a merged letter; the result is plain text.
+- An exact row clips. The text takes the largest size from 12pt to 7pt that fits every label by
+  an estimate (`sizeFor`: words broken by average letter widths); where none does, the dialog says so
+  (`labelsTooFull`), but makes the labels all the same.
+
+Measured (our PDFs, both files in LibreOffice 26.2): every label within 0.5 mm. One case is
+off: on a right-to-left page with more than 10 cm free to the right of the grid, LibreOffice
+puts the DOCX table at the left margin plus `w:tblInd`. ECMA-376 counts that indent from the
+leading edge, the right one of a `w:bidiVisual` table, so the file is right and stays.
+
 ## Limits
 
 - No merge to PDF or e-mail: merge to a new document, then export that as PDF.
@@ -91,4 +119,5 @@ neither was checked for a line ended by a line break or for the space between tw
   later copies.
 - No record filter or sort, no merge field inside a conditional text's outcome and no NEXT/SKIPIF fields: one record per copy.
 - A cross-reference in a later copy still points at the first copy's bookmark.
+- Labels hold text alone: no pictures, no sheet of several designs, and no fields that stay fields.
 - The assistant reads a field as `{merge "Name"}` but cannot insert one.

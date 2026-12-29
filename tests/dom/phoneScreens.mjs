@@ -39,7 +39,7 @@ function unreachable() {
 // Windows and tools with a field to type in: it stays above a keyboard that takes 300 px, in
 // Android's way (a shorter window) and iOS's (a shorter visual viewport).
 const FIELDS = 'input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, [contenteditable=true]';
-const TYPED = ['link', 'margins', 'pageSize', 'tableProperties', 'docProperties', 'styleManager', 'paragraph', 'noteOptions', 'printPreview', 'pageDecor'];
+const TYPED = ['link', 'margins', 'pageSize', 'tableProperties', 'docProperties', 'styleManager', 'paragraph', 'noteOptions', 'printPreview', 'pageDecor', 'mailMergeLabels'];
 const TOOLS = [['home', 'find'], ['insert', 'table'], ['insert', 'symbol'], ['review', 'newComment'], ['view', 'navigator'], ['insert', 'textLibrary']];
 // A window just closed takes its history entry back (backButton.svelte.ts); a reload meanwhile is aborted.
 async function reload(page) {

@@ -47,6 +47,7 @@ const NAMED: Partial<Record<IconName, string>> = {
   dropCap: 'dropCap-dropped',
   lineSpacing: 'lineSpacingOptions',
   finishMerge: 'mailMergeToDocument',
+  labels: 'mailMergeLabels',
   doc: 'insertTextFromFile',
   pageBreak: 'breaks',
   pageNumber: 'pageNumberFormat goToPage',

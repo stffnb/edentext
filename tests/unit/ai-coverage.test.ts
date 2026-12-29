@@ -610,7 +610,7 @@ const RIBBON: Record<string, Entry> = {
   headingNumbering: check(['set_style', { name: 'Heading 1', heading_numbers: '1.1' }], () => true, '<h1>Title</h1>'),
   footnote: same('noteRef'), endnote: same('noteRef.kind'), noteOptions: check(page({ footnote_numbers: 'a' }), () => noteSettings().footnote.numFormat === 'a'),
   mailMergeSource: na('the data source is the app\'s, outside the document'), mailMergeField: same('mergeField'),
-  mailMergePreview: UI, mailMergeNext: UI, mailMergePrevious: UI, mailMergeToDocument: na('builds a new document from the data source; an app action'),
+  mailMergePreview: UI, mailMergeNext: UI, mailMergePrevious: UI, mailMergeToDocument: na('builds a new document from the data source; an app action'), mailMergeLabels: na('makes a new document; an app action'),
   citation: same('bibliographyEntry'), citationStyle: same('bibliographyEntry'), manageSources: same('bibliographyEntry'),
   importSources: na('reads reference-manager files into the app\'s source library, which is no part of the document'),
   caption: same('sequenceField'), indexEntry: same('indexEntry'),

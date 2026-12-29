@@ -206,6 +206,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('references', 'mailMergeNext', (m) => `${m.mailMerge.group}: ${m.mailMerge.next}`),
   c('references', 'mailMergePrevious', (m) => `${m.mailMerge.group}: ${m.mailMerge.previous}`),
   c('references', 'mailMergeToDocument', (m) => `${m.mailMerge.group}: ${m.mailMerge.toDocument}`, 'mailMergeFinish'),
+  c('references', 'mailMergeLabels', (m) => `${m.mailMerge.group}: ${m.mailMerge.labels}`),
   c('references', 'footnote', (m) => m.toolbarExpanded.insertFootnote),
   c('references', 'endnote', (m) => m.toolbarExpanded.insertEndnote),
   c('references', 'noteOptions', (m) => m.ribbon.noteOptions),
@@ -387,7 +388,7 @@ export function tabOf(cmd: RibbonCommand, shown: readonly Tab[]): Tab | null | u
 }
 
 // The file commands an embedding host application takes over (`embed/mode.ts`).
-const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'versionHistory', 'saveAs']);
+const HOST_FILE_COMMANDS = new Set(['newDocument', 'open', 'browserDocuments', 'versionHistory', 'saveAs', 'mailMergeLabels']);
 
 /** What the search offers: commands on a shown tab or in the File menu, the assistant
  *  only while it is on, dictation only where it works, the kept-documents list only when
