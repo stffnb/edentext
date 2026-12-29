@@ -210,6 +210,11 @@ describe('a paste from a web page', () => {
     for (const bg of ['white', '#fff', '#FFFFFF', 'rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)', 'initial', 'inherit', '#ff000000', '#f000']) {
       expect(runs(`<p><span style="background-color: ${bg}">d</span></p>`), bg).toEqual([{ text: 'd' }]);
     }
+    // A translucent one is what it shows on the page, never its full strength.
+    for (const bg of ['rgba(0, 0, 0, 0.2)', '#0003', '#00000033']) {
+      expect(runs(`<p><code style="background-color: ${bg}; font-family: ui-monospace, Menlo">d</code></p>`), bg)
+        .toEqual([{ text: 'd', highlight: '#CCCCCC', font: 'Liberation Mono' }]);
+    }
     // White is the page, not a highlight, also on a mark.
     for (const bg of ['white', '#fff', 'rgb(255, 255, 255)']) {
       expect(runs(`<p><mark style="background-color: ${bg}">d</mark></p>`), bg).toEqual([{ text: 'd' }]);
@@ -228,6 +233,23 @@ describe('a paste from a web page', () => {
       .forEach((n) => looks.push({ text: n.textContent, style: n.attrs.styleName ?? undefined, indent: n.attrs.indent ?? undefined }));
     expect(looks).toEqual([{ text: 'bare q', style: 'Quotations' }, { text: 'p', style: 'Quotations' }, { text: 'tail', style: 'Quotations' },
       { text: 'mail', style: 'Quotations' }, { text: 'd', indent: 2.54 }]);
+  });
+});
+
+describe('a paste\'s blank lines and column widths', () => {
+  const parse = (html: string) => PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+
+  it('reads a line break between blocks as one empty paragraph, one in a text as a break', () => {
+    const lines = (html: string) => { const out: string[] = []; parse(html).forEach((n) => out.push(n.textBetween(0, n.content.size, '', '|'))); return out; };
+    expect(lines('<b style="font-weight:normal"><p>a</p><br /><p>b</p><br><br><ul><li>c</li></ul></b>')).toEqual(['a', '', 'b', '', '', 'c']);
+    expect(lines('<p>a<br>b</p><div>c<br>d</div>')).toEqual(['a|b', 'c|d']);
+  });
+
+  it('gives each column the width a spanning col states', () => {
+    const widths: unknown[] = [];
+    parse('<table><col width="64" span="2"><col width="200"><tr><td>a</td><td>b</td><td>c</td></tr></table>')
+      .descendants((n) => { if (n.type.name === 'tableCell') widths.push(n.attrs.colwidth); });
+    expect(widths).toEqual([[64], [64], [200]]);
   });
 });
 

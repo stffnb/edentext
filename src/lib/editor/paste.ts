@@ -335,6 +335,8 @@ const cssCm = (value: string): number => {
 const QUOTE_CM = 1;
 const DEFAULT_HIGHLIGHT = '#FFFF00';
 const MONO = `'Liberation Mono', 'Courier New', monospace`;
+// The browser's own names for the system's font: none a document can name.
+const SYSTEM_MONO = /^\s*["']?(?:ui-)?monospace\b/i;
 const TEXT_BLOCKS = `p, ${HEADING_TAGS}, pre`;
 const INLINE = 'span, a, b, strong, i, em, u, s, strike, sub, sup, code, kbd, samp, tt, font';
 
@@ -364,7 +366,8 @@ function webBlocks(doc: Document): boolean {
     }
   }
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>('pre, code, kbd, samp, tt'))) {
-    if (el.style.fontFamily || el.closest('pre') !== el && el.closest('pre')) continue;
+    if ((el.style.fontFamily && !SYSTEM_MONO.test(el.style.fontFamily)) || el.closest('pre') !== el && el.closest('pre')) continue;
+    el.style.fontFamily = '';
     const span = doc.createElement('span');
     span.style.fontFamily = MONO;
     span.append(...Array.from(el.childNodes));
@@ -372,6 +375,38 @@ function webBlocks(doc: Document): boolean {
     changed = true;
   }
   return changed;
+}
+
+/** Line breaks standing between blocks are the empty paragraphs there (Google Docs writes one
+ *  so); in a paragraph of its own each would be two lines. */
+function blankLines(doc: Document): boolean {
+  let changed = false;
+  const isBlock = (n: Element | null) => !!n?.matches(BLOCK_CHILD);
+  const beside = (n: Node, side: 'previousSibling' | 'nextSibling') => {
+    let to = n[side];
+    while (to?.nodeType === Node.COMMENT_NODE || (to?.nodeType === Node.TEXT_NODE && !to.textContent!.trim())) to = to[side];
+    return to instanceof Element ? to : null;
+  };
+  for (const br of Array.from(doc.querySelectorAll('br'))) {
+    if (br.closest('pre') || !isBlock(beside(br, 'previousSibling'))) continue;
+    let next = beside(br, 'nextSibling');
+    while (next?.tagName === 'BR') next = beside(next, 'nextSibling');
+    if (!isBlock(next)) continue;
+    br.replaceWith(doc.createElement('p'));
+    changed = true;
+  }
+  return changed;
+}
+
+/** Excel states like columns in one `col span`; the table reads a `col` for each. */
+function columnSpans(doc: Document): boolean {
+  const spans = Array.from(doc.querySelectorAll('col')).filter((c) => c.span > 1);
+  for (const col of spans) {
+    const count = Math.min(col.span, 1000);
+    col.removeAttribute('span');
+    for (let i = 1; i < count; i++) col.after(col.cloneNode());
+  }
+  return spans.length > 0;
 }
 
 // A `div` holding only text and runs is a paragraph, and so is a quote's loose text: a web
@@ -487,13 +522,13 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), plainWeights(doc)];
+  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
   const restyled = own || numbered || foreign.includes(true);
