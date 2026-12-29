@@ -924,6 +924,7 @@ const id: Messages = {
     title: 'Gaya',
     sample: 'AaBb',
     manage: 'Kelola gaya…',
+    modify: 'Ubah…',
     showAll: 'Tampilkan semua gaya',
     characterStyles: 'Gaya karakter',
     paragraphStyles: 'Gaya paragraf',

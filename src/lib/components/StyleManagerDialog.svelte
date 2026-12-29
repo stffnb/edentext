@@ -42,13 +42,14 @@
   import BorderWidthBox from './BorderWidthBox.svelte';
   import FontSizeField from './FontSizeField.svelte';
   import FontFeaturesFields from './FontFeaturesFields.svelte';
+  import { applyCharStyle, blockFormatting, runFormatting, updateStyleFromSelection } from './styleFromSelection';
   import { changedFeatures, parseFeatures } from '../utils/fontFeatures';
   import { atLeastPt, atLeastValue, exactPt } from '../utils/lineSpacing';
 
   // LibreOffice's style manager: pick a style, edit its properties, or make a new one
   // from the cursor's formatting. Edits apply live — every block using the style follows.
-  let { open = $bindable(false), editor, family: openFamily = 'paragraph', asianDocument = false, scripts = { cjk: false, cyrillic: false } }:
-    { open?: boolean; editor: Editor | null; family?: StyleFamily | 'outline'; asianDocument?: boolean; scripts?: { cjk: boolean; cyrillic: boolean } } = $props();
+  let { open = $bindable(false), editor, family: openFamily = 'paragraph', name: openName, asianDocument = false, scripts = { cjk: false, cyrillic: false } }:
+    { open?: boolean; editor: Editor | null; family?: StyleFamily | 'outline'; name?: string; asianDocument?: boolean; scripts?: { cjk: boolean; cyrillic: boolean } } = $props();
 
   const ALIGNMENTS: AlignValue[] = ['left', 'center', 'right', 'justify'];
   // Beyond this the indent would push the name out of the 14rem pane, so deeper
@@ -310,7 +311,7 @@
     if (openFamily !== 'outline') family = openFamily;
   });
 
-  // Follow the cursor's style when the dialog opens (LibreOffice preselects it too).
+  // Follow the cursor's style when the dialog opens (LibreOffice preselects it too), or the one asked for.
   // Untracked past the `open` guard: an edit replaces the sheet and pokes the editor
   // (FORCE_PAGE_RECALC), and either would otherwise reset the selection mid-session.
   $effect(() => {
@@ -321,6 +322,7 @@
       selectedChar = activeCharacterStyle(editor.state as never) ?? Object.keys(sheet.character)[0] ?? '';
       selectedTable = activeTableStyle(editor.state as never) ?? Object.keys(sheet.table ?? {})[0] ?? '';
       selectedList = listStyleNameAt(editor.state as never) ?? Object.keys(sheet.list ?? {})[0] ?? '';
+      if (openName) select(openName);
       void tick().then(() => dialogEl?.querySelector('.entry.active')?.scrollIntoView({ block: 'nearest' }));
     });
   });
@@ -432,56 +434,18 @@
   const inherited = (value: string | number | undefined) =>
     value === undefined || value === '' ? '' : `${value} (${t().styles.inherited})`;
 
-  // The cursor's block, with the marks of its first text run.
-  function blockFormatting() {
-    if (!editor) return null;
-    const node = editor.state.selection.$from.parent;
-    const first = node.firstChild;
-    return {
-      node,
-      current: blockStyleName(node as never),
-      shown: propsFromBlock(node as never, (first?.marks ?? []) as never),
-    };
-  }
-
-  // The marks of the selection's first run — the raw material for a character style.
-  function runFormatting() {
-    if (!editor) return null;
-    const { from, to, empty } = editor.state.selection;
-    const marks = empty
-      ? editor.state.storedMarks ?? editor.state.selection.$head.marks()
-      : (editor.state.doc.nodeAt(from) ?? editor.state.doc.nodeAt(Math.max(0, to - 1)))?.marks ?? [];
-    return propsFromBlock({ attrs: {} }, marks as never).text;
-  }
-
-  // Drop the direct marks the new style now carries, then apply it — as in LibreOffice.
-  function applyCharStyle(name: string, text: ReturnType<typeof runFormatting>) {
-    if (!editor || !text) return;
-    const chain = editor.chain().focus();
-    if (text.bold) chain.unsetBold();
-    if (text.italic) chain.unsetItalic();
-    if (text.underline) chain.unsetUnderline();
-    if (text.strike) chain.unsetStrike();
-    if (text.fontFamily) chain.unsetFontFamily();
-    if (text.fontFamilyAsian) chain.unsetFontFamilyAsian();
-    if (text.fontSizePt != null) chain.unsetFontSize();
-    if (text.color) chain.unsetColor();
-    if (text.fontFeatures) chain.setMark('textStyle', { fontFeatures: null });
-    chain.removeEmptyTextStyle().setCharacterStyle(name).run();
-  }
-
   function newFromSelection() {
     if (!editor) return;
     if (isChar) {
-      const text = runFormatting();
+      const text = runFormatting(editor);
       if (!text || !Object.keys(text).length) return;
       const name = uniqueStyleName(sheet, t().styles.newName, 'character');
       putStyle({ name, parent: null, next: null, para: {}, text }, 'character');
-      applyCharStyle(name, text);
+      applyCharStyle(editor, name, text);
       selectedChar = name;
       return;
     }
-    const info = blockFormatting();
+    const info = blockFormatting(editor);
     if (!info) return;
     const name = uniqueStyleName(sheet, t().styles.newName);
     const own = styleDelta(info.shown, resolveStyle(sheet, info.current));
@@ -493,20 +457,7 @@
   }
 
   function updateFromSelection() {
-    if (!editor || !style) return;
-    if (isChar) {
-      const text = runFormatting();
-      if (!text) return;
-      putStyle({ ...style, text: { ...style.text, ...text } }, 'character');
-      applyCharStyle(style.name, text);
-      return;
-    }
-    const info = blockFormatting();
-    if (!info) return;
-    const own = styleDelta(info.shown, resolveStyle(sheet, style.parent ?? DEFAULT_STYLE));
-    putStyle({ ...style, para: { ...style.para, ...own.para }, text: { ...style.text, ...own.text } });
-    editor.commands.setParagraphStyle(style.name);
-    editor.commands.clearDirectFormatting();
+    if (editor && style) updateStyleFromSelection(editor, isChar ? 'character' : 'paragraph', style.name);
   }
 
   // A character style with nothing selected yet: start from the built-in defaults.

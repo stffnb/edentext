@@ -2,7 +2,7 @@
 
 // The quick access bar: every command on offer finds its control in whatever tab, runs from
 // another tab with its state shown, opens its menu or picker at the bar's button; right click,
-// the customise dialog and the settings rows fill it. run.mjs calls it; `node tests/dom/quickAccess.mjs` runs it alone.
+// the customise dialog and the settings rows fill it. The right click on a style (styleMenu). run.mjs calls it; `node tests/dom/quickAccess.mjs` runs it alone.
 import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
 
 const KEY = 'edentext-quick-access';
@@ -238,6 +238,71 @@ export async function quickAccess(page, check) {
   check(!await page.locator('.quick-bar, .backstage').count(), 'quick access: switched off again');
 }
 
+// A right click on a style, in the gallery, its menu or among the table styles, opens the style
+// manager on it or gives it the formatting at the caret.
+export async function styleMenu(page, check) {
+  await page.evaluate((doc) => {
+    const { editor } = document.querySelector('.tiptap');
+    editor.commands.setContent(doc);
+    editor.chain().focus().setTextSelection({ from: 1, to: 7 }).setColor('#c00000').setTextSelection(3).run();
+  }, DOC);
+  await page.waitForTimeout(300);
+  const entry = (name) => page.locator('.pin-menu').getByRole('menuitem', { name, exact: true });
+  const dialog = page.locator('dialog.styles[open]');
+  const managed = async (what, name) => {
+    await entry('Modify…').click();
+    await dialog.waitFor();
+    const at = await until(async () => (await dialog.locator('.entry.active').textContent()).includes(name), 2000);
+    check(at, `Modify… on ${what} opens the style manager on it (${(await dialog.locator('.entry.active').textContent()).trim()})`);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    await page.waitForTimeout(150);
+  };
+  const typed = async (what, want) => {
+    await page.keyboard.type('q');
+    const text = await page.evaluate(() => document.querySelector('.tiptap').editor.state.doc.firstChild.textContent);
+    check(text === want, `keys after ${what} go to the text (${text})`);
+  };
+  await page.locator('.ribbon-tab[data-tab="home"]').click();
+  const tile = page.locator('.gallery-strip [data-style="Heading 2"]');
+  await tile.click({ button: 'right' });
+  check(await page.locator('.pin-menu').getByRole('menuitem').count() > 3, 'a style’s menu keeps the entries for the quick access bar');
+  await managed('a gallery style', 'Heading 2');
+  await typed('the manager opened from a style', 'Chqerry');
+  await tile.click({ button: 'right' });
+  await entry('Update from selection').click();
+  const color = await until(() => page.evaluate(() => {
+    const p = document.querySelector('.tiptap > h2');
+    return !!p && getComputedStyle(p).color === 'rgb(192, 0, 0)' && !p.querySelector('[style*="color"]');
+  }), 3000);
+  check(color, 'Update from selection gives the style the caret’s formatting');
+  await typed('updating a style', 'Chqqerry');
+  // The menu key brings the same menu, for the arrow keys.
+  await tile.focus();
+  await tile.dispatchEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 });
+  await page.keyboard.press('ArrowDown');
+  check(await entry('Modify…').evaluate((el) => el === document.activeElement), 'the menu key’s menu takes the arrow keys');
+  await page.keyboard.press('Escape');
+  await page.locator('.gallery-more').click();
+  await page.locator('.gallery-menu [data-family="character"]').first().click({ button: 'right' });
+  const char = (await page.locator('.gallery-menu [data-family="character"]').first().textContent()).trim();
+  await managed('a character style', char);
+  check(await page.locator('.gallery-menu').count() === 0, 'the gallery’s menu is closed by then');
+  await page.evaluate(() => {
+    const { editor } = document.querySelector('.tiptap');
+    let at = 0;
+    editor.state.doc.descendants((n, i) => { if (n.isText && n.text === 'one') at = i; });
+    editor.chain().focus().setTextSelection(at).run();
+  });
+  await page.locator('.ribbon-tab[data-tab="tableDesign"]').click();
+  const table = page.locator('.tsp-strip [data-style]').last();
+  await table.scrollIntoViewIfNeeded();
+  const name = await table.getAttribute('title');
+  await table.click({ button: 'right' });
+  check(await page.locator('.pin-menu').getByRole('menuitem').count() === 1, 'a table style offers the manager alone');
+  await managed('a table style', name);
+}
+
 if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   const port = +(process.env.DOM_PORT ?? 4185);
   const { check, failures } = checker();
@@ -250,6 +315,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await quickAccess(page, check);
+    await styleMenu(page, check);
     check(!pageErrors.length, `no page errors (${pageErrors.slice(0, 3).join(' | ')})`);
   } catch (err) {
     check(false, `quick access threw: ${err.message ?? err}`);

@@ -934,6 +934,7 @@ const fr: Messages = {
     title: 'Styles',
     sample: 'AaBb',
     manage: 'Gérer les styles…',
+    modify: 'Modifier…',
     showAll: 'Afficher tous les styles',
     characterStyles: 'Styles de caractère',
     paragraphStyles: 'Styles de paragraphe',

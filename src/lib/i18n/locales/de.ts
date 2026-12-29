@@ -924,6 +924,7 @@ const de: Messages = {
     title: 'Formatvorlagen',
     sample: 'AaBb',
     manage: 'Formatvorlagen verwalten…',
+    modify: 'Ändern…',
     showAll: 'Alle Formatvorlagen anzeigen',
     characterStyles: 'Zeichenvorlagen',
     paragraphStyles: 'Absatzvorlagen',

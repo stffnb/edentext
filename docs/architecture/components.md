@@ -151,7 +151,9 @@ still leads to a card that reopens it; Previous/Next skip what is hidden (`visib
 Bars and printouts leave a resolved comment out: it is handled.
 
 A new comment is written in a card beside its text (`CommentComposer.svelte`; the pane in the page
-grid); until Add it is a draft in `comment.ts`'s plugin state, outside the document and history.
+grid); until Add it is a draft in `comment.ts`'s plugin state, outside the document and history. Adding it, or leaving
+a card's boxes and buttons, puts the caret behind the commented text (`leaveComment`), or the next
+key would replace it.
 
 `reviewItems.ts` is the only source for markup visibility. CSS hiding and revision decorations
 must change together, and a display-mode change dispatches pagination recalculation because it

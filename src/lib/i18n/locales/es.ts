@@ -925,6 +925,7 @@ const es: Messages = {
     title: 'Estilos',
     sample: 'AaBb',
     manage: 'Gestionar estilos…',
+    modify: 'Modificar…',
     showAll: 'Mostrar todos los estilos',
     characterStyles: 'Estilos de carácter',
     paragraphStyles: 'Estilos de párrafo',

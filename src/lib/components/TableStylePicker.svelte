@@ -49,7 +49,7 @@
         {@render preview(null, 5, 5)}
       </button>
       {#each styles as style (style.name)}
-        <button class="tsp-tile tsp-big" class:active={current === style.name} title={styleLabel(style.name)}
+        <button data-style={style.name} data-family="table" class="tsp-tile tsp-big" class:active={current === style.name} title={styleLabel(style.name)}
           aria-label={styleLabel(style.name)} aria-pressed={current === style.name} onclick={() => apply(style.name)}>
           {@render preview(style, 5, 5)}
         </button>
@@ -101,6 +101,8 @@
 
         {#each styles as style (style.name)}
           <button
+            data-style={style.name}
+            data-family="table"
             class="tsp-tile"
             class:active={current === style.name}
             title={styleLabel(style.name)}

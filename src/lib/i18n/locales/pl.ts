@@ -940,6 +940,7 @@ const pl: Messages = {
     title: 'Style',
     sample: 'AaBb',
     manage: 'Zarządzaj stylami…',
+    modify: 'Modyfikuj…',
     showAll: 'Pokaż wszystkie style',
     characterStyles: 'Style znaku',
     paragraphStyles: 'Style akapitu',

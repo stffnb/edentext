@@ -933,6 +933,7 @@ const fa: Messages = {
     // The gallery tiles' preview text, in the UI's script.
     sample: 'ابجد',
     manage: 'مدیریت سبک‌ها…',
+    modify: 'تغییر…',
     showAll: 'نمایش همهٔ سبک‌ها',
     characterStyles: 'سبک‌های نویسه',
     paragraphStyles: 'سبک‌های پاراگراف',

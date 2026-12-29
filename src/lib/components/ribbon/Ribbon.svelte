@@ -70,6 +70,7 @@
   import { embedded } from '../../embed/mode';
   import { templateOffer, viewOnly } from '../../storage/hostConfig.svelte';
   import { focusInPlace } from '../../editor/extensions/overlay';
+  import { updateStyleFromSelection } from '../styleFromSelection';
 
   let {
     editor,
@@ -165,7 +166,7 @@
     lineNumbering?: LineNumbering;
     foldMarks?: boolean;
     hfActive?: HfZone | null;
-    onManageStyles?: (family: StyleFamily) => void;
+    onManageStyles?: (family: StyleFamily, name?: string) => void;
     onManageTableStyles?: (family: StyleFamily) => void;
     onNoteOptions?: () => void;
     onHeadingNumbering?: () => void;
@@ -401,14 +402,35 @@
     return groups.length < 2 ? { kind: 'item', label: m.add, disabled, title, run: add() }
       : { kind: 'sub', label: m.add, disabled, title, items: groups.map((g, at) => ({ kind: 'item', label: g.name || m.group, run: add(at) })) };
   }
-  function openPinMenu(x: number, y: number, from: HTMLElement, id?: string, inFavorites = false) {
+  // What a right click on a style in a gallery or menu offers, before the entries for its button.
+  function styleItems(el: HTMLElement): MenuEntry[] {
+    const name = el.dataset.style!, family = (el.dataset.family ?? 'paragraph') as StyleFamily;
+    const m = t().styles, disabled = !editor || el.matches(':disabled');
+    const modify: MenuEntry = { kind: 'item', label: m.modify, disabled, run: () => {
+      closeMenu();
+      // The dialog gives the keys back to where they were.
+      if (editor) focusInPlace(editor.view);
+      onManageStyles?.(family, name);
+    } };
+    if (family !== 'paragraph' && family !== 'character') return [modify];
+    // The header/footer schema has no heading node.
+    const heading = family === 'paragraph' && !!styleSheet().paragraph[name]?.outlineLevel;
+    return [modify, { kind: 'item', label: m.updateFromSelection, disabled: disabled || (heading && !editor?.schema.nodes.heading), run: () => {
+      closeMenu();
+      if (!editor) return;
+      updateStyleFromSelection(editor, family, name);
+      focusInPlace(editor.view);
+    } }];
+  }
+  function openPinMenu(x: number, y: number, from: HTMLElement, id?: string, inFavorites = false, before: MenuEntry[] = []) {
     const { position } = quickAccess();
     const customizeFavorites: MenuEntry = { kind: 'item', label: t().favorites.customize, run: () => (customizing = 'favorites') };
     const places = BAR_POSITIONS.map((p): MenuEntry => ({ kind: 'item', label: t().quickAccess[p], checked: position === p, run: () => setPosition(p) }));
     const customizeBar: MenuEntry = { kind: 'item', label: t().quickAccess.customize, run: () => (customizing = 'bar') };
     pinMenu = { x, y, from, items: from.closest('.quick-bar') ? [...(id ? [barItem(id), sep] : []), ...places, sep, customizeBar]
       : inFavorites ? [...(id ? [favoriteItem(id), barItem(id), sep] : []), customizeFavorites]
-      : [barItem(id!), favoriteItem(id!), sep, { kind: 'sub', label: t().quickAccess.title, items: places }, customizeBar, customizeFavorites] };
+      : !id ? before
+      : [...(before.length ? [...before, sep] : []), barItem(id), favoriteItem(id), sep, { kind: 'sub', label: t().quickAccess.title, items: places }, customizeBar, customizeFavorites] };
   }
   function closePinMenu() {
     const from = pinMenu?.from;
@@ -424,16 +446,17 @@
     if (e.defaultPrevented || target.closest('input, select, textarea, [contenteditable="true"], dialog')) return;
     const onBar = target.closest('.quick-bar');
     const inFavorites = tab === FAVORITES && !!target.closest('.ribbon-body') && !target.closest('.rb-ai');
+    const styled = target.closest<HTMLElement>('[data-style]');
     const el = target.closest('.rb-split')?.querySelector<HTMLElement>('[data-cmd]') ?? target.closest<HTMLElement>('[data-cmd], [data-pin]');
-    const id = el?.dataset.pin ?? el?.dataset.cmd;
+    const id = el?.dataset.pin ?? el?.dataset.cmd ?? (styled && !styled.dataset.family ? `style-${styled.dataset.style}` : undefined);
     const known = !!id && canPin(id) && (allCommands.some((c) => c.id === id) || folderOfCommand(id) !== null);
-    if (!known && !onBar && !inFavorites) return;
+    if (!known && !onBar && !inFavorites && !styled) return;
     e.preventDefault();
-    const from = commandTarget(el ?? null) ?? target;
+    const from = commandTarget(el ?? null) ?? styled ?? target;
     const r = from.getBoundingClientRect();
     // The menu key gives no place of its own.
     const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left, r.bottom];
-    openPinMenu(x, y, from, known ? id : undefined, inFavorites);
+    openPinMenu(x, y, from, known ? id : undefined, inFavorites, styled ? styleItems(styled) : []);
   }
 
   // The tab strip is one stop for Tab: arrows walk the tabs (mirrored right to left) and

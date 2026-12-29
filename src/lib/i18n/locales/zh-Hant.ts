@@ -927,6 +927,7 @@ const zhHant: Messages = {
     title: '樣式',
     sample: '漢字',
     manage: '管理樣式…',
+    modify: '修改…',
     showAll: '顯示所有樣式',
     characterStyles: '字元樣式',
     paragraphStyles: '段落樣式',

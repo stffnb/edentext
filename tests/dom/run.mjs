@@ -34,7 +34,7 @@ import { mailMergeUi } from './mailMergeUi.mjs';
 import { labelsUi } from './labelsUi.mjs';
 import { tableCaret, tableDialogs } from './tableCaret.mjs';
 import { chromeFocus, commentTyping, controlTyping, shapeTyping } from './typingGoesOn.mjs';
-import { quickAccess } from './quickAccess.mjs';
+import { quickAccess, styleMenu } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
 import { bandScroll } from './bandScroll.mjs';
@@ -4676,6 +4676,7 @@ try {
     await chromeFocus(page, check).catch((err) => check(false, `typing goes on threw: ${err.message ?? err}`));
     // The quick access bar: its commands from any tab, menus at its buttons, right click and dialog (quickAccess.mjs); clears the storage too.
     await quickAccess(page, check).catch((err) => check(false, `quick access threw: ${err.message ?? err}`));
+    await styleMenu(page, check).catch((err) => check(false, `style menu threw: ${err.message ?? err}`));
     // The Favorites tab: right click, groups, dialog, its commands from closed tabs (favorites.mjs); clears the storage too.
     await favorites(page, check).catch((err) => check(false, `favorites threw: ${err.message ?? err}`));
   }

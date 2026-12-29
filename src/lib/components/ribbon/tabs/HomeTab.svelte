@@ -358,7 +358,7 @@
             {#if bulletListStyles.length}
               <div class="rb-menu-label">{t().styles.listStyles}</div>
               {#each bulletListStyles as s (s.name)}
-                <button class:selected={currentListStyle === s.name} onclick={() => applyListStyle(s, 'bulletList')}>
+                <button data-style={s.name} data-family="list" class:selected={currentListStyle === s.name} onclick={() => applyListStyle(s, 'bulletList')}>
                   <span class="marker">{listStylePreview(s)}</span>{styleLabel(s.name)}
                 </button>
               {/each}
@@ -380,7 +380,7 @@
             {#if orderedListStyles.length}
               <div class="rb-menu-label">{t().styles.listStyles}</div>
               {#each orderedListStyles as s (s.name)}
-                <button class:selected={currentListStyle === s.name} onclick={() => applyListStyle(s, 'orderedList')}>
+                <button data-style={s.name} data-family="list" class:selected={currentListStyle === s.name} onclick={() => applyListStyle(s, 'orderedList')}>
                   <span class="marker">{listStylePreview(s)}</span>{styleLabel(s.name)}
                 </button>
               {/each}

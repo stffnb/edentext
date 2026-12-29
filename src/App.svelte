@@ -218,10 +218,12 @@
   let aboutOpen = $state(false);
   let styleManagerOpen = $state(false);
   let styleManagerFamily = $state<StyleFamily | 'outline'>('paragraph');
+  let styleManagerStyle = $state<string>();
   let noteOptionsOpen = $state(false);
 
-  function openStyleManager(family: StyleFamily | 'outline') {
+  function openStyleManager(family: StyleFamily | 'outline', name?: string) {
     styleManagerFamily = family;
+    styleManagerStyle = name;
     styleManagerOpen = true;
   }
 
@@ -4466,7 +4468,7 @@
   />
   <!-- One instance for every entry point (styles gallery, insert-table menu): the
        callers only say which family to land on. -->
-  <StyleManagerDialog bind:open={styleManagerOpen} family={styleManagerFamily} editor={activeEditor} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
+  <StyleManagerDialog bind:open={styleManagerOpen} family={styleManagerFamily} name={styleManagerStyle} editor={activeEditor} asianDocument={isAsianTag(tagForLanguage(documentLanguage) ?? '')} scripts={numberingScripts(documentLanguage, documentLanguageOther, locale())} />
   <NoteOptionsDialog bind:open={noteOptionsOpen} />
   <SaveFormatDialog bind:open={saveFormatOpen} saveAs={saveFormatAs} current={ownKind() as SaveAsKind} templates={templateOffer().save} askName={!fsSupported} name={documentName} placeholder={namePlaceholder} macros={vbaMacros && featureOn('macros')} onPick={pickSaveFormat} />
   <UnsavedDialog />

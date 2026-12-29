@@ -928,6 +928,7 @@ const ko: Messages = {
     title: '스타일',
     sample: '가나다',
     manage: '스타일 관리…',
+    modify: '수정…',
     showAll: '모든 스타일 표시',
     characterStyles: '문자 스타일',
     paragraphStyles: '단락 스타일',

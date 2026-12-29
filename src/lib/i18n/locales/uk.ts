@@ -933,6 +933,7 @@ const uk: Messages = {
     title: 'Стилі',
     sample: 'АаБб',
     manage: 'Керування стилями…',
+    modify: 'Змінити…',
     showAll: 'Показати всі стилі',
     characterStyles: 'Стилі символів',
     paragraphStyles: 'Стилі абзаців',

@@ -933,6 +933,7 @@ const el: Messages = {
     // The gallery tiles' preview text, in the UI's script.
     sample: 'ΑαΒβ',
     manage: 'Διαχείριση στυλ…',
+    modify: 'Τροποποίηση…',
     showAll: 'Εμφάνιση όλων των στυλ',
     characterStyles: 'Στυλ χαρακτήρων',
     paragraphStyles: 'Στυλ παραγράφων',

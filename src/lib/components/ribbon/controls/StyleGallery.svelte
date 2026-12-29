@@ -94,6 +94,7 @@
       <button
         class="tile"
         data-cmd={`style-${s.name}`}
+        data-style={s.name}
         class:active={current === s.name}
         onclick={() => apply(s.name)}
         title={styleShortcut(s.name) ? `${styleLabel(s.name)} (${styleShortcut(s.name)})` : styleLabel(s.name)}
@@ -115,7 +116,7 @@
         <div class="menu-scroll">
           <div class="rb-menu-label">{t().toolbar.styles.title}</div>
           {#each paraStyles as s}
-            <button class:selected={current === s.name} style={tileStyle(s.name)} onclick={() => apply(s.name)}>
+            <button data-style={s.name} class:selected={current === s.name} style={tileStyle(s.name)} onclick={() => apply(s.name)}>
               {styleLabel(s.name)}
               {#if styleShortcut(s.name)}<span class="menu-key">{styleShortcut(s.name)}</span>{/if}
             </button>
@@ -126,7 +127,7 @@
           {#if charStyles.length}
             <div class="rb-menu-label">{t().styles.characterStyles}</div>
             {#each charStyles as c}
-              <button class:selected={currentChar === c.name} style={tileStyle(c.name, 15, 'character')} onclick={() => applyChar(c.name)}>{styleLabel(c.name)}</button>
+              <button data-style={c.name} data-family="character" class:selected={currentChar === c.name} style={tileStyle(c.name, 15, 'character')} onclick={() => applyChar(c.name)}>{styleLabel(c.name)}</button>
             {/each}
           {/if}
         </div>

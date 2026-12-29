@@ -933,6 +933,7 @@ const ru: Messages = {
     title: 'Стили',
     sample: 'АаБб',
     manage: 'Управление стилями…',
+    modify: 'Изменить…',
     showAll: 'Показать все стили',
     characterStyles: 'Стили символов',
     paragraphStyles: 'Стили абзаца',

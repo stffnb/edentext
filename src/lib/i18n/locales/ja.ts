@@ -927,6 +927,7 @@ const ja: Messages = {
     title: 'スタイル',
     sample: 'あア亜',
     manage: 'スタイルの管理…',
+    modify: '変更…',
     showAll: 'すべてのスタイルを表示',
     characterStyles: '文字スタイル',
     paragraphStyles: '段落スタイル',

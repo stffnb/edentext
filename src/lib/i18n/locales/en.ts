@@ -934,6 +934,7 @@ const en = {
     // The gallery tiles' preview text, in the UI's script.
     sample: 'AaBb',
     manage: 'Manage styles…',
+    modify: 'Modify…',
     showAll: 'Show all styles',
     characterStyles: 'Character styles',
     paragraphStyles: 'Paragraph styles',

@@ -933,6 +933,7 @@ const nl: Messages = {
     // The gallery tiles' preview text, in the UI's script.
     sample: 'AaBb',
     manage: 'Stijlen beheren…',
+    modify: 'Wijzigen…',
     showAll: 'Alle stijlen weergeven',
     characterStyles: 'Tekenstijlen',
     paragraphStyles: 'Alineastijlen',

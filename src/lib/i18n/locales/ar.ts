@@ -944,6 +944,7 @@ const ar: Messages = {
     title: 'الأنماط',
     sample: 'أبجد',
     manage: 'إدارة الأنماط…',
+    modify: 'تعديل…',
     showAll: 'إظهار كل الأنماط',
     characterStyles: 'أنماط الأحرف',
     paragraphStyles: 'أنماط الفقرات',
