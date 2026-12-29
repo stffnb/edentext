@@ -5,6 +5,7 @@
   import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
+  import { touchDrag } from '../editor/touchDrag';
   import { watchKeyboard } from '../utils/visibleHeight';
   import { showCaret } from '../editor/revealCaret';
   import { MediaQuery } from 'svelte/reactivity';
@@ -1347,19 +1348,23 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const left = tRect.left - cRect.left - container.clientLeft + container.scrollLeft;
     // Above the table unless a line with content sits where the bar would, and none sits in
     // its place under the table, which is in view; covering either way, it stays above.
-    let top = tRect.top - cRect.top + container.scrollTop;
+    // The grips a finger takes stand outside the table's corners and must stay free.
+    const grips = coarse.current ? 26 : 0;
+    let top = tRect.top - cRect.top + container.scrollTop - grips;
     let below = false;
     try {
-      const barH = (document.querySelector('.table-toolbar')?.getBoundingClientRect().height || 40) + 6;
+      const barH = (document.querySelector('.table-toolbar')?.getBoundingClientRect().height || 40) + 6 + grips;
       const st = cellsView(ed.state);
       const fromSel = st.selection.$from;
       let d = fromSel.depth;
       while (d > 0 && fromSel.node(d).type.name !== 'table') d--;
-      if (d > 0 && contentInBand(view, st.doc.resolve(fromSel.before(d)), -1, tRect.top - barH)
-        && !contentInBand(view, st.doc.resolve(fromSel.after(d)), 1, tRect.bottom + barH)
+      // Pushed down for want of room it would lie on the table and what a finger takes there.
+      const pushed = coarse.current && tRect.top - barH < cRect.top;
+      if (d > 0 && (pushed || (contentInBand(view, st.doc.resolve(fromSel.before(d)), -1, tRect.top - barH)
+        && !contentInBand(view, st.doc.resolve(fromSel.after(d)), 1, tRect.bottom + barH)))
         && tRect.bottom + barH <= cRect.bottom) {
         below = true;
-        top = tRect.bottom - cRect.top + container.scrollTop + 6;
+        top = tRect.bottom - cRect.top + container.scrollTop + 6 + grips;
       }
     } catch { /* keep the anchor above */ }
 
@@ -2458,6 +2463,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       bind:this={scrollers[0]}
       use:clientBox={(_, h) => (gridViewHeight = h)}
       use:paneEvents={0}
+      use:touchDrag
       onwheel={(e) => onWheel(e, 0)}
       onscroll={() => stalePanes.size && flushPanes()}
       role="none"
@@ -2515,6 +2521,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   bind:this={scrollers[i]}
   use:clientBox={(w, h) => { paneWidths[i] = w; paneHeights[i] = h; }}
   use:paneEvents={i}
+  use:touchDrag
   onwheel={(e) => onWheel(e, i)}
   oncontextmenu={(e) => openContextMenu(e, i)}
   ondblclick={(e) => openFrameProperties(uiEditor, e.target)}
@@ -2551,7 +2558,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {#snippet paper(i: number, offsetTop: number, offsetLeft: number)}
     <!-- Unpainted until it holds the editor: Chromium pays for a paper it first painted empty
          with a slower frame on every key of a long document. -->
-    <div bind:this={papers[i]} class="paper" style:visibility={editor ? null : 'hidden'} data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} data-rules-outside={rulesOutside ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:ink-dark={pageInk === 'ink-dark'} class:ink-light={pageInk === 'ink-light'} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--pageless-min-height={pageless && pagelessFill[i] ? `${pagelessFill[i]}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
+    <div bind:this={papers[i]} class="paper" style:visibility={editor ? null : 'hidden'} data-hide-deletions={markup.hideDeletions ? '' : null} data-hide-insertions={markup.hideInsertions ? '' : null} data-plain-markup={markup.plainRevisions ? '' : null} data-hide-comments={markup.comments ? null : ''} style:position={offsetTop || offsetLeft ? 'absolute' : null} data-spacing-model={spacingModel} data-line-grid={lineGrid.on ? '' : null} data-balance-spaces={balanceSpaces ? '' : null} data-justify-shrink={justifyShrink ? '' : null} data-justify-breaks={justifyBeforeBreak ? '' : null} data-rules-outside={rulesOutside ? '' : null} style:--grid-pitch={lineGrid.on ? `${lineGrid.pitchPt}pt` : null} class:show-formatting-marks={showFormattingMarks} class:field-shading={showFieldShading} class:ink-dark={pageInk === 'ink-dark'} class:ink-light={pageInk === 'ink-light'} class:hf-editing={hfActive} class:settling data-pageless={pageless ? '' : null} data-view={pageless ? viewMode : null} data-focus-dim={focusDim ? '' : null} style:--web-width={viewMode === 'web' ? `${webWidth}px` : null} style:--pageless-min-height={pageless && pagelessFill[i] ? `${pagelessFill[i]}px` : null} style:--font-asian={asianDefaultFont} style:--bold-weight={asianFauxBold ? 400 : null} style:--bold-stroke={asianFauxBold ? '0.025em' : null} style="transform: {offsetTop || offsetLeft ? `translate(${offsetLeft}px, ${offsetTop}px) ` : ''}scale({appliedZoom / 100});{coarse.current ? ` --per-px: ${100 / appliedZoom};` : ''}{pageDecor.background ? ` --color-page-bg: ${pageDecor.background};` : ''}">
       <!-- Dedicated mount point that TipTap fully owns — keeping it free of Svelte
            content avoids Svelte and ProseMirror fighting over the same parent's DOM. -->
       <div bind:this={hosts[i]} class="tiptap-host" data-split-pane={i > 0 ? '' : null} use:pageDir={pageRtl} lang={documentLanguage === NO_LANGUAGE ? null : documentLanguage} style:hyphens={hyphenate ? 'auto' : null}></div>

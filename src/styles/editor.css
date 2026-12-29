@@ -1022,6 +1022,31 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
 .paper .tiptap .textbox-node.textbox-active .image-rotate-handle {
   display: block;
 }
+/* By finger (touchDrag.ts) a drag on these, on a selected frame and on a page being drawn on
+   is theirs; anywhere else it scrolls. */
+.paper :is(.image-resize-handle, .image-rotate-handle, .table-move-handle, .table-touch-grip),
+.paper .tiptap :is(.image-selected, .textbox-selected),
+html:is(.shape-drawing, .table-drawing) .editor {
+  touch-action: none;
+}
+/* A table's grips for a finger (tableTouchGrips.ts). */
+.paper .table-touch-grip {
+  z-index: 25;
+  box-sizing: border-box;
+  width: calc(26px * var(--per-px, 1));
+  height: calc(26px * var(--per-px, 1));
+  padding: calc(8px * var(--per-px, 1)) calc(4px * var(--per-px, 1));
+}
+.paper .table-touch-grip::before {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: calc(5px * var(--per-px, 1));
+  background: var(--color-primary, #4a7bd0);
+}
+.paper .table-touch-grip.column { translate: -50% -100%; }
+.paper .table-touch-grip.row { translate: -100% -50%; padding: calc(4px * var(--per-px, 1)) calc(8px * var(--per-px, 1)); }
+.paper .table-touch-grip.row.rtl { translate: 0 -50%; }
 /* Crop mode (image.ts cropModePlugin): black bars crop, as both word processors draw them. */
 .paper .tiptap .image-node.image-cropping .image-resize-handle {
   background: #000;
@@ -1071,6 +1096,41 @@ img[data-color-mode='watermark'] { filter: brightness(2); opacity: 0.15; }
   background: var(--color-primary);
   /* The line crosses the top-middle resize handle, which a press there is meant for. */
   pointer-events: none;
+}
+/* Where touch is the main pointer: as large on the screen at any zoom (`--per-px`), with
+   room for a finger around them. */
+@media (pointer: coarse) {
+  .paper .tiptap .image-resize-handle {
+    --size: calc(12px * var(--per-px, 1));
+    --out: calc(-6px * var(--per-px, 1));
+    width: var(--size);
+    height: var(--size);
+  }
+  .paper .tiptap :is(.image-resize-nw, .image-resize-n, .image-resize-ne) { top: var(--out); }
+  .paper .tiptap :is(.image-resize-sw, .image-resize-s, .image-resize-se) { bottom: var(--out); }
+  .paper .tiptap :is(.image-resize-nw, .image-resize-w, .image-resize-sw) { left: var(--out); }
+  .paper .tiptap :is(.image-resize-ne, .image-resize-e, .image-resize-se) { right: var(--out); }
+  .paper .tiptap :is(.image-resize-n, .image-resize-s) { margin-left: var(--out); }
+  .paper .tiptap :is(.image-resize-e, .image-resize-w) { margin-top: var(--out); }
+  .paper .tiptap .image-rotate-handle {
+    --size: calc(20px * var(--per-px, 1));
+    top: calc(-44px * var(--per-px, 1));
+    width: var(--size);
+    height: var(--size);
+    margin-left: calc(var(--size) / -2);
+    background-size: 70% 70%;
+  }
+  .paper .tiptap .image-rotate-handle::before { top: 100%; height: calc(24px * var(--per-px, 1)); }
+  .paper .table-move-handle { width: calc(22px * var(--per-px, 1)); height: calc(22px * var(--per-px, 1)); }
+  .paper .table-move-handle svg { width: 70%; height: 70%; }
+  .paper .table-scale-handle { width: calc(14px * var(--per-px, 1)); height: calc(14px * var(--per-px, 1)); }
+  .paper :is(.image-resize-handle, .image-rotate-handle, .table-move-handle, .table-scale-handle)::after {
+    content: '';
+    position: absolute;
+    inset: calc(-9px * var(--per-px, 1));
+  }
+  /* Its inner sides border on the table and its row's grip. */
+  .paper .table-move-handle::after { inset-block-end: 0; inset-inline-end: 0; }
 }
 /* Live size readout while resizing. */
 .paper .tiptap .image-size-badge {

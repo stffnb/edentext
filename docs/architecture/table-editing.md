@@ -159,3 +159,7 @@ until a press, key or selection in it: a table at its start would have the bar o
 Limits: a line splits only the cell it starts in, not every cell it crosses as Word's does;
 a row split halves nothing (rows take their content's height); the eraser cannot take a
 table's outer line, and each drawn table is three undo steps.
+
+## By finger
+
+A finger's own mouse events come only after a tap, so `editor/touchDrag.ts` (an action on each pane) replays a drag on a handle, a selected frame or a page being drawn on as the mouse's, or as the native drag the mouse would start (the table's move handle, a box in the text). `touch-action: none` in `editor.css` is only on these, so anywhere else a finger scrolls and two of them zoom. Where touch is the main pointer (`pointer: coarse`) `--per-px` on `.paper` keeps the handles one size on the screen at any zoom, and `tableTouchGrips.ts` gives the caret's column and row a grip outside the table, since a border is too thin and a drag in a table scrolls. The floating bar leaves these grips free. The page does not scroll along at the edge during such a drag, and drag selecting (Alt+drag, the strips beside a table) stays with the mouse.

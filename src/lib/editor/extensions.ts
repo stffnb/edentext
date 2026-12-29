@@ -85,6 +85,7 @@ import { tableClipboardPlugin, cutPart, inCutTable } from './extensions/tableCli
 import { tableSelectZonePlugin } from './extensions/tableSelectZone';
 import { TableColumnResize } from './extensions/tableColumnResize';
 import { TableRowResize } from './extensions/tableRowResize';
+import { TableTouchGrips } from './extensions/tableTouchGrips';
 import { TableSplit, dropEmptyRows } from './extensions/tableSplit';
 import { TableFormula } from './extensions/tableFormula';
 import { TableSort } from './extensions/tableSort';
@@ -548,6 +549,7 @@ export const extensions = [
   TableCell.extend({ content: CELL_CONTENT, addAttributes() { return boundedSpans(this.parent?.()); } }),
   TableColumnResize,
   TableRowResize,
+  TableTouchGrips,
   // "Split Cells…" (N×M); merge uses extension-table's built-in mergeCells.
   TableSplit,
   TableFormula,
