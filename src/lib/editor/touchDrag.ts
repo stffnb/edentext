@@ -11,10 +11,15 @@ const PICKED = '.image-selected, .textbox-selected';
 const DRAWING = 'html:is(.shape-drawing, .table-drawing) .paper';
 // Under this a frame is covered by its own handles: inside its outline a finger moves it.
 const SMALL_PX = 60;
+// This close to the pane's upper or lower edge the page scrolls along, this far a frame.
+const EDGE_PX = 36;
+const EDGE_STEP_PX = 8;
 
 type Point = { x: number; y: number };
-/** `grip`: the text a grip's border is in, as the cell itself may be drawn anew by the drag. */
-type Grab = { el: Element; at: Point; grip?: Element | null };
+/** `grip`: the text a grip's border is in, as the cell itself may be drawn anew by the drag.
+    `follow`: the drag asks where on the page the pointer is, not how far it went.
+    `back`: the point that undoes the drag, if not where it began. */
+type Grab = { el: Element; at: Point; grip?: Element | null; follow?: boolean; back?: Point };
 
 function grabAt(e: PointerEvent): Grab | null {
   const target = e.target as Element, at = { x: e.clientX, y: e.clientY };
@@ -34,8 +39,15 @@ function grabAt(e: PointerEvent): Grab | null {
     if (!frame && !handle) continue;
     const box = (frame ?? handle!.parentElement!).getBoundingClientRect();
     const inside = at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom;
-    if (handle && !(frame && inside && Math.min(box.width, box.height) < SMALL_PX)) return { el: handle, at };
-    if (frame?.matches('.image-selected')) return { el: frame.querySelector('img') ?? frame, at };
+    if (handle && !(frame && inside && Math.min(box.width, box.height) < SMALL_PX)) {
+      if (!handle.matches('.image-rotate-handle')) return { el: handle, at };
+      // Turning goes by the pointer's angle: from the grip's middle it starts where the frame
+      // is, and a point far out on that line says it exactly, a mouse event having whole pixels.
+      const mid = (r: DOMRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+      const g = mid(handle.getBoundingClientRect()), c = mid(box);
+      return { el: handle, at: g, back: { x: c.x + (g.x - c.x) * 50, y: c.y + (g.y - c.y) * 50 } };
+    }
+    if (frame?.matches('.image-selected')) return { el: frame.querySelector('img') ?? frame, at, follow: !frame.matches('[data-wrap="through"], [data-anchor-page]') };
     if (frame && !el.closest('.textbox-content')) return { el, at };
   }
   return null;
@@ -49,10 +61,12 @@ export function touchDrag(pane: HTMLElement): { destroy(): void } {
   let last = from;
   let started = false;
   let native: { source: Element; data: DataTransfer } | null = null;
+  let scrolled = 0;
+  let frame = 0;
 
   const init = (p: Point, buttons: number) => ({
     bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons,
-    clientX: grab!.at.x + p.x - from.x, clientY: grab!.at.y + p.y - from.y,
+    clientX: grab!.at.x + p.x - from.x, clientY: grab!.at.y + p.y - from.y + (native || grab!.follow ? 0 : scrolled),
   });
   const under = (p: Point) => document.elementFromPoint(p.x, p.y) ?? pane;
   const mouse = (type: string, el: Element, p: Point, buttons = 1) => el.dispatchEvent(new MouseEvent(type, { ...init(p, buttons), detail: 1 }));
@@ -74,11 +88,37 @@ export function touchDrag(pane: HTMLElement): { destroy(): void } {
     last = { x: e.clientX, y: e.clientY };
     if (!started && Math.hypot(last.x - from.x, last.y - from.y) < SLOP_PX) return;
     if (!started) start();
+    follow();
+    if (!frame && !grab.el.closest(DRAWING)) frame = requestAnimationFrame(scroll);
+  };
+  const follow = () => {
     if (native) drag('dragover', under(last), last);
     else mouse('mousemove', under(last), last);
   };
+  const scroll = () => {
+    frame = 0;
+    if (!grab || !started) return;
+    const r = pane.getBoundingClientRect(), top = pane.scrollTop;
+    const by = last.y < r.top + EDGE_PX ? -EDGE_STEP_PX : last.y > r.bottom - EDGE_PX ? EDGE_STEP_PX : 0;
+    if (!by) return;
+    pane.scrollTop += by;
+    if (pane.scrollTop === top) return;
+    scrolled += pane.scrollTop - top;
+    follow();
+    frame = requestAnimationFrame(scroll);
+  };
   const end = (dropped: boolean) => {
+    cancelAnimationFrame(frame);
+    frame = 0;
     if (grab && started) {
+      // Let go for a pinch, what was drawn is dropped and what was moved goes back.
+      if (!dropped && !native) {
+        if (grab.el.closest(DRAWING)) grab.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        const { back, at } = grab;
+        last = back ? { x: from.x + back.x - at.x, y: from.y + back.y - at.y } : from;
+        scrolled = 0;
+        mouse('mousemove', under(last), last);
+      }
       if (native) {
         if (dropped) drag('drop', under(last), last);
         mouse('mouseup', pane, last, 0);
@@ -88,6 +128,7 @@ export function touchDrag(pane: HTMLElement): { destroy(): void } {
     }
     grab = native = null;
     started = false;
+    scrolled = 0;
   };
   const down = (e: PointerEvent) => {
     if (e.pointerType !== 'touch') return;

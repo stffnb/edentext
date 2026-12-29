@@ -5,7 +5,7 @@
 // touches over CDP, WebKit the pointer events of one; Firefox emulates no phone.
 import { devices } from 'playwright-core';
 import { collectErrors } from '../browser.mjs';
-import { fingers } from './phone.mjs';
+import { fingers, ready } from './phone.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
 const para = (...c) => ({ type: 'paragraph', content: c.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)) });
@@ -35,7 +35,7 @@ export async function touchUi(browser, port, check, pageErrors) {
   collectErrors(page, pageErrors, 'touch: ');
   const cdp = name === 'chromium' ? await context.newCDPSession(page) : null;
   const wait = (ms) => page.waitForTimeout(ms);
-  const { drag, box, mid, tap } = fingers(page, cdp);
+  const { finger, drag, box, mid, tap } = fingers(page, cdp);
   const load = async (content, focus = null) => {
     await page.evaluate(([c, f]) => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.setContent({ type: 'doc', content: c }); if (f) ed.commands.focus(f); }, [content, focus]);
     await wait(600);
@@ -175,6 +175,64 @@ export async function touchUi(browser, port, check, pageErrors) {
     await page.evaluate(() => window.__keyboard(0));
     await wait(200);
     say('closed, the app is as tall as the window', await page.evaluate(() => Math.abs(document.querySelector('#app').getBoundingClientRect().height - innerHeight) < 1), null);
+
+    const select = async () => { await page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; let at; ed.state.doc.descendants((n, p) => { if (n.isInline && !n.isText) at ??= p; }); ed.chain().focus().setNodeSelection(at).run(); }); await wait(300); };
+    // A group, a crop handle and a right-to-left table's column go the way of the finger.
+    const box100 = (x) => ({ type: 'textBox', attrs: { width: 100, height: 90, wrap: 'through', wrapOffset: x, wrapOffsetY: 0 }, content: [para('box')] });
+    await load([para({ type: 'frameGroup', attrs: { width: 240, height: 90, wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 }, content: [box100(0), box100(3.5)] }), para('x'), para('end')]);
+    await select();
+    const g0 = await box('.frame-group');
+    await drag([g0.x + g0.w * 0.2, g0.y + g0.h / 2], [30, 40]);
+    const g1 = await box('.frame-group');
+    say('a group moves', Math.abs(g1.x - g0.x - 30) < 3 && Math.abs(g1.y - g0.y - 40) < 3, [g0, g1]);
+    await load([picture({}), para('end')]);
+    await select();
+    await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.toggleCropMode());
+    await drag(await mid('.image-resize-e'), [-20, 0]);
+    a = await frame();
+    say('a crop handle cuts', a.crop?.r > 0.1 && a.width < 180 && a.height === 150, [a.crop, a.width, a.height]);
+    await load([{ ...table(3, 3), attrs: { dir: 'rtl' } }, para('end')]);
+    await tap('td p');
+    was = await sizes();
+    await drag(await mid('.table-touch-grip.column'), [-25, 0]);
+    now = await sizes();
+    say('a column of a right-to-left table widens to the left', now.cols[0] > was.cols[0] + 15 && now.cols[1] < was.cols[1], [was, now]);
+
+    // At the edge of the window the page scrolls along, and the frame with it.
+    await load([picture({ wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 }), ...Array.from({ length: 70 }, (_, i) => para(`line ${i}`))]);
+    await select();
+    {
+      const pane = await box('.editor'), from = await mid('.image-node img'), low = [from[0], pane.y + pane.h - 10];
+      await finger('down', from);
+      for (let i = 1; i <= 6; i++) { await finger('move', [from[0], from[1] + ((low[1] - from[1]) * i) / 6]); await wait(20); }
+      await wait(500);
+      await finger('up', low);
+      await wait(300);
+      const top = await page.evaluate(() => document.querySelector('.editor').scrollTop), at = await mid('.image-node img');
+      say('the page scrolls along at its edge, the picture under the finger', top > 60 && Math.abs(at[1] - low[1]) < 6, [top, at, low]);
+    }
+
+    // Two fingers zoom, also where the second comes late: what the first took stays as it was.
+    if (cdp) {
+      const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+      for (const grip of ['img', '.image-resize-se', '.image-rotate-handle']) {
+        await load([picture({ wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1, rotation: 10 }), para('x'), para('end')], 'end');
+        await select();
+        const attrs = async () => { const { width, height, wrapOffset, wrapOffsetY, rotation } = await frame(); return [width, height, wrapOffset, wrapOffsetY, rotation]; };
+        const was = await attrs(), wide = await box('.paper'), [x, y] = await mid(`.image-node ${grip}`);
+        await touch('touchStart', [x, y]);
+        for (const d of [6, 12, 18]) { await touch('touchMove', [x - d, y + d]); await wait(20); }
+        await touch('touchStart', [x - 18, y + 18], [x + 60, y + 18]);
+        for (const d of [10, 20, 30]) { await touch('touchMove', [x - 18, y + 18], [x + 60 + d, y + 18]); await wait(20); }
+        await touch('touchEnd');
+        await wait(500);
+        const is = await attrs(), zoomed = (await box('.paper')).w > wide.w + 20;
+        say(`a pinch begun as a drag of ${grip} only zooms`, zoomed && is.every((v, i) => Math.abs(v - was[i]) < 0.01), [zoomed, was, is]);
+        await page.reload({ waitUntil: 'load' });
+        await ready(page);
+        await wait(500);
+      }
+    }
   } finally {
     await context.close();
   }
