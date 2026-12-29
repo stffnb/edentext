@@ -135,6 +135,11 @@ export async function restrictedRoutes(browser, port, check, pageErrors) {
     await page.reload({ waitUntil: 'load' });
     await ready();
     await page.evaluate((json) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(json), COMMENTED);
+    // WebKit alone goes back on it; the ribbon's buttons keep the focus after a press.
+    await page.evaluate(() => { history.pushState(null, '', '#here'); document.querySelector('.ribbon-body button:not(:disabled)').focus(); });
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(400);
+    check(page.url().endsWith('#here'), 'Backspace on a button stays in the document');
     for (const mode of ['comments', 'forms', 'readOnly']) {
       await page.waitForTimeout(1200);
       await page.evaluate((m) => localStorage.setItem('edentext-edit-restriction', JSON.stringify({ mode: m })), mode);

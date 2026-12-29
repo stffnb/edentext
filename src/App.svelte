@@ -2971,13 +2971,23 @@
       const mod = e.ctrlKey || e.metaKey;
       const edits = mod ? /^[vxzy]$/i.test(e.key) : !e.altKey && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete');
       if (!edits) return;
-      // WebKit goes back a page on Backspace outside a field, an embedding host's page included.
-      if (e.key === 'Backspace') e.preventDefault();
       nudge();
     };
     addEventListener('keydown', onKey, true);
     addEventListener(EDIT_REFUSED_EVENT, nudge);
     return () => { removeEventListener('keydown', onKey, true); removeEventListener(EDIT_REFUSED_EVENT, nudge); clearTimeout(timer); readerNudge = false; };
+  });
+
+  // WebKit goes back a page on Backspace outside a text field: from a focused button, a
+  // checkbox or a read-only text, an embedding host's page included.
+  $effect(() => {
+    const stay = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key !== 'Backspace' || el?.isContentEditable || el?.matches?.('textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button])')) return;
+      e.preventDefault();
+    };
+    addEventListener('keydown', stay);
+    return () => removeEventListener('keydown', stay);
   });
   $effect(() => {
     if (!collabUnkept) {
