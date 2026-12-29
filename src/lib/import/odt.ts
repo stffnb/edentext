@@ -1270,6 +1270,25 @@ function boxPadding(gp: PropMap, attrs: Record<string, unknown>): void {
   }
 }
 
+// The outline of an ellipse's draw:kind `arc`, `section` (a pie) or `cut` (a chord), from the
+// start angle counter-clockwise to the end angle; '' for a whole one.
+function ellipsePart(el: Element): string {
+  const kind = el.getAttributeNS(NS.draw, 'kind');
+  if (!kind || kind === 'full') return '';
+  const angle = (name: string) => parseFloat(el.getAttributeNS(NS.draw, name) ?? '') || 0;
+  const from = angle('start-angle');
+  const sweep = ((((angle('end-angle') - from) % 360) + 360) % 360) || 360;
+  const steps = Math.ceil(sweep / 45);
+  const at = (deg: number, r = 50) => `${pct(50 + r * Math.cos((deg * Math.PI) / 180))} ${pct(50 - r * Math.sin((deg * Math.PI) / 180))}`;
+  const half = sweep / steps / 2;
+  // Each piece is a quadratic curve about its middle, within 0.05% of the arc.
+  const pieces = Array.from({ length: steps }, (_, i) =>
+    `Q ${at(from + (2 * i + 1) * half, 50 / Math.cos((half * Math.PI) / 180))} ${at(from + (2 * i + 2) * half)}`);
+  const cmds = parseSvgPath(`M ${at(from)} ${pieces.join(' ')}${kind === 'section' ? ' L 50 50 Z' : kind === 'cut' ? ' Z' : ''}`);
+  return fitPath(cmds, 100, 100, 0, 0);
+}
+const pct = (v: number) => Math.round(v * 1000) / 1000;
+
 // draw:rect / draw:ellipse / draw:custom-shape (any preset `utils/shapes.ts` knows) → a
 // textBox with the matching shapeKind; the shape's text is its content. A preset we
 // can't draw (a connector, a freeform) is dropped with a warning.
@@ -1280,9 +1299,11 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   let preset: DrawingMlPreset | null = null;
   let fontwork = false;
   let warp: TextWarp | null = null;
-  if (el.localName === 'rect') kind = 'textbox';
-  else if (el.localName === 'ellipse') kind = 'ellipse';
-  else {
+  if (el.localName === 'rect' || el.localName === 'caption') kind = 'textbox';
+  else if (el.localName === 'ellipse' || el.localName === 'circle') {
+    path = ellipsePart(el);
+    kind = path ? 'textbox' : 'ellipse';
+  } else {
     const geo = el.getElementsByTagNameNS(NS.draw, 'enhanced-geometry')[0];
     const type = geo?.getAttributeNS(NS.draw, 'type') ?? '';
     // Fontwork: the outline is the curve the text runs along, never drawn; a type with
@@ -1440,7 +1461,12 @@ function convertFreeform(el: Element, ctx: Ctx): Node | null {
   shapeStyleAttrs(gp, attrs, true, ctx);
   outlineHeads(gp, attrs);
   frameAlt(el, attrs);
-  return { type: 'textBox', attrs, content: [{ type: 'paragraph' }] };
+  // Where the box stands in for a drawing alone, its text settings say nothing.
+  const boxed = { ...attrs };
+  boxPadding(gp, boxed);
+  boxTextFlow(el, ctx, boxed);
+  const content = textBoxContent(Array.from(el.children), ctx, wCm, boxed);
+  return holdsNoText(content) ? { type: 'textBox', attrs, content: [{ type: 'paragraph' }] } : { type: 'textBox', attrs: boxed, content };
 }
 
 // The arrow heads an open outline's style declares. A closed one has no ends to carry them.
@@ -1579,7 +1605,8 @@ function convertDrawElement(e: Element, ctx: Ctx): { inline?: Node; block?: Node
     const line = convertLine(e, ctx);
     return line ? { block: line } : null;
   }
-  if (e.localName === 'rect' || e.localName === 'ellipse' || e.localName === 'custom-shape') {
+  // A legacy callout (draw:caption) is its text's box; its pointer is not drawn.
+  if (['rect', 'ellipse', 'circle', 'caption', 'custom-shape'].includes(e.localName)) {
     const shape = convertShape(e, ctx);
     return shape ? { block: shape } : null;
   }
