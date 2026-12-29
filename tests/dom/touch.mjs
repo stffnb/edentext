@@ -16,6 +16,8 @@ export async function touchUi(browser, port, check, pageErrors) {
   if (name === 'firefox') return;
   const say = (label, ok, got) => check(ok, `touch: ${label}${ok ? '' : ` — got ${JSON.stringify(got)}`}`);
   const context = await browser.newContext({ ...devices[name === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'en-US', serviceWorkers: 'block' });
+  // Its checks are about pages; a phone starts in web view (phoneView.mjs).
+  await context.addInitScript(() => { try { localStorage['edentext-phone-view'] ??= 'print'; } catch { /* a blank page */ } });
   // iOS keeps the window's height under its keyboard: only the visual viewport gets shorter.
   await context.addInitScript(() => {
     window.__keyboard = (px) => {

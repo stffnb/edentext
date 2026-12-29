@@ -151,3 +151,7 @@ paragraph and heading to 35% while `.paper` has `data-focus-dim`. A class only: 
   drag in the view itself (the navigator has both), and arrow keys can move the caret into a
   hidden block, which then shows while the caret is in it.
 - Focus mode has no typewriter scrolling (the caret line kept centred).
+
+## Screen keyboard and long press
+
+Firefox and Chrome (`interactive-widget=resizes-content` in `index.html`) shorten the window for a screen keyboard; iOS shortens only the visual viewport, so `utils/visibleHeight.ts` cuts the app to it (`--visible-h`, `data-keyboard` on `<html>`). Menus fit into its `viewHeight()`, never `innerHeight`. A step that takes height scrolls the caret back into view (`showCaret`). A long press on plain text is left to the system, which selects the word (`leavesPressToSystem` in `Editor.svelte`); on a selection, a misspelt word or an object it opens the context menu. `tests/dom/touch.mjs` covers both.
