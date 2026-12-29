@@ -74,6 +74,20 @@ describe('localPastedHtml', () => {
     expect(reported).toBe(6);
   });
 
+  it.each([
+    ['the buttons beside a text', '<div><p>Text.</p><div><button>Copy</button><button><svg></svg>Share</button></div></div>', ['paragraph:Text.']],
+    ['one in a code block, a heading and a list of its own', '<h2>Title <button>Copy link</button></h2><pre><button>Copy</button><code>x = 1</code></pre><ul><li><button>Share</button></li></ul>', ['heading:Title', 'paragraph:x = 1']],
+    ['one closing a paragraph, a choice and a hidden part', '<p>Text <button>more</button></p><p><label>Sort <select><option>New</option><option>Old</option></select></label></p><p hidden>secret</p>', ['paragraph:Text', 'paragraph:Sort']],
+    ['a cell stays', '<table><tr><td><button>Edit</button></td><td>x</td></tr></table>', ['table:x']],
+  ])('drops the controls of a web page: %s', (_name, html, want) => { expect(blocks(html).map((b) => b.trim())).toEqual(want); });
+
+  it.each([
+    ['a word of a sentence', '<p>The <button>cell</button>, a unit.</p><p><button>Cells</button> divide.</p><ul><li>See <span><button>term</button></span> here</li></ul>', ['paragraph:The cell, a unit.', 'paragraph:Cells divide.', 'bulletList:See term here']],
+    ['the title of a fold', '<h3><button aria-expanded="true">Why?</button></h3><p>Because.</p>', ['heading:Why?', 'paragraph:Because.']],
+    ['a picture opened by one', `<p>a</p><button><img src="${data}">Zoom</button>`, ['paragraph:a', 'paragraph:image']],
+    ['all there is', '<button>Buy</button>', ['paragraph:Buy']],
+  ])('keeps what a button holds of the text: %s', (_name, html, want) => { expect(blocks(html)).toEqual(want); });
+
   it('keeps a picture carried as data wherever it stands, and HTML without one untouched', () => {
     const html = `<h1><img src="${data}"></h1><p><a href="${web}"><picture><source srcset="${web}/a.webp"><img src="${data}"></picture></a></p><ul><li><img src="${data}"></li></ul>`;
     expect(localPastedHtml(html)).toBe(html);

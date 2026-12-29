@@ -489,6 +489,63 @@ function lineSpacings(doc: Document): boolean {
   return changed;
 }
 
+// Takes `el` out, with the wrappers it alone filled.
+function removeWithWrappers(el: Element): void {
+  let parent = el.parentElement;
+  el.remove();
+  // A cell stays: the table's grid counts on it.
+  while (parent && parent.tagName !== 'BODY' && !/^(?:TD|TH)$/.test(parent.tagName)
+    && !parent.textContent?.trim() && !parent.querySelector(HOLDS_CONTENT)) {
+    const up: HTMLElement | null = parent.parentElement;
+    parent.remove();
+    parent = up;
+  }
+}
+
+const CONTROLS = 'button, select, datalist, [hidden]';
+
+/** Whether text stands on this side of `el` in its own line, past inline wrappers and other controls. */
+function textBeside(el: Element, side: 'previousSibling' | 'nextSibling'): boolean {
+  const ends = `${BLOCK_CHILD}, td, th, br`;
+  for (let at: Element | null = el; at && !at.matches(`body, ${ends}`); at = at.parentElement) {
+    for (let n = at[side]; n; n = n[side]) {
+      if (n instanceof Element) {
+        if (n.matches(ends) || n.querySelector(ends)) return false;
+        if (n.matches(CONTROLS)) continue;
+      }
+      if (n.nodeType !== Node.COMMENT_NODE && n.textContent?.trim()) return true;
+    }
+  }
+  return false;
+}
+
+/** A web page's controls and hidden parts are not its text, unless nothing else was copied.
+ *  A button that is a word of a sentence, all there is of a heading (a fold's title) or a
+ *  card of blocks stays, and so do the pictures in any other. */
+function pageControls(doc: Document): boolean {
+  const drop = Array.from(doc.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => {
+    if (!el.textContent?.trim()) return false;
+    if (el.tagName !== 'BUTTON' || el.hasAttribute('hidden')) return true;
+    if (el.querySelector(BLOCK_CHILD)) return false;
+    const heading = el.closest(HEADING_TAGS);
+    if (heading) {
+      const rest = heading.cloneNode(true) as Element;
+      rest.querySelectorAll('button').forEach((b) => b.remove());
+      if (!rest.textContent?.trim()) return false;
+    }
+    return !(textBeside(el, 'nextSibling') && (el.closest('p') || textBeside(el, 'previousSibling')));
+  });
+  if (!drop.length) return false;
+  const rest = doc.body.cloneNode(true) as Element;
+  rest.querySelectorAll(CONTROLS).forEach((el) => el.remove());
+  if (!rest.textContent?.trim() && !rest.querySelector(HOLDS_CONTENT)) return false;
+  for (const el of drop) {
+    if (!el.hasAttribute('hidden')) el.before(...Array.from(el.querySelectorAll('img')));
+    removeWithWrappers(el);
+  }
+  return true;
+}
+
 // A `div` holding only text and runs is a paragraph, and so is a quote's loose text: a web
 // page's quote or indent (a mail's quoted reply) often sits on one, which the schema reads
 // as a bare paragraph without its look.
@@ -618,7 +675,7 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height|color:|<t[dh]\b/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height|color:|<t[dh]\b|<button\b|<select\b|<datalist\b|\shidden\b/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
@@ -626,7 +683,7 @@ export function localPastedHtml(html: string, target?: PasteTarget): string {
   const own = ownStyles(doc);
   const at = target?.view()?.state;
   const inTable = !!at && isInTable(at);
-  const foreign = own ? [] : [headingBlocks(doc), sheetClasses(doc), lineSpacings(doc), columnSpans(doc), pastedTables(doc, target?.room, inTable), fontTags(doc), blockLooks(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
+  const foreign = own ? [] : [pageControls(doc), headingBlocks(doc), sheetClasses(doc), lineSpacings(doc), columnSpans(doc), pastedTables(doc, target?.room, inTable), fontTags(doc), blockLooks(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
     webBlocks(doc), blankLines(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
@@ -654,15 +711,7 @@ export function localPastedHtml(html: string, target?: PasteTarget): string {
     dropped++;
     const alt = img.getAttribute('alt')?.trim();
     if (alt) { img.replaceWith(doc.createTextNode(alt)); continue; }
-    let parent = img.parentElement;
-    img.remove();
-    // A cell stays: the table's grid counts on it.
-    while (parent && parent !== doc.body && !/^(?:TD|TH)$/.test(parent.tagName)
-      && !parent.textContent?.trim() && !parent.querySelector(HOLDS_CONTENT)) {
-      const up: HTMLElement | null = parent.parentElement;
-      parent.remove();
-      parent = up;
-    }
+    removeWithWrappers(img);
   }
   // The alignment attribute a web page still writes is the block's alignment.
   const aligned = Array.from(doc.querySelectorAll<HTMLElement>(ALIGNED)).filter((el) => !el.style.textAlign
