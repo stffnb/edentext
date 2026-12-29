@@ -2751,6 +2751,8 @@ const zhHant: Messages = {
       '上次編輯此文件時，瀏覽器儲存空間已滿。最近的變更可能遺失。',
     entryNotKept: '瀏覽器儲存空間已滿。您新增的項目只會保留到此頁面關閉為止。',
     openSnapshot: (when: string) => `文件無法載入。要改為開啟編輯器在 ${when} 保留的版本嗎？`,
+    newerContent: '此文件包含較新版本 EdenText 的內容。目前版本顯示時會略去這些內容。',
+    newerContentKept: (place: string) => `完整文件保留在 ${place}。`,
     documentNotLoaded:
       '上一份文件導致編輯器無法啟動。仍要再次載入它嗎？\n\n選擇「取消」會新增一份空白文件；舊文件會以「edentext-doc-broken」保留在瀏覽器儲存空間中。',
     remoteImagesDropped: (n: number) =>

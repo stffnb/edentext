@@ -2753,6 +2753,8 @@ const es: Messages = {
     entryNotKept: 'El almacenamiento del navegador está lleno. Su entrada solo se conservará hasta que cierre esta página.',
     openSnapshot: (when) =>
       `El documento no se ha podido cargar. ¿Abrir en su lugar la versión que el editor guardó a las ${when}?`,
+    newerContent: 'Este documento incluye contenido de una versión más reciente de EdenText. Esta versión lo muestra sin ese contenido.',
+    newerContentKept: (place: string) => `El documento completo se conserva en ${place}.`,
     documentNotLoaded:
       'El último documento impidió que el editor arrancara. ¿Cargarlo de todos modos?\n\nCancelar empieza un documento nuevo y vacío; el anterior queda en el almacenamiento del navegador bajo «edentext-doc-broken».',
     remoteImagesDropped: (n) =>

@@ -2754,6 +2754,8 @@ const ja: Messages = {
     entryNotKept: 'ブラウザーの保存容量がいっぱいです。入力した項目は、このページを閉じると失われます。',
     openSnapshot: (when: string) =>
       `文書を読み込めませんでした。代わりに ${when} にエディターが保存した版を開きますか?`,
+    newerContent: 'この文書には、新しいバージョンの EdenText の内容が含まれています。このバージョンでは、その内容を除いて表示します。',
+    newerContentKept: (place: string) => `元の文書全体は ${place} に残ります。`,
     documentNotLoaded:
       '前回の文書が原因でエディターを起動できませんでした。それでも再度読み込みますか?\n\n[キャンセル] を選ぶと、新しい空の文書で開始します。以前の文書はブラウザーの保存領域に「edentext-doc-broken」として残ります。',
     remoteImagesDropped: (n: number) =>

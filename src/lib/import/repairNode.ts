@@ -3,13 +3,74 @@
 import { Fragment, type Node, type Schema } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/core';
 
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const MAX_DEPTH = 200;
+
+/** The first thing in `json` the schema does not know (a newer version stored it, or it is damaged), or null. */
+export function unknownPart(json: unknown, schema: Schema, depth = 0): string | null {
+  if (!isObject(json)) return 'no node';
+  const type = typeof json.type === 'string' ? schema.nodes[json.type] : undefined;
+  if (!type || depth > MAX_DEPTH) return `node ${String(json.type)}`;
+  if (type.isText && (typeof json.text !== 'string' || !json.text)) return 'empty text';
+  if (![json.marks ?? [], json.content ?? []].every(Array.isArray)) return `content of ${type.name}`;
+  for (const m of (json.marks ?? []) as unknown[]) if (!isObject(m) || !Object.hasOwn(schema.marks, String(m.type))) return `mark ${isObject(m) ? String(m.type) : ''}`;
+  for (const n of (json.content ?? []) as unknown[]) {
+    const found = unknownPart(n, schema, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** What the schema knows of `nodes`: an unknown node leaves its content, or the text it names,
+ *  an unknown mark goes. `attrs` passes each node's attributes on. */
+export function knownNodes(nodes: unknown, schema: Schema, attrs = (a: Record<string, unknown>) => a, depth = 0): JSONContent[] {
+  if (!Array.isArray(nodes) || depth > MAX_DEPTH) return [];
+  return nodes.flatMap((n: unknown): JSONContent[] => {
+    if (!isObject(n)) return [];
+    const type = typeof n.type === 'string' ? schema.nodes[n.type] : undefined;
+    if (!type) {
+      const inner = knownNodes(n.content, schema, attrs, depth + 1);
+      const text = isObject(n.attrs) && typeof n.attrs.text === 'string' ? n.attrs.text : n.text;
+      return inner.length || typeof text !== 'string' || !text ? inner : [{ type: 'text', text }];
+    }
+    if (type.isText && (typeof n.text !== 'string' || !n.text)) return [];
+    // The text an unknown block held stays one paragraph, also where blocks go.
+    const content = type.isLeaf || !Array.isArray(n.content) ? [] : type.inlineContent ? knownNodes(n.content, schema, attrs, depth + 1)
+      : n.content.flatMap((c: unknown) => {
+        const got = knownNodes([c], schema, attrs, depth + 1);
+        const loose = isObject(c) && !schema.nodes[String(c.type)] && got.length > 0 && got.every((g) => schema.nodes[g.type!].isInline);
+        return loose ? [{ type: 'paragraph', content: got }] : got;
+      });
+    const marks = Array.isArray(n.marks) ? n.marks.filter((m) => isObject(m) && Object.hasOwn(schema.marks, String(m.type))) : [];
+    return [{
+      type: type.name,
+      ...(type.isText ? { text: n.text as string } : {}),
+      ...(isObject(n.attrs) ? { attrs: attrs(n.attrs) } : {}),
+      ...(marks.length ? { marks } : {}),
+      ...(content.length ? { content } : {}),
+    }];
+  });
+}
+
+/** A stored document or zone this version cannot read whole, as far as it can: null where it
+ *  can, false where nothing readable is left. */
+export function readablePart(json: JSONContent, schema: Schema): JSONContent | false | null {
+  if (!unknownPart(json, schema)) return null;
+  const doc = knownNodes([json], schema)[0];
+  if (doc?.type !== schema.topNodeType.name || !doc.content) return false;
+  try { return repairContent(doc, schema).content; } catch { return false; }
+}
+
 // An importer that misreads a file must cost the reader one spot, not the document:
 // content the schema rejects is refitted child by child, and the first error is returned
 // for the warning. Valid content comes back untouched.
 export function repairContent(json: JSONContent, schema: Schema): { content: JSONContent; error: string | null } {
+  const unknown = unknownPart(json, schema);
+  if (unknown) json = knownNodes([json], schema)[0] ?? { type: schema.topNodeType.name };
   const doc = schema.nodeFromJSON(json);
   try {
     doc.check();
+    if (unknown) return { content: json, error: `unknown ${unknown}` };
     return { content: json, error: null };
   } catch (err) {
     return { content: fix(doc).toJSON(), error: err instanceof Error ? err.message : String(err) };

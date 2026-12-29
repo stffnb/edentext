@@ -9,7 +9,7 @@
   import { watchKeyboard } from '../utils/visibleHeight';
   import { showCaret } from '../editor/revealCaret';
   import { MediaQuery } from 'svelte/reactivity';
-  import { Editor } from '@tiptap/core';
+  import { Editor, getSchema } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
   import { SectionMerge } from '../editor/extensions/sectionMerge';
   import { extensions } from '../editor/extensions';
@@ -77,6 +77,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { isUndoRedo } from '../editor/undo';
   import { pageSetup } from './pageSetupScope.svelte';
   import { editsHeld } from '../collab/reading.svelte';
+  import { readableDocument } from '../import/newerContent';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
   import { dismissSplash } from '../utils/splash';
   import { IDB_SRC } from '../storage/imageStore';
@@ -1884,7 +1885,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
     resetHistoryLog();
     // Awaited: the document's pictures live in IndexedDB, and the editor is built
     // from the whole document or the first pagination pass measures the wrong one.
-    const saved = await loadDocument(onDocumentLost);
+    let saved = await loadDocument(onDocumentLost);
+    if (saved) {
+      const read = await readableDocument(saved, getSchema(extensions));
+      // Nothing of it is readable: the flag still stands, so the next start asks again.
+      if (!read) { location.reload(); return; }
+      saved = read;
+    }
     // Built on first copy: the serializer needs the schema the editor is about to make.
     let clipboardSerializer: DOMSerializer | null = null;
     const clipboardHtml = { serializeFragment: (...args: Parameters<DOMSerializer['serializeFragment']>) =>

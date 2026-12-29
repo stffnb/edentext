@@ -2761,6 +2761,8 @@ const fr: Messages = {
     entryNotKept: 'Le stockage du navigateur est plein. Votre saisie ne sera conservée que jusqu’à la fermeture de cette page.',
     openSnapshot: (when) =>
       `Le document n’a pas pu être chargé. Ouvrir à la place la version conservée par l’éditeur (${when}) ?`,
+    newerContent: 'Ce document contient des éléments créés avec une version plus récente d’EdenText. Cette version l’affiche sans ces éléments.',
+    newerContentKept: (place: string) => `Le document complet est conservé sous ${place}.`,
     documentNotLoaded:
       'Le dernier document a empêché le démarrage de l’éditeur. Le charger quand même ?\n\n« Annuler » ouvre un nouveau document vide ; l’ancien est conservé dans le stockage du navigateur sous « edentext-doc-broken ».',
     remoteImagesDropped: (n) =>

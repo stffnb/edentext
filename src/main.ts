@@ -13,6 +13,7 @@ import { storageBlocked } from './lib/storage/prefs';
 import { dragDialogs } from './lib/utils/dragWindow';
 import { collabKey, embedded } from './lib/embed/mode';
 import { hostDefaults, loadHostConfig } from './lib/storage/hostConfig.svelte';
+import { settleNewerContent } from './lib/import/newerContent';
 import { loadAppLanguage } from './lib/storage/appLanguage';
 import { warmUp } from './lib/utils/warmUp';
 
@@ -72,7 +73,9 @@ if (import.meta.env.PROD && !embedded && !storageBlocked && 'serviceWorker' in n
 // vite.config.ts); the app mounts once it applies, so it never shows or measures unstyled.
 const styles = (window as { __edentextStyles?: Promise<unknown> }).__edentextStyles;
 
-void Promise.all([presetLook, loadCatalog(locale()), styles]).then(() => {
+void Promise.all([presetLook, loadCatalog(locale()), styles]).then(async () => {
+    // A document a newer version stored loses what this one does not know, once kept whole.
+    await settleNewerContent().catch((err) => console.error('[autosave] Could not check the stored document', err));
     // Drop the static crawler copy (index.html) — mount() appends instead of replacing
     document.getElementById('static-intro')?.remove();
     mount(App, { target: document.getElementById('app')! });

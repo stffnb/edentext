@@ -5,6 +5,7 @@
   import { listSnapshots, readSnapshot } from '../storage/snapshots';
   import { keepVersionNow } from '../storage/autosave';
   import { openDocument } from '../storage/docScope';
+  import { readableDocument } from '../import/newerContent';
   import { keepVersionCopy } from '../collab/leave';
   import { REBUILDING } from '../editor/extensions/trackChanges';
   import { recordLock } from '../storage/trackChanges.svelte';
@@ -64,7 +65,8 @@
   async function restore(at: number) {
     if (!editor || !confirm(t().browserDocs.versionConfirmRestore(formatMoment(at)))) return;
     busy = true;
-    const doc = await readSnapshot(at);
+    const stored = await readSnapshot(at);
+    const doc = stored && await readableDocument(stored, editor.schema, true);
     if (doc) await keepVersionNow(editor.state.doc);
     busy = false;
     if (!doc) return alert(t().browserDocs.versionFailed);

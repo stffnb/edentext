@@ -2769,6 +2769,8 @@ const nl: Messages = {
     entryNotKept: 'De opslag van de browser is vol. Uw invoer blijft alleen bewaard tot deze pagina wordt gesloten.',
     openSnapshot: (when: string) =>
       `Het document kan niet worden geladen. In plaats daarvan de versie openen die de editor om ${when} heeft bewaard?`,
+    newerContent: 'Dit document bevat inhoud uit een nieuwere versie van EdenText. Deze versie toont het zonder die inhoud.',
+    newerContentKept: (place: string) => `Het volledige document blijft bewaard onder ${place}.`,
     documentNotLoaded:
       'Door het laatste document kon de editor niet starten. Toch opnieuw laden?\n\nAnnuleren begint een nieuw, leeg document; het oude blijft in de browseropslag bewaard onder "edentext-doc-broken".',
     remoteImagesDropped: (n: number) =>

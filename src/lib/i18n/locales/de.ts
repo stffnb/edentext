@@ -2758,6 +2758,8 @@ const de: Messages = {
     entryNotKept: 'Der Speicher des Browsers ist voll. Der Eintrag bleibt nur erhalten, bis diese Seite geschlossen wird.',
     openSnapshot: (when: string) =>
       `Das Dokument konnte nicht geladen werden. Stattdessen die vom Editor gesicherte Fassung von ${when} öffnen?`,
+    newerContent: 'Dieses Dokument enthält Inhalte aus einer neueren Version von EdenText. Diese Version zeigt es ohne diese Inhalte an.',
+    newerContentKept: (place: string) => `Das vollständige Dokument bleibt unter ${place} erhalten.`,
     documentNotLoaded:
       'Das zuletzt bearbeitete Dokument hat den Start des Editors blockiert. Trotzdem noch einmal laden?\n\n„Abbrechen“ startet mit einem neuen, leeren Dokument; das alte bleibt im Browser-Speicher unter „edentext-doc-broken“ erhalten.',
     remoteImagesDropped: (n) =>

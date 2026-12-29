@@ -48,12 +48,12 @@ export async function clearEmbeddedFontStore(): Promise<void> {
   } catch { /* nothing to clear */ }
 }
 
-/** Stores a volatile tab's fonts for document `id` (`docScope.keepAsNewDocument`). */
-export async function keepEmbeddedFonts(id: string): Promise<void> {
-  if (!held.length || typeof indexedDB === 'undefined') return;
+/** Stores a volatile tab's fonts, or these, for document `id` (`docScope.keepAsNewDocument`). */
+export async function keepEmbeddedFonts(id: string, fonts = held): Promise<void> {
+  if (!fonts.length || typeof indexedDB === 'undefined') return;
   try {
     const db = await openDb(keyOf(id, 'edentext-fonts'), STORE);
-    await request(db, 'readwrite', (s) => s.put(held, KEY));
+    await request(db, 'readwrite', (s) => s.put(fonts, KEY));
     db.close();
   } catch { /* the text keeps its fallback face */ }
 }

@@ -2750,6 +2750,8 @@ const zhHans: Messages = {
       '上次编辑此文档时，浏览器存储空间已满。最近的更改可能缺失。',
     entryNotKept: '浏览器存储空间已满。您添加的内容只会保留到此页面关闭为止。',
     openSnapshot: (when: string) => `文档无法加载。要改为打开编辑器在 ${when} 保留的版本吗？`,
+    newerContent: '此文档包含较新版本 EdenText 的内容。当前版本显示时会略去这些内容。',
+    newerContentKept: (place: string) => `完整文档保留在 ${place}。`,
     documentNotLoaded:
       '上一个文档导致编辑器无法启动。仍要再次加载它吗？\n\n选择“取消”将新建一个空文档；旧文档会以“edentext-doc-broken”保留在浏览器存储中。',
     remoteImagesDropped: (n: number) =>

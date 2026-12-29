@@ -2,7 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { PICTURED, withoutDefaults } from '../storage/autosave';
-import { docDisk, documentEntries, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
+import { docDisk, documentEntries, NOT_COPIED, freshSlot, keepAsNewDocument, volatile } from '../storage/docScope';
 import { idbRequest, idbWrite, openDb } from '../storage/idb';
 import { keepEmbeddedFonts } from '../storage/embeddedFontStore';
 import { putImages, stashImages, withHeldImages } from '../storage/imageStore';
@@ -15,9 +15,6 @@ import type { Parts } from '../storage/snapshots';
 
 /** Set right before a reload the reader chose, so the unload warning stays out of it. */
 export const unload = { quiet: false };
-
-// Not a document's own: a broken or half-loaded copy, what the storage refused, a comment still being written, and the file a joiner never had.
-const SKIP = new Set(['edentext-doc', 'edentext-doc-loading', 'edentext-doc-broken', 'edentext-doc-behind', 'edentext-doc-file', 'edentext-comment-drafts']);
 
 /** Stores the open document, its stores, pictures (held ones too) and fonts as a new document for this tab. */
 export function keepSessionCopy(editor: Editor): Promise<boolean> {
@@ -59,7 +56,7 @@ async function keepDoc(doc: object, open: boolean, own: Record<string, string | 
   const values: [string, string][] = [['edentext-doc', JSON.stringify(doc)]];
   // A session's stores hold this document alone; the browser's hold every document's.
   const stored = volatile ? Array.from({ length: docDisk.length }, (_, i): [string, string] => [docDisk.key(i)!, docDisk.getItem(docDisk.key(i)!)!]) : documentEntries();
-  for (const [name, value] of stored) if (!SKIP.has(name) && !(name in own)) values.push([name, value]);
+  for (const [name, value] of stored) if (name !== 'edentext-doc' && !NOT_COPIED.has(name) && !(name in own)) values.push([name, value]);
   for (const [name, value] of Object.entries(own)) if (value !== null) values.push([name, value]);
   const blobs = new Map<string, string>();
   const slim = values.map(([name, raw]): [string, string] => {

@@ -2749,6 +2749,8 @@ const id: Messages = {
     entryNotKept: 'Penyimpanan browser penuh. Entri Anda hanya bertahan sampai halaman ini ditutup.',
     openSnapshot: (when) =>
       `Dokumen tidak dapat dimuat. Buka versi yang disimpan editor pada ${when} sebagai gantinya?`,
+    newerContent: 'Dokumen ini berisi konten dari versi EdenText yang lebih baru. Versi ini menampilkannya tanpa konten tersebut.',
+    newerContentKept: (place: string) => `Dokumen lengkapnya disimpan di ${place}.`,
     documentNotLoaded:
       'Dokumen terakhir membuat editor gagal dimulai. Tetap muat lagi?\n\nBatal memulai dokumen baru yang kosong; dokumen lama disimpan di penyimpanan browser dengan nama “edentext-doc-broken”.',
     remoteImagesDropped: (n) =>

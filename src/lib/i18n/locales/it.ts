@@ -2750,6 +2750,8 @@ const it: Messages = {
     entryNotKept: 'Lo spazio di archiviazione del browser è pieno. La voce resta disponibile solo fino alla chiusura di questa pagina.',
     openSnapshot: (when: string) =>
       `Impossibile caricare il documento. Aprire invece la versione conservata dall'editor il ${when}?`,
+    newerContent: 'Questo documento include contenuti di una versione più recente di EdenText. Questa versione lo mostra senza quei contenuti.',
+    newerContentKept: (place: string) => `Il documento completo è conservato in ${place}.`,
     documentNotLoaded:
       'L\'ultimo documento ha impedito l\'avvio dell\'editor. Caricarlo comunque di nuovo?\n\n“Annulla” apre un nuovo documento vuoto; quello vecchio resta nell\'archivio del browser con il nome “edentext-doc-broken”.',
     remoteImagesDropped: (n: number) =>

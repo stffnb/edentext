@@ -10,11 +10,12 @@ import { repairContent } from './repairNode';
 export { repairContent };
 
 let zoneSchema: Schema | undefined;
+export const schemaOfZones = (): Schema => (zoneSchema ??= getSchema(zoneExtensions()));
 
 // A section's zones, each refitted to the zone schema, without the grey squares of a paste
 // nobody present will fill; errors collects what was rejected.
 export function repairZones<T extends Partial<HfSet>>(set: T, errors: string[] = []): T {
-  zoneSchema ??= getSchema(zoneExtensions());
+  const zoneSchema = schemaOfZones();
   const out = { ...set };
   for (const k of HF_ZONE_KEYS) {
     const doc = set[k];

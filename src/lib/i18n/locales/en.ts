@@ -2771,6 +2771,8 @@ const en = {
     entryNotKept: 'The browser\'s storage is full. Your entry lasts only until this page is closed.',
     openSnapshot: (when: string) =>
       `The document could not be loaded. Open the version the editor kept at ${when} instead?`,
+    newerContent: 'This document contains content from a newer version of EdenText. This version shows it without that content.',
+    newerContentKept: (place: string) => `The complete document is kept under ${place}.`,
     documentNotLoaded:
       'The last document stopped the editor from starting. Load it again anyway?\n\nCancel starts a new, empty document; the old one is kept in the browser storage under "edentext-doc-broken".',
     remoteImagesDropped: (n: number) =>

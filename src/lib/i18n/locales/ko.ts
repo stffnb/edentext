@@ -2754,6 +2754,8 @@ const ko: Messages = {
     entryNotKept: '브라우저 저장소가 가득 찼습니다. 입력한 항목은 이 페이지를 닫을 때까지만 유지됩니다.',
     openSnapshot: (when: string) =>
       `문서를 불러올 수 없습니다. 대신 편집기가 ${when}에 보관한 버전을 여시겠습니까?`,
+    newerContent: '이 문서에는 최신 버전 EdenText의 내용이 들어 있습니다. 이 버전에서는 해당 내용을 빼고 표시합니다.',
+    newerContentKept: (place: string) => `전체 문서는 ${place}에 보관됩니다.`,
     documentNotLoaded:
       '마지막 문서 때문에 편집기를 시작할 수 없었습니다. 그래도 다시 불러오시겠습니까?\n\n취소하면 새 빈 문서로 시작하며, 이전 문서는 브라우저 저장소에 "edentext-doc-broken"으로 보관됩니다.',
     remoteImagesDropped: (n: number) =>

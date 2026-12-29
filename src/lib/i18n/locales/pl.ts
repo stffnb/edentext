@@ -2773,6 +2773,8 @@ const pl: Messages = {
     entryNotKept: 'Pamięć przeglądarki jest pełna. Wpis zostanie zachowany tylko do zamknięcia tej strony.',
     openSnapshot: (when) =>
       `Nie można wczytać dokumentu. Czy chcesz zamiast tego otworzyć wersję zachowaną przez edytor (${when})?`,
+    newerContent: 'Ten dokument zawiera treści z nowszej wersji EdenText. Ta wersja wyświetla go bez tych treści.',
+    newerContentKept: (place: string) => `Pełny dokument jest przechowywany w: ${place}.`,
     documentNotLoaded:
       'Ostatni dokument uniemożliwił uruchomienie edytora. Czy mimo to chcesz wczytać go ponownie?\n\nAnuluj tworzy nowy, pusty dokument; stary pozostaje w pamięci przeglądarki pod nazwą „edentext-doc-broken”.',
     remoteImagesDropped: (n) =>

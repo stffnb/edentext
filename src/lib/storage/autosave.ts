@@ -291,6 +291,27 @@ function park(raw: string): void {
   } catch { /* nothing can be written */ }
 }
 
+/** The stored text as it is, null for none. */
+export const storedText = (): string | null => docDisk.getItem(STORAGE_KEY);
+/** Puts what this version can read of the stored text in its place; the whole one is kept elsewhere. */
+export const replaceStoredText = (json: object): void => storeDocKey(STORAGE_KEY, JSON.stringify(json));
+/** Has the next `loadDocument` ask about the stored text before it is opened. */
+export const askBeforeLoading = (): void => boot.set();
+/** The stored text as a version, with these parts; false when it did not fit. */
+export async function keepStoredVersion(raw: string | null, parts: Parts): Promise<boolean> {
+  try {
+    const doc = JSON.parse(raw ?? '{"type":"doc"}') as object;
+    await restoreImages(doc);
+    return await keepSnapshot({ ...doc, parts: await wholeParts(parts) }, () => raw?.length ?? 0, true);
+  } catch { return false; }
+}
+/** Its last resort: where a document that blocked the start goes. */
+export function setTextAside(raw: string): boolean {
+  park(raw);
+  return docDisk.getItem(BROKEN_KEY) === raw;
+}
+export { BROKEN_KEY };
+
 // The record this tab has taken up or declined, over the reload that brings its parts.
 const TAKEN_KEY = docKey('edentext-unstored-taken');
 

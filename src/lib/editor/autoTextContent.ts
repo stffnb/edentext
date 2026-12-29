@@ -8,7 +8,7 @@ import { DOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode, type Re
 import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import * as pmView from '@tiptap/pm/view';
 import { cellSpan } from '../import/importLimits';
-import { repairContent } from '../import/repairNode';
+import { knownNodes, repairContent } from '../import/repairNode';
 import type { AutoTextContent } from '../storage/autoText';
 import { mapSrcs, storedImagesOf, withHeldImages } from '../storage/imageStore';
 import { mapSdt } from '../utils/docxSdt';
@@ -23,7 +23,6 @@ import { flattenToInline, withoutPictureSquares } from './paste';
 export type AutoTextCapture = { content: JSONContent[]; missing: number };
 
 type NoteBody = { attrs?: JSONContent['attrs']; content?: JSONContent[]; more?: NoteBody[] };
-const MAX_DEPTH = 100;
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** `nodes` with each anchor's note (`noteRef.body`, JSON text) changed by `f`. */
@@ -87,33 +86,13 @@ export async function autoTextFromClip(editor: Editor, item: { html: string; tex
 const boundedSpans = (attrs: Record<string, unknown>): Record<string, unknown> =>
   ({ ...attrs, ...Object.fromEntries(['colspan', 'rowspan'].filter((k) => k in attrs).map((k) => [k, cellSpan(attrs[k])])) });
 
-// What the schema knows of `nodes`; an unknown node leaves its children.
-function known(nodes: unknown, schema: Schema, depth = 0): JSONContent[] {
-  if (!Array.isArray(nodes) || depth > MAX_DEPTH) return [];
-  return nodes.flatMap((n: unknown): JSONContent[] => {
-    if (!isObject(n)) return [];
-    const content = known(n.content, schema, depth + 1);
-    const type = typeof n.type === 'string' ? schema.nodes[n.type] : undefined;
-    if (!type) return content;
-    if (type.isText && (typeof n.text !== 'string' || !n.text)) return [];
-    const marks = Array.isArray(n.marks) ? n.marks.filter((m) => isObject(m) && typeof m.type === 'string' && schema.marks[m.type]) : [];
-    return [{
-      type: type.name,
-      ...(type.isText ? { text: n.text as string } : {}),
-      ...(isObject(n.attrs) ? { attrs: boundedSpans(n.attrs) } : {}),
-      ...(marks.length ? { marks } : {}),
-      ...(content.length && !type.isLeaf ? { content } : {}),
-    }];
-  });
-}
-
 /** An entry's content as `schema` takes it (a header's has fewer nodes, an old entry names
  *  gone ones), or null where nothing is left. */
 export function fitAutoText(content: AutoTextContent, schema: Schema): JSONContent[] | null {
   try {
-    const nodes = known(typeof content === 'string'
+    const nodes = knownNodes(typeof content === 'string'
       ? Fragment.from(createNodeFromContent(content, schema, { slice: true, parseOptions: { preserveWhitespace: 'full' } })).toJSON()
-      : content, schema);
+      : content, schema, boundedSpans);
     if (!nodes.length) return null;
     const inline = nodes.every((n) => schema.nodes[n.type!].isInline);
     const { content: doc } = repairContent({ type: 'doc', content: inline ? [{ type: 'paragraph', content: nodes }] : nodes }, schema);
@@ -144,7 +123,7 @@ export function foreignAutoText(content: AutoTextContent, schema: Schema): JSONC
       if (!isObject(body)) return null;
       const { attrs, content: text, more } = body as NoteBody;
       const parts = [{ attrs, content: text }, ...(Array.isArray(more) ? more : [])]
-        .map((p) => ({ type: 'note', attrs: p.attrs, content: known(p.content, schema) }));
+        .map((p) => ({ type: 'note', attrs: p.attrs, content: knownNodes(p.content, schema, boundedSpans) }));
       const [first, ...rest] = (clean([{ type: 'noteSection', content: parts }])[0]?.content ?? [])
         .map((p) => ({ attrs: { ...p.attrs, id: undefined }, content: p.content }));
       return first ? { ...first, ...(rest.length ? { more: rest } : {}) } : null;
