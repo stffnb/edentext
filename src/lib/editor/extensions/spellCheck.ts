@@ -88,8 +88,17 @@ function wordDecos(node: PmNode, base: number, decos: Decoration[], outerLang?: 
         // not one mixed with other letters.
         const hangul = HANGUL_WORD_RE.test(word);
         if (!hangul && ASIAN_SCRIPT_RE.test(word)) continue;
-        if (spellController.check(word, hangul ? runs[r]?.asian : runs[r]?.code)) continue;
-        decos.push(Decoration.inline(from + m.index, from + m.index + word.length, { class: 'pm-spell-error' }));
+        const code = hangul ? runs[r]?.asian : runs[r]?.code;
+        if (spellController.check(word, code)) continue;
+        // A compound with an abbreviation (GIS-Daten) is wrong only where another part is.
+        const parts = [...word.matchAll(/[^-]+/g)];
+        const wrong = parts.some((p) => CAPITALS_RE.test(p[0]))
+          ? parts.filter((p) => p[0].length > 1 && !CAPITALS_RE.test(p[0]) && !spellController.check(p[0], code))
+          : [{ 0: word, index: 0 }];
+        for (const p of wrong) {
+          const start = from + at + p.index;
+          decos.push(Decoration.inline(start, start + p[0].length, { class: 'pm-spell-error' }));
+        }
       }
       text = '';
       runs.length = 0;

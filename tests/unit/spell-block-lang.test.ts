@@ -5,11 +5,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 
-const { checks } = vi.hoisted(() => ({ checks: new Map<string, string | undefined>() }));
+// Any word with a capital abbreviation in it, and one misspelling, is unknown to the stub.
+const { checks, wrong } = vi.hoisted(() => ({ checks: new Map<string, string | undefined>(), wrong: /[A-Z]{2}|dahten|Meier-/ }));
 vi.mock('../../src/lib/spell/controller', () => ({
   spellController: {
     isEnabled: () => true,
-    check: (w: string, code?: string) => { checks.set(w, code); return true; },
+    check: (w: string, code?: string) => { checks.set(w, code); return !wrong.test(w); },
     suggest: () => [],
     getLanguage: () => 'de',
     addWord: () => {},
@@ -72,6 +73,22 @@ describe('a paragraph language', () => {
     });
     for (let i = 0; i < 50 && !checks.has('last'); i++) await new Promise((r) => setTimeout(r, 10));
     expect([...checks.keys()].sort()).toEqual(['Gis', 'HTMLs', 'last']);
+    editor.destroy();
+  });
+
+  it('asks only for the other parts of a compound with an abbreviation', async () => {
+    checks.clear();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const editor = new Editor({
+      element: el,
+      extensions,
+      content: { type: 'doc', content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'GIS-Daten COVID-19-Regeln CD-ROM-dahten Meier-Daten last' }] },
+      ] },
+    });
+    for (let i = 0; i < 100 && !el.querySelector('.pm-spell-error'); i++) await new Promise((r) => setTimeout(r, 10));
+    expect([...el.querySelectorAll('.pm-spell-error')].map((e) => e.textContent)).toEqual(['dahten', 'Meier-Daten']);
     editor.destroy();
   });
 
