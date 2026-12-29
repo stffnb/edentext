@@ -2,7 +2,9 @@
 
 import { bindRecording } from './recording.svelte';
 import type { Editor } from '@tiptap/core';
+import type { Schema } from '@tiptap/pm/model';
 import * as Y from 'yjs';
+import { schemaOfZones } from '../import/repairContent';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import { yCursorPlugin, yCursorPluginKey } from '@tiptap/y-tiptap';
 import { applyRemote, encodeState, attachYjsUndo, type StoreCodec, type YjsUndo } from '../editor/undoYjs';
@@ -747,12 +749,31 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
   };
 }
 
+// What a build can hold in a body or a zone, as a short hash: builds without a commit in their
+// version look alike by it, though one may drop what the other writes.
+function schemaPrint(schema: Schema): string {
+  const list = (s: Schema) => [...Object.values(s.nodes), ...Object.values(s.marks)]
+    .map((t) => `${t.name}(${Object.keys(t.spec.attrs ?? {}).sort()})${'content' in t.spec ? t.spec.content : ''}`).sort().join();
+  let h = 0x811c9dc5;
+  for (const c of `${list(schema)}|${list(schemaOfZones())}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+export function markApp(meta: Y.Map<unknown>, schema: Schema): void {
+  meta.set('version', __APP_VERSION__);
+  meta.set('schema', schemaPrint(schema));
+}
+/** Whether a session was started by the like of this app; one started by a build that names no schema goes by its version. */
+export function sameApp(meta: Y.Map<unknown>, schema: Schema): boolean {
+  const theirs = meta.get('schema');
+  return meta.get('version') === __APP_VERSION__ && (theirs === undefined || theirs === schemaPrint(schema));
+}
+
 /** Shares the open document: its file goes along as the start, the body as the Yjs doc. */
 export async function startSession(editor: Editor, host: SessionHost): Promise<Session> {
   const ydoc = new Y.Doc();
   const meta = ydoc.getMap('meta');
   meta.set('snapshot', await host.snapshot());
-  meta.set('version', __APP_VERSION__);
+  markApp(meta, editor.schema);
   meta.set('name', host.name());
   // The shared doc names the pictures by key; joiners ask for them as for any other.
   const keyed = keyPictures(editor.state);
@@ -773,7 +794,7 @@ export function joinSession(editor: Editor, keys: SessionKeys, host: SessionHost
   const ydoc = new Y.Doc();
   return connect(editor, keys, host, ydoc, null, async (codec) => {
     const meta = ydoc.getMap('meta');
-    if (meta.get('version') !== __APP_VERSION__) return 'version';
+    if (!sameApp(meta, editor.schema)) return 'version';
     if (!(await host.load(meta.get('snapshot') as Uint8Array, String(meta.get('name') ?? '')))) return null;
     const fonts = meta.get('fonts');
     if (Array.isArray(fonts) && fonts.length) awaitFonts(fonts as FontRecord[], (got) => host.gotFonts(got));

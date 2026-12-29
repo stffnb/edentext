@@ -131,7 +131,7 @@ browser ──AES-256-GCM(kind byte + Yjs update / state vector / awareness / pi
   connections lost within 5 s of their welcome show `failing` until one holds for 5 s; a
   line silent for three `beat`s (15 s, a deadline each message sets anew, so a long-hidden tab's throttled timers do not hold it off) is taken as half-open and redialled. A dial that brings no welcome within 10 s is dropped and made again the same way. Back online, shown again or restored (`online`, `visibilitychange`, `pageshow`), a redial waiting goes at once from the shortest pause, and a line silent for a beat is redialled unless a message comes within a second (a tab back from a freeze hears what waited first); `offline` drops the line at once.
 - **Start and join.** The starter puts its document, exported as `.odt` (`buildBytes`),
-  into the map `meta` with the app version and the name, then binds the body
+  into the map `meta` with the app version, a hash of its schema (`schemaPrint`, for builds that name no commit) and the name, then binds the body
   (`attachYjsUndo`). A tab opened from the link waits for a peer and refuses another
   version. It loads that file through `applyImport` (fonts, layout, styles, zones,
   properties), binds the body to the received fragment, and applies the stores already in

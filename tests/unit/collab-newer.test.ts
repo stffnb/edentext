@@ -74,4 +74,15 @@ describe('a shared session with an older version', () => {
     }
     expect(a.ed.state.doc.textContent).toBe('bbbAlpha.Beta.');
   });
+
+  it('is refused where the versions are alike and the schemas are not, and takes one that names none', async () => {
+    const { markApp, sameApp } = await import('../../src/lib/collab/session');
+    const [a, b] = pair(), meta = new Y.Doc().getMap('meta');
+    markApp(meta, a.ed.schema);
+    expect([sameApp(meta, a.ed.schema), sameApp(meta, b.ed.schema)]).toEqual([true, false]);
+    meta.delete('schema');
+    expect(sameApp(meta, b.ed.schema)).toBe(true);
+    meta.set('version', '0.1.0');
+    expect(sameApp(meta, b.ed.schema)).toBe(false);
+  });
 });
