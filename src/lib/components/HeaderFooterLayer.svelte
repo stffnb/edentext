@@ -890,6 +890,15 @@
     return stops ? { ...doc, content: [{ ...para, attrs: { ...para.attrs, tabStops: stops } }] } : doc;
   }
 
+  // Not every phone makes a double click of two taps.
+  let lastTap = { key: '', at: 0 };
+  function tapped(zone: HfZone, page: number) {
+    if (!interactive || !matchMedia('(pointer: coarse)').matches) return;
+    const key = `${zone}:${page}`, at = performance.now();
+    if (lastTap.key === key && at - lastTap.at < 400) startEdit(zone, page);
+    lastTap = { key, at };
+  }
+
   function startEdit(zone: HfZone, page: number) {
     pendingPage = page;
     hfActive = zone; // the $effect below mounts the live editor
@@ -1185,6 +1194,7 @@
         {@const chapters = sig.includes('"chapterField"') ? chapterStarts : null}
         {@const src = sig ? sources[id] : undefined}
         {@const zb = zoneBox(zone, p)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div
           class="hf-zone hf-{zone}"
           class:hf-empty={!sig}
@@ -1194,6 +1204,7 @@
           data-hf-label={zone === 'header' ? t().hf.addHeaderHint : t().hf.addFooterHint}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p) + (interactive ? hitVars(zone, p, zb) : '')}
           ondblclick={() => interactive && startEdit(zone, p)}
+          onclick={() => tapped(zone, p)}
           role="button"
           tabindex="-1"
           use:pageDir={pageRtl}

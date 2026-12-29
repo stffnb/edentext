@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// A phone's finger and screen keyboard: dragging frames, tables and drawings, a long press on
+// text, a header by double tap, the caret and windows over the keyboard. Chromium takes real
+// touches over CDP, WebKit the pointer events of one; Firefox emulates no phone.
+import { devices } from 'playwright-core';
+import { collectErrors } from '../browser.mjs';
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC';
+const para = (...c) => ({ type: 'paragraph', content: c.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)) });
+const picture = (attrs) => para({ type: 'image', attrs: { src: PNG, width: 200, height: 150, ...attrs } });
+const table = (rows, cols) => ({ type: 'table', content: Array.from({ length: rows }, (_, r) => ({ type: 'tableRow', content: Array.from({ length: cols }, (_, c) => ({ type: 'tableCell', content: [para(`c${r}${c}`)] })) })) });
+
+export async function touchUi(browser, port, check, pageErrors) {
+  const name = browser.browserType().name();
+  if (name === 'firefox') return;
+  const say = (label, ok, got) => check(ok, `touch: ${label}${ok ? '' : ` — got ${JSON.stringify(got)}`}`);
+  const context = await browser.newContext({ ...devices[name === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'en-US', serviceWorkers: 'block' });
+  // iOS keeps the window's height under its keyboard: only the visual viewport gets shorter.
+  await context.addInitScript(() => {
+    window.__keyboard = (px) => {
+      const vv = window.visualViewport;
+      Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - px });
+      vv.dispatchEvent(new Event('resize'));
+    };
+    // Only a real finger can be captured, and WebKit is given made ones.
+    const capture = Element.prototype.setPointerCapture;
+    Element.prototype.setPointerCapture = function (id) { try { capture.call(this, id); } catch { /* a made one */ } };
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  collectErrors(page, pageErrors, 'touch: ');
+  const cdp = name === 'chromium' ? await context.newCDPSession(page) : null;
+  const wait = (ms) => page.waitForTimeout(ms);
+  const finger = (type, at) => (cdp
+    ? cdp.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[type], touchPoints: type === 'up' ? [] : [{ x: at[0], y: at[1] }] })
+    : page.evaluate(([type, [x, y]]) => {
+      // As with a real finger, what it went down on gets the rest.
+      if (type === 'down') window.__down = document.elementFromPoint(x, y);
+      (window.__down?.isConnected ? window.__down : document.body).dispatchEvent(new PointerEvent(`pointer${type}`, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1 }));
+    }, [type, at]));
+  const drag = async (from, by) => {
+    await finger('down', from);
+    for (let i = 1; i <= 8; i++) { await finger('move', [from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8]); await wait(25); }
+    await finger('up', [from[0] + by[0], from[1] + by[1]]);
+    await wait(400);
+  };
+  const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }, sel);
+  const mid = async (sel) => { const r = await box(sel); if (!r) throw new Error(`no ${sel}`); return [r.x + r.w / 2, r.y + r.h / 2]; };
+  const tap = async (sel) => { await page.touchscreen.tap(...await mid(sel)); await wait(350); };
+  const load = async (content, focus = null) => {
+    await page.evaluate(([c, f]) => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.setContent({ type: 'doc', content: c }); if (f) ed.commands.focus(f); }, [content, focus]);
+    await wait(600);
+  };
+  const frame = () => page.evaluate(() => { let a = null; document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (['image', 'textBox'].includes(n.type.name)) a ??= n.attrs; }); return a; });
+  const blocks = () => page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getJSON().content.map((n) => n.type).join());
+  const caret = () => page.evaluate(() => {
+    const ed = document.querySelector('.tiptap-host .tiptap').editor, r = document.querySelector('.editor').getBoundingClientRect();
+    const c = ed.view.coordsAtPos(ed.state.selection.head);
+    return { top: Math.round(c.top - r.top), under: Math.round(c.bottom - Math.min(r.bottom, visualViewport.height)) };
+  });
+
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.waitForSelector('.tiptap-host .tiptap');
+    await page.waitForFunction(() => !document.getElementById('splash'));
+
+    // A selected picture moves, grows and turns; one not selected leaves the drag to the page.
+    await load([picture({ wrap: 'through', wrapOffset: 2, wrapOffsetY: 1 }), para('x'), para('end')], 'end');
+    await drag(await mid('.image-node img'), [40, 40]);
+    say('a picture not selected stays under a scrolling finger', (await frame()).wrapOffset === 2, await frame());
+    await tap('.image-node img');
+    await drag(await mid('.image-node img'), [40, 40]);
+    let a = await frame();
+    say('a selected picture moves', a.wrapOffset > 2.2 && a.wrapOffsetY > 1.2, a);
+    await drag(await mid('.image-resize-se'), [30, 30]);
+    a = await frame();
+    say('its corner sizes it', a.width > 215 && a.height > 160, a);
+    await drag(await mid('.image-rotate-handle'), [50, 30]);
+    a = await frame();
+    say('its grip turns it', a.rotation > 5, a);
+
+    // The caret's column and row have a grip each, the table its scale and move handles.
+    await load([para('above'), table(3, 3), para('below'), para('last')]);
+    await tap('td p');
+    const sizes = () => page.evaluate(() => ({ cols: [...document.querySelectorAll('.tiptap tr:first-child td')].map((e) => Math.round(e.offsetWidth)), rows: [...document.querySelectorAll('.tiptap tr')].map((e) => Math.round(e.offsetHeight)) }));
+    let was = await sizes();
+    await drag(await mid('.table-touch-grip.column'), [25, 0]);
+    let now = await sizes();
+    say('a column widens by its grip', now.cols[0] > was.cols[0] + 15 && now.cols[1] < was.cols[1], [was, now]);
+    was = now;
+    await drag(await mid('.table-scale-handle'), [-40, 0]);
+    now = await sizes();
+    say('the table scales by its corner', now.cols[2] < was.cols[2] - 10, [was, now]);
+    was = now;
+    await drag(await mid('.table-touch-grip.row'), [0, 25]);
+    now = await sizes();
+    say('a row grows by its grip', now.rows[0] > was.rows[0] + 15, [was, now]);
+    const last = await mid('.tiptap > p:last-of-type'), handle = await mid('.table-move-handle');
+    await drag(handle, [last[0] - handle[0], last[1] + 3 - handle[1]]);
+    say('the table moves by its handle', (await blocks()).startsWith('paragraph,paragraph,paragraph,table'), await blocks());
+
+    // A shape is drawn by the finger that would scroll the page.
+    await load([para('one'), para('two'), para('three')], 'end');
+    await page.locator('.ribbon-tab[data-tab="insert"]').first().tap();
+    await page.locator('[data-cmd="shapes"] button').first().tap();
+    await page.locator('.shape-menu button').first().tap();
+    await wait(300);
+    const sheet = await box('.paper');
+    await drag([sheet.x + 100, sheet.y + 120], [110, 80]);
+    const drawn = await box('.tiptap .textbox-node, .tiptap .image-node');
+    say('a shape is drawn', !!drawn && Math.abs(drawn.w - 110) < 12, drawn);
+
+    // A long press on text is the system's, which selects the word; ours opens on the selection.
+    if (cdp) {
+      await load([para('Hello there ordinary words'), para('end')]);
+      const at = await box('.tiptap > p');
+      const press = async () => { await cdp.send('Input.synthesizeTapGesture', { x: at.x + 30, y: at.y + at.h / 2, duration: 1000, gestureSourceType: 'touch' }); await wait(400); };
+      const state = () => page.evaluate(() => [getSelection().toString(), !!document.querySelector('.cm-menu')]);
+      await press();
+      const first = await state();
+      say('a long press selects the word and opens no menu', !!first[0].trim() && !first[1], first);
+      await press();
+      const second = await state();
+      say('a long press on the selection opens the menu', second[1] && second[0] === first[0], second);
+      await page.keyboard.press('Escape');
+    }
+
+    // Two taps open a header, dblclick or not.
+    await load([para('text')]);
+    await tap('.tiptap > p');
+    const zone = await mid('.hf-zone.hf-header[data-zone]');
+    await page.touchscreen.tap(...zone);
+    await wait(80);
+    await page.touchscreen.tap(...zone);
+    await wait(700);
+    say('a double tap opens the header', (await page.locator('.hf-active').count()) === 1, await page.locator('.hf-active').count());
+    await page.keyboard.press('Escape');
+
+    // The keyboard opens after the tap and takes the caret's line: a shorter window, then iOS's way.
+    const lines = Array.from({ length: 26 }, (_, i) => para(`line ${i}`));
+    const { width, height } = page.viewportSize();
+    await load(lines, 'end');
+    await page.setViewportSize({ width, height: height - 300 });
+    await wait(500);
+    let c = await caret();
+    say('the caret stays in view as the window gets shorter', c.under <= 0 && c.top >= 0, c);
+    await page.setViewportSize({ width, height });
+    await wait(300);
+    await load(lines, 'end');
+    await page.evaluate(() => window.__keyboard(300));
+    await wait(500);
+    c = await caret();
+    say('and as only the visual viewport does', c.under <= 0 && c.top >= 0, c);
+    const status = await page.evaluate(() => { const r = document.querySelector('.statusbar').getBoundingClientRect(); return [r.bottom, visualViewport.height]; });
+    say('the status bar stands on the keyboard', status[0] <= status[1] + 1, status);
+    await page.evaluate(() => window.__keyboard(0));
+    await wait(200);
+    say('closed, the app is as tall as the window', await page.evaluate(() => Math.abs(document.querySelector('#app').getBoundingClientRect().height - innerHeight) < 1), null);
+  } finally {
+    await context.close();
+  }
+}

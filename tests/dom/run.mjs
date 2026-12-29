@@ -15,6 +15,7 @@ import { lowContrast as lowContrastIn, sweepChrome } from './chrome.mjs';
 import { checkViews, checkDraftBreaks, checkFloatingBars, checkZoomedTable } from './views.mjs';
 import { frameAndTableUi } from './frameUi.mjs';
 import { objectsUi, blockSelectUi } from './objectsUi.mjs';
+import { touchUi } from './touch.mjs';
 import { clipboardUi } from './clipboardUi.mjs';
 import { ownTemplatesUi } from './ownTemplatesUi.mjs';
 import { backupUi } from './backupUi.mjs';
@@ -4718,6 +4719,8 @@ try {
   }
 
   if (inPart(5)) {
+    // A phone's finger and screen keyboard (touch.mjs).
+    await touchUi(browser, PORT, check, pageErrors).catch((err) => check(false, `touch threw: ${err.message ?? err}`));
     // After each of a seeded series of edits the pages paint as a second tab paints the document afresh.
     await layoutConsistency(browser, PORT, check, pageErrors).catch((err) => check(false, `layout consistency threw: ${err.message ?? err}`));
   }

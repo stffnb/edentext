@@ -982,6 +982,18 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return null;
   }
 
+  // A long press on plain text is how a finger selects: taking the event would keep the word
+  // unselected and its handles away. Pressed again on the selection, or on a word with
+  // corrections to offer, it opens the menu.
+  function leavesPressToSystem(view: EditorView, event: MouseEvent, target: HTMLElement, at: { pos: number; inside: number } | null): boolean {
+    if ((event as PointerEvent).pointerType !== 'touch' || !at) return false;
+    const { state } = view, sel = state.selection;
+    if (!sel.empty && at.pos >= sel.from && at.pos <= sel.to) return false;
+    if (target.closest('.image-node') || (target.closest('.textbox-node') && !target.closest('.textbox-content'))) return false;
+    if (at.inside >= 0 && MENU_OBJECTS.has(state.doc.nodeAt(at.inside)?.type.name ?? '')) return false;
+    return !(spellController.isEnabled() && spellErrorAt(state, at.pos)) && !grammarErrorAt(state, at.pos);
+  }
+
   function openContextMenu(event: MouseEvent, pane: number) {
     const ed = uiEditor;
     activePane = pane;
@@ -992,10 +1004,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const view = uiView();
     const target = event.target as HTMLElement | null;
     if (!view || !target || !view.dom.contains(target)) return;
-    event.preventDefault();
 
     const coords = posAtPoint(view, event.clientX, event.clientY);
     const sel = view.state.selection;
+    if (leavesPressToSystem(view, event, target, coords)) return;
+    event.preventDefault();
     // A picture or a box itself (not the text in a box), an index, a formula or a date
     // field is selected whole and gets its own entries; elsewhere a selection the click
     // lands inside is kept, otherwise the caret moves.
