@@ -6,6 +6,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
+import { importRtf } from '../../src/lib/import/rtf';
 import { importOdt } from '../../src/lib/import/odt';
 import { chicagoMark } from '../../src/lib/storage/noteSettings';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
@@ -31,6 +32,26 @@ describe('an absurd number in a file', () => {
     const docx = importDocx(patched(await buildDocx(spaced), 'word/document.xml', /w:line="360"/, 'w:line="-360"'));
     const odt = importOdt(patched(await buildOdt(spaced), 'content.xml', /fo:line-height="150%"/, 'fo:line-height="-150%"'));
     for (const { content } of [docx, odt]) expect((await buildDocx(content as any)).length).toBeGreaterThan(0);
+  });
+
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+  const saves = async (read: any) => {
+    const args = [read.margins ?? undefined, read.orientation ?? undefined, undefined, undefined, read.format ?? undefined, read.styles ?? undefined];
+    for (const build of [buildDocx, buildOdt] as any[]) expect((await build(read.content, ...args)).length).toBeGreaterThan(0);
+  };
+
+  it('leaves a picture as large as a DOCX can hold', async () => {
+    const picture = doc({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 96, height: 96 } }] });
+    await saves(importOdt(patched(await buildOdt(picture), 'content.xml', /svg:width="[^"]*"/g, 'svg:width="1000000000cm"')));
+    await saves(importDocx(patched(await buildDocx(picture), 'word/document.xml', /cx="\d+"/g, 'cx="100000000000000"')));
+  });
+
+  it('gives up a negative text size, padding and page', async () => {
+    const boxed = doc({ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt', textBorder: '1pt solid #ff0000', textBorderPadding: 3 } }] }] });
+    const [docx, odt] = [await buildDocx(boxed), await buildOdt(boxed)];
+    for (const [part, from, to] of [['word/document.xml', /w:sz w:val="40"/, 'w:sz w:val="-40"'], ['word/document.xml', /w:space="3"/, 'w:space="-3"'], ['word/document.xml', /w:h="\d+"/, 'w:h="-9"']] as const) await saves(importDocx(patched(docx, part, from, to)));
+    for (const [part, from, to] of [['content.xml', /fo:font-size="20pt"/, 'fo:font-size="-20pt"'], ['content.xml', /loext:padding="[^"]*"/, 'loext:padding="-3pt"'], ['styles.xml', /fo:page-height="[^"]*"/, 'fo:page-height="-9cm"']] as const) await saves(importOdt(patched(odt, part, from, to)));
+    await saves(importRtf(strToU8('{\\rtf1\\paperh-9 a}')));
   });
 
   it('is counted in digits where letters would grow with it', () => {

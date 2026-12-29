@@ -240,7 +240,7 @@ function chartSvg(c: Chart, width: number, height: number): string {
   const sums = c.stacked
     ? c.cats.map((_, i) => c.series.reduce((a, s) => a + (s.values[i] ?? 0), 0))
     : nums;
-  const want = Math.max(2, Math.round(height / 45));
+  const want = Math.max(2, Math.min(100, Math.round(height / 45)));
   const { min, max, step } = scale(c.axMin ?? least(sums), c.axMax ?? most(sums), want, c.axMin != null, c.axMax != null);
   const ticks = Array.from({ length: Math.floor((max - min) / step + 0.5) + 1 }, (_, i) => min + i * step);
   const labelW = Math.max(...ticks.map((t) => tickLabel(t, step).length)) * fs * 0.6;

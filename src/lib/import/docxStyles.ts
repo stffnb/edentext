@@ -239,7 +239,7 @@ function signedHalfPointsPt(v: string | null): number | null {
 // (ST_SignedTwipsMeasure: w:spacing): "14pt" is 28 half-points, not 14.
 function halfPoints(v: string | null): number | null {
   const pt = signedHalfPointsPt(v);
-  return pt == null ? null : Math.round(pt * 2);
+  return pt == null || pt < 0 ? null : Math.round(pt * 2);
 }
 function twips(v: string | null): number | null {
   if (!v) return null;

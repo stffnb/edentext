@@ -48,13 +48,15 @@ import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperti
 import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { OdtImportResult } from './odt';
+import { boundedLength } from './importLimits';
 
 type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; marks?: Json[]; text?: string };
 
 const TWIPS_PER_CM = 1440 / 2.54;
-const cm = (twips: number) => Math.round((twips / TWIPS_PER_CM) * 100) / 100;
-const pt = (twips: number) => Math.round((twips / 20) * 100) / 100;
-const px = (twips: number) => Math.max(1, Math.round(twips / 15));
+const bound = (twips: number) => boundedLength(twips, TWIPS_PER_CM);
+const cm = (twips: number) => Math.round((bound(twips) / TWIPS_PER_CM) * 100) / 100;
+const pt = (twips: number) => Math.round((bound(twips) / 20) * 100) / 100;
+const px = (twips: number) => Math.max(1, Math.round(bound(twips) / 15));
 
 // \fcharset → the code page its bytes are in.
 const CHARSET_CP: Record<number, string> = {

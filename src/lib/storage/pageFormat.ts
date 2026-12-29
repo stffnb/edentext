@@ -94,6 +94,7 @@ export function formatFromCm(wCm: number, hCm: number, tolCm = 0.2): NamedPageFo
 // to the 0.1 mm within a twip of it (DOCX's unit, and LibreOffice's rounding of an ODF
 // size), else to 0.01 mm, which still writes back the same twip.
 export function pageFormatOf(wCm: number, hCm: number): PageFormat {
+  [wCm, hCm] = [Math.min(wCm, PAGE_SIZE_MAX_CM), Math.min(hCm, PAGE_SIZE_MAX_CM)];
   const named = formatFromCm(wCm, hCm);
   if (named || !(wCm > 0 && hCm > 0)) return named ?? 'A4';
   const r = (v: number) => {

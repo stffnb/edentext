@@ -72,6 +72,12 @@ export function boundedInt(value: string | null | undefined, min: number, max: n
   return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }
 
+/** The longest length a document may state, in cm: a DOCX drawing holds 59 m in its 32 bits. */
+export const MAX_LENGTH_CM = 5000;
+/** `value` within the longest length, stated in units of `perCm` to the centimetre. */
+export const boundedLength = (value: number, perCm: number): number =>
+  Math.max(-MAX_LENGTH_CM * perCm, Math.min(MAX_LENGTH_CM * perCm, value));
+
 /** The columns or rows a cell spans as a file or a paste states it: the editor lays out a
  *  slot for each, so an absurd number would take all memory. */
 export const cellSpan = (value: unknown): number => {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { boundedLength } from './importLimits';
 import { fitMargins, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import { pageFormatOf, type PageFormat } from '../storage/pageFormat';
@@ -97,7 +98,18 @@ export function lengthToPt(s: string | null | undefined): number | null {
   if (!m) return null;
   const v = parseFloat(m[1]);
   if (!Number.isFinite(v)) return null;
-  return v * PT_PER_UNIT[m[2] ?? 'pt'];
+  return boundedLength(v * PT_PER_UNIT[m[2] ?? 'pt'], PT_PER_UNIT.cm);
+}
+
+function pageSideCm(props: Element, name: 'page-width' | 'page-height'): number | null {
+  const cm = lengthToCm(props.getAttributeNS(NS.fo, name));
+  return cm != null && cm > 0 ? cm : null;
+}
+
+/** A font size in pt; a negative one, which no size can be, states nothing. */
+export function fontSizeToPt(s: string | null | undefined): number | null {
+  const pt = lengthToPt(s);
+  return pt == null || pt < 0 ? null : pt;
 }
 
 export function lengthToCm(s: string | null | undefined): number | null {
@@ -1226,8 +1238,7 @@ export class StyleResolver {
       margins.gutter = Math.min(Math.round(gutter * 1000) / 1000, top ? margins.top : margins.left);
       if (top) margins.gutterTop = true;
     }
-    const w = lengthToCm(props.getAttributeNS(NS.fo, 'page-width'));
-    const h = lengthToCm(props.getAttributeNS(NS.fo, 'page-height'));
+    const w = pageSideCm(props, 'page-width'), h = pageSideCm(props, 'page-height');
     const fitted = fitMargins(margins, w ?? 21, h ?? 29.7);
     const orientation: Orientation = w != null && h != null && w > h ? 'landscape' : 'portrait';
     const format: PageFormat = w != null && h != null ? pageFormatOf(w, h) : 'A4';
@@ -1330,7 +1341,7 @@ export class StyleResolver {
   edgeDistancesCm(pageName: string | null = null): { top: number; bottom: number } | null {
     const props = this.pageLayoutEl(pageName)?.getElementsByTagNameNS(NS.style, 'page-layout-properties')[0] ?? null;
     if (!props) return null;
-    const room = (lengthToCm(props.getAttributeNS(NS.fo, 'page-height')) ?? 29.7) - 1;
+    const room = (pageSideCm(props, 'page-height') ?? 29.7) - 1;
     const cm = (attr: `margin-${Side}`) => {
       const v = lengthToCm(props.getAttributeNS(NS.fo, attr));
       return v == null ? null : Math.min(room, Math.max(0, Math.round((v + this.decorInsetCm(props, attr.slice(7) as Side)) * 100) / 100));

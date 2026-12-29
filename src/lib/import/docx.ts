@@ -60,7 +60,7 @@ import { drawingMlArc, drawingMlGuides, drawingMlValue, type ResolvedGeometry } 
 import { isPresetName, presetGeometry } from '../utils/shapePresets';
 import { bytesToBase64, imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
 import { groupJson, memberJson } from '../utils/frameGroups';
-import { cellSpan, IMPORT_LIMITS, parseImportXml } from './importLimits';
+import { boundedLength, cellSpan, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { PX_PER_CM, cmToPx, fitMargins, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -279,10 +279,12 @@ function noteParts(files: Record<string, Uint8Array>, part: string, tag: string)
 }
 
 // ---- units & editor defaults to suppress -----------------------------------
-const twipToCm = (tw: number) => (tw / 1440) * 2.54;
-const twipToPt = (tw: number) => tw / 20;
-const twipToPx = (tw: number) => (tw / 1440) * 96;
-const emuToPx = (emu: number) => emu / 9525;
+const boundTwips = (tw: number) => boundedLength(tw, 1440 / 2.54);
+const twipToCm = (tw: number) => (boundTwips(tw) / 1440) * 2.54;
+const twipToPt = (tw: number) => boundTwips(tw) / 20;
+const twipToPx = (tw: number) => (boundTwips(tw) / 1440) * 96;
+const emuToPx = (emu: number) => boundedLength(emu, 360000) / 9525;
+const emuToCm = (emu: number) => boundedLength(emu, 360000) / 360000;
 const cmToEmu = (cm: number) => cm * 360000;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 // A twip length in cm, to the hundredth where that still names the same twip (a length
@@ -2016,7 +2018,7 @@ function runBoxOf(run: RunProps, base?: RunBox): RunBox {
   const b = base ?? { positionPt: 0, scalePct: 100, va: 'baseline', border: null, padding: 0, highlight: null };
   return { positionPt: run.positionPt ?? b.positionPt, scalePct: run.scalePct != null ? normalizeTextScale(run.scalePct) ?? 100 : b.scalePct,
     va: run.vertAlign ?? b.va,
-    border: run.bdr ? paraBorderAttr(run.bdr) : b.border, padding: run.bdr ? (paraBorderAttr(run.bdr) && intAttr(run.bdr, W, 'space')) || 0 : b.padding,
+    border: run.bdr ? paraBorderAttr(run.bdr) : b.border, padding: run.bdr ? Math.max(0, (paraBorderAttr(run.bdr) && intAttr(run.bdr, W, 'space')) || 0) : b.padding,
     highlight: runFill(run) != null ? hexColor(runFill(run)) ?? null : b.highlight };
 }
 // What a style's chain states of them, its offs (100%, 0pt, baseline, none) included.
@@ -2028,7 +2030,7 @@ function boxTextProps(run: RunProps): TextProps {
   if (run.bdr) {
     out.textBorder = paraBorderAttr(run.bdr) ?? 'none';
     const pad = intAttr(run.bdr, W, 'space');
-    if (pad && out.textBorder !== 'none') out.textBorderPadding = pad;
+    if (pad && pad > 0 && out.textBorder !== 'none') out.textBorderPadding = pad;
   }
   if (runFill(run) != null) out.highlight = hexColor(runFill(run)) ?? 'transparent';
   return out;
@@ -5244,7 +5246,7 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   // remainders round back to none, not to a 0 that would accrete as an attribute.
   // A page-relative one keeps its sign — a cover block may start above the page top —
   // and so does one in front of or behind the text (anchorWrap drops it for the rest).
-  const cm = round2(strip + off / 360000);
+  const cm = round2(strip + emuToCm(off));
   return { cm: fromPage || fromBody || cm !== 0 ? cm : null, fromPage, fromBody };
 }
 
@@ -5261,7 +5263,7 @@ function anchorOffsetX(anchor: Element, ctx: Ctx): number | null {
   if (from === 'character' && off === 0) return null;
   const base = inCell(anchor, ctx) ? 0 : from === 'page' || from === 'leftMargin' ? -cmToEmu(ctx.leftMarginCm)
     : from === 'rightMargin' ? cmToEmu(ctx.contentWidthCm) : 0;
-  return round2((off + base) / 360000);
+  return round2(emuToCm(off + base));
 }
 
 // The column x of a frame aligned in its positionH band, or null for one the editor has no
@@ -5342,7 +5344,7 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
     if (from === 'character' && anchor.getElementsByTagNameNS(WP, 'positionV')[0]?.getAttribute('relativeFrom') === 'line'
         && Number.isFinite(emu('positionH')) && Number.isFinite(emu('positionV'))) {
       attrs.wrapFromCarrier = true;
-      return { ...at('through'), offsetCm: round2(emu('positionH') / 360000), offsetYCm: round2(emu('positionV') / 360000) };
+      return { ...at('through'), offsetCm: round2(emuToCm(emu('positionH'))), offsetYCm: round2(emuToCm(emu('positionV'))) };
     }
     const inText = from === 'margin' || from === 'column';
     const x = align && !(inText && /^(left|inside)$/.test(align)) ? alignOffsetCm(anchor, cx, align, ctx) : null;
@@ -6699,7 +6701,7 @@ function boxBlocks(content: Element, ctx: Ctx, attrs: Record<string, unknown>, f
 // ---- section: page geometry + headers/footers ------------------------------
 // Without a w:pgSz Word sets a section on Letter, whatever the locale, and without a w:pgMar
 // an inch from every edge (read from its PDFs).
-const paperTw = (sect: Element | null, side: 'w' | 'h'): number => intAttr(fc(sect, 'pgSz'), W, side) ?? (side === 'w' ? 12240 : 15840);
+const paperTw = (sect: Element | null, side: 'w' | 'h'): number => Math.max(0, intAttr(fc(sect, 'pgSz'), W, side) ?? 0) || (side === 'w' ? 12240 : 15840);
 
 // Text width of a section.
 function sectionContentWidthCm(sect: Element | null): number {

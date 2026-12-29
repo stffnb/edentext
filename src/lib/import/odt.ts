@@ -14,7 +14,7 @@ import { bidiControlsToAttrs } from '../utils/bidiEmbed';
 import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
-import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
+import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, fontSizeToPt, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -3031,7 +3031,7 @@ function blockDefaults(resolver: StyleResolver, named: string | null, headingLev
   const fontStyle = text['fo:font-style'];
   const langs = langTagsOfProps(text);
   return {
-    fontSizePt: lengthToPt(text['fo:font-size']) ?? fallback.fontSizePt,
+    fontSizePt: fontSizeToPt(text['fo:font-size']) ?? fallback.fontSizePt,
     marginTopPt: lengthToPt(para['fo:margin-top']) ?? 0,
     marginBottomPt: lengthToPt(para['fo:margin-bottom']) ?? 0,
     indentPt: lengthToPt(para['fo:margin-left']) ?? 0,
@@ -3136,7 +3136,7 @@ function textPropsFromOdf(props: PropMap, resolver: StyleResolver): TextProps {
   if (family) out.fontFamily = screenFontName(family);
   const asian = resolver.asianFontOf(props);
   if (asian) out.fontFamilyAsian = screenFontName(asian);
-  const size = lengthToPt(props['fo:font-size']);
+  const size = fontSizeToPt(props['fo:font-size']);
   if (size != null) out.fontSizePt = Math.round(size * 10) / 10;
   // 0 (`normal`) is kept: it switches off the spacing of the style above.
   const spacing = letterSpacingOf(props);
@@ -3193,7 +3193,7 @@ function runBoxOf(props: PropMap, base?: RunBox): RunBox {
   return {
     posPct: !pos ? b.posPct : va === 'baseline' ? parseFloat(pos) || 0 : 0, va,
     scalePct: props['style:text-scale'] != null ? normalizeTextScale(props['style:text-scale']) ?? 100 : b.scalePct,
-    border, padding: box === undefined ? b.padding : border ? snapPt(lengthToPt(props['loext:padding'] ?? props['fo:padding']) ?? 0) : 0,
+    border, padding: box === undefined ? b.padding : border ? Math.max(0, snapPt(lengthToPt(props['loext:padding'] ?? props['fo:padding']) ?? 0)) : 0,
     highlight: bg == null ? b.highlight : (bg !== 'transparent' && normalizeColor(bg)) || null,
   };
 }
@@ -3624,7 +3624,7 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
     ...base,
     lang: langs.west ?? base.lang,
     langAsian: langs.asian ?? base.langAsian,
-    fontSizePt: lengthToPt(props['fo:font-size']) ?? base.fontSizePt,
+    fontSizePt: fontSizeToPt(props['fo:font-size']) ?? base.fontSizePt,
     boldByDefault: weight ? weight === 'bold' || parseInt(weight, 10) >= 600 : base.boldByDefault,
     fonts,
     asianFonts,
@@ -3677,7 +3677,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (kind === 'zone' && !isHeading) Object.assign(defaults, NO_PARA_DEFAULTS);
   defaults.shadeBold = ctx.shadeBold;
   if (isHeading && named && !yardstick) {
-    if (lengthToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
+    if (fontSizeToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
     defaults.fonts = new Set();
     defaults.statesLook = true;
   }
@@ -3743,7 +3743,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // A run inherits the block's own size (attrs.fontSize below), not the default style's,
   // so that is what it is measured against — else a list item whose style sets 11pt drops
   // every 12pt run as "the style supplies it" and renders them at 11.
-  const markSizePt = lengthToPt(baseTextProps['fo:font-size']);
+  const markSizePt = fontSizeToPt(baseTextProps['fo:font-size']);
   // The block's own language, which its runs are measured against; the document's is
   // the default and no formatting.
   const ownLangs = langTagsOfProps(baseTextProps);
@@ -3773,7 +3773,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // The block's size is the line-height floor of every line: the paragraph's own (as the
   // docx paragraph mark), but runs of several sizes give it their smallest, or a line of
   // only smaller text keeps a taller strut than LibreOffice sets.
-  const markSize = lengthToPt(baseTextProps['fo:font-size']);
+  const markSize = fontSizeToPt(baseTextProps['fo:font-size']);
   if (markSize != null && Math.abs(markSize - defaults.fontSizePt) > 0.05) attrs.fontSize = formatPt(markSize);
   const strut = smallestRunStrut(content, `${markSizePt ?? defaults.fontSizePt}pt`, `${defaults.fontSizePt}pt`);
   if (strut && Math.abs(parseFloat(strut) - defaults.fontSizePt) > 0.05) attrs.fontSize = strut;
@@ -4547,7 +4547,7 @@ function isStockNoteStyle(resolver: StyleResolver, name: string): boolean {
   const text = resolver.paraTextProps(name), baseT = resolver.paraTextProps('Standard');
   const para = resolver.paraProps(name), baseP = resolver.paraProps('Standard');
   const cm = (v?: string) => lengthToCm(v ?? null) ?? 0;
-  if (Math.abs((lengthToPt(text['fo:font-size']) ?? 0) - NOTE_FONT_SIZE_PT) > 0.3) return false;
+  if (Math.abs((fontSizeToPt(text['fo:font-size']) ?? 0) - NOTE_FONT_SIZE_PT) > 0.3) return false;
   if (Math.abs(cm(para['fo:margin-left']) - NOTE_INDENT_CM) > 0.03) return false;
   if (Math.abs(cm(para['fo:text-indent']) + NOTE_INDENT_CM) > 0.03) return false;
   const sameT = (k: string) => (text[k] ?? '') === (baseT[k] ?? '');
@@ -5362,7 +5362,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   const rbox = runBoxOf(props), dbox = defaults.runBox;
   if (rbox.va !== dbox.va && rbox.va !== 'baseline') marks.push({ type: rbox.va as 'superscript' | 'subscript' });
   if (rbox.va === 'baseline' && (rbox.posPct !== dbox.posPct || dbox.va !== 'baseline')) {
-    const size = lengthToPt(props['fo:font-size']) ?? defaults.fontSizePt;
+    const size = fontSizeToPt(props['fo:font-size']) ?? defaults.fontSizePt;
     textStyle.textPosition = Math.round((rbox.posPct / 100) * size * 10) / 10;
   }
 
@@ -5419,7 +5419,7 @@ function marksFor(props: PropMap, resolver: StyleResolver, defaults: BlockDefaul
   if (color && color !== defaults.color) textStyle.color = color;
   else if (!color && autoColor(props) && defaults.color !== AUTO_COLOR) textStyle.color = AUTO_COLOR;
 
-  const sizePt = lengthToPt(props['fo:font-size']);
+  const sizePt = fontSizeToPt(props['fo:font-size']);
   if (sizePt != null && Math.abs(sizePt - defaults.fontSizePt) > 0.05) textStyle.fontSize = formatPt(sizePt);
 
   const family = resolver.fontFamilyOf(props);
