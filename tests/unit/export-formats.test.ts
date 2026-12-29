@@ -243,7 +243,9 @@ describe('what a document holds at the formats\' edges', () => {
     // RTF writes each box as a drawing shape, its words the result a reader without drawings shows.
     const rtf = rtfDocument(doc, page, { title: 'T' });
     expect(rtf).toMatch(/\{\\shp\{\\\*\\shpinst[^]*\\shptxt[^]*Boxone/);
-    expect(JSON.stringify(importRtf(utf8(rtf)).content)).toMatch(/Boxone Boxtwo/);
+    // For a reader without shapes the space is in the boxes' results; ours has the boxes.
+    expect((rtf.match(/\\shprslt [^}]*/g) ?? []).map((r) => r.slice(9)).join('')).toContain('Boxone Boxtwo');
+    expect(JSON.stringify(importRtf(utf8(rtf)).content)).toMatch(/"Boxone"[^]*"textBox"[^]*"Boxtwo"/);
     expect(plainText(doc.content)).toMatch(/Wir sehen Fernziel/);
   });
 

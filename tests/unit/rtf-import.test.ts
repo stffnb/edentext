@@ -37,6 +37,101 @@ const outline = (doc: PMNode): string[] => {
   return out;
 };
 
+const boxesOf = (doc: PMNode) => {
+  const out: PMNode[] = [];
+  doc.descendants((n) => { if (n.type.name === 'textBox') out.push(n); return true; });
+  return out;
+};
+const linesOf = (box: PMNode) => { const out: string[] = []; box.descendants((n) => { if (n.isTextblock) out.push(n.textContent); return true; }); return out; };
+const count = (s: string, w: string) => s.split(w).length - 1;
+
+it('keeps the columns of a table whose note holds a table', () => {
+  const { doc } = read('\\trowd\\cellx1500\\cellx6000\\pard\\intbl a{\\footnote \\pard n\\par\\trowd\\cellx4000\\pard\\intbl in\\cell\\row\\pard end}\\cell b\\cell\\row\\pard z\\par');
+  const widths: number[] = [];
+  doc.descendants((n) => { if (n.type.name === 'tableCell') widths.push(...n.attrs.colwidth); return true; });
+  expect(widths).toEqual([100, 300]);
+});
+
+describe('text boxes', () => {
+  const sp = (n: string, v: string | number) => `{\\sp{\\sn ${n}}{\\sv ${v}}}`;
+  const place = '\\shpleft567\\shptop284\\shpright3402\\shpbottom1418\\shpbxcolumn\\shpbypara\\shpwr2\\shpwrk1';
+  // As Word writes one: the shape, and the same text again for readers without shapes.
+  const word = (text: string, props = sp('shapeType', 202)) => `{\\shp{\\*\\shpinst${place}${props}{\\shptxt \\pard\\plain ${text}\\par}}`
+    + `{\\shprslt{\\*\\do\\dobxcolumn\\dobypara\\dptxbx{\\dptxbxtext\\pard\\plain ${text}\\par}\\dpx567\\dpy284\\dpxsize2835\\dpysize1134}}}`;
+
+  it('keeps the text once, with the size, place and look', () => {
+    const { doc, result } = read(`\\pard a ${word('Boxed {\\b text}\\par second', sp('shapeType', 202) + sp('fillColor', 65535) + sp('lineColor', 255) + sp('lineWidth', 25400) + sp('dxTextLeft', 0) + sp('anchorText', 1))}b\\par`);
+    expect(count(doc.textContent, 'Boxed')).toBe(1);
+    const [box] = boxesOf(doc);
+    expect(linesOf(box)).toEqual(['Boxed text', 'second']);
+    expect(box.attrs).toMatchObject({ width: 189, height: 76, wrap: 'right', wrapOffset: 1, wrapOffsetY: 0.5, fillColor: '#FFFF00', strokeColor: '#FF0000', strokeWidthPt: 2, paddingCm: 0, textVAlign: 'middle' });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('reads one in a cell, a header, a note, another box and a Word 6 drawing', () => {
+    const cell = read(`\\trowd\\cellx3000\\cellx6000\\pard\\intbl a${word('\\intbl incell')}\\cell b\\cell\\row\\pard after\\par`).doc;
+    expect(outline(cell)).toEqual(['doc/table/tableRow/tableCell/paragraph:aincell', 'doc/table/tableRow/tableCell/paragraph:b', 'doc/paragraph:after']);
+    expect(boxesOf(cell)[0].firstChild!.type.name).toBe('paragraph');
+    const head = read(`{\\header\\pard h${word('inheader')}\\par}\\pard x\\par`).result;
+    expect(count(JSON.stringify(head.header), 'inheader')).toBe(1);
+    const note = read(`\\pard x{\\footnote n${word('innote')}}\\par`).doc;
+    expect(count(note.textContent, 'innote')).toBe(1);
+    const nested = read(`\\pard x${word(`outer ${word('inner')}rest`)}\\par`);
+    expect(boxesOf(nested.doc).map(linesOf)).toEqual([['outer ', 'inner', 'rest']]);
+    expect(nested.result.warnings).toEqual([en.importWarn.textBoxFlattened]);
+    const old = read('\\pard x{\\*\\do\\dobxcolumn\\dobypara\\dptxbx\\dptxbxmar72{\\dptxbxtext\\pard old\\par}\\dpx567\\dpy284\\dpxsize2835\\dpysize1134}\\par').doc;
+    expect(boxesOf(old).map((b) => [linesOf(b), b.attrs.width, b.attrs.wrapOffset])).toEqual([[['old'], 189, 1]]);
+  });
+
+  it('reads the boxes of a group at their places', () => {
+    const member = (l: number, t: string) => `{\\shp{\\*\\shpinst${sp('relLeft', l)}${sp('relTop', 0)}${sp('relRight', l + 100)}${sp('relBottom', 50)}${sp('shapeType', 1)}{\\shptxt ${t}\\par}}}`;
+    const { doc, result } = read(`\\pard x{\\shpgrp{\\*\\shpinst\\shpleft567\\shptop0\\shpright3567\\shpbottom750\\shpbxcolumn\\shpbypara\\shpwr3${sp('groupLeft', 1000)}${sp('groupTop', 0)}${sp('groupRight', 1200)}${sp('groupBottom', 50)}`
+      + `${member(1000, 'one')}${member(1100, 'two')}{\\shp{\\*\\shpinst${sp('shapeType', 20)}}}}{\\shprslt{\\*\\do\\dpgroup{\\dptxbxtext one}}}}y\\par`);
+    expect(boxesOf(doc).map((b) => [linesOf(b), b.attrs.width, b.attrs.height, b.attrs.wrapOffset])).toEqual([[['one'], 100, 50, 1], [['two'], 100, 50, 3.65]]);
+    expect(doc.lastChild!.lastChild!.text).toBe('y');
+    expect(result.warnings).toEqual([en.importWarn.drawingsRemoved]);
+  });
+
+  it('keeps text a shape states as a property', () => {
+    const { doc } = read(`\\pard x{\\shp{\\*\\shpinst${place}${sp('shapeType', 3)}${sp('gtextUNICODE', 'dr\\u228\\\'e4wn\\uc0 \\u-10179\\uc1 \\u-8638\\\'3fok')}}}\\par`);
+    expect(boxesOf(doc).map((b) => [b.attrs.shapeKind, linesOf(b)])).toEqual([['ellipse', ['dr\u00e4wn\u{1f642}ok']]]);
+  });
+
+  it('gives back what this export wrote', () => {
+    const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const at = { wrap: 'right', wrapOffset: 8, wrapOffsetY: 1, width: 200, height: 100, strokeWidthPt: 1.5 };
+    const boxes = [
+      { ...at, fillColor: '#FFEE00', strokeColor: '#112233', paddingCm: 0.3 }, { ...at, shapeKind: 'ellipse', wrap: 'left', rotation: 30 }, { ...at, shapeKind: 'star5', strokeDash: 'dash', textVAlign: 'middle' },
+      { ...at, wrap: 'topBottom', wrapOffset: null, wrapAlign: 'center', fillColor: null, strokeColor: null, strokeWidthPt: 1 }, { ...at, wrap: 'through', wrapFromPage: true, textVertical: 'up' },
+    ];
+    const doc = schema.nodeFromJSON({ type: 'doc', content: boxes.map((attrs, i) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs, content: [p(`word${i}`), p('more')] }, { type: 'text', text: `t${i}` }] })) });
+    const result = importRtf(new TextEncoder().encode(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' })));
+    const back = schema.nodeFromJSON(result.content);
+    back.check();
+    expect(boxesOf(back).map((b, i) => Object.fromEntries(Object.keys(boxes[i]).map((k) => [k, b.attrs[k]])))).toEqual(boxes);
+    expect(boxesOf(back).map(linesOf)).toEqual(boxes.map((_, i) => [`word${i}`, 'more']));
+    expect(back.textContent).toBe(doc.textContent);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('gives back WordArt as WordArt', () => {
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { wrap: 'left', wrapOffset: 1, width: 300, height: 80, textWarp: 'textWave1', fillColor: null, strokeColor: null },
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Party', marks: [{ type: 'textStyle', attrs: { color: '#FF0000', fontSize: '40pt' } }] }] }] }, { type: 'text', text: 'after' }] }] });
+    const back = schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }))).content);
+    expect(back.textContent).toBe('Partyafter');
+    expect(boxesOf(back)[0].attrs).toMatchObject({ textWarp: 'textWave1', width: 300, wrap: 'left' });
+    expect(runs(back)[0]).toEqual(['Party', ['textStyle{"fontSize":"40pt","color":"#FF0000"}']]);
+  });
+
+  it('stays quick on endlessly nested shapes', () => {
+    const start = performance.now();
+    read(`\\pard ${'{\\shp{\\*\\shpinst{\\shptxt a'.repeat(20000)}`);
+    read(`\\pard ${'{\\shpgrp{\\*\\shpinst{\\shp{\\*\\shpinst'.repeat(20000)}{\\shptxt a`);
+    read(`\\pard ${'{\\shptxt a}{\\*\\do{\\dptxbxtext b}}'.repeat(20000)}`);
+    expect(performance.now() - start).toBeLessThan(15000);
+  });
+});
+
 describe('reading RTF', () => {
   it('reads character formatting as marks', () => {
     const { doc } = read('\\pard\\plain plain {\\b b}{\\i i}{\\uldb u}{\\strike s}{\\super p}{\\sub d}{\\f1 arial}{\\fs32 big}{\\cf1 red}{\\highlight2 hl}{\\scaps sc}\\par');
@@ -224,7 +319,7 @@ describe('Word\'s own constructs', () => {
       + '{\\header \\pard head\\par}\\pard\\s1 Title\\par\\pard\\ls1\\ilvl0 item\\par\\trowd\\clvmgf\\cellx1500\\clmgf\\cellx3000\\clmrg\\cellx4500\\pard\\intbl a\\cell b\\cell c\\cell\\row'
       + '\\trowd\\clvmrg\\cellx1500\\cellx4500\\pard\\intbl\\cell d\\cell\\row\\pard x{\\footnote\\pard note}{\\field{\\*\\fldinst HYPERLINK "u"}{\\fldrslt link}}'
       + '{\\pict\\wmetafile8 010009000003}{\\upr{a}{\\*\\ud{b}}}\\uc2\\u8364??\\par}';
-    const tokens = ['{', '}', '\\', '\\bin-40 ', '\\bin9999 ', '\\u-1 ', '\\ls9 ', '\\ilvl12 ', '\\cell ', '\\row ', '\\intbl ', '\\clvmrg ', '\\cellx-9 ', '{\\footnote ', '\\pict ', '\\par ', '\\sect ', '\\\'', '{\\*\\shpinst '];
+    const tokens = ['{', '}', '\\', '\\bin-40 ', '\\bin9999 ', '\\u-1 ', '\\ls9 ', '\\ilvl12 ', '\\cell ', '\\row ', '\\intbl ', '\\clvmrg ', '\\cellx-9 ', '{\\footnote ', '\\pict ', '\\par ', '\\sect ', '\\\'', '{\\*\\shpinst ', '{\\shptxt ', '{\\shp ', '\\sn relLeft}{\\sv '];
     let seed = 7;
     const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; };
     for (let i = 0; i < 400; i++) {

@@ -72,8 +72,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   leading `\trhdr` rows as repeated header rows of header cells.
 - **Pictures**: `\pngblip`/`\jpegblip` with `\picwgoal`×`\picscalex`; WMF and EMF drawn by
   `wmf.ts`/`emf.ts`; other formats a placeholder (`imagesPlaceholder`). `\shppict` is read,
-  `\nonshppict` skipped; a shape's `\shprslt` and an object's `\result` are read as text, a
-  picture shape's wrap and place (`shapeWrap`: `\shpwr`, `\shpwrk`, `posh`, else its offset) kept.
+  `\nonshppict` skipped; an object's `\result` is read as text, a
+  picture shape's wrap and place (`shapeWrap`: `\shpwr`, `\shpwrk`, `posh`, else its offset) kept. A shape with text (`\shptxt`; a Word 6 `\do` box's `\dptxbxtext`; `gtextUNICODE`, where LibreOffice keeps a drawn shape's text and WordArt its own) is a text box: kind, frame, fill, line, insets, turn, a group's boxes each at their place (`drawing`, `boxAttrs`), and its `\shprslt` skipped, which repeats the text; one inside another box is its paragraphs there. Our drawn shape and the plain box after it are one again (`ownBox`). A shape without text shows its result, else a warning.
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
   any other its result. A formula is its `\mmath` (`math/rtfMath.ts`: OMML as control words, back through `parseOmml`). Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
   the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
@@ -91,7 +91,7 @@ holds LibreOffice's RTF of the fuzz documents against them, block by block (text
 struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
-Limits: text boxes, comments, a later section's page setup and zones,
+Limits: shapes without text, comments, a later section's page setup and zones,
 character styles by name are not read. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
 
 ## Exporting (`export/textExport.ts`)
@@ -144,8 +144,7 @@ which a paste or insertion into a document numbering that level drops), an index
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
   Text boxes, shapes and WordArt are drawing shapes (`shape`): the kind's `shapeType` (a freeform, a preset's snapshot too, as `pVerticies`/`pSegmentInfo`), fill (a gradient's
   `fillAngle` 0° runs top to bottom, probed), line, dash, arrow heads, shadow, turn (the rectangle unturned, as LibreOffice writes and reads it: Word's binary drawing form swaps width and height at 45–135° and 225–315°, which LibreOffice's RTF reader does not undo, `rtfsdrimport.cxx`, so it would open that shape misshapen), insets, wrap gaps, place
-  (`anchor`), WordArt's warp as `gtext` in its first run's font and colour; the text in `\shptxt`, and the words as `\shprslt` for a reader without drawings (this
-  importer, which skips `\shpinst`). LibreOffice sizes a drawn shape holding `\shptxt` to that text (probed; only `gtextUNICODE` stops it, which makes the shape
+  (`anchor`), WordArt's warp as `gtext` in its first run's font and colour; the text in `\shptxt`, and the words as `\shprslt` for a reader without drawings (set off there by a space). LibreOffice sizes a drawn shape holding `\shptxt` to that text (probed; only `gtextUNICODE` stops it, which makes the shape
   fontwork), so a drawn shape's text is a borderless text box of its own over its text area, wrapping nothing. A shape in line with the text has no RTF form
   LibreOffice reads (`fPseudoInline` ignored, probed): it stands in a band above its paragraph's text, side by side, the paragraph's space before grown by the band.
   LibreOffice reads no arrow heads, dashes or `anchorText`, and turns no text frame.

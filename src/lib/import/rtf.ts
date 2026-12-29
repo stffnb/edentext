@@ -22,6 +22,9 @@ import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
 import { groupEnd } from '../editor/wordPaste';
 import { pageFormatOf } from '../storage/pageFormat';
+import { kindOfShapeType, WARP_TYPES } from '../utils/rtfShapes';
+import { isLineKind } from '../utils/shapes';
+import { wrapGapAttr } from '../editor/extensions/image';
 import { headerRowAttr } from '../utils/headerRows';
 import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
@@ -95,20 +98,39 @@ interface Border { line: BorderLine | null; w: number; cf: number; sp?: number }
 const RTF_SIDE: Record<string, BorderSide> = { brdrt: 'borderTop', brdrl: 'borderLeft', brdrb: 'borderBottom', brdrr: 'borderRight' };
 const RTF_LINE: Record<string, BorderLine | null> = { brdrs: 'solid', brdrth: 'solid', brdrsh: 'solid', brdrhair: 'solid', brdrdb: 'double', brdrdot: 'dotted',
   brdrdash: 'dashed', brdrdashsm: 'dashed', brdrdashd: 'dashed', brdrdashdd: 'dashed', brdrnone: null, brdrnil: null };
-// A picture shape's wrap (`\\shpwr`, the text's side `\\shpwrk`) and its place: an aligned one
-// at its side, else its offset in the column (`\\shpbxcolumn`) and below its paragraph's top.
-function shapeWrap(inst: string): Record<string, unknown> {
-  const word = (w: string) => { const m = new RegExp(`\\\\${w}(-?\\d+)`).exec(inst); return m ? +m[1] : null; };
-  const prop = (n: string) => { const m = new RegExp(`\\\\sn ${n}\\}\\s*\\{\\\\sv (-?\\d+)`).exec(inst); return m ? +m[1] : null; };
+// A drawing's own words (`\\shpleft`…) and properties (`{\\sp{\\sn name}{\\sv value}}`).
+const shapeWord = (inst: string, w: string): number | null => { const m = new RegExp(`\\\\${w}(-?\\d{1,7})(?!\\d)`).exec(inst); return m ? +m[1] : null; };
+const shapeText = (inst: string, n: string): string | null => {
+  const m = new RegExp(`\\\\sn ${n}\\}\\s*\\{\\\\sv(?![a-z]) ?`).exec(inst);
+  return m && inst.slice(m.index + m[0].length, groupEnd(inst, inst.lastIndexOf('{', m.index + m[0].length - 1)) - 1);
+};
+const shapeProp = (inst: string, n: string): number | null => { const m = /^\s*(-?\d{1,10})\s*$/.exec(shapeText(inst, n) ?? ''); return m ? +m[1] : null; };
+// A shape's wrap (`\\shpwr`, the text's side `\\shpwrk`) and its place: an aligned one at its
+// side, else its offset in the column, and down from its paragraph, the margin or the page.
+function shapeWrap(inst: string, marginLeft: number): Record<string, unknown> {
+  const word = (w: string) => shapeWord(inst, w), prop = (n: string) => shapeProp(inst, n);
   const wr = word('shpwr') ?? 3, wrk = word('shpwrk') ?? 0, posh = prop('posh') ?? 0;
   const side = wrk === 1 || (wrk !== 2 && posh === 3) ? 'right' : 'left';
   const wrap = wr === 1 ? 'topBottom' : wr === 3 ? 'through' : side;
   const out: Record<string, unknown> = { wrap };
   if (wrap === 'through') out.inFront = !(prop('fBehindDocument') ?? word('shpfblwtxt'));
-  if (!posh && /\\shpbx(column|margin)/.test(inst)) out.wrapOffset = cm(word('shpleft') ?? 0);
-  if (/\\shpbypara/.test(inst) && word('shptop')) out.wrapOffsetY = cm(word('shptop')!);
+  const acrossPage = (prop('posrelh') ?? (/\\shpbxpage/.test(inst) ? 1 : 2)) === 1;
+  if (!posh) out.wrapOffset = cm((word('shpleft') ?? 0) - (acrossPage ? marginLeft : 0));
+  else if (posh === 2) out.wrapAlign = 'center';
+  else if (posh === 3 && wrap !== 'right') out.wrapAlign = 'right';
+  const down = prop('posrelv') ?? (/\\shpbypage/.test(inst) ? 1 : /\\shpbymargin/.test(inst) ? 0 : 2);
+  if (down === 1) out.wrapFromPage = true;
+  else if (down === 0) out.wrapFromBody = true;
+  if (word('shptop') || down < 2) out.wrapOffsetY = cm(word('shptop') ?? 0);
   return out;
 }
+/** A drawing's frame in twips: its own rectangle, or its place in the group it stands in. */
+interface Rect { x: number; y: number; w: number; h: number }
+/** A group's scale: where its own coordinates start, and twips per unit. */
+const MAX_SHAPE_DEPTH = 8;
+interface ShapeGroup { inst: string; x: number; y: number; kx: number; ky: number }
+// A frame's size in px from twips; none where the file states none.
+const sizeOf = (w: number, h: number): Record<string, number> => ({ ...(w > 0 ? { width: Math.min(9999, px(w)) } : {}), ...(h > 0 ? { height: Math.min(9999, px(h)) } : {}) });
 interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
@@ -186,6 +208,8 @@ class Sink {
   note = false;
   // A drop cap's letters, for the paragraph after them.
   cap: { lines: number; distance: number; inline: Json[] } | null = null;
+  // A text box's text, which holds no further box.
+  box = false;
 }
 
 class Reader {
@@ -200,6 +224,9 @@ class Reader {
   fonts = new Map<number, { name: string; charset: number }>();
   colors: (string | null)[] = [];
   private border: Border | null = null;
+  // The group whose drawings are being read, and the results (`\\shprslt`) their drawing replaces.
+  private group: ShapeGroup | null = null;
+  private readResults = new Set<number>();
   private shapeWrap: Record<string, unknown> | null = null;
   styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
   private lists = new Map<number, ListLevel[]>();
@@ -676,12 +703,16 @@ class Reader {
     let out = '';
     const bytes: number[] = [];
     const flush = () => { if (bytes.length) out += decode(bytes.splice(0), this.ansiCp); };
-    for (const m of rtf.matchAll(/\\'([0-9a-fA-F]{2})|\\u(-?\d+) ?\??|\\([\\{}])|\\[a-zA-Z]+-?\d* ?|\r|\n|([^\\\r\n]+)/g)) {
-      if (m[1]) { bytes.push(parseInt(m[1], 16)); continue; }
-      flush();
-      if (m[2]) out += String.fromCharCode(Number(m[2]) < 0 ? Number(m[2]) + 65536 : Number(m[2]));
-      else if (m[3]) out += m[3];
-      else if (m[4]) out += m[4];
+    // `\\uN` skips as many fallback characters as `\\uc` states.
+    let uc = this.g.uc, skip = 0;
+    for (const m of rtf.matchAll(/\\'([0-9a-fA-F]{2})|\\uc(\d) ?|\\u(-?\d+) ?|\\([\\{}])|\\[a-zA-Z]+-?\d* ?|\r|\n|([^\\\r\n])/g)) {
+      if (m[2] || m[3]) {
+        flush();
+        if (m[2]) uc = Number(m[2]);
+        else { out += String.fromCharCode(Number(m[3]) < 0 ? Number(m[3]) + 65536 : Number(m[3])); skip = uc; }
+      } else if (skip && (m[1] || m[4] || m[5])) skip--;
+      else if (m[1]) bytes.push(parseInt(m[1], 16));
+      else { flush(); out += m[4] ?? m[5] ?? ''; }
     }
     flush();
     return out;
@@ -733,19 +764,33 @@ class Reader {
         if (g.dest === 'body') this.openPict();
         else this.skip();
         return true;
-      case 'shppict': case 'shprslt': case 'result': case 'shp':
+      case 'shprslt':
+        if (this.readResults.has(this.src.lastIndexOf('{', this.pos - 1))) { this.skip(); return true; }
+        if (g.dest !== 'body') break;
+        return true;
+      case 'shppict': case 'result': case 'shp':
         if (g.dest !== 'body') break;
         return true;
       case 'object': this.warnings.add(en.importWarn.objectsAsPictures); return true;
-      case 'shpinst': {
-        // A drawing; its picture or text is in the \shprslt after it, if anything.
-        // A result without a picture or text (a drawn line) shows nothing either.
-        const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1));
-        const rslt = /^\s*\{\\shprslt/.test(this.src.slice(close, close + 32)) ? this.src.slice(close, groupEnd(this.src, this.src.indexOf('{', close))) : '';
-        const pict = /\\pict\b/.test(rslt);
-        if (!pict && !rslt.replace(/\\(?!u-?\d)(?:[a-z]+-?\d* ?|\*)|[{}\s]/gi, '')) this.warnings.add(en.importWarn.drawingsRemoved);
-        else if (pict) this.shapeWrap = shapeWrap(this.src.slice(this.pos, close));
-        this.skip();
+      case 'shpinst': this.drawing(); return true;
+      case 'do': {
+        // A Word 6 drawing, alone or as the result of a shape without a text of its own.
+        const inst = this.src.slice(this.pos, groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1)));
+        if (g.dest !== 'body') { this.skip(); return true; }
+        if (!/\\dptxbxtext(?![a-z])/.test(inst)) { this.warnings.add(en.importWarn.drawingsRemoved); this.skip(); return true; }
+        this.oldBoxes = inst.split(/\\dptxbx(?![a-z])/).slice(1);
+        g.dest = 'skip';
+        return true;
+      }
+      case 'shptxt': {
+        if (this.shape == null) break;
+        this.openBox(this.boxAttrs(this.shape));
+        return true;
+      }
+      case 'dptxbxtext': {
+        const words = this.oldBoxes.shift();
+        if (words == null) break;
+        this.openBox(this.oldBoxAttrs(words.slice(groupEnd(words, Math.max(0, words.indexOf('{')))) + words.slice(0, words.indexOf('{'))));
         return true;
       }
       case 'upr': {
@@ -891,14 +936,202 @@ class Reader {
     };
   }
 
-  private openSink(sink: Sink): void {
+  private openSink(sink: Sink, done?: () => void): void {
     const g = this.g;
+    // A table in there defines rows of its own beside the one it may stand in.
+    const { rowDefs, row, cellDef, border } = this;
+    this.rowDefs = [];
+    this.row = plainRow();
+    this.cellDef = plainCell();
     g.dest = 'body';
     g.sink = sink;
     g.para = plainPara();
     g.chars = plainChars(this.deff);
     g.link = null;
-    g.close = () => this.finishSink(sink);
+    g.close = () => {
+      this.finishSink(sink);
+      Object.assign(this, { rowDefs, row, cellDef, border });
+      done?.();
+    };
+  }
+
+  // ---- drawings ------------------------------------------------------------
+
+  // A shape: a text box where it holds text, else its result's picture or text.
+  private drawing(): void {
+    const g = this.g;
+    const outer = this.stack[this.stack.length - 1];
+    if (g.dest !== 'body' && !this.group) { this.skip(); return; }
+    if (this.shapeDepth >= MAX_SHAPE_DEPTH) { this.warnings.add(en.importWarn.drawingsRemoved); this.skip(); return; }
+    const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1));
+    const inst = this.src.slice(this.pos, close);
+    const next = /^\s*\{\s*\\shprslt(?![a-z])/.exec(this.src.slice(close, close + 32));
+    const at = next ? close + next[0].indexOf('{') : -1;
+    const end = next ? groupEnd(this.src, at) : close;
+    const rslt = next ? this.src.slice(at, end) : '';
+    const pict = /\\pict\b/.test(rslt);
+    const words = !!rslt.replace(/\{\\\*\\do\b.*$/s, '').replace(/\\(?!u-?\d)(?:[a-z]+-?\d* ?|\*)|[{}\s]/gi, '');
+    const inner = inst.search(/\{\s*\\shp(?![a-z])/), text = inst.search(/\{\s*\\shptxt(?![a-z])/);
+    const art = shapeText(inst, 'gtextUNICODE');
+    if (inner >= 0 && (text < 0 || inner < text)) {
+      // A group: the result's picture shows it whole, else the boxes in it stand for themselves.
+      if (!pict && text >= 0) {
+        if (at >= 0) this.readResults.add(at);
+        const head = inst.slice(0, inner), was = this.group, r = this.shapeRect(head);
+        const n = (k: string) => shapeProp(head, k) ?? 0;
+        const w = n('groupRight') - n('groupLeft'), h = n('groupBottom') - n('groupTop');
+        const kx = w > 0 ? r.w / w : 1, ky = h > 0 ? r.h / h : 1;
+        this.group = { inst: was?.inst ?? head, x: r.x - n('groupLeft') * kx, y: r.y - n('groupTop') * ky, kx, ky };
+        g.dest = 'skip';
+        this.shapeDepth++;
+        g.close = () => { this.group = was; this.shapeDepth--; };
+        return;
+      }
+    } else if (text >= 0) {
+      if (at >= 0) this.readResults.add(at);
+      this.shape = inst.slice(0, text) + inst.slice(groupEnd(inst, text));
+      g.dest = 'skip';
+      this.shapeDepth++;
+      g.close = () => { this.shape = null; this.shapeDepth--; };
+      return;
+    } else if (art && !/PowerPlusWaterMark/.test(inst) && !pict && (!words || shapeProp(inst, 'fGtext'))) {
+      if (at >= 0) this.readResults.add(at);
+      this.skip();
+      this.artBox(outer, inst, art);
+      return;
+    } else if (words && this.ownBox(end)) {
+      // This export's drawn shape, its text in a plain box of its own after it.
+      this.readResults.add(at);
+      this.shapeOutline = inst;
+      this.skip();
+      return;
+    }
+    if (!pict && !words && !/\\dptxbxtext(?![a-z])/.test(rslt)) this.warnings.add(en.importWarn.drawingsRemoved);
+    else if (pict) this.shapeWrap = shapeWrap(inst, this.page.margl ?? 1800);
+    this.skip();
+  }
+
+  // Whether a text box without fill, line and result follows, as `shapeParts` writes one.
+  private ownBox(end: number): boolean {
+    const next = /^\s*\}\s*(?=\{\\shp\{\\\*\\shpinst)/.exec(this.src.slice(end, end + 64));
+    if (!next) return false;
+    const from = end + next[0].length, shp = this.src.slice(from, groupEnd(this.src, from));
+    return /\\shptxt(?![a-z])/.test(shp) && /\{\\shprslt \}\}$/.test(shp) && shapeProp(shp, 'shapeType') === 202 && shapeProp(shp, 'fFilled') === 0 && shapeProp(shp, 'fLine') === 0;
+  }
+
+  // The words of the shape whose text comes next, those of the drawn shape it is laid over,
+  // and a Word 6 drawing's per box.
+  private shape: string | null = null;
+  private shapeOutline: string | null = null;
+  private oldBoxes: string[] = [];
+  private shapeDepth = 0;
+
+  private shapeRect(inst: string): Rect {
+    const rel = this.group ? ['relLeft', 'relTop', 'relRight', 'relBottom'].map((n) => shapeProp(inst, n)) : [];
+    const [l, t, r, b] = rel.every((v) => v != null) && rel.length ? rel as number[] : ['shpleft', 'shptop', 'shpright', 'shpbottom'].map((w) => shapeWord(inst, w) ?? 0);
+    const { x, y, kx, ky } = this.group ?? { x: 0, y: 0, kx: 1, ky: 1 };
+    return { x: x + l * kx, y: y + t * ky, w: (r - l) * kx, h: (b - t) * ky };
+  }
+
+  // A shape's frame, look and place, from the properties whose effect is a box's attribute.
+  private boxAttrs(words: string): Record<string, unknown> {
+    const inst = this.shapeOutline ?? words;
+    this.shapeOutline = null;
+    const prop = (n: string) => shapeProp(inst, n);
+    const color = (n: string, d: string) => {
+      const v = prop(n);
+      return v == null ? d : `#${[v, v >> 8, v >> 16].map((c) => (c & 255).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    };
+    const emu = (n: string, d: number) => Math.min(20, Math.max(0, Math.round((prop(n) ?? d) / 3600) / 100));
+    const { x, y, w, h } = this.shapeRect(inst);
+    const type = prop('shapeType') ?? 202, kind = kindOfShapeType(type);
+    const known = !!kind && !isLineKind(kind);
+    if (!known) this.warnings.add(en.importWarn.drawingsRemoved);
+    const attrs: Record<string, unknown> = { ...shapeWrap(this.group?.inst ?? inst, this.page.margl ?? 1800), ...sizeOf(w, h), shapeKind: known ? kind : 'textbox' };
+    if (prop('fPseudoInline')) Object.assign(attrs, { wrap: 'inline', wrapOffset: null, wrapOffsetY: null });
+    attrs.fillColor = prop('fFilled') === 0 || (!known && prop('fFilled') == null) ? null : color('fillColor', '#FFFFFF');
+    attrs.strokeColor = prop('fLine') === 0 ? null : color('lineColor', '#000000');
+    if (attrs.strokeColor) attrs.strokeWidthPt = Math.min(100, Math.max(0, Math.round((prop('lineWidth') ?? 9525) / 127) / 100));
+    const dash = ({ 1: 'dash', 2: 'dot', 3: 'dashDot', 4: 'dashDot', 6: 'dash', 7: 'dash', 8: 'dashDot', 9: 'dashDot', 10: 'dashDot' } as Record<number, string>)[prop('lineDashing') ?? 0];
+    if (dash) attrs.strokeDash = dash;
+    const opacity = prop('fillOpacity');
+    if (opacity != null && opacity >= 0 && opacity < 65536) attrs.fillOpacity = Math.round((opacity / 65536) * 100) / 100;
+    attrs.paddingCm = emu('dxTextLeft', 91440);
+    const top = emu('dyTextTop', 45720), bottom = emu('dyTextBottom', 45720);
+    if (top !== attrs.paddingCm) attrs.paddingTopCm = top;
+    if (bottom !== attrs.paddingCm) attrs.paddingBottomCm = bottom;
+    const anchor = prop('anchorText') ?? 0, flow = prop('txflTextFlow') ?? 0;
+    if (anchor % 3) attrs.textVAlign = anchor % 3 === 1 ? 'middle' : 'bottom';
+    if (flow) attrs.textVertical = flow === 2 ? 'up' : true;
+    const turn = Math.round((prop('rotation') ?? 0) / 65536) % 360;
+    if (turn) attrs.rotation = turn;
+    if (prop('fFlipH')) attrs.flipH = true;
+    if (prop('fFlipV')) attrs.flipV = true;
+    const alt = this.plainText(shapeText(inst, 'wzDescription') ?? '').trim();
+    if (alt) attrs.alt = alt;
+    const gap = wrapGapAttr({ top: emu('dyWrapDistTop', 0), right: emu('dxWrapDistRight', 114300), bottom: emu('dyWrapDistBottom', 0), left: emu('dxWrapDistLeft', 114300) });
+    if (gap && attrs.wrap !== 'inline') attrs.wrapDist = gap;
+    if (this.group && attrs.wrapOffset != null) {
+      attrs.wrapOffset = (attrs.wrapOffset as number) + cm(x - (shapeWord(this.group.inst, 'shpleft') ?? 0));
+      attrs.wrapOffsetY = ((attrs.wrapOffsetY as number) ?? 0) + cm(y - (shapeWord(this.group.inst, 'shptop') ?? 0));
+    }
+    return attrs;
+  }
+
+  // The same of a Word 6 drawing, whose words stand behind its text.
+  private oldBoxAttrs(inst: string): Record<string, unknown> {
+    const n = (w: string) => shapeWord(inst, w) ?? 0;
+    const pad = Math.max(0, cm(n('dptxbxmar'))), color = (w: string) => `#${['r', 'g', 'b'].map((c) => Math.min(255, Math.max(0, n(w + c))).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+    return {
+      wrap: 'through', inFront: true, wrapOffset: cm(n('dpx')), wrapOffsetY: cm(n('dpy')), ...sizeOf(n('dpxsize'), n('dpysize')),
+      fillColor: n('dpfillpat') ? color('dpfillbgc') : null, strokeColor: /\\dplinehollow/.test(inst) ? null : color('dplineco'),
+      strokeWidthPt: Math.min(100, Math.max(0, pt(n('dplinew') || 15))), paddingCm: pad,
+    };
+  }
+
+  // The box being read takes its text until its group closes, then stands where the drawing does.
+  private openBox(attrs: Record<string, unknown>): void {
+    const outer = this.stack[this.stack.length - 1];
+    const sink = new Sink();
+    sink.box = true;
+    sink.note = outer.sink.note;
+    const chars = { ...this.g.chars };
+    this.openSink(sink, () => this.placeBox(outer, attrs, sink.entries));
+    // Its text goes on in the characters around the shape, its paragraph starts anew.
+    this.g.chars = chars;
+  }
+
+  private placeBox(outer: Group, attrs: Record<string, unknown>, entries: Entry[]): void {
+    if (outer.sink.box) {
+      this.warnings.add(en.importWarn.textBoxFlattened);
+      if (outer.sink.inline.length) this.endParaIn(outer.sink, outer.para);
+      outer.sink.entries.push(...entries);
+      return;
+    }
+    const content = groupLists(entries, this.listEnds);
+    const was = this.g;
+    this.g = { ...outer, dest: 'body' };
+    this.inline({ type: 'textBox', attrs, content: content.length ? content : [{ type: 'paragraph' }] });
+    this.g = was;
+  }
+
+  // Text a shape states as a property: WordArt's, and what LibreOffice keeps of a drawn shape's.
+  private artBox(outer: Group, inst: string, art: string): void {
+    const warp = shapeProp(inst, 'fGtext') ? WARP_TYPES[(shapeProp(inst, 'shapeType') ?? 0) - 136] : undefined;
+    const attrs = this.boxAttrs(warp ? inst.replace(/\\sn shapeType\}\s*\{\\sv [^}]*/, '\\sn shapeType}{\\sv 202') : inst);
+    const size = (shapeProp(inst, 'gtextSize') ?? 0) / 65536, font = this.plainText(shapeText(inst, 'gtextFont') ?? '').trim();
+    const ts: Record<string, unknown> = { ...(font ? { fontFamily: font } : {}), ...(size >= 1 && size <= 1000 ? { fontSize: `${Math.round(size * 10) / 10}pt` } : {}) };
+    if (warp) Object.assign(ts, attrs.fillColor ? { color: attrs.fillColor } : {}), Object.assign(attrs, { textWarp: warp, fillColor: null, strokeColor: null });
+    this.settleDefaults();
+    const base = this.sheet.paragraph[DEFAULT_STYLE].text;
+    if (sameFont(font, base.fontFamily)) delete ts.fontFamily;
+    if (ts.fontSize === `${base.fontSizePt ?? 12}pt`) delete ts.fontSize;
+    const marks: Json[] = [
+      ...(shapeProp(inst, 'gtextFBold') ? [{ type: 'bold' }] : []), ...(shapeProp(inst, 'gtextFItalic') ? [{ type: 'italic' }] : []),
+      ...(Object.keys(ts).length ? [{ type: 'textStyle', attrs: ts }] : []),
+    ];
+    const lines = art.split(/\\par(?![a-z]) ?|\\line(?![a-z]) ?/).map((l) => this.plainText(l));
+    this.placeBox(outer, attrs, lines.map((text) => ({ node: { type: 'paragraph', ...(text ? { content: [{ type: 'text', text, ...(marks.length ? { marks } : {}) }] } : {}) } })));
   }
 
   // Letters no paragraph follows are a paragraph themselves.
@@ -911,6 +1144,8 @@ class Reader {
   private finishSink(sink: Sink): void {
     this.loneCap(sink);
     if (sink.inline.length) this.endParaIn(sink, this.g.para);
+    // Paragraphs marked as a cell's (a box's in a cell are) where no cell ever ended.
+    if (!sink.cells.length && !sink.rows.length) sink.entries.push(...sink.cell.splice(0));
     this.closeTable(sink);
   }
 
@@ -1447,7 +1682,7 @@ const SKIPPED = new Set([
   'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'mmathPr', 'userprops', 'docvar', 'xe', 'tc', 'txe',
   'rxe', 'template', 'buptim', 'printim', 'revtim', 'creatim', 'operator', 'comment', 'company', 'category', 'manager',
   'hlinkbase', 'listpicture', 'background', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'ftncn', 'aftncn', 'blipuid',
-  'picprop', 'do', 'listtext', 'pntext', 'nonshppict', 'nonesttables', 'listname', 'levelnumbers', 'falt', 'panose', 'fname', 'version', 'vern', 'edmins', 'nofpages', 'nofwords', 'nofchars', 'id',
+  'picprop', 'listtext', 'pntext', 'nonshppict', 'nonesttables', 'listname', 'levelnumbers', 'falt', 'panose', 'fname', 'version', 'vern', 'edmins', 'nofpages', 'nofwords', 'nofchars', 'id',
 ]);
 
 // A run of list paragraphs as nested lists; a list met again later counts on.

@@ -42,7 +42,7 @@ function convertAll(files: string[], outDir: string, to = 'odt'): void {
 }
 
 // The words of every text block in order, nested lists and tables as their path. What the
-// RTF reader leaves out by design: a text box's text (it is a drawing there), struck text
+// comparison leaves out: a text box's text (LibreOffice's RTF loses a group's, among others), struck text
 // (recorded changes are accepted), a field's or formula's own node (its result is text there),
 // columns (sections merge) and empty blocks (LibreOffice ends a table's document with one).
 function rtfBlocks(n: N, out: string[] = [], path = ''): string[] {

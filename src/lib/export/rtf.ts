@@ -4,6 +4,7 @@
 // formatting, fonts and colours, lists, tables, PNG/JPEG pictures, notes and the page.
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
 
+import { SHAPE_TYPES, WARP_TYPES } from '../utils/rtfShapes';
 import { columnWidthsFor, twipsToCm } from '../utils/columnWidths';
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { HfExport } from './odt';
@@ -182,16 +183,6 @@ const fs = (pt: number) => `\\rtlch\\afs${Math.round(pt * 2)}\\ltrch\\fs${Math.r
 const sp = (name: string, v: string | number) => `{\\sp{\\sn ${name}}{\\sv ${v}}}`;
 // The binary drawing format's shape types (`shapeType`) of each kind, and of WordArt's warps
 // from 136 on, in this order.
-const SHAPE_TYPES: Record<ShapeKind, number> = {
-  textbox: 202, roundRect: 2, ellipse: 3, triangle: 5, rightTriangle: 6, diamond: 4, pentagon: 56, hexagon: 9, star5: 12,
-  trapezoid: 8, parallelogram: 7, rightArrow: 13, leftArrow: 66, upArrow: 68, downArrow: 67, line: 20, lineArrow: 20, lineDoubleArrow: 20,
-};
-const WARP_TYPES: TextWarp[] = ['textPlain', 'textStop', 'textTriangle', 'textTriangleInverted', 'textChevron', 'textChevronInverted',
-  'textRingInside', 'textRingOutside', 'textArchUp', 'textArchDown', 'textCircle', 'textButton', 'textArchUpPour', 'textArchDownPour',
-  'textCirclePour', 'textButtonPour', 'textCurveUp', 'textCurveDown', 'textCascadeUp', 'textCascadeDown', 'textWave1', 'textWave2',
-  'textDoubleWave1', 'textWave4', 'textInflate', 'textDeflate', 'textInflateBottom', 'textDeflateBottom', 'textInflateTop', 'textDeflateTop',
-  'textDeflateInflate', 'textDeflateInflateDeflate', 'textFadeRight', 'textFadeLeft', 'textFadeUp', 'textFadeDown', 'textSlantUp',
-  'textSlantDown', 'textCanUp', 'textCanDown'];
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
 /** Text with RTF's three specials escaped and everything past ASCII as `\uN?`. */
@@ -533,6 +524,8 @@ class RtfWriter {
   // Inside a shape's text, where a further shape goes as its text (`\\shptxt` holds none).
   private inShape = false;
   private asResult = false;
+  // What sets the next box's words off from the text before and after them.
+  private gap: [string, string] = ['', ''];
 
   /**
    * A text box, shape or WordArt as a drawing shape (`\\shp`): its kind, outline, fill, line,
@@ -548,6 +541,8 @@ class RtfWriter {
 
   private shapeParts(n: PMNode): string {
     let a = n.attrs;
+    // Read before the text's own paragraphs set theirs.
+    const [lead, trail] = this.inShape ? ['', ''] : this.gap;
     const fallback = () => {
       const was = this.inShape, result = this.asResult;
       // In a shape's own text a box is its words, comments and all; else they stand as the result.
@@ -557,7 +552,7 @@ class RtfWriter {
       n.descendants((b) => { if (b.isTextblock) { lines.push(this.inline(b)); return false; } return true; });
       this.inShape = was;
       this.asResult = result;
-      return lines.join('\\line ');
+      return lead + lines.join('\\line ') + trail;
     };
     if (this.inShape) return fallback();
     // A shape in line with the text has no such place in RTF: it stands in a band above its
@@ -741,7 +736,11 @@ class RtfWriter {
       }
       case 'frameGroup': {
         let out = '';
-        n.forEach((m) => { out += this.inlineLeaf(m); });
+        const [lead, trail] = this.gap;
+        n.forEach((m, _at, i) => {
+          this.gap = [i ? '' : lead, i === n.childCount - 1 ? trail : ' '];
+          out += this.inlineLeaf(m);
+        });
         return out;
       }
       case 'textBox': return this.shape(n);
@@ -779,13 +778,17 @@ class RtfWriter {
     };
     let afterBox = false;
     let before = '';
-    block.forEach((n) => {
+    block.forEach((n, _at, i) => {
       if (n.marks.some((m) => m.type.name === 'deletion')) return;
       const href = n.marks.find((m) => m.type.name === 'link')?.attrs.href as string | undefined;
       if ((href ?? null) !== link) flush();
       const box = n.type.name === 'textBox' || n.type.name === 'frameGroup';
       const text = n.isText ? n.text! : n.isLeaf ? leafShown(n) : n.textContent;
-      const body = besideBox(before, text, box, afterBox) + (n.isText ? rtfText(n.text!) : this.inlineLeaf(n));
+      // The space that sets a box's words off stands in its result, where alone they are read.
+      const drawn = !this.inShape;
+      const after = drawn && box ? block.maybeChild(i + 1) : null;
+      this.gap = [drawn && box ? besideBox(before, text, true, afterBox) : '', after?.isText ? besideBox(text, after.text!, false, true) : ''];
+      const body = (drawn && (box || afterBox) ? '' : besideBox(before, text, box, afterBox)) + (n.isText ? rtfText(n.text!) : this.inlineLeaf(n));
       if (text) before = text;
       afterBox = box;
       const props = this.runProps(n.marks);
