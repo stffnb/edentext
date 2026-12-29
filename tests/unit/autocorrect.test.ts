@@ -87,6 +87,12 @@ describe('autoCorrectFix', () => {
     expect(typed('"', 'fa-IR')).toBe('«');
   });
 
+  it('leaves an address at the start of a sentence as typed', () => {
+    for (const t of ['anna.', 'www.', 'https:', 'See below. anna.', 'anna.berger@example.org ']) expect(typed(t)).toBe(t);
+    expect(typed('hello. ')).toBe('Hello. ');
+    expect(typed('note: ')).toBe('Note: ');
+  });
+
   it('capitalizes the first letter of a sentence', () => {
     expect(typed('hello ')).toBe('Hello ');
     expect(typed('Done. now ')).toBe('Done. Now ');

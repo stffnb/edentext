@@ -73,6 +73,8 @@ function isApostrophe(head: string, q: ReturnType<typeof quotesFor>): boolean {
 const BEFORE_OPEN = '(?:^|[\\s([{<„“‚‘«»\\u2013\\u2014\\u3000-\\u3002\\u300c\\u300e\\u3010\\uff08\\uff0c\\uff1a-])';
 // What ends a word for the capitalization rules.
 const WORD_END = '[\\s.,;:!?]';
+// A full stop or colon may still be inside an address (anna.berger@…, www.…, https://…).
+const FIRST_WORD_END = '(?:[.:]?\\s|[,;!?])';
 
 // An abbreviation as the exception list is matched: without case, spaces and final stop,
 // so "z. B.", "z.B." and "Z.B" are one entry.
@@ -118,11 +120,11 @@ const RULES: Rule[] = [
 
   // First letter of a sentence, once its first word is finished.
   {
-    find: new RegExp(`^(\\p{Ll})\\p{L}*${WORD_END}$`, 'du'),
+    find: new RegExp(`^(\\p{Ll})\\p{L}*${FIRST_WORD_END}$`, 'du'),
     group: 1, text: (m) => m[1].toUpperCase(), option: 'capitalize',
   },
   {
-    find: new RegExp(`[.!?]["'’“”»)\\]]?\\s+(\\p{Ll})\\p{L}*${WORD_END}$`, 'du'),
+    find: new RegExp(`[.!?]["'’“”»)\\]]?\\s+(\\p{Ll})\\p{L}*${FIRST_WORD_END}$`, 'du'),
     group: 1, text: (m) => m[1].toUpperCase(), option: 'capitalize',
   },
 ];
