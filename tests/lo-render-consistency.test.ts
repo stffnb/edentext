@@ -11,6 +11,9 @@ import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import { buildDocx } from '../src/lib/export/docx';
 import { buildOdt } from '../src/lib/export/odt';
+import { importDocx } from '../src/lib/import/docx';
+import { hasXmllint, validateDocx } from './schemaValidate';
+import { unzipSync } from 'fflate';
 import { kitchenSinkDoc, kitchenSinkSheet, kitchenSinkOptions } from './kitchenSink';
 
 function has(cmd: string): boolean {
@@ -127,5 +130,21 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
         expect.fail(`"${a.text}" moved: ${a.x},${a.y} -> ${b.x},${b.y} (page ${a.page})`);
       }
     }
+  });
+
+  // LibreOffice laid out nothing behind a DrawingML box in the line right after a table.
+  it.skipIf(!has('pdftotext'))('shows what follows a text box in the line behind a table', { timeout: 300000 }, async () => {
+    const text = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [text('cell')] }] }] };
+    const box = (...content: object[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: content.length * 60, fillColor: '#FFFF00', textVAlign: 'middle' }, content }] });
+    const doc = { type: 'doc', content: [text('start'), table, box(text('one')), text('behind'), table, box(text('outer'), table, box(text('two')), text('inside')), text('end')] };
+    mkdirSync(DIR, { recursive: true });
+    const bytes = await buildDocx(doc as any);
+    writeFileSync(`${DIR}/boxes.docx`, bytes);
+    const words = wordBoxes(toPdf('boxes.docx', 'boxes')).sort((a, b) => a.page - b.page || a.y - b.y).map((w) => w.text);
+    expect(words.join(' ')).toBe('start cell one behind cell outer cell two inside end');
+    // Read back once each, without the copy; a box in a box is unwrapped.
+    expect(JSON.stringify(importDocx(bytes).content).match(/"(?:textBox|one|two|inside)"/g)).toHaveLength(5);
+    if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
   });
 });

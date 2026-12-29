@@ -70,6 +70,7 @@ import { moveRuledIndents } from '../styles/ruledIndents';
 import { placeStyleFlags } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
+import { boxesAfterTables } from './docxBoxFallback';
 import { controlPartEntry } from '../utils/docxControlParts';
 import { addCustomXml, applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
@@ -4058,7 +4059,12 @@ const PBDR_ORDER = ['w:top', 'w:left', 'w:bottom', 'w:right', 'w:between', 'w:ba
 // (docxTheme.ts, docxTableStyles.ts).
 function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uint8Array {
   const files = unzipSync(bytes);
-  let changed = uniqueDocPrIds(files);
+  let changed = false;
+  for (const path of Object.keys(files).filter((p) => /^word\/[^/]*\.xml$/.test(p))) {
+    const xml = strFromU8(files[path]), out = boxesAfterTables(xml);
+    if (out !== xml) { files[path] = strToU8(out); changed = true; }
+  }
+  if (uniqueDocPrIds(files)) changed = true;
   for (const [path, data] of Object.entries(files)) {
     if (!/^word\/.*\.xml$/.test(path)) continue;
     const xml = strFromU8(data);

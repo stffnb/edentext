@@ -10,7 +10,7 @@ sentinels in every relevant document, header/footer, table-cell, and note path.
 A staged region (box, nested table) stages the ones inside it first, so no two nest, and a
 replacement that brings in another marker resolves in rounds; `leftoverSentinels` (tests)
 and the kitchen sink's nesting matrix (box, cell, list, columns in each other) guard both.
-In DOCX a box in a box is a drawing in the outer `w:txbxContent`, as LibreOffice writes it.
+In DOCX a box in a box is a drawing in the outer `w:txbxContent`, as LibreOffice writes it. A box with text in the line right behind a table also gets a VML fallback only LibreOffice takes (`docxBoxFallback.ts`), which draws nothing after the DrawingML one there.
 
 The final ODT writes `mimetype` first and stored; already-compressed pictures stay stored
 and remaining entries are deflated once. DOCX post-pack passes that add parts must also add
