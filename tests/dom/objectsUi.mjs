@@ -128,6 +128,23 @@ export async function objectsUi(page, check, MOD) {
     }
   }
 
+  // In a narrow column what is put in is no wider than the column, as a picture is.
+  for (const [what, insert] of [
+    ['a text box', async () => { await tab('Insert'); await page.click('.ribbon [data-cmd="textBox"]'); }],
+    ['WordArt', async () => { await tab('Insert'); await page.click('.ribbon [data-cmd="wordArt"] button'); await page.waitForSelector('.wordart-tile'); await page.locator('.wordart-tile').first().click(); }],
+    ['a chart', async () => { await tab('Insert'); await page.click('.ribbon [data-cmd="chart"]'); await page.waitForSelector('dialog[open]'); await page.locator('dialog[open] button', { hasText: /^Insert$/ }).click(); }],
+  ]) {
+    await load({ type: 'doc', content: [{ type: 'columns', attrs: { count: 3 }, content: [para('Narrow')] }] });
+    await insert();
+    await page.waitForTimeout(300);
+    const [w, col] = await page.evaluate(() => {
+      const dom = document.querySelector('.tiptap-host .tiptap'); let w = 0;
+      dom.editor.state.doc.descendants((n) => { if (['image', 'textBox'].includes(n.type.name)) w = n.attrs.width; });
+      return [w, dom.querySelector('.columns-node p').clientWidth];
+    });
+    check(w > 50 && w <= col + 1, `${what} fits its column (${w} of ${col})`);
+  }
+
   // Insert ▸ WordArt: a box of large styled text at the caret.
   await load({ type: 'doc', content: [para('WordArt here')] });
   await ed('ed.commands.focus("end")');

@@ -11,6 +11,7 @@ import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { inNote } from './notes';
 import { onCells } from './tableSelection';
 import type { DOMOutputSpec, Node as PMNode, Schema, Slice } from '@tiptap/pm/model';
+import { fitPicture } from '../../components/pictureFit';
 import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -609,7 +610,7 @@ export const TextBox = Node.create({
       // With attrs (a drawn shape) the box is inserted selected whole, ready to format.
       insertTextBox:
         (attrs?: Partial<TextBoxAttrs>, content?: PMNode) =>
-        ({ state, dispatch }) => {
+        ({ state, dispatch, editor }) => {
           const type = state.schema.nodes.textBox;
           const paraType = state.schema.nodes.paragraph;
           // Content given goes in with the box, one insertion (a recorded change marks it whole).
@@ -621,7 +622,7 @@ export const TextBox = Node.create({
           const nested = boxDepthAt($from) >= 0 && $from.depth >= 1;
           const at = nested ? $from.after(1) : state.selection.from;
           if (dispatch) {
-            const box = type.create({ width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX, ...attrs }, para);
+            const box = type.create({ width: attrs?.width ?? fitPicture(editor, DEFAULT_WIDTH_PX, 1).width, height: DEFAULT_HEIGHT_PX, ...attrs }, para);
             const tr = state.tr.insert(at, nested ? paraType.create(null, box) : box);
             // The box's own first text position: one more where a paragraph wraps it.
             tr.setSelection(attrs ? NodeSelection.create(tr.doc, at + (nested ? 1 : 0)) : TextSelection.create(tr.doc, at + (nested ? 3 : 2)));

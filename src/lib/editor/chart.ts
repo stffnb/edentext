@@ -4,6 +4,7 @@
 // node (`chart`, utils/chartData.ts) so the dialog can reopen on it and each export writes
 // a real chart. The dialog is ChartDialog.svelte, mounted by EventDialogs.svelte.
 import type { Editor } from '@tiptap/core';
+import { fitPicture } from '../components/pictureFit';
 import { chartDataSvgUrl } from '../import/chart';
 import { asChartData, type ChartData } from '../utils/chartData';
 
@@ -39,8 +40,10 @@ export function applyChart(editor: Editor, table: ChartData, pos: number | null)
       return true;
     }).run();
   }
+  // Within its column, page or cell, as a picture is.
+  const { width, height } = fitPicture(editor, NEW_W, NEW_H);
   return editor.chain().focus().insertContent({
     type: 'image',
-    attrs: { src: chartDataSvgUrl(data, NEW_W, NEW_H), width: NEW_W, height: NEW_H, alt: data.title, chart: data },
+    attrs: { src: chartDataSvgUrl(data, width, height), width, height, alt: data.title, chart: data },
   }).run();
 }

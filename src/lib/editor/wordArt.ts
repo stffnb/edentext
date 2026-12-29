@@ -2,6 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
+import { fitPicture } from '../components/pictureFit';
 import { presetAttrs, type TextEffectPreset } from './extensions/textEffects';
 import { findTextBox } from './extensions/textBox';
 
@@ -30,7 +31,7 @@ export function insertWordArt(editor: Editor, style: TextEffectPreset, text: str
   if (!look) return false;
   const para = schema.nodes.paragraph.create({ textAlign: 'center' }, schema.text(text, bold ? [bold, look] : [look]));
   return editor.chain().focus()
-    .insertTextBox({ width: 420, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' }, para)
+    .insertTextBox({ width: fitPicture(editor, 420, 1).width, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' }, para)
     .command(({ tr }) => {
       const pos = tr.selection.from;
       if (tr.doc.nodeAt(pos)?.type.name !== 'textBox') return false;
