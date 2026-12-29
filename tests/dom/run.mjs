@@ -33,7 +33,7 @@ import { listStartUi } from './listStartUi.mjs';
 import { mailMergeUi } from './mailMergeUi.mjs';
 import { labelsUi } from './labelsUi.mjs';
 import { tableCaret, tableDialogs } from './tableCaret.mjs';
-import { chromeFocus, controlTyping, shapeTyping } from './typingGoesOn.mjs';
+import { chromeFocus, commentTyping, controlTyping, shapeTyping } from './typingGoesOn.mjs';
 import { quickAccess } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
@@ -4672,6 +4672,7 @@ try {
     // A click on the ribbon or the status bar gives the keys back to the text (typingGoesOn.mjs).
     await controlTyping(page, check).catch((err) => check(false, `form control typing threw: ${err.message ?? err}`));
     await shapeTyping(page, check).catch((err) => check(false, `typing into a shape threw: ${err.message ?? err}`));
+    await commentTyping(page, check).catch((err) => check(false, `typing after a comment threw: ${err.message ?? err}`));
     await chromeFocus(page, check).catch((err) => check(false, `typing goes on threw: ${err.message ?? err}`));
     // The quick access bar: its commands from any tab, menus at its buttons, right click and dialog (quickAccess.mjs); clears the storage too.
     await quickAccess(page, check).catch((err) => check(false, `quick access threw: ${err.message ?? err}`));

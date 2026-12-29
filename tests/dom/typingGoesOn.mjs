@@ -2,10 +2,10 @@
 
 // Typing goes on in the text: after a mouse click on the ribbon, the quick access bar or the
 // status bar, while the keyboard, a menu, a field and a tap keep the focus where they put it;
-// behind a form control just given its value and into a shape just drawn.
+// behind a form control just given its value, into a shape just drawn and behind a comment.
 // run.mjs calls it; `node tests/dom/typingGoesOn.mjs` runs it alone. The chrome sweep
 // (chrome.mjs) holds the same rule for every control of the ribbon.
-import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
+import { checker, MOD, openApp, previewServer, settle, until } from '../browser.mjs';
 
 const para = (...content) => ({ type: 'paragraph', content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) });
 const row = (...texts) => ({ type: 'tableRow', content: texts.map((x) => ({ type: 'tableCell', content: [para(x)] })) });
@@ -277,6 +277,89 @@ export async function shapeTyping(page, check) {
 
 }
 
+// What was commented stays: the keys after a comment, a reply or an edit go in behind it.
+export async function commentTyping(page, check) {
+  const box = page.locator('textarea[aria-label="Comment on the selected text:"]').first();
+  const select = (from, to) => page.evaluate(async (r) => {
+    const { editor } = document.querySelector('.tiptap');
+    editor.view.focus();
+    editor.commands.setTextSelection(r);
+    await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+  }, { from, to });
+  const typed = async (name, want) => {
+    await until(() => page.evaluate(() => !!document.activeElement?.closest('.tiptap')), 3000);
+    await page.keyboard.type('zz');
+    check(await until(async () => await text(page) === want, 2000), `keys after ${name} (${JSON.stringify(await text(page))})`);
+  };
+  const opens = {
+    'the ribbon': async () => {
+      await page.locator('.ribbon-tab[data-tab="review"]').click();
+      await page.locator('.ribbon-body [data-cmd="newComment"]').click();
+    },
+    'the shortcut': () => page.keyboard.press(`${MOD}+Alt+m`),
+    'the context menu': async () => {
+      const at = await page.evaluate(() => {
+        const { view } = document.querySelector('.tiptap').editor;
+        const c = view.coordsAtPos(view.state.selection.from + 1);
+        return { x: c.left, y: (c.top + c.bottom) / 2 };
+      });
+      await page.mouse.click(at.x, at.y, { button: 'right' });
+      await page.getByRole('menuitem', { name: 'Comment…' }).click();
+    },
+  };
+  const sends = {
+    'the Add button': () => page.locator('.actions button.primary').filter({ hasText: 'Add', visible: true }).first().click(),
+    [`${MOD}+Enter`]: () => page.keyboard.press(`${MOD}+Enter`),
+  };
+  const write = async (open, send) => {
+    await open();
+    // The first comment asks who writes it.
+    const name = page.locator('dialog[open] input');
+    await box.or(name).first().waitFor();
+    if (await name.isVisible()) { await name.fill('Tester'); await page.keyboard.press('Enter'); }
+    await box.waitFor();
+    await until(() => box.evaluate((el) => el === document.activeElement), 3000);
+    await page.keyboard.type('note');
+    await send();
+  };
+  const routes = Object.entries(opens).flatMap(([how, open]) => Object.entries(sends).map(([by, send]) => [`${how} and ${by}`, open, send]));
+  for (const [name, open, send] of routes) {
+    await load(page, [para('one two three')]);
+    await select(5, 8);
+    await write(open, send);
+    await typed(`a comment by ${name}`, 'one twozz three');
+  }
+  await load(page, [para('one two three')]);
+  await select(6, 6);
+  await write(opens['the shortcut'], sends['the Add button']);
+  await typed('a comment on the caret’s word', 'one twozz three');
+  await load(page, [para('one two three')]);
+  await select(6, 6);
+  await write(opens['the shortcut'], () => page.keyboard.press('Escape'));
+  await typed('one given up on the caret’s word', 'one tzzwo three');
+  // Its card chooses the text; an answer or an edit there gives the keys back behind it.
+  await load(page, [para('one two three')]);
+  await select(5, 8);
+  await write(opens['the shortcut'], sends['the Add button']);
+  const card = page.locator('button.card').first();
+  await card.click();
+  await page.getByRole('button', { name: 'Reply', exact: true }).first().click();
+  await page.getByRole('textbox', { name: 'Reply', exact: true }).fill('answer');
+  await page.keyboard.press(`${MOD}+Enter`);
+  await typed('a reply', 'one twozz three');
+  await card.click();
+  await page.locator('button.tool.edit').first().click();
+  await page.getByRole('textbox', { name: 'Edit', exact: true }).fill('other');
+  await page.keyboard.press(`${MOD}+Enter`);
+  await typed('an edited comment', 'one twozzzz three');
+  await card.click();
+  await page.getByRole('button', { name: 'Edit reply' }).first().click();
+  await page.getByRole('textbox', { name: 'Edit reply' }).fill('other answer');
+  await page.keyboard.press('Escape');
+  await typed('an edited reply given up', 'one twozzzzzz three');
+  await load(page, [para('Start')]);
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = +(process.env.DOM_PORT ?? 4185);
   const { check, failures } = checker();
@@ -287,7 +370,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await page.waitForSelector('.tiptap');
     await settle(page, true);
     await controlTyping(page, check);
-    for (const part of [shapeTyping]) await part(page, check).catch((err) => check(false, `${part.name} threw: ${err.message ?? err}`));
+    for (const part of [shapeTyping, commentTyping]) await part(page, check).catch((err) => check(false, `${part.name} threw: ${err.message ?? err}`));
     await chromeFocus(page, check);
   } catch (err) {
     check(false, `typing goes on threw: ${err.message ?? err}`);

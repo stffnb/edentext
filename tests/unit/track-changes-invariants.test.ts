@@ -60,6 +60,18 @@ describe('a comment being written', () => {
     expect(commentDraft(e.state)).toBeNull();
   });
 
+  it.each<[string, string, (e: Editor) => void, string]>([
+    ['text', '<p>one two three</p>', (e) => { e.commands.setTextSelection({ from: 5, to: 8 }); }, 'one twoZ three'],
+    ['cells', TABLE, (e) => { cells(0, 1)(e); }, 'a1b1Za2b2tail'],
+  ])('is followed by the caret behind the commented %s', (_name, html, select, typed) => {
+    const e = open(html);
+    select(e);
+    e.commands.startCommentDraft();
+    e.commands.submitCommentDraft({ author: 'A', text: 'x' });
+    e.view.dispatch(e.state.tr.insertText('Z'));
+    expect(e.state.doc.textContent).toBe(typed);
+  });
+
   it('leaves the history alone until it is added, then is one step', () => {
     const e = writing();
     const before = e.getJSON();

@@ -71,34 +71,40 @@
     setCommentText(answerKey(c.id, i), text);
   }
 
+  function backToText() {
+    if (!editor) return;
+    editor.commands.leaveComment(c.id);
+    focusInPlace(editor.view);
+  }
+
   function commitReply() {
     const [index, text] = [editingReply, replyDraft];
     closeEdits();
-    if (editor) { editor.chain().editCommentReply(c.id, index, text).run(); focusInPlace(editor.view); }
+    if (editor) { editor.chain().editCommentReply(c.id, index, text).run(); backToText(); }
   }
 
   function removeReply(i: number) {
     closeEdits();
-    if (editor) { editor.chain().removeCommentReply(c.id, i).run(); focusInPlace(editor.view); }
+    if (editor) { editor.chain().removeCommentReply(c.id, i).run(); backToText(); }
   }
 
   // Leaving the card's box without a change hands the keys back to the text, as a change does.
   function stopEditing() {
     dropCommentTexts(c.id);
-    if (editor) focusInPlace(editor.view);
+    backToText();
   }
 
   function commit() {
     const text = draft.trim();
     closeEdits();
-    if (editor) { editor.chain().updateComment(c.id, { text }).run(); focusInPlace(editor.view); }
+    if (editor) { editor.chain().updateComment(c.id, { text }).run(); backToText(); }
   }
 
   function sendReply() {
     const text = reply;
     if (!text.trim()) return;
     setCommentText(replyKey(c.id), null);
-    if (editor) { editor.chain().replyToComment(c.id, { author, text }).run(); focusInPlace(editor.view); }
+    if (editor) { editor.chain().replyToComment(c.id, { author, text }).run(); backToText(); }
     if (aiEnabled() && mentionsAi(text)) window.dispatchEvent(new CustomEvent(AI_COMMENT_EVENT, { detail: { id: c.id } }));
   }
 
@@ -124,7 +130,7 @@
     aria-label={c.resolved ? t().comments.reopen : t().comments.resolve}
     title={c.resolved ? t().comments.reopen : t().comments.resolve}
     aria-pressed={c.resolved}
-    onclick={() => { if (editor) { editor.chain().updateComment(c.id, { resolved: !c.resolved }).run(); focusInPlace(editor.view); } }}
+    onclick={() => { if (editor) { editor.chain().updateComment(c.id, { resolved: !c.resolved }).run(); backToText(); } }}
   >✓</button>
   <button
     class="tool edit"
@@ -138,7 +144,7 @@
     class="tool remove"
     aria-label={t().common.remove}
     title={t().common.remove}
-    onclick={() => { if (editor) { editor.chain().removeComment(c.id).run(); focusInPlace(editor.view); } }}
+    onclick={() => { if (editor) { editor.chain().leaveComment(c.id).run(); editor.chain().removeComment(c.id).run(); focusInPlace(editor.view); } }}
   ><Icon name="trash" size={14} /></button>
   {/if}
 </div>
@@ -153,6 +159,7 @@
     use:focus
     use:autosize={draft}
     bind:value={() => draft, (v) => setCommentText(editKey(c.id), v)}
+    aria-label={t().comments.edit}
     onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commit(); }}
   ></textarea>
   <div class="actions">
@@ -194,6 +201,7 @@
           use:focus
           use:autosize={replyDraft}
           bind:value={() => replyDraft, (v) => setCommentText(answerKey(c.id, i), v)}
+          aria-label={t().comments.editReply}
           onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) commitReply(); }}
         ></textarea>
         <div class="actions">
@@ -227,6 +235,7 @@
     bind:this={replyBox}
     bind:value={() => reply, (v) => setCommentText(replyKey(c.id), v)}
     placeholder={t().comments.reply}
+    aria-label={t().comments.reply}
     onkeydown={(e) => { if (e.key === 'Escape') stopEditing(); else if (isSubmitKey(e)) sendReply(); }}
   ></textarea>
   <MentionSuggest box={replyBox} />

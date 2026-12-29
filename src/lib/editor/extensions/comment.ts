@@ -2,7 +2,7 @@
 
 import { Mark, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode, Mark as PMMark } from '@tiptap/pm/model';
-import { Plugin, PluginKey, TextSelection, type EditorState, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type SelectionBookmark, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
@@ -135,6 +135,12 @@ export function pickComment(tr: Transaction, id: string): Transaction {
   return tr.setMeta(pickedKey, id);
 }
 
+// The next key would replace a selection left on commented text.
+function caretBehind(tr: Transaction): Transaction {
+  const $to = tr.selection.ranges.reduce(($a, { $to: $b }) => ($b.pos > $a.pos ? $b : $a), tr.selection.$to);
+  return tr.setSelection(Selection.findFrom($to, -1, true) ?? Selection.near($to));
+}
+
 function repliesOf(value: unknown): CommentReply[] {
   const list = typeof value === 'string' ? safeParse(value) : value;
   if (!Array.isArray(list)) return [];
@@ -221,7 +227,7 @@ function removeCommentMark(tr: Transaction, doc: PMNode, r: CommentRange): void 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     comment: {
-      /** Comment the selection; returns false on an empty one, as in Word. */
+      /** Comments the selection and puts the caret behind it; returns false on an empty one, as in Word. */
       addComment: (opts: { author: string; text: string }) => ReturnType;
       updateComment: (id: string, patch: { text?: string; resolved?: boolean; replies?: CommentReply[] }) => ReturnType;
       /** Appends to the comment's thread, as the reply box in either review view does. */
@@ -235,9 +241,11 @@ declare module '@tiptap/core' {
       resolveComments: (ids: string[], resolved: boolean) => ReturnType;
       /** Takes these comments off their text as one step. */
       removeComments: (ids: string[]) => ReturnType;
-      /** Opens a comment on the selection, else the caret's word, for writing; nothing changes in the document. `at` leaves the selection alone. */
+      /** Opens a comment on the selection, else the caret's word, or on `at`, for writing; neither the document nor the selection changes. */
       startCommentDraft: (at?: { from: number; to: number }) => ReturnType;
       cancelCommentDraft: () => ReturnType;
+      /** A selection still on this comment's text becomes the caret behind it, as its card gives the keys back. */
+      leaveComment: (id: string) => ReturnType;
       /** Comments the text the draft was opened on, which has followed every edit since. */
       submitCommentDraft: (opts: { author: string; text: string }) => ReturnType;
     };
@@ -294,6 +302,7 @@ export const Comment = Mark.create({
               id, author, text, replies: [], date: new Date().toISOString(), resolved: false,
             });
             for (const { $from, $to } of tr.selection.ranges) tr.addMark($from.pos, $to.pos, mark);
+            caretBehind(tr);
             pickComment(tr, id);
           }
           return true;
@@ -373,7 +382,16 @@ export const Comment = Mark.create({
           if (dispatch) for (const r of ranges) removeCommentMark(tr, state.doc, r);
           return true;
         },
-      // At a bare caret the word it stands in or touches is commented, and selected.
+      leaveComment:
+        (id) =>
+        ({ tr, dispatch }) => {
+          const { from, to, empty } = tr.selection;
+          const ranges = commentRanges(tr.doc).filter((c) => c.id === id);
+          if (empty || !ranges.length || from < ranges[0].from || to > ranges[ranges.length - 1].to) return false;
+          if (dispatch) pickComment(caretBehind(tr), id);
+          return true;
+        },
+      // At a bare caret the word it stands in or touches is commented; the caret stays in it.
       startCommentDraft:
         (at) =>
         ({ tr, state, dispatch }) => {
@@ -387,7 +405,7 @@ export const Comment = Mark.create({
             if (!word) return false;
             sel = TextSelection.create(state.doc, word.from, word.to);
           }
-          if (dispatch) tr.setSelection(sel).setMeta(draftKey, sel.getBookmark());
+          if (dispatch) tr.setMeta(draftKey, sel.getBookmark());
           return true;
         },
       cancelCommentDraft:

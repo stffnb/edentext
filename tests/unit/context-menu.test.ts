@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { buildContextMenu, type MenuEntry } from '../../src/lib/editor/contextMenuItems';
+import { commentDraft } from '../../src/lib/editor/extensions/comment';
 import { setAi } from '../../src/lib/storage/ai.svelte';
 
 type N = any;
@@ -100,7 +101,8 @@ describe('context menu items', () => {
     editor.commands.setTextSelection(9);
     expect(item(buildContextMenu(editor), 'Comment…')!.disabled).toBe(false);
     editor.commands.startCommentDraft();
-    expect(editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to)).toBe('world');
+    expect(commentDraft(editor.state)?.quote).toBe('world');
+    expect(editor.state.selection.empty).toBe(true);
     const blank = makeEditor({ type: 'doc', content: [{ type: 'paragraph' }] });
     expect(item(buildContextMenu(blank), 'Comment…')!.disabled).toBe(true);
     editor.destroy();
