@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { pageRoomExtra } from '../editor/extensions/image';
+import { pageRoomExtra } from '../editor/extensions/webColumn';
 import { pageOfElement, readVerticalMargins } from '../editor/extensions/pageBreaks';
 
 // What a line holds below its baseline, where a picture in the line stands: the descent of

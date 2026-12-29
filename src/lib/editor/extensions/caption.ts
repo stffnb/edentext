@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { pageRoomExtra } from './webColumn';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
@@ -258,6 +259,12 @@ function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left:
   const rect = frame.getBoundingClientRect();
   const left = (rect.left - columnLeft) / scale;
   const right = columnWidth - (rect.right - columnLeft) / scale;
+  // In web view the page's column is another width: the side the frame stands off grows.
+  const own = (frame as HTMLElement).offsetWidth, free = Math.max(0, columnWidth + pageRoomExtra(host) - own);
+  if (host.closest('.paper[data-view="web"]')) {
+    const share = Math.abs(left - right) < 2 ? 0.5 : left < right ? Math.min(1, left / (free || 1)) : 1 - Math.min(1, right / (free || 1));
+    return { left: (free * share) / PX_PER_CM, right: (free * (1 - share)) / PX_PER_CM };
+  }
   return { left: left / PX_PER_CM, right: right / PX_PER_CM };
 }
 
@@ -405,7 +412,7 @@ export const SequenceField = Node.create({
           if (dispatch) {
             const { schema } = state;
             const dom = this.editor.view.nodeDOM(at.pos);
-            const px = dom instanceof HTMLElement ? dom.clientWidth : 0;
+            const px = dom instanceof HTMLElement ? dom.clientWidth + pageRoomExtra(dom) : 0;
             // The text column's width; a view that measures nothing gets A4's 17 cm.
             const width = px > 0 ? Math.round((px / PX_PER_CM) * 100) / 100 : 17;
             const content = [

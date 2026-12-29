@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
+import { pageTableWidth, setSideMargins } from './webColumn';
 import { columnWeightsFromRow, columnPercents } from './tableView';
 import { onWholeTable, partsAt } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
@@ -251,11 +252,11 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
   const dom = tableDOM(view, tableStart);
   if (!dom?.querySelector(':scope > colgroup')) return false;
   const tables = drawnTables(view, $cell);
-  const tableWidth = dom.offsetWidth; // unscaled document px
-  if (!tableWidth) return false;
+  if (!dom.offsetWidth) return false;
   // offsetWidth is unscaled, getBoundingClientRect is scaled by the .paper zoom:
   // their ratio converts the mouse delta back to document px (mirrors tableRowResize).
-  const zoom = dom.getBoundingClientRect().width / tableWidth || 1;
+  const zoom = dom.getBoundingClientRect().width / dom.offsetWidth || 1;
+  const tableWidth = dom.closest('.paper[data-view="web"]') ? pageTableWidth(dom) : dom.offsetWidth; // unscaled document px
 
   const ml0 = (((table.attrs.marginLeft as number) || 0)) * PX_PER_CM;
   const mr0 = (((table.attrs.marginRight as number) || 0)) * PX_PER_CM;
@@ -279,8 +280,7 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
       last = { marginLeftPx: m.marginRightPx, marginRightPx: m.marginLeftPx, percents: m.percents };
     } else last = edgeResize(startPercents, tableWidth, ml0, mr0, side, dx);
     for (const { parentElement: wrapper } of tables) {
-      wrapper!.style.marginLeft = `${last.marginLeftPx}px`;
-      wrapper!.style.marginRight = `${last.marginRightPx}px`;
+      setSideMargins(wrapper!, last.marginLeftPx, last.marginRightPx, [`${last.marginLeftPx}px`, `${last.marginRightPx}px`]);
     }
     drawColumns(tables, last.percents);
     moved = true;

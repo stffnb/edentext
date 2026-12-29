@@ -59,6 +59,7 @@ import { phoneInput } from './phoneInput.mjs';
 import { phoneSafety } from './phoneSafety.mjs';
 import { phoneView } from './phoneView.mjs';
 import { viewNumbers } from './viewNumbers.mjs';
+import { webSizes } from './webSizes.mjs';
 import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
@@ -4701,6 +4702,7 @@ try {
     await phoneView(browser, PORT, check, pageErrors).catch((err) => check(false, `phone view threw: ${err.message ?? err}`));
     // A file, a page count and a print from web view, phone and desktop (viewNumbers.mjs).
     await viewNumbers(browser, PORT, check, pageErrors).catch((err) => check(false, `view numbers threw: ${err.message ?? err}`));
+    await webSizes(browser, PORT, check, pageErrors).catch((err) => check(false, `web sizes threw: ${err.message ?? err}`));
     // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
     await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));

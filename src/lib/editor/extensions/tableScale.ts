@@ -3,10 +3,11 @@
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import { placeOver } from './overlay';
+import { onInnerScroll, placeOver } from './overlay';
 import { onWholeTable } from './tableParts';
 import { selectedTable, tableOf } from './tableMove';
 import { PX_PER_CM } from '../../storage/pageMargins';
+import { pageTableWidth } from './webColumn';
 import { t } from '../../i18n/i18n.svelte';
 
 // The scale handle at a table's bottom end corner, as Word draws it: a drag scales the
@@ -92,8 +93,7 @@ export function tableScalePlugin(): Plugin {
       const down = (e: PointerEvent) => {
         if (e.button !== 0 || shown == null) return;
         const table = tableEl(shown);
-        const wrapper = view.nodeDOM(shown) as HTMLElement | null;
-        if (!table || !wrapper) return;
+        if (!table) return;
         e.preventDefault();
         e.stopPropagation();
         view.focus();
@@ -101,7 +101,7 @@ export function tableScalePlugin(): Plugin {
         const box = table.getBoundingClientRect();
         // The zoom scales the page: its factor turns screen px back into layout px.
         const k = table.offsetWidth ? box.width / table.offsetWidth : 1;
-        const widthCm = (parseFloat(getComputedStyle(wrapper).width) || 0) / PX_PER_CM;
+        const widthCm = pageTableWidth(table) / PX_PER_CM;
         drag = { pos: shown, box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
         move(e);
       };
@@ -118,13 +118,15 @@ export function tableScalePlugin(): Plugin {
       };
       const up = (e: PointerEvent) => {
         if (!drag) return;
-        const { pos, widthCm, fx, fy, rtl } = drag;
+        const { pos, widthCm, fx, fy, rtl, box, k } = drag;
         drag = null;
         outline.remove();
         if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
         if (e.type === 'pointerup' && (Math.abs(fx - 1) > 0.001 || Math.abs(fy - 1) > 0.001)) {
           const { tr } = view.state;
-          onWholeTable(tr, pos, (whole) => { scaleTable(whole.tr, whole.pos, widthCm, fx, fy, rtl); });
+          // Web view shows the table in another width than the page's: the drag's px count.
+          const across = 1 + ((fx - 1) * box.width) / k / PX_PER_CM / widthCm;
+          onWholeTable(tr, pos, (whole) => { scaleTable(whole.tr, whole.pos, widthCm, across, fy, rtl); });
           if (tr.docChanged) view.dispatch(tr);
         }
         place();
@@ -136,12 +138,14 @@ export function tableScalePlugin(): Plugin {
       handle.addEventListener('pointermove', move);
       handle.addEventListener('pointerup', up);
       handle.addEventListener('pointercancel', up);
+      const stop = onInnerScroll(view, place);
       return {
         update(_view, prev) {
           if (hovered != null && !view.state.doc.eq(prev.doc)) hovered = null;
           place();
         },
         destroy() {
+          stop();
           view.dom.removeEventListener('mousemove', hover);
           view.dom.removeEventListener('mouseleave', leave);
           handle.remove();

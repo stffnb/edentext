@@ -28,7 +28,7 @@ const DOC = {
   ],
 };
 
-const toView = async (page, view) => {
+export const toView = async (page, view) => {
   if ((await page.evaluate((b) => document.querySelector(b).closest('.paper').dataset.view ?? 'print', BODY)) === view) return;
   if (await page.$('.sb-view')) await page.click('.sb-view');
   else {

@@ -6,6 +6,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Selection, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isInTable, selectedRect } from './tableSelection';
+import { pageRoomExtra } from './webColumn';
 import { tableGeometry } from './tableDistribute';
 import { PICTURE_WRAP_GAP } from './image';
 import { PX_PER_CM } from '../../storage/pageMargins';
@@ -81,7 +82,7 @@ function unwrap(state: EditorState, tr: CommandProps['tr'], view: EditorView | u
   const para = $box.parent, paraPos = $box.before();
   const table = frame.node.firstChild!;
   const el = view?.nodeDOM(paraPos);
-  const column = el instanceof HTMLElement ? (parseFloat(getComputedStyle(el).width) || 0) / PX_PER_CM : 0;
+  const column = el instanceof HTMLElement ? ((parseFloat(getComputedStyle(el).width) || 0) + pageRoomExtra(el)) / PX_PER_CM : 0;
   const width = (Number(frame.node.attrs.width) || 0) / PX_PER_CM;
   const offset = typeof frame.node.attrs.wrapOffset === 'number' ? frame.node.attrs.wrapOffset : null;
   const right = frame.node.attrs.wrap === 'right' && offset == null;

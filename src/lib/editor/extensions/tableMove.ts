@@ -8,7 +8,7 @@ import { selectedTableNode } from './tableSelection';
 import { onWholeTable, partsAt } from './tableParts';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { FLOW_TX } from './columnsFlow';
-import { focusInPlace, placeOver } from './overlay';
+import { focusInPlace, onInnerScroll, placeOver } from './overlay';
 import { listCut, splitListAt } from './listStyle';
 import { t } from '../../i18n/i18n.svelte';
 
@@ -271,12 +271,14 @@ export function tableMovePlugin(): Plugin {
       handle.addEventListener('keydown', key);
       handle.addEventListener('dragstart', dragStart);
       handle.addEventListener('dragend', dragEnd);
+      const stop = onInnerScroll(view, place);
       return {
         update(_view, prev) {
           if (hovered != null && !view.state.doc.eq(prev.doc)) hovered = null;
           place();
         },
         destroy() {
+          stop();
           view.dom.removeEventListener('mousemove', hover);
           view.dom.removeEventListener('mouseleave', leave);
           handle.remove();

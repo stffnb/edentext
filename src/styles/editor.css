@@ -127,6 +127,12 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
+/* Its margins take half the screen at most (webColumn.ts knows). */
+.paper[data-phone-flow] .tiptap .tableWrapper[style*='--table-sides'] {
+  --table-fit: min(1, calc(var(--web-text) / 2 / var(--table-sides)));
+  margin-left: calc(var(--sec-inset-left, 0px) + var(--table-left) * var(--table-fit) * 1px) !important;
+  margin-right: calc(var(--sec-inset-right, 0px) + var(--table-right) * var(--table-fit) * 1px) !important;
+}
 .paper[data-phone-flow] .tiptap .tableWrapper > table {
   min-width: calc(var(--table-floor, 0px) * 3);
 }

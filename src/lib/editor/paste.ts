@@ -5,6 +5,7 @@ import type { MarkType, Node as PMNode, Schema } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { Transform } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
+import { pageRoomExtra } from './extensions/webColumn';
 import { inNote } from './extensions/notes';
 import { INDENT_MAX_CM } from './extensions/indent';
 import { RECORDING } from './extensions/trackChanges';
@@ -115,7 +116,7 @@ function naturalSize(src: string, view: EditorView | null): Promise<Size | null>
     const probe = document.createElement('img');
     probe.onload = () => {
       const style = view && !view.isDestroyed ? getComputedStyle(view.dom) : null;
-      const room = style ? view!.dom.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) : 0;
+      const room = style ? view!.dom.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + pageRoomExtra(view!.dom) : 0;
       const [w, h] = [probe.naturalWidth || 1, probe.naturalHeight || 1];
       const scale = room > 0 && w > room ? room / w : 1;
       resolve({ width: Math.round(w * scale), height: Math.round(h * scale) });

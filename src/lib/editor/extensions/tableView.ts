@@ -3,6 +3,8 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { headerRowCount } from '../../utils/headerRows';
 import { CELL_PAD_VARS, DEFAULT_CELL_PADDING, parseCellPadding } from './tableCellPadding';
+import { setSideMargins } from './webColumn';
+import { PX_PER_CM } from '../../storage/pageMargins';
 import type { EditorView, ViewMutationRecord } from '@tiptap/pm/view';
 import { Selection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection, nextCell } from '@tiptap/pm/tables';
@@ -65,8 +67,7 @@ function applyMargins(node: PMNode, wrapper: HTMLElement): void {
   const mb = (node.attrs.marginBottom as number) || 0;
   // Always written: .tableWrapper's own `margin: 0` would otherwise beat the section
   // inset editor.css puts on a top-level block.
-  wrapper.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${ml}cm)`;
-  wrapper.style.marginRight = `calc(var(--sec-inset-right, 0px) + ${mr}cm)`;
+  setSideMargins(wrapper, ml * PX_PER_CM, mr * PX_PER_CM, [`calc(var(--sec-inset-left, 0px) + ${ml}cm)`, `calc(var(--sec-inset-right, 0px) + ${mr}cm)`]);
   wrapper.style.marginBottom = mb ? `${mb}cm` : '';
   // Space above rides --space-before so editor.css can add it to the block above
   // instead of collapsing against it (storage/spacingModel.ts).

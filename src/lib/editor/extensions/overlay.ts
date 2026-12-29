@@ -105,6 +105,14 @@ export function placeOver(view: EditorView, el: HTMLElement, at: { left: number;
   return true;
 }
 
+/** Calls `place` when something inside the text scrolls sideways under it, as a wide table
+ *  does on a phone; returns what stops it. */
+export function onInnerScroll(view: EditorView, place: () => void): () => void {
+  const scrolled = (e: Event) => { if (e.target instanceof Element && e.target.matches('.tableWrapper')) place(); };
+  view.dom.addEventListener('scroll', scrolled, { capture: true, passive: true });
+  return () => view.dom.removeEventListener('scroll', scrolled, { capture: true });
+}
+
 /** The text nodes a range covers, each with the part of it inside the range. */
 export function textsIn(range: AbstractRange): { node: Text; from: number; to: number }[] {
   const r = document.createRange();

@@ -5,12 +5,13 @@ import type { CommandProps } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { CellSelection } from '@tiptap/pm/tables';
+import { CellSelection, type TableMap } from '@tiptap/pm/tables';
 import { isInTable, selectedRect, onCellsAll } from './tableSelection';
 import { tableElements } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
+import { laidOutOnPage, pageRoomExtra, pageTableWidth } from './webColumn';
 import { rowTopBorderPt } from './tableRow';
 
 // Distribute Columns / Rows Evenly, as both word processors offer it: over the selected
@@ -46,13 +47,14 @@ export function placeTable(free: number, align: TableAlign, ml: number): { margi
   return { marginLeft: round3(left), marginRight: round3(free - left) };
 }
 
-/** The element drawn for the node at `pos`, that node and the element's width in cm. A
+/** The element drawn for the node at `pos`, that node and the element's width in cm on the page. A
  *  draft or a chained command reads a state the page does not show yet. */
 export function drawnAt(view: EditorView | undefined, pos: number): { node?: PMNode; cm: number } | null {
   const el = view?.nodeDOM(pos);
   if (!(el instanceof HTMLElement)) return null;
   // The computed width is unscaled by the zoom and, unlike offsetWidth, not rounded to a px.
-  return { node: (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node, cm: (parseFloat(getComputedStyle(el).width) || 0) / PX_PER_CM };
+  const table = el.querySelector<HTMLElement>(':scope > table');
+  return { node: (el as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node, cm: (table ? pageTableWidth(table) : (parseFloat(getComputedStyle(el).width) || 0) + pageRoomExtra(el)) / PX_PER_CM };
 }
 export const sideMargins = (table: PMNode) => (Number(table.attrs.marginLeft) || 0) + (Number(table.attrs.marginRight) || 0);
 
@@ -92,6 +94,10 @@ export function contentColumnWidths(view: EditorView, state: EditorState, unwrap
   const { table, tableStart, map } = selectedRect(state);
   const parts = tableElements(view, table, tableStart - 1);
   if (!parts.length) return null;
+  return laidOutOnPage(parts, () => contentWidths(view, table, tableStart, map, parts, unwrapped));
+}
+
+function contentWidths(view: EditorView, table: PMNode, tableStart: number, map: TableMap, parts: HTMLElement[], unwrapped: boolean): number[] {
   const [dom] = parts;
   const styled = parts.flatMap((el) => [el, ...el.querySelectorAll<HTMLElement>(':scope > colgroup > col')]);
   const kept = styled.map((el) => el.getAttribute('style'));
@@ -182,7 +188,7 @@ export const TableDistribute = Extension.create({
             // minimum row adds (tableRow.ts). A tenth of a px: layout snaps to 1/64 px, so a
             // finer value would drift when the command runs again.
             let tallest = 0;
-            for (const at of rows) {
+            laidOutOnPage(tableElements(view, rect.table, rect.tableStart - 1), () => { for (const at of rows) {
               const el = view.nodeDOM(at);
               const row = state.doc.nodeAt(at);
               if (!(el instanceof HTMLElement) || !row || el.querySelector('[data-page-break-spacer]')) continue;
@@ -190,7 +196,7 @@ export const TableDistribute = Extension.create({
               const pad = cell ? (parseFloat(cell.paddingTop) || 0) + (parseFloat(cell.paddingBottom) || 0) : 0;
               const height = parseFloat(getComputedStyle(el).height) || el.offsetHeight;
               tallest = Math.max(tallest, height - pad - (rowTopBorderPt(row) * 96) / 72);
-            }
+            } });
             tallest = Math.round(tallest * 10) / 10;
             if (!(tallest > 0)) return false;
             const tr = state.tr;

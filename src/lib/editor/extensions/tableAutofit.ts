@@ -11,6 +11,7 @@ import { onWholeTable, tableElements } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
+import { pageTableWidth } from './webColumn';
 import { drawnAt, placeTable, sideMargins, type TableAlign } from './tableDistribute';
 import { changedRanges } from '../changedRanges';
 
@@ -51,7 +52,8 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
   const [dom] = parts;
   const map = TableMap.get(table);
   const ml = Number(table.attrs.marginLeft) || 0;
-  const columnPx = (parseFloat(getComputedStyle(dom).width) || 0) + sideMargins(drawnAt(view, pos)?.node ?? table) * PX_PER_CM;
+  const web = !!dom.closest('.paper[data-view="web"]');
+  const columnPx = (web ? pageTableWidth(dom) : parseFloat(getComputedStyle(dom).width) || 0) + sideMargins(drawnAt(view, pos)?.node ?? table) * PX_PER_CM;
   if (!(columnPx > 0)) return null;
   const styled = parts.flatMap((el) => [el.parentElement!, el, ...el.querySelectorAll<HTMLElement>(':scope > colgroup > col')]);
   const kept = styled.map((el) => el.getAttribute('style'));
@@ -59,6 +61,12 @@ export function measureAutofit(view: EditorView, pos: number, mode: TableAutofit
   for (const el of parts) {
     el.parentElement!.style.marginLeft = `calc(var(--sec-inset-left, 0px) + ${indent}cm)`;
     el.parentElement!.style.marginRight = 'var(--sec-inset-right, 0px)';
+    if (web) {
+      // Laid out in the page's column, a phone's rules for its narrow one out of the way.
+      el.parentElement!.style.width = `${columnPx - indent}px`;
+      el.parentElement!.style.setProperty('--web-text', '100000');
+      el.style.minWidth = '0';
+    }
     // Not auto: Firefox lays a table in columns out as a block, which auto makes full width.
     el.style.width = mode === 'window' ? '100%' : 'fit-content';
     el.style.tableLayout = 'auto';

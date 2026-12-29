@@ -4,7 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { cellAround } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
-import { placeOver } from './overlay';
+import { onInnerScroll, placeOver } from './overlay';
 
 // A cell's borders are too thin for a finger and a drag inside a table scrolls, so where touch
 // is the main pointer the caret's column and row get a grip each outside the table: one above
@@ -40,14 +40,19 @@ function gripsView(view: EditorView) {
     const rtl = getComputedStyle(table).direction === 'rtl';
     const c = cell.getBoundingClientRect(), t = table.getBoundingClientRect();
     for (const el of [column, row]) { cells.set(el, { cell, rtl }); el.classList.toggle('rtl', rtl); }
-    placeOver(view, column, { left: rtl ? c.left : c.right, top: t.top, bottom: t.top });
-    placeOver(view, row, { left: rtl ? t.right : t.left, top: c.bottom, bottom: c.bottom });
+    // A wide table swiped sideways: its column's border may be out of sight, its rows never.
+    const w = table.parentElement!.getBoundingClientRect(), x = rtl ? c.left : c.right;
+    if (x < w.left - 1 || x > w.right + 1) column.remove();
+    else placeOver(view, column, { left: x, top: t.top, bottom: t.top });
+    placeOver(view, row, { left: rtl ? Math.min(t.right, w.right) : Math.max(t.left, w.left), top: c.bottom, bottom: c.bottom });
     column.style.height = row.style.height = '';
   };
   coarse.addEventListener('change', place);
+  const stop = onInnerScroll(view, place);
   return {
     update: place,
     destroy() {
+      stop();
       coarse.removeEventListener('change', place);
       column.remove();
       row.remove();

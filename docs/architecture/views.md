@@ -60,6 +60,9 @@ padding and the balloon strip, divided by the zoom), the text 24px from each sid
 scroller takes the page colour, so the window is the page. Lines break at the window's width; a new width forces a recalc, so the tab stops
 (`tabStops.ts`) measure their advances again.
 
+A size that goes into the document is the page's: whatever reads a width off the screen to
+store it (AutoFit, table widths, a picture's room) goes through `extensions/webColumn.ts`.
+
 Footnotes have no page foot to stand at: they rejoin the flow, listed under the text behind one
 line (`editor.css`). Opening a header or footer zone from any view without pages brings print
 layout (`App.svelte`).

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { boundedLength } from '../../import/importLimits';
+import { pageRoomExtra } from './webColumn';
 import { refusesEdit } from '../../collab/reading.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { featureOn } from '../../features';
@@ -808,15 +809,6 @@ export function pageContentHeightPx(frame?: Element): number {
 // Largest width a picture may take where `el` stands: the cell or text box holding it,
 // else the page text column.
 export const frameRoomPx = (el: Element | null): number => shownRoomPx(el) + pageRoomExtra(el);
-
-// A phone's web view shows a frame scaled down in a narrow column; its size is the page's all
-// the same. How much wider (px) the page's text is than that column, 0 anywhere else.
-export function pageRoomExtra(el: Element | null): number {
-  if (!el?.closest('.paper[data-phone-flow]') || el.closest('td, th, .textbox-content, .columns-node')) return 0;
-  const cs = getComputedStyle(el.closest('.paper')!), px = (name: string) => parseFloat(cs.getPropertyValue(name)) || 0;
-  const page = px('--user-page-width') - px('--user-margin-left') - px('--user-margin-right');
-  return page > 0 ? page - px('--web-text') : 0;
-}
 
 // The same as it shows.
 function shownRoomPx(el: Element | null): number {
