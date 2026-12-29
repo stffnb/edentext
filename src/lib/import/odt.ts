@@ -5029,10 +5029,16 @@ function odfCommentReplies(body: Element): Map<string, { author: string; date: s
 function odfCommentAttrs(el: Element): Record<string, unknown> {
   const child = (ns: string, name: string) =>
     Array.from(el.children).find(c => c.namespaceURI === ns && c.localName === name);
-  const body = Array.from(el.children)
-    .filter(c => c.namespaceURI === NS.text && c.localName === 'p')
-    .map(p => p.textContent ?? '')
-    .join('\n');
+  // A comment is plain text: the paragraphs of a list in it are lines like the rest.
+  const plain = (n: ChildNode): string => {
+    if (n.nodeType === 3) return (n.nodeValue ?? '').replace(/[\t\r\n ]+/g, ' ');
+    const e = n as Element;
+    if (e.localName === 's') return ' '.repeat(Math.min(1000, parseInt(e.getAttributeNS?.(NS.text, 'c') ?? '1', 10) || 1));
+    if (e.localName === 'tab' || e.localName === 'line-break') return e.localName === 'tab' ? '\t' : '\n';
+    return Array.from(e.childNodes).map(plain).join('');
+  };
+  const body = ['p', 'h'].flatMap((name) => Array.from(el.getElementsByTagNameNS(NS.text, name)))
+    .sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)).map(plain).join('\n');
   return {
     id: el.getAttributeNS(NS.office, 'name') || newCommentId(),
     author: child(NS.dc, 'creator')?.textContent?.trim() ?? '',

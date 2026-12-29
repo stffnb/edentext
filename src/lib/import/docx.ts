@@ -7298,6 +7298,11 @@ function docxCommentsEx(files: Record<string, Uint8Array>): Map<string, { done: 
   return out;
 }
 
+// A comment is plain text: a break and a tab are characters of it, a field its result only.
+const commentLine = (p: Element): string => list(p.getElementsByTagNameNS(W, '*'))
+  .filter((e) => e.parentElement?.localName === 'r')
+  .map((e) => ({ t: e.textContent ?? '', tab: '\t', br: '\n', cr: '\n', noBreakHyphen: '\u2011' })[e.localName] ?? '').join('');
+
 // word/comments.xml → the comment mark's attrs, by Word's numeric id. Whether it is
 // resolved lives in commentsExtended.xml, keyed by the last body paragraph's w14:paraId.
 function docxComments(files: Record<string, Uint8Array>): Map<string, Record<string, unknown>> {
@@ -7320,7 +7325,7 @@ function docxComments(files: Record<string, Uint8Array>): Map<string, Record<str
       id: `w${id}`,
       author: c.getAttributeNS(W, 'author') ?? '',
       date: c.getAttributeNS(W, 'date') ?? '',
-      text: paras.map((p) => p.textContent ?? '').join('\n').trim(),
+      text: list(c.getElementsByTagNameNS(W, 'p')).map(commentLine).join('\n').trim(),
       resolved: meta?.done === true,
     };
     if (lastPid) byParaId.set(lastPid, attrs);

@@ -2,7 +2,7 @@
 
 // DOCX import of paragraphs, runs, styles and sections, each read through importDocx.
 import { describe, it, expect } from 'vitest';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8, zipSync } from 'fflate';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importDocx } from '../../src/lib/import/docx';
@@ -334,6 +334,24 @@ describe('section markers', () => {
   it('never marks a block that is not the section’s first', () => {
     const blocks = blocksOf(para('one') + ends('portrait') + table('two') + para('two tail') + ends('landscape') + para('three') + sect('portrait'));
     expect(blocks.find((b: N) => b.attrs?.sectionBreak && b.type === 'paragraph' && b.content?.[0]?.text === 'two tail')).toBeUndefined();
+  });
+});
+
+describe('the text of a comment', () => {
+  const textOf = (nodes: N[]): string => nodes.flatMap((n) => [n.marks?.find((m: N) => m.type === 'comment')?.attrs.text, textOf(n.content ?? [])]).find(Boolean) ?? '';
+  it('keeps breaks, tabs and a table, and shows a mention without its field code', () => {
+    const r = (inner: string) => `<w:r>${inner}</w:r>`;
+    const note = `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="900"/></w:tabs></w:pPr>${r('<w:t>a</w:t><w:br/><w:t>b</w:t><w:tab/><w:t>c</w:t>')}</w:p>`
+      + `<w:tbl><w:tr><w:tc><w:p>${r('<w:t>cell</w:t>')}</w:p></w:tc></w:tr></w:tbl>`
+      + `<w:p>${r('<w:fldChar w:fldCharType="begin"/>')}${r('<w:instrText> HYPERLINK "mailto:a@example.org" </w:instrText>')}${r('<w:fldChar w:fldCharType="separate"/>')}${r('<w:t>@Ann</w:t>')}${r('<w:fldChar w:fldCharType="end"/>')}</w:p>`;
+    const body = `<w:p><w:commentRangeStart w:id="1"/>${r('<w:t>x</w:t>')}<w:commentRangeEnd w:id="1"/></w:p>`;
+    const nodes = blocksOf(body, { files: { 'word/comments.xml': `<w:comments xmlns:w="${W_NS}"><w:comment w:id="1" w:author="A">${note}</w:comment></w:comments>` } });
+    expect(textOf(nodes)).toBe('a\nb\tc\ncell\n@Ann');
+  });
+  it('reads the same of an ODF one, with a list', () => {
+    const o = (n: string) => `xmlns:${n}="urn:oasis:names:tc:opendocument:xmlns:${n}:1.0"`;
+    const xml = `<office:document-content ${o('office')} ${o('text')}><office:body><office:text><text:p><office:annotation office:name="c1"><text:p>a<text:line-break/>b<text:tab/>c<text:s text:c="2"/>d</text:p><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list></office:annotation>x<office:annotation-end office:name="c1"/></text:p></office:text></office:body></office:document-content>`;
+    expect(textOf(importOdt(zipSync({ 'content.xml': strToU8(xml) })).content.content)).toBe('a\nb\tc  d\nitem');
   });
 });
 
