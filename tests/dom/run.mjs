@@ -293,6 +293,29 @@ try {
       await drag({ x: edgeX, y }, edgeX, 80);
       check((await stopsAt()) === own, `a stop on the right indent's handle pulls off the ruler (${await stopsAt()})`);
 
+      // A click right at the text's end, on the right indent's handle or on the margin's edge
+      // above it, sets a stop there; a drag from either moves the handle and sets none.
+      const direct = async (dir) => {
+        await page.evaluate((dir) => document.querySelector('.tiptap').editor.chain().setTextSelection(1).updateAttributes('paragraph', { dir, tabStops: null }).run(), dir);
+        await page.waitForTimeout(200);
+        const handle = await page.locator('.ruler .strip [title="Right indent"]').boundingBox();
+        const x = handle.x + handle.width / 2;
+        const got = [];
+        for (const at of [y, strip.y + 8]) {
+          await page.mouse.click(x, at);
+          await page.waitForTimeout(200);
+          got.push(parseFloat(await stopsAt()));
+          await page.evaluate(() => document.querySelector('.tiptap').editor.commands.setTabStops([]));
+        }
+        await drag({ x, y }, x + (dir ? 60 : -60));
+        const dragged = await page.evaluate(() => { const a = document.querySelector('.tiptap').editor.state.selection.$from.parent.attrs; return { indent: parseFloat(a.indentRight), stops: a.tabStops }; });
+        await page.evaluate(() => document.querySelector('.tiptap').editor.chain().setIndentRight(0).updateAttributes('paragraph', { dir: null, tabStops: null }).run());
+        check(got.every((cm) => Math.abs(cm - textCm) < 0.02) && dragged.indent > 1 && !parseFloat(dragged.stops),
+          `${dir ?? 'ltr'}: a click at the text's end sets a stop there, a drag moves the right indent (${got} of ${textCm.toFixed(2)} cm, ${JSON.stringify(dragged)})`);
+      };
+      await direct(null);
+      await direct('rtl');
+
       await page.mouse.click(edgeX - 60, y);
       await page.waitForTimeout(300);
       const placed = await stopsAt();

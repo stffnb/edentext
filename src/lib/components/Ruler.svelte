@@ -91,6 +91,12 @@
   const DOUBLE_CLICK_MS = 500;
   let lastPress = { index: -1, at: 0 };
 
+  // The press still is a click: the end margin's edge and the right indent stand where a
+  // right tab belongs, so there it is one on the ruler and only a drag moves the handle.
+  const CLICK_PX = 3;
+  let click: { x: number } | null = null;
+  const clicked = (event: PointerEvent) => event.type === 'pointerup' && !!click;
+
   function start(event: PointerEvent, target: Drag) {
     if (!editor || !info || event.button !== 0) return;
     event.preventDefault(); // keep the caret (and thus the target block) where it is
@@ -101,11 +107,13 @@
       if (again) { window.dispatchEvent(new CustomEvent(OPEN_TABS_DIALOG_EVENT)); return; }
     }
     strip.setPointerCapture(event.pointerId);
+    click = { x: event.clientX };
     const cm = cmAt(event.clientX);
     drag = { target, cm, from: cm, off: false };
   }
 
   function move(event: PointerEvent) {
+    if (click && Math.abs(event.clientX - click.x) > CLICK_PX) click = null;
     if (moveMargin(event) || !drag) return;
     const rect = strip.getBoundingClientRect();
     const off = event.clientY < rect.top - DRAG_OFF_PX || event.clientY > rect.bottom + DRAG_OFF_PX;
@@ -119,7 +127,10 @@
     strip.releasePointerCapture(event.pointerId);
     // A click that never moved writes nothing, or it would snap the marker to the pointer
     // (a double-click opening the Tabs dialog nudged its stop).
-    if (!off && cm === from) return;
+    if (!off && cm === from) {
+      if (target.kind === 'indentRight' && clicked(event)) placeStop(textCm - info.indentRight);
+      return;
+    }
     lastPress = { index: -1, at: 0 }; // a press that moved its stop starts no double-click
     if (target.kind === 'stop') {
       const rest = info.stops.filter((_, i) => i !== target.index);
@@ -142,15 +153,22 @@
   // A click on empty ruler adds a stop of the selected type.
   function addStop(event: PointerEvent) {
     if (!editor || !info || event.button !== 0) return;
-    const cm = cmAt(event.clientX);
-    if (cm <= 0 || cm >= textCm) return;
+    // The margin's own band counts as the text edge: the pointer's snap may lie off it.
+    const atEnd = Math.abs(event.clientX - strip.getBoundingClientRect().left - px(textCm)) <= BAND_PX / 2 + 1;
+    const cm = atEnd ? textCm : cmAt(event.clientX);
+    if (cm <= 0 || cm > textCm) return;
     event.preventDefault();
-    apply([...info.stops, { pos: cm, align: type }]);
+    placeStop(cm);
+  }
+
+  function placeStop(cm: number) {
+    if (info) apply([...info.stops, { pos: cm, align: type }]);
   }
 
   // The page margins, dragged at the shading's edge as the vertical ruler's: each keeps the
   // other plus a strip of text clear, at most the page setup fields' 10 cm.
   const MAX_MARGIN_CM = 10;
+  const BAND_PX = 7; // .page-margin's width
   const otherSide = (edge: Side): Side => (edge === 'left' ? 'right' : 'left');
   const maxMargin = (edge: Side) =>
     Math.max(0, Math.min(MAX_MARGIN_CM, pageCm - page.margins[otherSide(edge)] - MIN_CONTENT_CM));
@@ -166,6 +184,7 @@
     event.preventDefault();
     event.stopPropagation(); // no tab stop where the press lands
     strip.setPointerCapture(event.pointerId);
+    click = { x: event.clientX };
     const from = page.margins[edge];
     marginDrag = { edge, cm: from, from, grab: pageCmAt(event.clientX) };
   }
@@ -184,6 +203,7 @@
     marginDrag = null;
     strip.releasePointerCapture(event.pointerId);
     if (cm !== from) onMargin?.(edge, cm);
+    else if (edge === (rtl ? 'left' : 'right') && clicked(event)) addStop(event);
     return true;
   }
 
