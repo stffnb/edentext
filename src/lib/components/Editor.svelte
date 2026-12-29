@@ -1981,6 +1981,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // Two frames in: the first pagination pass has run and painted. A document that
     // hangs or throws on the way here leaves the boot flag set and is skipped next load.
     requestAnimationFrame(() => requestAnimationFrame(markDocumentLoaded));
+    // Put away before that it draws no frame, but one that still answers does not hang.
+    if (document.hidden) setTimeout(markDocumentLoaded);
+    else document.addEventListener('visibilitychange', markDocumentLoaded, { once: true });
     // The start screen (utils/splash.ts) gives way at the same moment, or unseen without frames.
     dismissSplash();
   });

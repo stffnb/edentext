@@ -167,6 +167,14 @@
   }
 
   $effect(() => () => flush());
+
+  // A phone may never bring a hidden page back: written before the autosave, which listens on
+  // the document, stores the text.
+  $effect(() => {
+    addEventListener('visibilitychange', flush, true);
+    addEventListener('pagehide', flush, true);
+    return () => { removeEventListener('visibilitychange', flush, true); removeEventListener('pagehide', flush, true); };
+  });
 </script>
 
 <aside class="alt-text-pane ui-zoom size-{layout.size}" class:left aria-label={t().ribbon.altText} style:flex-basis="{width}px">

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { loadDocument, markDocumentLoaded, saveDocument } from '../../src/lib/storage/autosave';
+import { flushDocument, loadDocument, markDocumentLoaded, saveDocument } from '../../src/lib/storage/autosave';
+import * as imageStore from '../../src/lib/storage/imageStore';
 import { keepSnapshot } from '../../src/lib/storage/snapshots';
 import { fakeIndexedDb } from '../fakeIdb';
 
@@ -38,6 +39,23 @@ describe('autosave crash recovery', () => {
     expect(await loadDocument()).toEqual({ type: 'doc' });
     expect(localStorage.getItem('edentext-doc-broken')).toBeNull();
     expect(localStorage.getItem('edentext-doc-loading')).toBe('1');
+  });
+
+  // Its pictures still being stored, the page is put away with newer text and then killed.
+  it('stores no older text over the one written as the page was put away', async () => {
+    vi.useFakeTimers();
+    let stored = (_: boolean) => {};
+    const put = vi.spyOn(imageStore, 'putImages').mockImplementationOnce(() => new Promise((r) => { stored = r; }));
+    try {
+      saveDocument(() => ({ type: 'doc', content: [{ type: 'older' }] }));
+      await vi.advanceTimersByTimeAsync(1000);
+      saveDocument(() => ({ type: 'doc', content: [{ type: 'newer' }] }));
+      flushDocument();
+      stored(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(localStorage.getItem('edentext-doc')).toContain('newer');
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally { put.mockRestore(); vi.useRealTimers(); }
   });
 
   it('keeps the next document after a recovery', async () => {

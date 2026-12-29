@@ -111,6 +111,8 @@ async function setAside(doc?: object | null): Promise<void> {
   const whole = await wholeParts(parts);
   if (whole.some(([, raw], i) => raw !== parts[i][1])) await keepUnstored({ parts: whole });
 }
+// How often the text went out at once (flushDocument).
+let flushes = 0;
 let partsDirty = false;
 onPartsChanged(() => { if (!volatile) { partsDirty = true; writeSoon(); } });
 
@@ -122,7 +124,10 @@ async function write(): Promise<void> {
   // Pictures go to IndexedDB and the JSON keeps a key; where that fails they stay
   // inline, which is the only thing localStorage ever held.
   const { json: slim, blobs } = stashImages(json);
+  const before = flushes;
   const stashed = await putImages(blobs);
+  // Put away meanwhile, the page has stored a newer text than this one.
+  if (flushes !== before && pending !== take) return;
   const stored = store(stashed ? slim : json);
   if (!stored) await setAside(json);
   // Every few minutes one version is kept whole, pictures included — the store the
@@ -163,7 +168,10 @@ export function flushDocument(leaving = false): void {
   void putImages(blobs);
   // A picture the store has not confirmed may never land before the tab dies (one just
   // imported), so it stays inline — unless that overflows the quota.
-  if (store(stashImages(json, isStored).json, false) || store(slim, !leaving)) documentReplaced(false);
+  if (store(stashImages(json, isStored).json, false) || store(slim, !leaving)) {
+    flushes++;
+    documentReplaced(false);
+  }
   else void setAside(json);
 }
 
