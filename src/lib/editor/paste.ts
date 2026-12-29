@@ -14,6 +14,7 @@ import { wordLists, wordPictures } from './wordPaste';
 import { dropChapterNumbers, ownStyles } from '../export/textExport';
 import { HEADING_TAGS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
+import { singleLineHeight } from '../styles/styleSheet';
 import { normalizeColor } from '../utils/color';
 import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
 import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
@@ -409,6 +410,33 @@ function columnSpans(doc: Document): boolean {
   return spans.length > 0;
 }
 
+/** A block's stated line spacing. A percentage counts from the font's own line, as word
+ *  processors write it, a bare number from its size; a length is a least height, unless
+ *  Word calls it exact. True = any. */
+function lineSpacings(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${TEXT_BLOCKS}, div`))) {
+    const value = el.style.lineHeight;
+    if (!value || el.hasAttribute('data-line-height')) continue;
+    const factor = /^[\d.]+%$/.test(value) ? parseFloat(value) / 100
+      : /^[\d.]+(r?em)?$/.test(value) ? parseFloat(value) / singleLineHeight(el.style.fontFamily.split(',')[0].replace(/["']/g, '').trim()) : null;
+    let out: string | null = null;
+    if (factor != null) {
+      const rounded = Math.round(factor * 100) / 100;
+      // A page's single spacing is any number round the font's own line.
+      if (rounded >= 0.5 && rounded <= 5 && Math.abs(rounded - 1) > (value.endsWith('%') ? 0 : 0.06)) out = String(rounded);
+    } else {
+      const pt = Math.round((cssCm(value) * 72 / 2.54) * 10) / 10;
+      const exact = /mso-line-height-rule:\s*exactly/i.test(el.getAttribute('style') ?? '');
+      if (pt >= 1 && pt <= 1584) out = `${exact ? '' : 'min:'}${pt}pt`;
+    }
+    if (!out) continue;
+    el.setAttribute('data-line-height', out);
+    changed = true;
+  }
+  return changed;
+}
+
 // A `div` holding only text and runs is a paragraph, and so is a quote's loose text: a web
 // page's quote or indent (a mail's quoted reply) often sits on one, which the schema reads
 // as a bare paragraph without its look.
@@ -538,13 +566,14 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading|line-height/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc), webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
+  const foreign = own ? [] : [headingBlocks(doc), lineSpacings(doc), fontTags(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc),
+    webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
   const restyled = own || numbered || foreign.includes(true);

@@ -253,6 +253,16 @@ describe('a paste\'s blank lines and column widths', () => {
   });
 });
 
+describe('a pasted block keeps what it states', () => {
+  const parse = (html: string) => PMDOMParser.fromSchema(schema)
+    .parse(new DOMParser().parseFromString(localPastedHtml(html), 'text/html').body);
+  it('its line spacing', () => {
+    const spacing = (css: string) => parse(`<p style="${css}">x</p>`).firstChild!.attrs.lineHeight;
+    expect(['line-height:150%', 'line-height:1.38', 'line-height:1.15', 'line-height:100%', 'line-height:normal', 'line-height:24px', 'line-height:18.0pt;mso-line-height-rule:exactly', 'line-height:0'].map(spacing))
+      .toEqual(['1.5', '1.2', null, null, null, 'min:18pt', '18pt', null]);
+  });
+});
+
 describe('a copy pasted back into the editor', () => {
   it('keeps every run format, one carried only by a data or lang attribute too', () => {
     const runs: Record<string, unknown>[] = [
