@@ -17,7 +17,7 @@ import { dropChapterNumbers, ownStyles } from '../export/textExport';
 import { HEADING_TAGS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
 import { singleLineHeight } from '../styles/styleSheet';
-import { normalizeColor } from '../utils/color';
+import { luminance, normalizeColor } from '../utils/color';
 import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
 import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
 
@@ -435,6 +435,13 @@ function onRuns(el: Element, css: string): void {
   }
 }
 
+// A dark page's light text would vanish on the sheet, which does not take the page's ground.
+function readable(el: Element, color: string): boolean {
+  const ground = normalizeColor(el.closest<HTMLElement>('td, th')?.style.backgroundColor);
+  const [a, b] = [color, ground?.startsWith('#') ? ground : '#FFFFFF'].map((c) => luminance(c) + 0.05);
+  return Math.max(a, b) / Math.min(a, b) >= 2;
+}
+
 /** A block's own colour (a web page's heading) and a cell's own text look (a spreadsheet's)
  *  on their runs. Black is what text shows anyway. True = any. */
 function blockLooks(doc: Document): boolean {
@@ -442,7 +449,10 @@ function blockLooks(doc: Document): boolean {
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>(`${TEXT_BLOCKS}, li, div, blockquote, td, th`)).reverse()) {
     const props = el.matches('td, th') ? RUN_PROPS : ['color'];
     const css = props.map((name) => [name, el.style.getPropertyValue(name)])
-      .filter(([name, value]) => value && !(name === 'color' && (!normalizeColor(value)?.startsWith('#') || normalizeColor(value) === '#000000')))
+      .filter(([name, value]) => {
+        const color = name === 'color' ? normalizeColor(value) : null;
+        return value && (name !== 'color' || (color?.startsWith('#') && color !== '#000000' && readable(el, color)));
+      })
       .map(([name, value]) => `${name}: ${value}`).join('; ');
     for (const name of props) el.style.removeProperty(name);
     if (!css) continue;

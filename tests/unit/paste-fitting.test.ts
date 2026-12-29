@@ -311,9 +311,12 @@ td {padding-top:1px; color:black; font-size:11.0pt; border:none; white-space:now
     expect(['line-height:150%', 'line-height:1.38', 'line-height:1.15', 'line-height:100%', 'line-height:normal', 'line-height:24px', 'line-height:18.0pt;mso-line-height-rule:exactly', 'line-height:0'].map(spacing))
       .toEqual(['1.5', '1.2', null, null, null, 'min:18pt', '18pt', null]);
     const colors: unknown[] = [];
-    parse('<h2 style="color:#c00000">a <b>b</b> <a href="https://x.org/">link</a></h2><p style="color:rgb(0, 0, 0)">c</p><ul style="color:red"><li style="color:blue">d</li></ul>')
+    parse('<h2 style="color:#c00000">a <b>b</b> <a href="https://x.org/">link</a></h2><p style="color:rgb(0, 0, 0)">c</p><ul style="color:red"><li style="color:blue">d</li></ul>'
+      + '<p style="color:#F0F6FC;background-color:#0D1117">e</p><table><tr><td style="color:#fff;background-color:#1F4E79">f</td><td style="color:#fff">g</td></tr></table>')
       .descendants((n) => { if (n.isText && n.text!.trim()) colors.push([n.text!.trim(), n.marks.find((m) => m.type.name === 'textStyle')?.attrs.color ?? null]); });
-    expect(colors).toEqual([['a', '#C00000'], ['b', '#C00000'], ['link', null], ['c', null], ['d', '#0000FF']]);
+    expect(colors).toEqual([['a', '#C00000'], ['b', '#C00000'], ['link', null], ['c', null], ['d', '#0000FF'],
+      // Light text only where its ground comes along.
+      ['e', null], ['f', '#FFFFFF'], ['g', null]]);
   });
 });
 
