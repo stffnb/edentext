@@ -1029,7 +1029,7 @@ function cachedIndexEntry(p: Element, ctx: Ctx, kind: IndexKind, pages: boolean,
   }
   // An INDEX field without \e puts ", " before the numbers instead of a tab, or what \e says.
   const between = separator.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '\\s';
-  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? new RegExp(`\\s*${between}\\s*(?=(?:\\d+|[ivxlcdm]+)(?:\\s*[,;–-]\\s*(?:\\d+|[ivxlcdm]+))*\\s*$)`).exec(text) : null;
+  const comma = pages && kind === 'alphabetical' && !text.includes('\t') ? new RegExp(`\\s*${between}\\s*(?=(?:\\d+|- \\d+ -|[ivxlcdm]+)(?:\\s*[,;–-]\\s*(?:\\d+|- \\d+ -|[ivxlcdm]+))*\\s*$)`).exec(text) : null;
   const cut = comma ? comma.index : pages ? text.lastIndexOf('\t') : -1;
   // A tab inside the text stays one: it sets the title at the level's hanging indent.
   const body = (cut < 0 ? text : text.slice(0, cut)).replace(/\t+/g, '\t').trim();

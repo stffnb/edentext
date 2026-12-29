@@ -220,13 +220,13 @@ export function indexRows(entries: IndexMark[]): IndexRow[] {
   return out;
 }
 
-/** A page as an index row prints it: a number, or text for any other format ("iv", "A-2"). */
+/** A page as an index row prints it: a number, or text for any other format ("iv", "A-2", "01"). */
 export type PagePrint = number | string;
 
 export const pagePrint = (v: unknown): PagePrint => {
   if (typeof v !== 'string') return Math.max(1, Number(v) || 1);
   const text = v.trim();
-  return !text || /^\d+$/.test(text) ? Math.max(1, Number(text) || 1) : text;
+  return !text || /^(?!0\d)\d+$/.test(text) ? Math.max(1, Number(text) || 1) : text;
 };
 
 /** What a row prints after its leader: its pages, then its cross-references. */
@@ -235,8 +235,8 @@ export function indexPageText(e: { page: PagePrint; pages?: PagePrint[]; see?: s
   return e.see ? (pages ? `${pages}; ${e.see}` : e.see) : pages;
 }
 
-// One page of a list: digits, roman numerals, or a letter format's (a, bb), a range of two too.
-const PAGE = '(?:\\d+|[ivxlcdm]+|[IVXLCDM]+|([a-zA-Z])\\1*)(?![\\p{L}\\p{N}])';
+// One page of a list: digits, roman numerals, a letter format's (a, bb) or in dashes (- 1 -), a range of two too.
+const PAGE = '(?:\\d+|[-–] \\d+ [-–]|[ivxlcdm]+|[IVXLCDM]+|([a-zA-Z])\\1*)(?![\\p{L}\\p{N}])';
 const PAGE_ITEM = new RegExp(`^\\s*(${PAGE}(?:\\s*[–-]\\s*${PAGE.replace('\\1', '\\3')})?)\\s*(?:[,;]|$)`, 'u');
 
 /** A cached row's page column read back: the pages leading it, the rest its cross-reference. */

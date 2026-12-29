@@ -68,11 +68,13 @@ describe('an imported index', () => {
       expect(toc(importOdt(await buildOdt(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(entries);
       expect(toc(importDocx(await buildDocx(doc, MARGINS, 'portrait'))).attrs.entries).toEqual(entries);
     };
-    const contents = [{ text: 'Preface', level: 1, page: 'iv' }, { text: 'Chapter', level: 1, page: '2-5' }, { text: 'Annex', level: 2, page: 1 }];
+    const contents = [{ text: 'Preface', level: 1, page: 'iv' }, { text: 'Chapter', level: 1, page: '2-5' }, { text: 'Annex', level: 2, page: 1 },
+      { text: 'Zeros', level: 1, page: '01' }, { text: 'Dashes', level: 1, page: '- 3 -' }];
     for (const index of ['toc', 'figures']) await kept(index, contents.map((e) => ({ ...e, level: index === 'toc' ? e.level : 1 })));
     // Two sheets printing the same number stay two pages of the row.
     await kept('alphabetical', [{ text: 'apple', level: 1, page: 'iv', pages: ['iv', 1, 1, '5–9'] },
-      { text: 'pear', level: 1, page: 'ii', pages: ['ii', 3], see: 'See also Cider, dry' }, { text: 'plum', level: 1, page: 'B' }]);
+      { text: 'pear', level: 1, page: 'ii', pages: ['ii', 3], see: 'See also Cider, dry' }, { text: 'plum', level: 1, page: 'B' },
+      { text: 'quince', level: 1, page: '01', pages: ['01', '- 2 -', 10] }]);
   });
 
   it('reads an ODF bibliography whose body is a table, one source per row', () => {
