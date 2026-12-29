@@ -1704,7 +1704,10 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   const contentDoc = parseXml(strFromU8(contentBytes));
   const stylesDoc = files['styles.xml'] ? parseXml(strFromU8(files['styles.xml'])) : null;
-  for (const d of [contentDoc, stylesDoc]) emptyLabels(d);
+  for (const d of [contentDoc, stylesDoc]) {
+    emptyLabels(d);
+    listNumberedParagraphs(d);
+  }
   const resolver = new StyleResolver(contentDoc, stylesDoc);
   resolver.gutterAtTop = /GutterAtTop"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : '');
   resolver.tabsFromIndent = odfTabsFromIndent(files);
@@ -2216,6 +2219,33 @@ function odfPhysicalEdges(files: Record<string, Uint8Array>): boolean {
 function emptyLabels(doc: Document | null): void {
   for (const def of doc?.getElementsByTagNameNS(NS.text, 'list-level-style-number') ?? []) {
     for (const a of [...def.attributes]) if (a.value === EMPTY_LABEL) a.value = '';
+  }
+}
+
+// ODF's other way to write a list, one <text:numbered-paragraph> per item with its level:
+// rewritten as the nested <text:list> it stands for. Neighbours of one list share it.
+function listNumberedParagraphs(doc: Document | null): void {
+  for (const first of Array.from(doc?.getElementsByTagNameNS(NS.text, 'numbered-paragraph') ?? [])) {
+    if (!first.parentNode) continue;
+    const make = (name: string) => doc!.createElementNS(NS.text, `text:${name}`);
+    const own = (el: Element, name: string) => el.getAttributeNS(NS.text, name) ?? '';
+    const root = make('list');
+    if (own(first, 'style-name')) root.setAttributeNS(NS.text, 'text:style-name', own(first, 'style-name'));
+    if (own(first, 'continue-numbering')) root.setAttributeNS(NS.text, 'text:continue-numbering', own(first, 'continue-numbering'));
+    first.before(root);
+    for (let el: Element | null = first; el?.localName === 'numbered-paragraph'; el = root.nextElementSibling) {
+      if (el !== first && ['list-id', 'style-name'].some((a) => own(el!, a) !== own(first, a))) break;
+      let list = root;
+      for (let level = Math.min(10, parseInt(own(el, 'level'), 10) || 1); level > 1; level--) {
+        const item = list.lastElementChild ?? list.appendChild(make('list-item'));
+        const inner = item.lastElementChild;
+        list = inner?.localName === 'list' ? inner : item.appendChild(make('list'));
+      }
+      const item = list.appendChild(make('list-item'));
+      if (own(el, 'start-value')) item.setAttributeNS(NS.text, 'text:start-value', own(el, 'start-value'));
+      item.append(...Array.from(el.childNodes));
+      el.remove();
+    }
   }
 }
 
@@ -5895,15 +5925,14 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
 
   // Header rows are plain rows here; their repeat is the table's `repeatHeader`.
   const rowEls: Element[] = [];
-  for (const child of Array.from(el.children)) {
-    if (child.namespaceURI !== NS.table) continue;
-    if (child.localName === 'table-row') rowEls.push(child);
-    else if (child.localName === 'table-header-rows' || child.localName === 'table-rows') {
-      for (const rowEl of Array.from(child.children)) {
-        if (rowEl.namespaceURI === NS.table && rowEl.localName === 'table-row') rowEls.push(rowEl);
-      }
+  const collect = (parent: Element) => {
+    for (const child of Array.from(parent.children)) {
+      if (child.namespaceURI !== NS.table) continue;
+      if (child.localName === 'table-row') rowEls.push(child);
+      else if (['table-header-rows', 'table-rows', 'table-row-group'].includes(child.localName)) collect(child);
     }
-  }
+  };
+  collect(el);
   // Grid extent up front — resolveTableCell needs the totals (lastRow, banding).
   const gridRows = rowEls.length;
   let gridCols = weights?.length ?? 0;
@@ -6172,7 +6201,7 @@ function columnWeights(tableEl: Element, resolver: StyleResolver): number[] | nu
           rel.push(resolver.columnRelWidth(styleName));
           cm.push(resolver.columnWidthCm(styleName));
         }
-      } else if (child.localName === 'table-columns' || child.localName === 'table-header-columns') {
+      } else if (['table-columns', 'table-header-columns', 'table-column-group'].includes(child.localName)) {
         scan(child);
       }
     }

@@ -1080,3 +1080,19 @@ describe('a chain whose sub-lists look different', () => {
     }
   });
 });
+
+describe('lists and rows ODF writes in another form', () => {
+  const read = (body: string) => importOdt(zipSync({ 'content.xml': strToU8(`<office:document-content ${ODF_NS} xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:text>${body}</office:text></office:body></office:document-content>`) })).content;
+  it('reads numbered paragraphs as the nested list they stand for', () => {
+    const p = (t: string, level: number) => `<text:numbered-paragraph text:list-id="l" text:level="${level}"><text:p>${t}</text:p></text:numbered-paragraph>`;
+    const item = (t: string, more = '') => `<text:list-item><text:p>${t}</text:p>${more}</text:list-item>`;
+    expect(read(p('a', 1) + p('b', 2) + p('c', 2) + p('d', 1)))
+      .toEqual(read(`<text:list>${item('a', `<text:list>${item('b')}${item('c')}</text:list>`)}${item('d')}</text:list>`));
+  });
+  it('reads the rows and columns of a group', () => {
+    const row = (t: string) => `<table:table-row><table:table-cell><text:p>${t}</text:p></table:table-cell></table:table-row>`;
+    const col = '<table:table-column/>';
+    expect(read(`<table:table><table:table-column-group>${col}</table:table-column-group>${row('a')}<table:table-row-group>${row('b')}<table:table-row-group>${row('c')}</table:table-row-group></table:table-row-group></table:table>`))
+      .toEqual(read(`<table:table>${col}${row('a')}${row('b')}${row('c')}</table:table>`));
+  });
+});
