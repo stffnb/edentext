@@ -2178,8 +2178,8 @@
   const paneCovers = $derived(panesCover() && (draftInPane || dockedPanes.some(([open]) => open())));
   // Header and footer editing first, so a menu opened in it is closed before it.
   backCloses(() => focusMode, () => (focusMode = false));
-  const cropper = $derived(tick >= 0 && activeEditor ? activeEditor as Editor : null);
-  backCloses(() => !!cropper && isCropping(cropper.state), () => cropper?.commands.toggleCropMode());
+  const cropping = $derived.by(() => { const ed = activeEditor as Editor | null; return tick >= 0 && !!ed && isCropping(ed.state); });
+  backCloses(() => cropping, () => (activeEditor as Editor | null)?.commands.toggleCropMode());
   backCloses(() => !!hfActive, () => (hfActive = null));
   backCloses(() => findOpen, closeFind);
   backCloses(() => paneCovers, closeCoverPanes);
