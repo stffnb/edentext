@@ -3,8 +3,10 @@
 // The recent-files list (storage/recentFiles.ts): dedupe, newest first, capped at
 // eight, tolerant of corrupt localStorage, and never recording a handle-less file —
 // nothing could reopen it. jsdom has no IndexedDB, so the handle store no-ops.
-import { describe, it, expect, beforeEach } from 'vitest';
-import { loadRecentFiles, rememberRecentFile, forgetRecentFile, forgetRecentFiles, readRecentFile } from '../../src/lib/storage/recentFiles';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { fakeIndexedDb } from '../fakeIdb';
+import { pathHandle, pathOf } from '../../src/lib/storage/desktopFiles';
+import { loadRecentFiles, rememberRecentFile, forgetRecentFile, forgetRecentFiles, getHandle, pruneRecentFiles, readRecentFile } from '../../src/lib/storage/recentFiles';
 
 const KEY = 'edentext-recent-files';
 
@@ -63,5 +65,35 @@ describe('recent files', () => {
 
   it('readRecentFile reports a missing handle as gone', async () => {
     expect(await readRecentFile('nope')).toBe('gone');
+  });
+
+  describe('with a handle store', () => {
+    beforeEach(() => vi.stubGlobal('indexedDB', { open: fakeIndexedDb().open }));
+    afterEach(() => vi.unstubAllGlobals());
+    const names = () => loadRecentFiles().map((f) => f.name);
+
+    it('keeps two files of one name apart, and one file once', async () => {
+      await rememberRecentFile('report.docx', pathHandle('/a/report.docx'));
+      const first = loadRecentFiles()[0].id;
+      await rememberRecentFile('report.docx', pathHandle('/b/report.docx'));
+      await rememberRecentFile('report.docx', pathHandle('/b/report.docx'));
+      expect(names()).toEqual(['report.docx', 'report.docx']);
+      // Another tab's document is bound to the first by this id.
+      expect(pathOf((await getHandle(first))!)).toBe('/a/report.docx');
+    });
+
+    it('drops an entry without a handle, but none while the store gives no answer', async () => {
+      await rememberRecentFile('a.odt', pathHandle('/a.odt'));
+      const [a] = loadRecentFiles();
+      localStorage.setItem(KEY, JSON.stringify([a, { id: 'dead', name: 'dead.odt', at: 1 }]));
+      const working = indexedDB;
+      vi.stubGlobal('indexedDB', { open: () => { throw new Error('no answer'); } });
+      await pruneRecentFiles();
+      expect(names()).toEqual(['a.odt', 'dead.odt']);
+      expect(await readRecentFile(a.id)).toBe('denied');
+      vi.stubGlobal('indexedDB', working);
+      await pruneRecentFiles();
+      expect(names()).toEqual(['a.odt']);
+    });
   });
 });

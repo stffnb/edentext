@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { openDb, idbRequest } from './idb';
+import { DB_WAIT, openDb, idbRequest } from './idb';
 import { volatile } from './docScope';
 import { pathHandle, pathOf } from './desktopFiles';
 import { prefs, prefKey } from './prefs';
@@ -47,7 +47,7 @@ export async function rememberRecentFile(name: string, handle: FileSystemFileHan
   const list = loadRecentFiles();
   // A file name tells of its content, so nothing is recorded while nothing is to be stored.
   if (!handle || volatile) return list;
-  const existing = (await findByHandle(list, handle)) ?? list.find((f) => f.name === name);
+  const existing = await findEntry(list, name, handle);
   const id = existing?.id ?? newId(list);
   const next = [{ id, name, at: Date.now() }, ...list.filter((f) => f.id !== id)].slice(0, MAX);
   write(next);
@@ -82,22 +82,28 @@ export function forgetRecentFiles(): void {
 
 /** Drop every entry with no stored handle — nothing can reopen those. Run at startup. */
 export async function pruneRecentFiles(): Promise<RecentFile[]> {
-  const list = loadRecentFiles();
-  const kept: RecentFile[] = [];
-  for (const f of list) if (await getHandle(f.id)) kept.push(f);
+  const dead = new Set<string>();
+  try {
+    for (const f of loadRecentFiles()) if (!(await readHandle(f.id))) dead.add(f.id);
+  } catch { /* no answer says nothing about an entry */ }
+  const list = loadRecentFiles(), kept = list.filter((f) => !dead.has(f.id));
   if (kept.length !== list.length) write(kept);
   return kept;
 }
 
+// The entry of this very file, else one of its name that has lost its handle: another file of the
+// same name keeps its own, as another tab's document may be bound to it by that id.
 // isSameEntry is the only way to compare two handles; it is async, so this walks.
-async function findByHandle(list: RecentFile[], handle: FileSystemFileHandle): Promise<RecentFile | undefined> {
+async function findEntry(list: RecentFile[], name: string, handle: FileSystemFileHandle): Promise<RecentFile | undefined> {
+  let lost: RecentFile | undefined;
   for (const f of list) {
-    const known = await getHandle(f.id);
+    const known = await readHandle(f.id).catch(() => undefined);
+    if (known === null && f.name === name) lost ??= f;
     if (!known) continue;
     // A real handle throws when compared with a path handle.
     if (pathOf(known) || pathOf(handle) ? pathOf(known) === pathOf(handle) : await known.isSameEntry(handle)) return f;
   }
-  return undefined;
+  return lost;
 }
 
 async function putHandle(id: string, handle: FileSystemFileHandle): Promise<void> {
@@ -111,17 +117,16 @@ async function putHandle(id: string, handle: FileSystemFileHandle): Promise<void
   } catch { /* no handle stored: the entry is then a name only */ }
 }
 
-export async function getHandle(id: string): Promise<FileSystemFileHandle | null> {
+export const getHandle = (id: string): Promise<FileSystemFileHandle | null> => readHandle(id).catch(() => null);
+
+// Null where there is none; throws where the store gives no answer.
+async function readHandle(id: string): Promise<FileSystemFileHandle | null> {
   if (typeof indexedDB === 'undefined') return null;
+  const db = await openDb(DB_NAME, STORE, DB_WAIT);
   try {
-    const db = await openDb(DB_NAME, STORE);
     const handle = await idbRequest<FileSystemFileHandle | { path: string } | undefined>(db, STORE, 'readonly', (s) => s.get(id));
-    db.close();
-    if (handle && 'path' in handle) return pathHandle(handle.path);
-    return handle ?? null;
-  } catch {
-    return null;
-  }
+    return handle && 'path' in handle ? pathHandle(handle.path) : handle ?? null;
+  } finally { db.close(); }
 }
 
 async function sweepHandles(list: RecentFile[]): Promise<void> {
@@ -139,10 +144,11 @@ async function sweepHandles(list: RecentFile[]): Promise<void> {
 /**
  * The bytes of a recent file. 'gone' = no handle, or the file no longer exists — the
  * entry is dead; 'denied' = read permission (re-asked after a reload) was not granted
- * this time — the entry stays. Opening needs only 'read'; Save re-prompts on its own.
+ * this time, or the store gave no answer — the entry stays. Opening needs only 'read'; Save re-prompts on its own.
  */
 export async function readRecentFile(id: string): Promise<{ bytes: Uint8Array; handle: FileSystemFileHandle; name: string } | 'gone' | 'denied'> {
-  const handle = await getHandle(id);
+  let handle: FileSystemFileHandle | null;
+  try { handle = await readHandle(id); } catch { return 'denied'; }
   if (!handle) return 'gone';
   type Permissioned = FileSystemFileHandle & {
     queryPermission?: (d: { mode: string }) => Promise<PermissionState>;
