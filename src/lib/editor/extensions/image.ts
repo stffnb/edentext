@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { drawnZoom } from '../../utils/zoom';
 import { boundedLength } from '../../import/importLimits';
 import { pageRoomExtra } from './webColumn';
 import { refusesEdit } from '../../collab/reading.svelte';
@@ -743,12 +744,14 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
     if (!isFrame(node.type.name)) return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
-    // In a multi-column section the block's box spans its columns: nothing sound to read.
-    if (block && (a.wrap === 'left' || a.wrap === 'right' || a.wrap === 'topBottom') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody && !block.closest('[style*="column-count"]')) {
-      const box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
+    if (block && (a.wrap === 'left' || a.wrap === 'right' || a.wrap === 'topBottom') && typeof a.anchorPage !== 'number' && !a.wrapFromPage && !a.wrapFromBody) {
+      // Of a paragraph running on in the next column, its part in the first.
+      const columns = !!block.closest('[style*="column-count"]'), box = (columns && block.getClientRects()[0]) || block.getBoundingClientRect();
+      const scale = columns ? drawnZoom(view.dom) : box.width / block.offsetWidth || 1;
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
-      const px = (frame.getBoundingClientRect().top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      const at = frame.getBoundingClientRect(), beside = columns && (at.left > box.right || at.top > box.bottom);
+      const px = beside ? 0 : (at.top - box.top) / scale + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
       // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
       if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
