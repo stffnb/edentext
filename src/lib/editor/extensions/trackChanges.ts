@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
-import { Fragment, Mark as PMMark, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
+import { Fragment, Mark as PMMark, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { resetOuterLines } from './tableEdges';
@@ -14,6 +14,7 @@ import { authorColor, authorColors } from '../authorColors';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
 import { floats } from './listMarker';
+import { redrawDoubles } from './softKeyboard';
 
 // Recorded revisions, as both word processors keep them: an insertion is text marked as
 // added, a deletion is text still in the document but marked as removed — nothing is
@@ -953,6 +954,20 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
       markDeleted(tr, at, at + slice.size, revisionAttrs(options.author()));
       view.dispatch(tr.setMeta(RECORDING, true).setMeta('composition', id));
     };
+    // The composition starts inside its insertion, so recording its first letter redraws nothing
+    // under it. A selection over several blocks is struck first, as typing over it does.
+    const composeInserted = (view: EditorView) => {
+      const { state } = view, author = options.author();
+      const { insertion } = state.schema.marks;
+      const struck = state.selection.empty ? null : markPureDelete(state.tr.deleteSelection(), state, author);
+      if (!state.selection.empty && !struck) return;
+      const tr = struck ?? state.tr;
+      if (struck) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(state.selection.to)), -1)).setMeta(RECORDING, true);
+      const { $from } = tr.selection, marks = (struck ? null : state.storedMarks) ?? $from.marks();
+      const own = adjacentInsertion(tr.doc, $from.pos, author) ?? revisionAttrs(author);
+      const wanted = insertion.create(own).addToSet(marks.filter((m) => !['insertion', 'deletion', 'formatChange'].includes(m.type.name)));
+      if (struck || state.storedMarks || !PMMark.sameSet(wanted, $from.marks())) view.dispatch(tr.setStoredMarks(wanted));
+    };
     return [
       new Plugin({
         key: new PluginKey('revisionVersions'),
@@ -1018,7 +1033,8 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
             compositionstart: (view) => {
               settle(view);
               const sel = view.state.selection;
-              if (!options.recording() || sel.empty || !inlineOnly(view.state.doc, sel.from, sel.to)) return false;
+              if (!options.recording()) return false;
+              if (sel.empty || !inlineOnly(view.state.doc, sel.from, sel.to)) { if (redrawDoubles) composeInserted(view); return false; }
               composed = { pos: sel.from, slice: view.state.doc.slice(sel.from, sel.to), kept: [sel.from, sel.to], id: null, changed: false };
               return false;
             },
@@ -1050,11 +1066,12 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           const ranges = insertedRanges(transactions);
           const author = options.author(), fresh = revisionAttrs(author);
           const { insertion, deletion, formatChange } = newState.schema.marks;
+          const composing = transactions.some((t) => t.getMeta('composition') != null);
           for (const [from, to] of ranges) {
             // Anything freshly in the document is this author's insertion — never struck
             // through or another's, which typing inside such a run would inherit. Typing
             // joins the run it continues, so a sentence is one change.
-            const attrs = adjacentInsertion(tr.doc, from, author) ?? fresh;
+            const attrs = (composing && ownInsertion(tr.doc.nodeAt(from), author)) || (adjacentInsertion(tr.doc, from, author) ?? fresh);
             tr.removeMark(from, to, deletion).removeMark(from, to, insertion).removeMark(from, to, formatChange);
             markRange(tr, from, to, insertion.create(attrs));
             markInsertedParagraphs(tr, from, to, attrs);
@@ -2040,8 +2057,10 @@ function blockBefore($pos: ReturnType<PMNode['resolve']>): PMNode | null {
 // a paragraph just started too.
 function adjacentInsertion(doc: PMNode, pos: number, author: string): RevisionAttrs | null {
   const $pos = doc.resolve(pos), before = pos > 0 ? $pos.nodeBefore : null;
-  const mark = before?.marks.find((m) => m.type.name === 'insertion');
-  const attrs = mark?.attrs ?? (blockBefore($pos)?.attrs.revMark as RevMark | null | undefined)?.insertion;
+  return ownInsertion(before, author) ?? ownRecord((blockBefore($pos)?.attrs.revMark as RevMark | null | undefined)?.insertion, author);
+}
+const ownInsertion = (node: PMNode | null | undefined, author: string) => ownRecord(node?.marks.find((m) => m.type.name === 'insertion')?.attrs, author);
+function ownRecord(attrs: Attrs | RevisionAttrs | null | undefined, author: string): RevisionAttrs | null {
   if (!attrs || attrs.moveId || String(attrs.author ?? '') !== author) return null;
   return { id: String(attrs.id), author, date: String(attrs.date) };
 }

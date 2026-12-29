@@ -109,6 +109,7 @@ import { CaretInText } from './extensions/caretInText';
 import { AutoList, emphasisRules } from './extensions/autoList';
 import { Overwrite } from './extensions/overwrite';
 import { TypeOver } from './extensions/typeOver';
+import { SoftKeyboard } from './extensions/softKeyboard';
 import { Image } from './extensions/image';
 import { DateTimeField } from './extensions/dateTimeField';
 import { PlaceholderField } from './extensions/placeholderField';
@@ -414,6 +415,7 @@ export const extensions = [
   AutoList,
   Overwrite,
   TypeOver,
+  SoftKeyboard,
   OrderedList.extend({ addInputRules: () => [] }).configure({ headingNumbering: { get: () => styleSheet().outline, set: setOutline, styleLevel: (name) => headingOf(styleSheet(), String(name ?? ''))?.numLevel ?? null } }),
   // The tail is narrower than `block*`: neither file keeps a table (or a table of
   // contents) in a list item, and a list toggle over one would wrap it in silently.

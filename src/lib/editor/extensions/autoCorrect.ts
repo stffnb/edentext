@@ -2,9 +2,11 @@
 
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
-import type { ResolvedPos } from '@tiptap/pm/model';
+import type { Mark, ResolvedPos } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
-import { typedText } from './trackChanges';
+import { RECORDING, typedText } from './trackChanges';
+import { changedRanges } from '../changedRanges';
 import { autoCorrect, autoCorrectEntries, autoCorrectLists } from '../../storage/autoCorrect.svelte';
 import { BUILTIN_REPLACEMENTS, DEFAULT_AUTOCORRECT_LISTS, type AutoCorrectEntry, type AutoCorrectLists, type AutoCorrectOptions } from '../../storage/autoCorrect';
 import { spellController } from '../../spell/controller';
@@ -229,34 +231,81 @@ function joinedLead($from: ResolvedPos): string {
   return lead;
 }
 
+// The correction `typed` brings after `$from`, its offset counted from the block's start.
+function fixFor($from: ResolvedPos, typed: string, stored?: readonly Mark[] | null): AutoFix | null {
+  const lead = joinedLead($from);
+  const before = lead + typedText($from) + typed;
+  const langAt = () => {
+    const main = tagForLanguage(spellController.getLanguage());
+    const run = runLangs(stored ?? $from.marks());
+    const after = $from.doc.textBetween($from.pos, $from.end(), undefined, ' ');
+    return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
+  };
+  const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(typed) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
+  // A fix in the part before the cut is not this keystroke's.
+  return fix && fix.offset >= lead.length ? { ...fix, offset: fix.offset - lead.length } : null;
+}
+
 export const AutoCorrect = Extension.create({
   name: 'autoCorrect',
 
   addProseMirrorPlugins() {
+    // Where a composition (each word of a phone's keyboard is one) wrote, until it is corrected.
+    let composed: { from: number; to: number } | null = null;
+    // Corrected once it has ended: changed under way, the keyboard writes its text a second time.
+    const settle = (view: EditorView) => {
+      if (!composed || view.composing || view.isDestroyed) return;
+      const { tr } = view.state;
+      let { from, to } = composed;
+      composed = null;
+      const fixAt = (pos: number, typed: string) => {
+        const $pos = tr.doc.resolve(pos);
+        const fix = $pos.parent.isTextblock ? fixFor($pos, typed) : null;
+        if (!fix) return 0;
+        const start = $pos.start() + fix.offset;
+        tr.insertText(fix.text, start, start + fix.length);
+        return fix.text.length - fix.length;
+      };
+      for (let pos = from; pos <= to; pos++) {
+        const $pos = tr.doc.resolve(pos);
+        const typed = pos < to ? tr.doc.textBetween(pos, Math.min(pos + 1, $pos.end())) : '';
+        // An Enter that came while the word was still composed ends it too.
+        const entered = pos > from && $pos.parent.isTextblock && pos === $pos.end() && tr.selection.from > pos;
+        const by = typed || entered ? fixAt(pos, typed || '\n') : 0;
+        pos += by;
+        to += by;
+      }
+      if (tr.docChanged) view.dispatch(closeHistory(tr).scrollIntoView());
+    };
     return [
       new Plugin({
+        appendTransaction(trs) {
+          for (const tr of trs) {
+            if (composed) {
+              const from = tr.mapping.map(composed.from, 1), to = tr.mapping.map(composed.to, -1);
+              composed = from < to ? { from, to } : null;
+            }
+            if (tr.getMeta('composition') == null || tr.getMeta(RECORDING)) continue;
+            for (const { from, to } of changedRanges(tr)) composed = composed ? { from: Math.min(composed.from, from), to: Math.max(composed.to, to) } : { from, to };
+          }
+          return null;
+        },
         props: {
+          handleDOMEvents: {
+            // After ProseMirror has read the composition's last change (a microtask).
+            compositionend(view) { setTimeout(() => settle(view)); return false; },
+          },
           // handleTextInput, not an input rule: the rules need the whole line before
           // the caret, and consuming the keystroke here keeps this last in the chain
           // (the list and rule-line input rules still fire first).
           handleTextInput(view, from, to, text) {
-            // One typed character only — a paste or an IME commit is left alone.
-            if (from !== to || text.length !== 1) return false;
+            // One typed character only: a paste is left alone, a composition corrected above.
+            if (from !== to || text.length !== 1 || view.composing) return false;
             const $from = view.state.doc.resolve(from);
             if (!$from.parent.isTextblock) return false;
             const start = $from.start();
-            const lead = joinedLead($from);
-            const before = lead + typedText($from) + text;
-            const langAt = () => {
-              const main = tagForLanguage(spellController.getLanguage());
-              const run = runLangs(view.state.storedMarks ?? $from.marks());
-              const after = view.state.doc.textBetween(from, $from.end(), undefined, ' ');
-              return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
-            };
-            const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(text) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
-            // A fix in the part before the cut is not this keystroke's.
-            if (!fix || fix.offset < lead.length) return false;
-            fix.offset -= lead.length;
+            const fix = fixFor($from, text, view.state.storedMarks);
+            if (!fix) return false;
             // The typed character first, so `before` and the block's text agree; every
             // offset is then start + index, since an inline atom counts one either way.
             // The fix is a step of its own, so an undo takes back only the correction.
