@@ -13,12 +13,6 @@ export function cssColor(input: unknown): string | undefined {
   return c === AUTO_COLOR ? 'var(--color-page-text)' : c;
 }
 
-// Neither format keeps a run's or a fill's opacity: a translucent colour is what it shows on white.
-const onPage = (channels: number[], alpha: number): string => {
-  const a = Math.min(1, alpha);
-  return `#${channels.map((n) => Math.round(Math.min(n, 255) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
-};
-
 export function normalizeColor(input: unknown): string | undefined {
   if (typeof input !== 'string') return undefined;
   const s = input.trim();
@@ -28,17 +22,15 @@ export function normalizeColor(input: unknown): string | undefined {
     const h = hex[1];
     // A fully transparent colour is none at all.
     if ((h.length === 4 && h[3] === '0') || (h.length === 8 && h.slice(6) === '00')) return 'transparent';
-    if (h.length === 4) return onPage([0, 1, 2].map((i) => parseInt(h[i], 16) * 17), parseInt(h[3], 16) / 15);
-    if (h.length === 3) return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toUpperCase();
-    if (h.length === 6) return `#${h}`.toUpperCase();
-    return onPage([0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)), parseInt(h.slice(6), 16) / 255);
+    if (h.length === 3 || h.length === 4) return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toUpperCase();
+    return `#${h.slice(0, 6)}`.toUpperCase();
   }
   const rgb = s.match(RGB_COLOR);
   if (rgb) {
     const channels = rgb.slice(1, 4).map(Number);
     if (channels.some(n => !Number.isFinite(n) || n < 0)) return undefined;
     if (rgb[4] != null && Number(rgb[4]) === 0) return 'transparent';
-    return onPage(channels, rgb[4] == null ? 1 : Number(rgb[4]));
+    return `#${channels.map(n => Math.round(Math.min(n, 255)).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
   }
   // Identifier-only color names cannot introduce declarations or URLs. CSS's own names
   // become hex, as neither ODF nor DOCX reads one; others (`auto`) pass through.

@@ -460,6 +460,22 @@ function headingBlocks(doc: Document): boolean {
   return changed;
 }
 
+/** The document keeps no opacity: a translucent colour becomes what it shows on white. The
+ *  browser's own parser gives every notation as `rgba()`. */
+function opaqueColors(doc: Document): boolean {
+  let changed = false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[style]'))) {
+    for (const prop of ['backgroundColor', 'color'] as const) {
+      const m = /^rgba\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\s*\)$/.exec(el.style[prop]);
+      const alpha = Number(m?.[4]);
+      if (!m || !(alpha > 0 && alpha < 1)) continue;
+      el.style[prop] = `rgb(${m.slice(1, 4).map((c) => Math.round(Number(c) * alpha + 255 * (1 - alpha))).join(', ')})`;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** A run's background colour (a web page's or Word's highlight) as the highlight mark; a
  *  bare `<mark>` is the default yellow it shows. */
 function highlightRuns(doc: Document): boolean {
@@ -522,13 +538,13 @@ function plainWeights(doc: Document): boolean {
  * Word's lists and pictures are first put in a browser's shape (`wordPaste.ts`).
  */
 export function localPastedHtml(html: string, target?: PasteTarget): string {
-  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
+  if (!/<img\b|\balign=|mso-list:|<font\b|data-pm-style|<blockquote|<pre\b|<code\b|<kbd\b|<samp\b|<tt\b|<mark\b|margin-left|margin-right|text-indent|background|rgba|font-weight|font-style|symbol|wingdings|webdings|<br\b|<col\b|data-chapter-number|role=["']?heading|MsoHeading/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = doc.querySelector('base[href]')?.getAttribute('href') ?? null;
   const lists = wordLists(doc);
   // The editor's own copy carries every style it had; the rest reads foreign markup.
   const own = ownStyles(doc);
-  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), highlightRuns(doc), webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
+  const foreign = own ? [] : [headingBlocks(doc), fontTags(doc), symbolRuns(doc), opaqueColors(doc), highlightRuns(doc), webBlocks(doc), blankLines(doc), columnSpans(doc), plainWeights(doc)];
   // A target numbering its headings itself draws the number that came along as text.
   const numbered = !!target && dropChapterNumbers(doc, styleSheet().outline);
   const restyled = own || numbered || foreign.includes(true);
