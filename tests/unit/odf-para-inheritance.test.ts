@@ -72,6 +72,26 @@ describe('ODF paragraph property inheritance', () => {
     }
   });
 
+  // fo:border and its kin state four sides at once, also over a parent that states each.
+  it('reads a shorthand for all four sides, over the single sides a parent has', () => {
+    const rule = 'fo:margin="1cm" fo:border-top="none" fo:border-left="none" fo:border-right="none" fo:border-bottom="1pt solid #ff0000" fo:padding-bottom="1cm"';
+    const file = (page: string) => zipSync({
+      'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles><style:style style:name="Rule" style:family="paragraph"><style:paragraph-properties ${rule}/></style:style></office:styles>
+       <office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" ${page}/></style:page-layout></office:automatic-styles>
+       <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>`),
+      'content.xml': strToU8(`<office:document-content ${NS}><office:automatic-styles><style:style style:name="P1" style:parent-style-name="Rule" style:family="paragraph">
+       <style:paragraph-properties fo:border="2pt solid #0000ff" fo:padding="0.1cm"/></style:style></office:automatic-styles>
+       <office:body><office:text><text:p text:style-name="P1">a</text:p></office:text></office:body></office:document-content>`),
+    });
+    const res = importOdt(file('fo:margin="3cm"'));
+    const line = '2pt solid #0000FF';
+    expect(res.content.content?.[0].attrs).toMatchObject({ borderTop: line, borderRight: line, borderBottom: line, borderLeft: line, borderPadding: 2.83 });
+    expect(res.styles.paragraph.Rule.para).toMatchObject({ spaceBefore: 28.35, spaceAfter: 28.35, indent: 1, indentRight: 1 });
+    expect(res.margins).toEqual({ top: 3, bottom: 3, left: 3, right: 3 });
+    // A side no margin states is LibreOffice's 2cm (probed).
+    expect(importOdt(file('fo:margin-left="3cm"')).margins).toEqual({ top: 2, bottom: 2, left: 3, right: 2 });
+  });
+
   it('reads a line spacing as the ODF percentage, against the style it overrides', () => {
     expect(importOdt(odt('fo:text-align="center"')).styles.paragraph['Normal']?.para.lineHeight).toBe('1.15');
     // 100% under a 115% style is direct formatting, not the editor's implicit default.

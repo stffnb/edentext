@@ -171,6 +171,19 @@ function resolvePercentSize(text: PropMap, inherited: string | undefined): void 
 
 // ---- resolver ----------------------------------------------------------------
 
+// fo:margin, fo:padding and fo:border state all four sides at once: each side is written out,
+// so one said in a style replaces the single sides its parent says.
+function spellOutSides(doc: Document): void {
+  for (const el of Array.from(doc.getElementsByTagNameNS(NS.style, '*'))) {
+    if (!el.localName.endsWith('-properties')) continue;
+    for (const name of ['margin', 'padding', 'border']) {
+      const all = el.getAttributeNS(NS.fo, name);
+      if (all == null) continue;
+      for (const side of SIDES) if (!el.hasAttributeNS(NS.fo, `${name}-${side}`)) el.setAttributeNS(NS.fo, `fo:${name}-${side}`, all);
+    }
+  }
+}
+
 export function collectProps(el: Element, propsLocalName: string, into: PropMap): void {
   for (const child of Array.from(el.children)) {
     if (child.namespaceURI !== NS.style || child.localName !== propsLocalName) continue;
@@ -282,6 +295,7 @@ export class StyleResolver {
     const containers: Element[] = [];
     for (const doc of [stylesDoc, contentDoc]) {
       if (!doc) continue;
+      spellOutSides(doc);
       for (const local of ['styles', 'automatic-styles']) {
         const el = doc.getElementsByTagNameNS(NS.office, local)[0];
         if (el) containers.push(el);
@@ -491,8 +505,6 @@ export class StyleResolver {
       result.text = layerTextProps(result.text, entry.text);
       resolvePercentSize(result.text, inherited);
       result.para = entry === def ? { ...entry.para } : layerParaProps(result.para, entry.para, poolDefaults);
-      // A frame's own fo:border replaces the sides it inherits.
-      if (family === 'graphic' && entry.misc['fo:border']) for (const side of ['top', 'bottom', 'left', 'right']) delete result.misc[`fo:border-${side}`];
       Object.assign(result.misc, entry.misc);
     }
     this.mergedCache.set(cacheKey, result);
@@ -1188,13 +1200,14 @@ export class StyleResolver {
       if (v == null) return fallback;
       return Math.max(0, Math.round((v + extra + this.decorInsetCm(props, attr.slice(7) as Side)) * 100) / 100);
     };
+    // A side the file leaves out is LibreOffice's 2cm (probed).
     const margins: PageMargins = {
-      top: cm('margin-top', 2.54, hf.header ? hf.headerExtraCm : 0),
-      bottom: cm('margin-bottom', 2.54, hf.footer ? hf.footerExtraCm : 0),
+      top: cm('margin-top', 2, hf.header ? hf.headerExtraCm : 0),
+      bottom: cm('margin-bottom', 2, hf.footer ? hf.footerExtraCm : 0),
       // Mirrored: fo:margin-left is the *inner* margin, so an even (left-hand) page
       // swaps the pair. The declared values stay the odd page's, as the file writes them.
-      left: cm('margin-left', 2.12),
-      right: cm('margin-right', 2.12),
+      left: cm('margin-left', 2),
+      right: cm('margin-right', 2),
     };
     // A page style that is one side of a book mirrors as surely as one marked
     // "mirrored" — but only where the two masters really alternate: style:page-usage
