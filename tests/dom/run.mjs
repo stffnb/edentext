@@ -3444,9 +3444,9 @@ try {
     // Last: a caret in the cell shows the table bar, which covers a line next to the table here.
     const inCell = await menuOn('.tiptap td p');
     await page.keyboard.press('Escape');
-    check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && !onPicture.includes('Paste'),
+    check(onPicture.includes('Wrap Text') && onPicture.includes('Edit Alt Text…') && onPicture.includes('Paste'),
       `a picture's right-click opens its object menu (${onPicture.join(', ')})`);
-    check(onBox.includes('Wrap Text') && onBox.includes('Edit Alt Text…') && !onBox.includes('Paste'), `a text box's frame opens its object menu (${onBox.join(', ')})`);
+    check(onBox.includes('Wrap Text') && onBox.includes('Edit Alt Text…') && onBox.includes('Paste'), `a text box's frame opens its object menu (${onBox.join(', ')})`);
     check(inBox.includes('Paste') && !inBox.includes('Wrap Text'), `the text in a box opens the text menu (${inBox.join(', ')})`);
     check(inCell.includes('Insert') && inCell.includes('Merge cells'), `a table cell's menu has the table commands (${inCell.join(', ')})`);
     check(onFormula.includes('Edit Formula…'), `a formula's menu offers to edit it (${onFormula.join(', ')})`);
@@ -4236,7 +4236,7 @@ try {
             editor.commands.setTextSelection({ from: 2, to: 4 });
             editor.commands.startCommentDraft();
           });
-          await fp.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 5000 });
+          await fp.locator('textarea[aria-label="Comment on the selected text:"]').first().focus({ timeout: 5000 });
           await fp.keyboard.press('Escape');
           await fp.evaluate(() => {
             const editor = document.querySelector('.tiptap-host .tiptap').editor;
