@@ -3,10 +3,10 @@
 import { backLayer } from '../../utils/backButton.svelte';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { EditorView } from '@tiptap/pm/view';
-import { NodeSelection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { atomAttrTr } from './image';
 import { closeGroup } from '../undo';
+import { typingMoves } from '../typingMoves';
 import { restrictionMode } from '../../storage/editRestriction.svelte';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { focusInPlace } from './overlay';
@@ -251,23 +251,9 @@ export const ContentControl = Node.create({
   },
 
   // Text typed at a selected control goes behind it instead of taking its place; Delete and
-  // Backspace remove it. The selection moves before the key's text is read or composed.
+  // Backspace remove it.
   addProseMirrorPlugins() {
-    const goBehind = (view: EditorView) => {
-      const { tr } = view.state;
-      if (view.editable && caretBehind(tr)) view.dispatch(tr);
-      return false;
-    };
-    return [new Plugin({
-      props: {
-        handleDOMEvents: {
-          keydown: (view, e) => (e.isComposing || e.keyCode === 229) && goBehind(view),
-          keypress: (view, e) => !!e.key && e.key.length === 1 && !((e.ctrlKey && !e.altKey) || e.metaKey) && goBehind(view),
-          compositionstart: goBehind,
-          beforeinput: (view, e) => e.inputType === 'insertText' && !!e.data && goBehind(view),
-        },
-      },
-    })];
+    return [typingMoves(caretBehind)];
   },
 
   addNodeView() {

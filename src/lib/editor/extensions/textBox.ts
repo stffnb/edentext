@@ -13,7 +13,7 @@ import { onCells } from './tableSelection';
 import type { DOMOutputSpec, Node as PMNode, Schema, Slice } from '@tiptap/pm/model';
 import { fitPicture } from '../../components/pictureFit';
 import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/state';
-import type { EditorState } from '@tiptap/pm/state';
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
@@ -22,6 +22,7 @@ import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
+import { typingMoves } from '../typingMoves';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { asDocxDrawing, drawnLook, glowCss, pictureFillCss, withoutDrawingSlots, type DocxDrawing, type DrawnLook } from '../../utils/docxDrawing';
@@ -750,6 +751,7 @@ export const TextBox = Node.create({
   addProseMirrorPlugins() {
     const clipboardSerializer = boxClipboardSerializer(this.editor.schema);
     return [
+      typingMoves(intoEmptyBox),
       new Plugin({
         // A selection may not end inside a box it did not start in: deleting one
         // dissolves the frame and spills its text into the body. Grown to the box's
@@ -805,7 +807,8 @@ export const TextBox = Node.create({
         props: {
           clipboardSerializer,
           // A frame selected whole stays on a stray keystroke, as in both word processors;
-          // Delete, Backspace and Cut still take it. A picture is replaced, as there.
+          // Delete, Backspace and Cut still take it. A picture is replaced, as there. An empty
+          // one, as just drawn, has taken the text in by now (`intoEmptyBox`).
           handleTextInput: (view) => boxSelected(view.state),
           handleDOMEvents: {
             beforeinput(view, event) {
@@ -856,6 +859,16 @@ function keepPicked(view: EditorView, pos: () => number | undefined): void {
   };
   window.addEventListener('dragstart', drag, true);
   window.addEventListener('mouseup', up, { capture: true, once: true });
+}
+
+// Puts the caret into the frame selected whole where it is still empty and can hold text.
+function intoEmptyBox(tr: Transaction): boolean {
+  const sel = tr.selection;
+  if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'textBox' || isLineKind(sel.node.attrs.shapeKind)) return false;
+  const only = sel.node.childCount === 1 ? sel.node.firstChild! : null;
+  if (!only?.isTextblock || only.content.size) return false;
+  tr.setSelection(TextSelection.create(tr.doc, sel.from + 2));
+  return true;
 }
 
 const boxSelected = (state: EditorState) => state.selection instanceof NodeSelection && state.selection.node.type.name === 'textBox';

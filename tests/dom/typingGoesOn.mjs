@@ -2,7 +2,7 @@
 
 // Typing goes on in the text: after a mouse click on the ribbon, the quick access bar or the
 // status bar, while the keyboard, a menu, a field and a tap keep the focus where they put it;
-// and behind a form control just given its value.
+// behind a form control just given its value and into a shape just drawn.
 // run.mjs calls it; `node tests/dom/typingGoesOn.mjs` runs it alone. The chrome sweep
 // (chrome.mjs) holds the same rule for every control of the ribbon.
 import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
@@ -207,6 +207,76 @@ export async function controlTyping(page, check) {
   await is('Go [] tail', 'and unticks it again');
 }
 
+function objects(page, check) {
+  const tab = (id) => page.locator(`.ribbon-tab[data-tab="${id}"]`).click();
+  // The text, frames in [], pictures as *, cells ending in |; and what is selected.
+  const shown = () => page.evaluate(() => {
+    const { editor } = document.querySelector('.tiptap');
+    const of = (n) => {
+      let s = n.text ?? '';
+      n.forEach((c) => { s += of(c); });
+      return { textBox: `[${s}]`, image: '*', tableCell: `${s}|` }[n.type.name] ?? s;
+    };
+    return `${of(editor.state.doc)} ${editor.state.selection.node?.type.name ?? 'caret'}`;
+  });
+  const is = async (want, label) => check(await until(async () => await shown() === want, 3000), `${label} (${JSON.stringify(await shown())})`);
+  const undo = () => page.evaluate(() => { document.querySelector('.tiptap').editor.commands.undo(); });
+  const select = () => page.evaluate(() => { const { editor } = document.querySelector('.tiptap'); editor.view.focus(); editor.commands.setNodeSelection(6); });
+  return { is, undo, select, tab };
+}
+
+/** What is typed right after a shape was drawn. */
+export async function shapeTyping(page, check) {
+  const { is, undo, select, tab } = objects(page, check);
+  // A click on the page draws the shape at its default size, a drag at the drag's.
+  const draw = async (title, drag) => {
+    await load(page, [para('Start'), para('end')]);
+    await caret(page, 6);
+    await tab('insert');
+    await page.locator('.ribbon-body [data-cmd="shapes"] button').first().click();
+    await page.locator(`.ribbon [title="${title}"]`).last().click();
+    const b = await page.locator('.tiptap').boundingBox();
+    await page.waitForTimeout(100);
+    await page.mouse.move(b.x + 150, b.y + 90);
+    await page.mouse.down();
+    if (drag) await page.mouse.move(b.x + 330, b.y + 190, { steps: 4 });
+    await page.mouse.up();
+  };
+  for (const [drag, wait] of [[true, 0], [false, 300], [true, 300]]) {
+    await draw('Ellipse', drag);
+    if (wait) {
+      await page.waitForTimeout(wait);
+      await is('Start[]end textBox', 'a shape just drawn is selected');
+    }
+    await page.keyboard.type('In it');
+    await is('Start[In it]end caret', `typing goes into a shape just ${drag ? 'dragged' : 'clicked'}${wait ? '' : ', at once'}`);
+  }
+  await undo();
+  await is('Start[]end caret', 'undo takes back the typing alone');
+  await select();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await is('Start[]end textBox', 'an arrow and Escape leave an empty shape selected');
+  await page.keyboard.press('Delete');
+  await is('Startend caret', 'Delete removes it');
+  await draw('Ellipse', true);
+  await page.keyboard.type('In it');
+  await select();
+  await page.keyboard.type('zz');
+  await is('Start[In it]end textBox', 'a stray key leaves a shape with text as it is');
+  // Text no key made, as an emoji picker's.
+  await draw('Ellipse', true);
+  await page.waitForTimeout(300);
+  await page.keyboard.insertText('ok');
+  await page.keyboard.type('zz');
+  await is('Start[okzz]end caret', 'text without a key goes into it too');
+  await draw('Line', true);
+  await page.waitForTimeout(300);
+  await page.keyboard.type('zz');
+  await is('Start[]end textBox', 'a line takes no text');
+
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = +(process.env.DOM_PORT ?? 4185);
   const { check, failures } = checker();
@@ -217,6 +287,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await page.waitForSelector('.tiptap');
     await settle(page, true);
     await controlTyping(page, check);
+    for (const part of [shapeTyping]) await part(page, check).catch((err) => check(false, `${part.name} threw: ${err.message ?? err}`));
     await chromeFocus(page, check);
   } catch (err) {
     check(false, `typing goes on threw: ${err.message ?? err}`);

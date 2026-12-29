@@ -6,6 +6,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { backLayer } from '../utils/backButton.svelte';
+import { findTextBox } from '../editor/extensions/textBox';
 import { isLineKind, type ShapeKind } from '../utils/shapes';
 import { t } from '../i18n/i18n.svelte';
 
@@ -104,7 +105,10 @@ function place(editor: Editor, kind: ShapeKind, start: { x: number; y: number },
     if (!node || node.type.name !== 'textBox' || !box) return;
     const r = box.getBoundingClientRect();
     const cm = (px: number) => Math.round((px / zoom / PX_PER_CM) * 1000) / 1000;
-    editor.chain().setNodeSelection(at).setTextBoxAttrs({
+    // Whoever types already is in the shape by now and stays there.
+    const chain = editor.chain();
+    if (findTextBox(view.state)?.pos !== at) chain.setNodeSelection(at);
+    chain.setTextBoxAttrs({
       wrapOffset: cm(left - r.left), wrapOffsetY: cm(top - r.top),
     }).run();
   }));
