@@ -147,7 +147,7 @@ const SCHEMA: Record<string, Entry> = {
   'conditionalText.condition': same('conditionalText'),
   'conditionalText.then': same('conditionalText'),
   'conditionalText.else': same('conditionalText'),
-  'conditionalText.text': same('conditionalText'), 'conditionalText.source': IMPORT,
+  'conditionalText.text': same('conditionalText'), 'conditionalText.columns': same('conditionalText'), 'conditionalText.source': IMPORT,
   hiddenParagraph: todo('a paragraph hidden while a condition over the user variables holds (Insert ▸ Field ▸ Hidden Paragraph…); the dialect has no token for it'),
   'hiddenParagraph.condition': same('hiddenParagraph'), 'hiddenParagraph.source': IMPORT,
   mergeField: todo('a mail-merge field (References ▸ Mail Merge); the model reads it as {merge "Name"} but no tool inserts one yet'),
