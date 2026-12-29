@@ -79,7 +79,7 @@
   import { applySetup, applySetupSpan, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
-  import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
+  import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
   import { OPEN_CONDITIONAL_TEXT_EVENT, OPEN_HIDDEN_PARAGRAPH_EVENT, OPEN_VARIABLES_EVENT, setVariables, type UserVariable } from './lib/editor/extensions/userFields';
@@ -323,7 +323,7 @@
   // Changed since the last save into a file — the dot both word processors show.
   // Everything the file holds counts: the text, and the page setup, styles and zones
   // beside it, which is what the exporter is handed.
-  let dirty = $state(false);
+  let dirty = $state(loadDocUnsaved());
   // What a file holds. The text is compared as a tree: every unchanged node is the very object
   // the saved tree holds, so the comparison is cheap however many pictures ride along.
   type FileState = { id: number; doc: PmNode; rest: number; name: string; handed?: ExportFormat };
@@ -447,7 +447,14 @@
     // timer: under a repagination the timer can be pushed out past the first edit,
     // which would make that edit the baseline.
     if (clean === null) {
+      const unsaved = untrack(() => dirty);
       markOpened();
+      // Changed before the reload: what its file holds is not known here, so only a save
+      // makes it clean (NaN equals no sum).
+      if (unsaved && clean) {
+        (clean as FileState).rest = NaN;
+        dirty = true;
+      }
       return;
     }
     // The first change shows at once: past it, only the way back to clean is left to find.
@@ -1044,6 +1051,9 @@
     saveDocName(documentName);
     saveDocFormat(documentFormat);
     saveDocProtected(docProtected);
+  });
+  $effect(() => {
+    if (!volatile) saveDocUnsaved(dirty);
   });
 
   // Edit Field on a title, author or file name: the values are the document's properties.

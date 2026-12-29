@@ -87,6 +87,18 @@ export function saveDocProtected(on: boolean): void {
   else docStore.removeItem(PROTECTED_KEY);
 }
 
+// Whether the document has changes no file holds, so the mark is there after a reload too.
+const UNSAVED_KEY = docKey('edentext-doc-unsaved');
+
+export function loadDocUnsaved(): boolean {
+  return docStore.getItem(UNSAVED_KEY) === '1';
+}
+
+export function saveDocUnsaved(on: boolean): void {
+  if (on) docStore.setItem(UNSAVED_KEY, '1');
+  else docStore.removeItem(UNSAVED_KEY);
+}
+
 // The file the document was last opened from or saved to: its recent-files id (the
 // handle lives in that store's IndexedDB) and its modification time then, so a reload
 // keeps Save writing there and a save notices the file changed elsewhere.

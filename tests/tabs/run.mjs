@@ -4,8 +4,9 @@
 // second tab. Two pages in one browser context share localStorage and have their own
 // sessionStorage each — exactly what two tabs of the same browser are.
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
-import { checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
+import { ROOT, checker, collectErrors, previewServer, openApp, answerUnsaved } from '../browser.mjs';
 
 const PORT = +(process.env.TABS_PORT ?? 4183);
 const URL = `http://localhost:${PORT}/`;
@@ -60,6 +61,31 @@ try {
     await settle(p);
   }
   check((await text(a)).includes('Alpha') && (await text(b)).includes('Beta'), 'both tabs keep their document across a reload');
+
+  // The unsaved mark is each document's own and outlives a reload: there for typed text and an
+  // edited file, gone for a new document, an opened file and a saved one.
+  const marked = async (p) => { await p.waitForTimeout(800); return !!(await p.$('.doc-dirty')); };
+  const reloaded = async (p) => { await p.reload({ waitUntil: 'load' }); await p.waitForSelector('.tiptap'); return marked(p); };
+  const u = await openTab();
+  const marks = { typed: await marked(a), other: await marked(b), fresh: await reloaded(u) };
+  await u.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus/04-table.odt'));
+  await u.waitForSelector('.tiptap table', { timeout: 30_000 });
+  await settle(u);
+  marks.opened = await reloaded(u);
+  await u.locator('.tiptap table td').first().click();
+  await u.keyboard.type('More');
+  marks.edited = await reloaded(u);
+  marks.again = await reloaded(u);
+  await u.evaluate(() => { window.showSaveFilePicker = undefined; });
+  await u.click('.ribbon-tab-file');
+  await u.locator('.ribbon-menu [data-cmd="saveAs"]').click();
+  await Promise.all([u.waitForEvent('download', { timeout: 30_000 }),
+    u.locator('dialog.save-format[open] [data-format="odt"]').click().then(() => u.locator('dialog[open] [data-save]').click())]);
+  await settle(u);
+  marks.saved = await reloaded(u);
+  check(JSON.stringify(marks) === '{"typed":true,"other":true,"fresh":false,"opened":false,"edited":true,"again":true,"saved":false}',
+    `the unsaved mark outlives a reload, per document (${JSON.stringify(marks)})`);
+  await u.close();
 
   // An open tab holds its document's lock, and its end releases it however it came: the
   // marker is set back to held, as a tab that ended with no pagehide leaves it.

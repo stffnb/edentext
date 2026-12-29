@@ -193,6 +193,7 @@ The unsaved indicator compares export-relevant state with a synchronous saved ba
 checks are throttled so ongoing layout work does not prevent them; exclude layout-only results
 such as page count. Opening, creating, and saving establish a new baseline; outside a shared
 session a change kept out of undo (`addToHistory: false`: a column split, a page field) moves it.
+A reload keeps only the fact of unsaved changes (`edentext-doc-unsaved`), so then only a save clears it.
 
 ## Debug tooling
 
