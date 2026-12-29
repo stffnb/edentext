@@ -1003,6 +1003,9 @@
         },
       },
     });
+    // Focused first: WebKit does so inside the command, and what the focus repairs (a table
+    // at the end) would leave the command's transaction stale.
+    ed.view.dom.focus({ preventScroll: true });
     ed.commands.focus('end', { scrollIntoView: false });
     // A zone opened from the ribbon is at the top or foot of the caret's page, maybe a
     // screen away: scrolled to only then, so a double-clicked one stays put.
