@@ -116,7 +116,9 @@
     linkOpen = false;
     if (!editor) return;
     let name = place?.name ?? '';
-    const href = place ? '' : normalizeUrl(raw);
+    // An address left as it is stays one: a file's own can be relative, and its mark says more.
+    const kept = !place && raw.trim() && raw === linkUrl ? editor.getAttributes('link') : null;
+    const href = place ? '' : (kept?.href as string) ?? normalizeUrl(raw);
     if (!place && !href) return;
     editor.chain().focus().extendMarkRange('link').command(({ tr, state }) => {
       if (place && !name) {
@@ -124,7 +126,7 @@
         const r = refRange(state.doc, place, 'text');
         tr.addMark(r.from, r.to, state.schema.marks.bookmark.create({ name }));
       }
-      const link = state.schema.marks.link.create({ href: place ? `#${name}` : href });
+      const link = state.schema.marks.link.create({ ...kept, href: place ? `#${name}` : href });
       let { from, to } = tr.selection;
       // A selected picture or box takes the link itself; no text replaces it.
       const shown = tr.selection instanceof NodeSelection ? null : text.trim() ? text : from === to ? (place?.label ?? href) : null;

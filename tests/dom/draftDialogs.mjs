@@ -574,6 +574,16 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     for (let i = 0; i < 3; i++) await undo();
     same('three undos', `${await second()}, ${JSON.parse(await decor('border')).widthPt}, ${JSON.parse(await decor('watermark')).text}`, '1 TWO, 0.5, ONE');
     report('the Page decor dialog drafts border, watermark, picture and background and writes them in one step');
+
+    // The link window writes at Apply too: a text changed alone leaves the address a file gave.
+    await load([p(t('annex', null, { type: 'link', attrs: { href: 'annex.docx', plain: true, frame: '_top' } })), p('last')], 'annex', 5);
+    await page.keyboard.press(`${MOD}+k`);
+    const link = page.locator('.lk:popover-open');
+    await link.locator('input').nth(1).fill('Annex A');
+    await link.locator('.lk-apply').click();
+    const linked = await page.evaluate(() => { let out = ''; document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { const m = n.marks.find((x) => x.type.name === 'link'); if (m) out += `${n.text} ${m.attrs.href} ${m.attrs.plain} ${m.attrs.frame}`; }); return out; });
+    same('link text', linked, 'Annex A annex.docx true _top');
+    report('the link window changes the text alone and leaves a relative address and what the file said of it');
   }
 }
 
