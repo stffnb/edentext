@@ -699,3 +699,18 @@ describe('paragraph frames', () => {
     }
   });
 });
+
+// `margin` is the page's text area, whichever column the paragraph stands in.
+describe('a frame in a section in columns', () => {
+  const frames = [{ type: 'image', attrs: { src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', width: 50, height: 50 } },
+    { type: 'textBox', attrs: { width: 80, height: 40 }, content: [{ type: 'paragraph' }] }];
+  const across = (body: (p: unknown) => unknown) => ['right', 'topBottom', 'through'].flatMap((wrap) => [null, 1].flatMap((wrapOffset) => {
+    const p = { type: 'paragraph', content: [...frames.map((f) => ({ ...f, attrs: { ...f.attrs, wrap, wrapOffset } })), { type: 'text', text: 'x' }] };
+    return [buildDocx({ type: 'doc', content: [body(p)] } as never)];
+  }));
+  it.each([['column', (p: unknown) => ({ type: 'columns', attrs: { count: 2 }, content: [p] })], ['margin', (p: unknown) => p]])('is placed from the %s', async (want, body) => {
+    const found = (await Promise.all(across(body))).flatMap((bytes) => [...strFromU8(unzipSync(bytes)['word/document.xml']).matchAll(/<wp:positionH relativeFrom="(\w+)"/g)].map((m) => m[1]));
+    expect(found.length).toBe(12);
+    expect(new Set(found)).toEqual(new Set([want]));
+  });
+});

@@ -169,6 +169,8 @@ const isRtl = (attrs: TiptapNode['attrs']): boolean => attrs?.dir === 'rtl' || (
 let aroundTableRtl = false;
 // Whether the section being written runs right to left; a paragraph's w:bidi never asks.
 let exportSectionRtl = false;
+// Inside a section in columns, where a frame is placed from its column: `margin` is the page's.
+let exportInColumns = false;
 // What the contents without level styles say of each level, for the toc styles made up for them.
 let exportTocLevels = new Map<number, TocLevelStyle>();
 let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
@@ -1842,6 +1844,7 @@ function alignedAs(floating: IFloating | undefined, a: TiptapNode['attrs']): voi
   if (f && v) f.verticalPosition = { relative: v[0], align: v[1] } as IFloating['verticalPosition'];
 }
 
+const textFrom = () => (exportInColumns ? HorizontalPositionRelativeFrom.COLUMN : HorizontalPositionRelativeFrom.MARGIN);
 function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | null, alignH?: string | null, dist?: unknown, inFront?: boolean, fromPage?: boolean, fromBody?: boolean, fromCarrier?: boolean, textSide: WrapSide | null = null): IFloating | undefined {
   if (wrap === 'inline') return undefined;
   // The gap on every side the frame keeps one (a plain number is both sides).
@@ -1866,8 +1869,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
       : alignH === 'center' ? HorizontalPositionAlign.CENTER : HorizontalPositionAlign.LEFT;
     return {
       horizontalPosition: offsetCm != null
-        ? { relative: fromCarrier ? HorizontalPositionRelativeFrom.CHARACTER : HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
-        : { relative: HorizontalPositionRelativeFrom.MARGIN, align: through },
+        ? { relative: fromCarrier ? HorizontalPositionRelativeFrom.CHARACTER : textFrom(), offset: Math.round(offsetCm * 360000) }
+        : { relative: textFrom(), align: through },
       verticalPosition,
       wrap: { type: TextWrappingType.NONE },
       behindDocument: !inFront,
@@ -1884,11 +1887,11 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
     const mid = alignH === 'center' ? HorizontalPositionAlign.CENTER : null;
     return {
       horizontalPosition: end || mid
-        ? { relative: HorizontalPositionRelativeFrom.MARGIN, align: (end ?? mid)! }
+        ? { relative: textFrom(), align: (end ?? mid)! }
         : offsetCm != null
-          ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
+          ? { relative: textFrom(), offset: Math.round(offsetCm * 360000) }
           // Unplaced, the editor and the ODT export centre a band's picture.
-          : { relative: HorizontalPositionRelativeFrom.MARGIN, align: HorizontalPositionAlign.CENTER },
+          : { relative: textFrom(), align: HorizontalPositionAlign.CENTER },
       verticalPosition,
       wrap: { type: TextWrappingType.TOP_AND_BOTTOM },
       allowOverlap: !!end,
@@ -1900,8 +1903,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
   const side = textSide ? (textSide === 'largest' ? TextWrappingSide.LARGEST : TextWrappingSide.BOTH_SIDES)
     : wrap === 'right' ? TextWrappingSide.LEFT : TextWrappingSide.RIGHT;
   const horizontalPosition = offsetCm != null
-    ? { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(offsetCm * 360000) }
-    : { relative: HorizontalPositionRelativeFrom.MARGIN, align };
+    ? { relative: textFrom(), offset: Math.round(offsetCm * 360000) }
+    : { relative: textFrom(), align };
   return {
     horizontalPosition,
     verticalPosition,
@@ -2029,6 +2032,7 @@ type TextBoxDocx = {
   fromPage: boolean;
   fromBody: boolean;
   fromCarrier: boolean;
+  fromColumn: boolean;
   inFront: boolean;
   zIndex: number;
   shapeKind: ShapeKind;
@@ -2145,6 +2149,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     fromPage: a.wrapFromPage === true,
     fromBody: a.wrapFromBody === true,
     fromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
+    fromColumn: exportInColumns,
     inFront: a.inFront === true,
     zIndex: relativeHeight(frameRank(a.zIndex)),
     shapeKind: isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox',
@@ -2869,7 +2874,7 @@ function anchoredDrawingXml(box: TextBoxDocx, index: number, parts: TxbxParts, c
     `<wp:simplePos x="0" y="0"/>` +
     (words.h ? `<wp:positionH relativeFrom="${words.h[0]}"><wp:align>${words.h[1]}</wp:align></wp:positionH>`
       : words.x ? `<wp:positionH relativeFrom="${words.x.from}"><wp:posOffset>${emu(words.x.cm)}</wp:posOffset></wp:positionH>`
-      : `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : 'margin'}">${posH}</wp:positionH>`) +
+      : `<wp:positionH relativeFrom="${box.fromCarrier ? 'character' : box.fromColumn ? 'column' : 'margin'}">${posH}</wp:positionH>`) +
     (words.v ? `<wp:positionV relativeFrom="${words.v[0]}"><wp:align>${words.v[1]}</wp:align></wp:positionV>`
       : box.fromCarrier ? `<wp:positionV relativeFrom="line"><wp:posOffset>${emu(box.offsetYCm ?? 0)}</wp:posOffset></wp:positionV>`
       : box.fromPage || box.fromBody
@@ -6152,6 +6157,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
   };
   const flushCols = () => {
     if (!cols) return;
+    exportInColumns = cols.count > 1;
     groups.push({
       section,
       columns: { count: cols.count, gapCm: cols.gapCm, separator: cols.separator, widths: cols.widths },
@@ -6159,6 +6165,7 @@ function bodyGroups(content: TiptapNode[], num: Numbering, widthCm: (section: nu
       children: blocksToDocx(mergeJoinedParagraphsJson(cols.blocks), num,
         (widthCm(section) - cols.gapCm * (cols.count - 1)) / cols.count),
     });
+    exportInColumns = false;
     cols = null;
   };
   for (const node of content) {
