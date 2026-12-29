@@ -1720,6 +1720,7 @@ const pt: Messages = {
     toggleReplace: 'Mostrar ou ocultar substituição',
     findPlaceholder: 'Localizar',
     noResults: 'Nenhum resultado',
+    replaced: (n: number) => n === 1 ? '1 substituição' : `${n} substituições`,
     matchCase: 'Distinguir maiúsculas de minúsculas',
     wholeWord: 'Palavra inteira',
     regex: 'Expressão regular ($1…$9 na substituição)',

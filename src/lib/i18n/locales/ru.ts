@@ -1736,6 +1736,7 @@ const ru: Messages = {
     toggleReplace: 'Переключить замену',
     findPlaceholder: 'Найти',
     noResults: 'Совпадений нет',
+    replaced: (n: number) => `${n} ${plural(n, 'замена', 'замены', 'замен')}`,
     matchCase: 'Учитывать регистр',
     wholeWord: 'Только слово целиком',
     regex: 'Регулярное выражение ($1…$9 в замене)',

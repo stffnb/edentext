@@ -1727,6 +1727,7 @@ const de: Messages = {
     toggleReplace: 'Ersetzen ein-/ausblenden',
     findPlaceholder: 'Suchen',
     noResults: 'Keine Treffer',
+    replaced: (n: number) => `${n} ersetzt`,
     matchCase: 'Groß-/Kleinschreibung beachten',
     wholeWord: 'Nur ganze Wörter',
     regex: 'Regulärer Ausdruck ($1…$9 im Ersetzungstext)',

@@ -1721,6 +1721,7 @@ const zhHans: Messages = {
     toggleReplace: '切换替换',
     findPlaceholder: '查找',
     noResults: '没有结果',
+    replaced: (n: number) => `已替换 ${n} 处`,
     matchCase: '区分大小写',
     wholeWord: '全字匹配',
     regex: '正则表达式（替换内容中可用 $1…$9）',

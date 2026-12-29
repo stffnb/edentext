@@ -32,6 +32,8 @@
   let findFormat = $state<FormatSpec>({});
   let replaceFormat = $state<FormatSpec>({});
   let inSelection = $state(false);
+  // Replace All's count, said for as long as the matches it left stay as many.
+  let replaced = $state<{ n: number; left: number } | null>(null);
   let findInput = $state<HTMLInputElement | null>(null);
   let replaceInput = $state<HTMLInputElement | null>(null);
   let specialFor = $state<'find' | 'replace' | null>(null);
@@ -68,6 +70,7 @@
   });
 
   function applySearch() {
+    replaced = null;
     const b = body();
     if (b && b !== editor) b.commands.setSearch(options());
     editor?.commands.setSearch(options());
@@ -76,6 +79,7 @@
 
   // A zone opened for a match takes the focus; the find field gets it back.
   function step(dir: 1 | -1) {
+    replaced = null;
     const field = document.activeElement === findInput ? findInput : document.activeElement === replaceInput ? replaceInput : null;
     if (editor) stepSearch(editor, dir, () => field?.focus());
   }
@@ -83,17 +87,28 @@
   function prev() { step(-1); }
   // The current match where the keys are, else the next one anywhere is found first.
   function replaceOne() {
+    replaced = null;
     if (editor && getSearchState(editor.state).current >= 0) editor.commands.replaceCurrent(replaceText, { ...replaceFormat });
     else next();
   }
   function replaceEvery() {
     const b = body();
     if (!editor || !b) return;
-    if (inSelection) { editor.commands.replaceAll(replaceText, { ...replaceFormat }); return; }
+    const live = editor !== b ? editor : null, count = () => allHits(options(), b, live).length;
+    if (inSelection) {
+      const n = count();
+      editor.commands.replaceAll(replaceText, { ...replaceFormat });
+      queueMicrotask(() => (replaced = { n, left: count() }));
+      return;
+    }
     const o = options(), text = replaceText, format = { ...replaceFormat };
+    const n = getSearchState(b.state).count;
     const inBody = b.commands.replaceAll(text, format);
     // After the body's step has landed (a recorded one is replayed a microtask later).
-    queueMicrotask(() => replaceInZones(o, text, format, styleSheet(), recordChanges() ? authorName() : undefined, inBody));
+    queueMicrotask(() => {
+      const inZones = replaceInZones(o, text, format, styleSheet(), recordChanges() ? authorName() : undefined, inBody);
+      replaced = { n: n + inZones, left: count() };
+    });
   }
   // Every match selected, the focus handed to the page so a format command acts on them.
   function selectAll() { if (editor?.commands.selectAllMatches()) editor.view.focus(); }
@@ -192,8 +207,9 @@
         spellcheck="false"
         autocomplete="off"
       />
-      <span class="fb-count">
-        {#if findText && results.count === 0}{t().findReplace.noResults}
+      <span class="fb-count" aria-live="polite">
+        {#if replaced && replaced.left === results.count}{t().findReplace.replaced(replaced.n)}
+        {:else if findText && results.count === 0}{t().findReplace.noResults}
         {:else if results.count > 0}{results.current + 1}/{results.count}
         {/if}
       </span>

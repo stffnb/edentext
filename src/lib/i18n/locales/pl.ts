@@ -1741,6 +1741,7 @@ const pl: Messages = {
     toggleReplace: 'Przełącz zamienianie',
     findPlaceholder: 'Znajdź',
     noResults: 'Brak wyników',
+    replaced: (n: number) => `${n} ${plural(n, 'zamiana', 'zamiany', 'zamian')}`,
     matchCase: 'Uwzględnij wielkość liter',
     wholeWord: 'Tylko całe wyrazy',
     regex: 'Wyrażenie regularne ($1…$9 w tekście zamiany)',

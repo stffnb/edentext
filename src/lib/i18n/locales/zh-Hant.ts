@@ -1722,6 +1722,7 @@ const zhHant: Messages = {
     toggleReplace: '切換取代',
     findPlaceholder: '尋找',
     noResults: '沒有結果',
+    replaced: (n: number) => `已取代 ${n} 處`,
     matchCase: '大小寫須相符',
     wholeWord: '全字拼寫須相符',
     regex: '規則運算式（取代內容中可用 $1…$9）',

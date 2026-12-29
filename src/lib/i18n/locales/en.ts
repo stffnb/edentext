@@ -1737,6 +1737,7 @@ const en = {
     toggleReplace: 'Toggle replace',
     findPlaceholder: 'Find',
     noResults: 'No results',
+    replaced: (n: number) => `${n} replaced`,
     matchCase: 'Match case',
     wholeWord: 'Whole word',
     regex: 'Regular expression ($1…$9 in the replacement)',

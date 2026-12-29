@@ -1719,6 +1719,7 @@ const it: Messages = {
     toggleReplace: 'Mostra/nascondi sostituzione',
     findPlaceholder: 'Trova',
     noResults: 'Nessun risultato',
+    replaced: (n: number) => n === 1 ? '1 sostituzione' : `${n} sostituzioni`,
     matchCase: 'Maiuscole/minuscole',
     wholeWord: 'Solo parole intere',
     regex: 'Espressione regolare ($1…$9 nella sostituzione)',

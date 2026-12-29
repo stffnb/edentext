@@ -1739,6 +1739,7 @@ const ar: Messages = {
     toggleReplace: 'إظهار الاستبدال أو إخفاؤه',
     findPlaceholder: 'بحث',
     noResults: 'لا توجد نتائج',
+    replaced: (n: number) => `تم استبدال ${plural(n, 'نتيجة واحدة', 'نتيجتين', 'نتائج', 'نتيجة', 'نتيجة')}`,
     matchCase: 'مطابقة حالة الأحرف',
     wholeWord: 'كلمة كاملة',
     regex: 'تعبير نمطي ($1…$9 في الاستبدال)',

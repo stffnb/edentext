@@ -136,6 +136,28 @@ describe('special characters, scope and Select All', () => {
     expect(paras(e)).toEqual(['one two three']);
   });
 
+  it.each<[string, string, string, string, Partial<{ matchCase: boolean; useRegex: boolean }>?]>([
+    ['report', 'summary', 'A report. Report, REPORT', 'A summary. Summary, SUMMARY'],
+    ['report', 'the bill', '«Report» rePort', '«The bill» the bill'],
+    ['a', 'the', 'A dog', 'The dog'],
+    ['phone', 'iPhone', 'Phone PHONE phone', 'iPhone iPhone iPhone'],
+    ['straße', 'gasse', 'Straße STRAßE', 'Gasse GASSE'],
+    ['USA', 'United States', 'USA usa', 'United States United States'],
+    ['Report', 'report', 'Report REPORT', 'report REPORT'],
+    ['report', '', 'x Report', 'x '],
+    ['report', 'summary', 'Report report', 'Report summary', { matchCase: true }],
+    ['report', 'summary', 'Report report', 'summary summary', { useRegex: true }],
+  ])('puts %s → %s in the capitals it finds', (term, by, text, want, options = {}) => {
+    const o = { term, matchCase: false, wholeWord: false, useRegex: false, ...options };
+    const all = make(`<p>${text}</p>`), each = make(`<p>${text}</p>`);
+    all.commands.setSearch(o);
+    all.commands.replaceAll(by);
+    expect(paras(all)).toEqual([want]);
+    each.commands.setSearch(o);
+    for (let n = searchMatches(each.state).matches.length; n > 0; n--) each.commands.replaceCurrent(by);
+    expect(paras(each)).toEqual([want]);
+  });
+
   it('searches only the selection while asked to', () => {
     const e = make('<p>a b a b a</p>');
     e.commands.setTextSelection({ from: 3, to: 8 });
@@ -245,10 +267,11 @@ describe('headers and footers', () => {
 
   it('replaces in every zone as one body step, recorded when asked', () => {
     const { body, zones } = setup();
+    zones['hf:1:footer'] = zone('Foo tail');
     body.commands.setSearch(o);
     expect(replaceInZones(o, 'bar', undefined, SHEET)).toBe(2);
     const text = (id: string) => zoneNodeOf(zones[id])!.textContent;
-    expect([text('hf:0:header'), text('hf:0:footer'), text('hf:1:footer')]).toEqual(['bar head', 'none', 'bar tail']);
+    expect([text('hf:0:header'), text('hf:0:footer'), text('hf:1:footer')]).toEqual(['bar head', 'none', 'Bar tail']);
     body.commands.undo();
     expect(text('hf:0:header')).toBe('foo head');
     replaceInZones(o, 'bar', undefined, SHEET, 'Ann');

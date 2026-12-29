@@ -1723,6 +1723,7 @@ const ko: Messages = {
     toggleReplace: '바꾸기 표시/숨기기',
     findPlaceholder: '찾기',
     noResults: '결과 없음',
+    replaced: (n: number) => `${n}개 바꿈`,
     matchCase: '대/소문자 구분',
     wholeWord: '단어 단위로',
     regex: '정규식(바꿀 내용에 $1…$9 사용)',

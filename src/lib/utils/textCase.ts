@@ -49,6 +49,18 @@ export function changeCase(text: string, from: number, to: number, mode: CaseCha
   return out;
 }
 
+/** A replacement in the capitals of the text it stands for: all of them, or the first letter's.
+ *  One with a capital inside a word ("iPhone") has a spelling of its own and keeps it. */
+export function caseLike(found: string, by: string, lang?: string): string {
+  const { up, low } = casers(lang);
+  if (/\p{Ll}\p{Lu}/u.test(by)) return by;
+  // ß has no capital in everyday use: STRAßE is all capitals.
+  if (/\p{L}.*\p{L}/su.test(found) && /\p{Lu}/u.test(found) && !/\p{Ll}/u.test(found.replace(/ß/g, ''))) return up(by);
+  const first = (s: string) => /[\p{L}\p{N}]/u.exec(s);
+  const a = first(found)?.[0], b = first(by);
+  return a && b && a !== low(a) ? by.slice(0, b.index) + up(b[0]) + by.slice(b.index + b[0].length) : by;
+}
+
 /** What the `caps` look shows of `text.slice(from, to)`: CSS `capitalize` raises each word's
  *  first letter and leaves the others; `lowercase` lowers them all. */
 export function shownCase(text: string, from: number, to: number, caps: 'lowercase' | 'capitalize', lang?: string): string {

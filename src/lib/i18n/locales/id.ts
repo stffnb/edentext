@@ -1718,6 +1718,7 @@ const id: Messages = {
     toggleReplace: 'Tampilkan/sembunyikan ganti',
     findPlaceholder: 'Temukan',
     noResults: 'Tidak ada hasil',
+    replaced: (n: number) => `${n} diganti`,
     matchCase: 'Cocokkan huruf besar/kecil',
     wholeWord: 'Seluruh kata',
     regex: 'Ekspresi reguler ($1…$9 dalam teks pengganti)',

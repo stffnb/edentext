@@ -1730,6 +1730,7 @@ const fr: Messages = {
     toggleReplace: 'Afficher ou masquer le remplacement',
     findPlaceholder: 'Rechercher',
     noResults: 'Aucun résultat',
+    replaced: (n: number) => n === 1 ? '1 remplacement' : `${n} remplacements`,
     matchCase: 'Respecter la casse',
     wholeWord: 'Mots entiers uniquement',
     regex: 'Expression régulière ($1…$9 dans le remplacement)',

@@ -128,7 +128,7 @@ export function replaceInZones(o: SearchOptions, text: string, format: FormatSpe
     const matches = cached(node, o);
     if (!matches.length) continue;
     const ztr = EditorState.create({ doc: node }).tr;
-    replaceMatches(ztr, node, matches, text, o.useRegex, format, sheet, author);
+    replaceMatches(ztr, node, matches, text, o, format, sheet, author);
     tr.step(new StateStep(id, doc, ztr.doc.toJSON()));
     count += matches.length;
   }

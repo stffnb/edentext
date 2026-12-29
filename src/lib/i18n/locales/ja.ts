@@ -1723,6 +1723,7 @@ const ja: Messages = {
     toggleReplace: '置換の表示切り替え',
     findPlaceholder: '検索',
     noResults: '見つかりません',
+    replaced: (n: number) => `${n} 件を置換しました`,
     matchCase: '大文字と小文字を区別',
     wholeWord: '単語単位',
     regex: '正規表現 (置換文字列で $1…$9)',

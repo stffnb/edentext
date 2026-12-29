@@ -1736,6 +1736,7 @@ const nl: Messages = {
     toggleReplace: 'Vervangen in-/uitschakelen',
     findPlaceholder: 'Zoeken',
     noResults: 'Geen resultaten',
+    replaced: (n: number) => `${n} vervangen`,
     matchCase: 'Identieke hoofdletters/kleine letters',
     wholeWord: 'Heel woord',
     regex: 'Reguliere expressie ($1…$9 in de vervanging)',

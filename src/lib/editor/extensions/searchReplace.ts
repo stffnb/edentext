@@ -15,6 +15,7 @@ import { headingOf, type StyleSheet } from '../../styles/styleSheet';
 import { MultiRangeSelection } from '../multiSelection';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { EDITING, trackedReplace } from './trackChanges';
+import { caseLike } from '../../utils/textCase';
 import { formatFeatures, normalizeFeatures, parseFeatures, type FeatureMap } from '../../utils/fontFeatures';
 
 // Find & Replace: highlights all matches (CSS highlights, highlights.ts), navigates and
@@ -375,14 +376,18 @@ function replaceOne(
   doc: PmNode,
   m: Match,
   text: string,
-  useRegex: boolean,
+  search: Pick<SearchOptions, 'term' | 'matchCase' | 'useRegex'>,
   format: FormatSpec | undefined,
   sheet: StyleSheet,
   author?: string,
 ): number {
   const schema = doc.type.schema;
   const expanded = expandSpecials(text);
-  const out = useRegex ? expandGroups(expanded, m.groups) : expanded;
+  // Found in other capitals than those searched for, the replacement takes them, as in Word.
+  const found = doc.textBetween(m.from, m.to);
+  const out = search.useRegex ? expandGroups(expanded, m.groups)
+    : search.matchCase || !found || found === search.term ? expanded
+    : caseLike(found, expanded, (doc.resolve(m.from).parent.attrs.lang as string | null) ?? undefined);
   // The match as it stands in `tr` (an earlier replacement may have split blocks before it).
   let from = tr.mapping.map(m.from, 1);
   let to = tr.mapping.map(m.to, -1);
@@ -415,8 +420,8 @@ function replacementSlice(schema: Schema, out: string, marks: readonly import('@
 }
 
 /** Every match replaced in `tr` from the last one back, recorded as `author`'s if one is given. */
-export function replaceMatches(tr: Transaction, doc: PmNode, matches: readonly Match[], text: string, useRegex: boolean, format: FormatSpec | undefined, sheet: StyleSheet, author?: string): void {
-  for (let i = matches.length - 1; i >= 0; i--) replaceOne(tr, doc, matches[i], text, useRegex, format, sheet, author);
+export function replaceMatches(tr: Transaction, doc: PmNode, matches: readonly Match[], text: string, search: Pick<SearchOptions, 'term' | 'matchCase' | 'useRegex'>, format: FormatSpec | undefined, sheet: StyleSheet, author?: string): void {
+  for (let i = matches.length - 1; i >= 0; i--) replaceOne(tr, doc, matches[i], text, search, format, sheet, author);
 }
 
 // Text with paragraph marks and line breaks inserted at `pos`: a mark splits the block, a line
@@ -532,7 +537,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
         const m = s.matches[s.current];
         if (dispatch) {
           const tr = state.tr;
-          const end = replaceOne(tr, state.doc, m, text, s.useRegex, format, this.options.sheet());
+          const end = replaceOne(tr, state.doc, m, text, s, format, this.options.sheet());
           // Land the cursor after the replacement so the recompute picks the next match.
           tr.setSelection(TextSelection.create(tr.doc, end));
           tr.scrollIntoView();
@@ -547,7 +552,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
         if (dispatch) {
           const tr = state.tr;
           // Reverse order so earlier positions stay valid as we splice.
-          replaceMatches(tr, state.doc, s.matches, text, s.useRegex, format, this.options.sheet());
+          replaceMatches(tr, state.doc, s.matches, text, s, format, this.options.sheet());
           dispatch(tr.setMeta(EDITING, true));
         }
         return true;

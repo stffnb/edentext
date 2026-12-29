@@ -16,6 +16,7 @@
   let wholeWord = $state(false);
   let useRegex = $state(false);
   let showReplace = $state(false);
+  let replaced = $state<{ n: number; left: number } | null>(null);
 
   let results = $derived.by(() => {
     void tick;
@@ -25,7 +26,15 @@
   const ours = $derived(!!term && results.term === term);
   const count = $derived(ours ? results.count : 0);
 
+  function replaceAll() {
+    const n = count;
+    editor?.commands.replaceAll(replaceText);
+    // After the step has landed: a recorded one is replayed a microtask later.
+    queueMicrotask(() => { if (editor) replaced = { n, left: getSearchState(editor.state).count }; });
+  }
+
   function apply() {
+    replaced = null;
     editor?.commands.setSearch({ term, matchCase, wholeWord, useRegex });
     if (term) onSearch();
   }
@@ -33,6 +42,7 @@
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
+      replaced = null;
       if (!ours) apply();
       if (e.shiftKey) editor?.commands.findPrevious(); else editor?.commands.findNext();
     } else if (e.key === 'Escape' && term) {
@@ -57,7 +67,7 @@
     <input type="search" bind:value={term} oninput={apply} onkeydown={keydown} placeholder={t().navigator.searchDocument}
       aria-label={t().navigator.searchDocument} spellcheck="false" autocomplete="off" />
     {#if term}
-      <span class="count" aria-live="polite">{count ? (results.current >= 0 ? `${results.current + 1}/${count}` : count) : t().findReplace.noResults}</span>
+      <span class="count" aria-live="polite">{replaced && replaced.left === count ? t().findReplace.replaced(replaced.n) : count ? (results.current >= 0 ? `${results.current + 1}/${count}` : count) : t().findReplace.noResults}</span>
     {/if}
   </div>
   {#if showReplace}
@@ -72,7 +82,7 @@
       <button class="opt" class:on={useRegex} aria-pressed={useRegex} title={t().findReplace.regex} onclick={toggle(() => (useRegex = !useRegex))} dir="ltr">.*</button>
       <span class="gap"></span>
       <button class="text" disabled={!count} title={t().findReplace.replaceCurrent} onclick={() => editor?.commands.replaceCurrent(replaceText)}>{t().findReplace.replace}</button>
-      <button class="text" disabled={!count} title={t().findReplace.replaceAllTitle} onclick={() => editor?.commands.replaceAll(replaceText)}>{t().findReplace.all}</button>
+      <button class="text" disabled={!count} title={t().findReplace.replaceAllTitle} onclick={replaceAll}>{t().findReplace.all}</button>
     </div>
   {/if}
 </div>

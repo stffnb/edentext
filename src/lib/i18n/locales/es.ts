@@ -1722,6 +1722,7 @@ const es: Messages = {
     toggleReplace: 'Mostrar u ocultar el reemplazo',
     findPlaceholder: 'Buscar',
     noResults: 'Sin resultados',
+    replaced: (n: number) => n === 1 ? '1 reemplazo' : `${n} reemplazos`,
     matchCase: 'Distinguir mayúsculas',
     wholeWord: 'Palabra completa',
     regex: 'Expresión regular ($1…$9 en el reemplazo)',

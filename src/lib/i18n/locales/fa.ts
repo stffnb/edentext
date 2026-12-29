@@ -1731,6 +1731,7 @@ const fa: Messages = {
     toggleReplace: 'نمایش یا پنهان کردن جایگزینی',
     findPlaceholder: 'جستجو',
     noResults: 'نتیجه‌ای یافت نشد',
+    replaced: (n: number) => `${n} مورد جایگزین شد`,
     matchCase: 'تطبیق بزرگی و کوچکی حروف',
     wholeWord: 'کل واژه',
     regex: 'عبارت باقاعده ($1…$9 در متن جایگزین)',

@@ -1736,6 +1736,7 @@ const uk: Messages = {
     toggleReplace: 'Перемкнути заміну',
     findPlaceholder: 'Знайти',
     noResults: 'Збігів немає',
+    replaced: (n: number) => `${n} ${plural(n, 'заміна', 'заміни', 'замін')}`,
     matchCase: 'Враховувати регістр',
     wholeWord: 'Лише ціле слово',
     regex: 'Регулярний вираз ($1…$9 у заміні)',

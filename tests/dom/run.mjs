@@ -30,6 +30,7 @@ import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
 import { listStartUi } from './listStartUi.mjs';
+import { mailMergeUi } from './mailMergeUi.mjs';
 import { tableCaret, tableDialogs } from './tableCaret.mjs';
 import { chromeFocus, controlTyping } from './typingGoesOn.mjs';
 import { quickAccess } from './quickAccess.mjs';
@@ -4633,6 +4634,8 @@ try {
     await fullStorageUi(page, check).catch((err) => check(false, `full storage threw: ${err.message ?? err}`));
     // The Character dialog's Font features tab on the bundled fonts (fontFeaturesUi.mjs).
     await fontFeaturesUi(page, check, storeDoc).catch((err) => check(false, `font features threw: ${err.message ?? err}`));
+    // The mail merge's preview by hand, Replace All's count (mailMergeUi.mjs).
+    await mailMergeUi(page, check, MOD).catch((err) => check(false, `mail merge threw: ${err.message ?? err}`));
     // A list style starting at 3, a list restarted at 1 on it (listStartUi.mjs); last, as it clears the storage.
     await listStartUi(page, check).catch((err) => check(false, `list start threw: ${err.message ?? err}`));
     // Numbered headings in text boxes, on the page and in both PDFs (boxHeadings.mjs); clears the storage too.
