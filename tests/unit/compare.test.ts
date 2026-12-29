@@ -10,6 +10,10 @@ import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
 import { settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import type { HfDoc } from '../../src/lib/storage/headerFooter';
 import { revisions } from '../../src/lib/editor/extensions/trackChanges';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
 import { genDoc, int, mulberry32, pick, type Rng } from '../fuzzDoc';
 
 const LIST = '<ul><li><p>one</p></li><li><p>two</p></li></ul><p>tail</p>';
@@ -97,6 +101,28 @@ describe('comparing two documents', () => {
     expect([bold(compared), centred(compared)]).toEqual([true, false]);
     compared.commands.rejectRevisions(true);
     expect([bold(compared), centred(compared)]).toEqual([false, true]);
+  });
+
+  it('finds no change in the file a document was just saved to: headings from the gallery, dates', async () => {
+    const date = (fixed: boolean, format = 'mdy_long') => ({ type: 'dateTimeField', attrs: { kind: 'date', format, fixed, value: '2026-12-29T21:17:10' } });
+    const text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) });
+    const doc = { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1, styleName: 'Heading 1' }, content: [text('Minutes')] },
+      { type: 'paragraph', content: [text('Date: '), date(true), text(' in '), text('room 4', 'bold')] },
+      { type: 'paragraph', content: [text('Printed '), date(false)] },
+    ] };
+    for (const file of [importDocx(await buildDocx(doc as never)), importOdt(await buildOdt(doc as never))]) {
+      const e = open('<p></p>');
+      e.commands.setContent(doc);
+      const { tr } = e.state, other = settledDoc(e.schema.nodeFromJSON(file.content), true);
+      expect(recordDifferences(tr, other, 'Ann', false), JSON.stringify(tr.doc.toJSON())).toBe(false);
+      // An edit behind the date is that edit alone.
+      e.commands.insertContentAt(e.state.doc.child(0).nodeSize + e.state.doc.child(1).nodeSize - 1, ' or 5');
+      const { tr: edited } = e.state;
+      recordDifferences(edited, other, 'Ann', false);
+      e.view.dispatch(edited);
+      expect(revisions(e.state.doc).map((r) => `${r.kind}:${r.text}`)).toEqual(['insertion: or 5']);
+    }
   });
 
   it('compares the notes\' text, paired in order, whatever the files number them', () => {

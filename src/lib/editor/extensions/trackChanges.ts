@@ -14,6 +14,7 @@ import { authorColor, authorColors } from '../authorColors';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
 import { floats } from './listMarker';
+import { headingStyleName } from '../../styles/styleSheet';
 import { redrawDoubles } from './softKeyboard';
 
 // Recorded revisions, as both word processors keep them: an insertion is text marked as
@@ -231,8 +232,10 @@ function inBareItem(doc: PMNode, pos: number): boolean {
 const set = (v: unknown) => (v == null || v === false ? '' : JSON.stringify(v));
 export const sameLevel = (a: ListLevel, b: ListLevel) => a.type === b.type && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => set(a.attrs[k]) === set(b.attrs[k]));
 const sameLists = (a: ListLevel[] | undefined, b: ListLevel[]) => !a || (a.length === b.length && a.every((l, i) => sameLevel(l, b[i])));
+// A heading saying it wears its level's own style wears the same as one that names none.
+const formatAttr = (f: BlockFormat, k: string) => (k === 'styleName' && f.type === 'heading' ? f.attrs[k] || headingStyleName(Number(f.attrs.level) || 1) : f.attrs[k]);
 export const sameBlockFormat = (a: BlockFormat, b: BlockFormat) => a.type === b.type
-  && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => JSON.stringify(a.attrs[k]) === JSON.stringify(b.attrs[k]));
+  && Object.keys({ ...a.attrs, ...b.attrs }).every((k) => JSON.stringify(formatAttr(a, k)) === JSON.stringify(formatAttr(b, k)));
 
 // A file numbers each run and paragraph mark of one edit on its own: touching stretches
 // by one author at one moment are one change, as both word processors show them.

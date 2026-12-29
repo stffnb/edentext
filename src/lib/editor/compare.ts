@@ -5,6 +5,7 @@ import { EditorState, type Transaction } from '@tiptap/pm/state';
 import type { HfDoc } from '../storage/headerFooter';
 import { StateStep } from './extensions/stateHistory';
 import { blockFormat, claimRevisions, RECORDING, sameBlockFormat, settledDoc, tableRestyled, trackedFormat, trackedReplace, trackedTableFormat, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
+import { dateTimeFieldText, type DateTimeFieldAttrs } from './extensions/dateTimeField';
 import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 
 // Compare and merge: what separates this document from another, as recorded changes in this
@@ -47,8 +48,55 @@ const DERIVED: Record<string, string[]> = { sequenceField: ['number', 'chapter']
 function atomKey(node: PMNode): Record<string, unknown> {
   // A note anchor is its kind: each file numbers its notes its own way.
   if (node.type.name === 'noteRef') return { kind: node.attrs.kind };
+  // A date is what it shows; one kept up to date is its picture, whatever moment it holds.
+  if (node.type.name === 'dateTimeField') return node.attrs.fixed ? { text: shownDate(node) } : { kind: node.attrs.kind, format: node.attrs.format };
   const derived = DERIVED[node.type.name];
   return derived ? Object.fromEntries(Object.entries(node.attrs).filter(([k]) => !derived.includes(k))) : node.attrs;
+}
+
+const shownDate = (node: PMNode) => dateTimeFieldText(node.attrs as DateTimeFieldAttrs);
+
+// A .docx has no field for a date that stands still and keeps its text: where `other` reads
+// just that behind the same start of a paragraph, it gets the field of `doc`.
+function withFixedDates(doc: PMNode, other: PMNode): PMNode {
+  const dates = new Map<string, PMNode>();
+  const eachDate = (d: PMNode, see: (block: PMNode, pos: number, before: string) => void) => d.descendants((block, pos) => {
+    if (block.isTextblock) see(block, pos + 1, `${block.type.name}:`);
+    return true;
+  });
+  eachDate(doc, (block, _pos, start) => {
+    let before = start;
+    block.forEach((child) => {
+      if (struck(child)) return;
+      const date = child.type.name === 'dateTimeField' && child.attrs.fixed ? shownDate(child) : null;
+      if (date) dates.set(`${before}\0${date}`, child);
+      before += date ?? child.text ?? '\0';
+    });
+  });
+  if (!dates.size) return other;
+  const found: { from: number; to: number; field: PMNode }[] = [];
+  eachDate(other, (block, pos, start) => {
+    let shown = start;
+    const at: number[] = [];
+    block.forEach((child, offset) => {
+      const text = child.text ?? '\0';
+      for (let k = 0; k < text.length; k++) at[shown.length + k] = pos + offset + k;
+      shown += text;
+    });
+    at[shown.length] = pos + block.content.size;
+    for (const [key, field] of dates) {
+      const plain = key.replace(/\0(?=[^\0]*$)/, '');
+      const from = plain.length - shownDate(field).length;
+      if (shown.startsWith(plain)) found.push({ from: at[from], to: at[plain.length], field });
+    }
+  });
+  if (!found.length) return other;
+  const { tr } = EditorState.create({ doc: other });
+  for (const { from, to, field } of found.sort((a, b) => b.from - a.from)) {
+    const marks = tr.doc.resolve(from + 1).marks();
+    tr.replaceWith(from, to, field.type.create(field.attrs, null, marks));
+  }
+  return tr.doc;
 }
 
 // A textblock's words, spaces and atoms; `start` is the position of its content.
@@ -241,6 +289,7 @@ const WORKING = '\0compare';
  */
 export function recordDifferences(tr: Transaction, other: PMNode, author: string, theirs: boolean): boolean {
   const hunks: Hunk[] = [], same: Pair[] = [];
+  other = withFixedDates(tr.doc, other);
   diffChildren(tr.doc, 0, other, hunks, same);
   diffNotes(tr.doc, other, hunks, same);
   const formats = same.filter((p) => p.edited || restyled(p));
