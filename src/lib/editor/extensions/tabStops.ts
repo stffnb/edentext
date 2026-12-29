@@ -10,7 +10,8 @@ import { PX_PER_CM } from '../../storage/pageMargins';
 import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
-import { blockStyleOf } from './paragraphStyle';
+import { blockStyleOf, currentSheet } from './paragraphStyle';
+import { DEFAULT_STYLE, headingStyleName, resolveStyle } from '../../styles/styleSheet';
 import { levelTabsCm } from '../../utils/docxLevel';
 import { drawnLabelAlign, numberingLevel, outlineLevelAt } from '../../styles/outlineNumbering';
 import { styleSheet } from '../../styles/sheet.svelte';
@@ -219,7 +220,30 @@ function tabPenCm(view: EditorView, tabPos: number, origin: Origin, scale: numbe
   const left = carried
     ? (el as HTMLElement).getBoundingClientRect().left - carried * scale
     : coordsAt(view, tabPos, -1).left;
-  return cmFrom(origin, left, scale);
+  return cmFrom(origin, left, scale) - alignShiftCm(view, tabPos, scale);
+}
+
+// How far centring or right-aligning has moved the tab's line. Word sets a line on its stops
+// from the start edge and moves it afterwards, so the pen is read without it.
+function alignShiftCm(view: EditorView, tabPos: number, scale: number): number {
+  const block = view.domAtPos(tabPos, 1).node.parentElement?.closest<HTMLElement>(BLOCKS);
+  const cs = block ? getComputedStyle(block) : null;
+  if (!block || !cs || !/center|right|end/.test(cs.textAlign) || block.querySelector('img, .textbox-node')) return 0;
+  const at = coordsAt(view, tabPos, -1), range = document.createRange();
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  let left = Infinity, first: DOMRect | null = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    range.selectNodeContents(n);
+    const own = n.parentElement!.style, gap = own.tabSize === '0' ? parseFloat(own.marginLeft) || 0 : 0;
+    for (const rect of range.getClientRects()) {
+      first ??= rect;
+      if (onOneLine(rect, at)) left = Math.min(left, rect.left - gap * scale);
+    }
+  }
+  if (!first || left === Infinity) return 0;
+  const indent = onOneLine(first, at) ? parseFloat(cs.textIndent) || 0 : 0;
+  const edge = block.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) + indent) * scale;
+  return Math.max(0, left - edge) / scale / PX_PER_CM;
 }
 
 // The same pen in a right-to-left block: the right edge of the tab's margin box, read off
@@ -753,7 +777,7 @@ function wrapZoneTabs(para: HTMLElement): HTMLElement[] {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     // hasAttribute, not dataset: the marker's value is '', which reads as falsy — and a
     // tab wrapped again on every pass nests a span per pass, each with its own advance.
-    if ((n.textContent ?? '').includes('\t') && !n.parentElement?.hasAttribute('data-zone-tab')) found.push(n as Text);
+    if ((n.textContent ?? '').includes('\t') && !n.parentElement?.hasAttribute('data-zone-tab') && n.parentElement?.closest(BLOCKS) === para) found.push(n as Text);
   }
   for (const text of found) {
     let node: Text | null = text;
@@ -768,13 +792,13 @@ function wrapZoneTabs(para: HTMLElement): HTMLElement[] {
       span.append(tab);
     }
   }
-  return Array.from(para.querySelectorAll<HTMLElement>('span[data-zone-tab]'));
+  return Array.from(para.querySelectorAll<HTMLElement>('span[data-zone-tab]')).filter((t) => t.closest(BLOCKS) === para);
 }
 
 // The text a tab aligns: up to the next tab, a manual break or the paragraph's end.
 function textsBehind(tab: HTMLElement): Text[] {
   const out: Text[] = [];
-  const walker = document.createTreeWalker(tab.closest('[data-tab-stops]')!, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const walker = document.createTreeWalker(tab.closest(BLOCKS)!, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   walker.currentNode = tab.lastChild ?? tab;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n instanceof HTMLElement ? n.tagName === 'BR' || n.hasAttribute('data-zone-tab') : false) break;
@@ -787,7 +811,7 @@ function textsBehind(tab: HTMLElement): Text[] {
 function separatorRect(texts: Text[]): DOMRect | null {
   for (const text of texts) {
     const at = text.data.search(/[.,]/);
-    if (at < 0 || text.parentElement?.closest('[contenteditable="false"], [data-tab-stops]')?.matches('[contenteditable="false"]')) continue;
+    if (at < 0 || text.parentElement?.closest(`[contenteditable="false"], ${BLOCKS}`)?.matches('[contenteditable="false"]')) continue;
     const range = document.createRange();
     range.setStart(text, at);
     range.setEnd(text, at + 1);
@@ -813,8 +837,17 @@ function shiftBehind(tab: HTMLElement, px: number): void {
 
 type ZoneJob = {
   para: HTMLElement; tabs: HTMLElement[]; wrapping: string; align: string;
-  scale: number; origin: Origin; stops: TabStop[]; lineEnd: number;
+  scale: number; origin: Origin; stops: TabStop[]; lineEnd: number; grid: number;
 };
+
+// A zone paragraph's own stops, else its style's, and the one a hanging indent implies (stopsOf).
+function zoneStops(para: HTMLElement, cs: CSSStyleDeclaration, indentCm: number): TabStop[] {
+  const level = /^H(\d+)$/.exec(para.tagName)?.[1];
+  const style = para.getAttribute('data-style') || (level ? headingStyleName(Number(level)) : DEFAULT_STYLE);
+  const stops = parseTabStops(para.getAttribute('data-tab-stops') || resolveStyle(currentSheet(), style).para.tabStops);
+  if (parseFloat(cs.textIndent) < 0) stops.push({ pos: indentCm, align: 'left' });
+  return stops.sort((a, b) => a.pos - b.pos);
+}
 
 // An inactive header/footer zone is a cloned DOM no ProseMirror plugin reaches,
 // so its tabs are measured straight on the DOM — same rule, from the start edge on, each
@@ -822,8 +855,7 @@ type ZoneJob = {
 export function layOutZoneTabs(zones: HTMLElement[]): void {
   const jobs: ZoneJob[] = [];
   for (const el of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('[data-zone-over]')))) el.style.left = '';
-  const paras = zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('[data-tab-stops]')))
-    .filter((para) => parseTabStops(para.getAttribute('data-tab-stops')).length);
+  const paras = zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>(BLOCKS))).filter((para) => para.textContent?.includes('\t'));
   // Every direction read before the first write: read per paragraph, each one restyles
   // what the paragraph before it changed.
   const dirs = paras.map(isRtl);
@@ -845,31 +877,38 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     // left over (probed — a right-aligned head with two stops starts at the left edge).
     const align = para.style.textAlign;
     para.style.textAlign = rtl ? 'right' : 'left';
-    jobs.push({ para, tabs, wrapping, align, scale: 1, origin: { x: 0, rtl }, stops: [], lineEnd: NaN });
+    jobs.push({ para, tabs, wrapping, align, scale: 1, origin: { x: 0, rtl }, stops: [], lineEnd: NaN, grid: 0 });
   });
   for (const job of jobs) {
-    const { para } = job;
+    const { para } = job, rtl = job.origin.rtl;
+    const root = para.closest<HTMLElement>('.tiptap') ?? para.parentElement!;
     const rect = para.getBoundingClientRect();
     job.scale = para.offsetWidth ? rect.width / para.offsetWidth : 1;
     const cs = getComputedStyle(para);
-    const padLeft = parseFloat(cs.paddingLeft || '0');
+    // From the text margin, as in the opened zone, not from the paragraph's own indent.
+    job.origin = sectionOrigin(root, para, holderOrigin(root, rtl, job.scale), job.scale);
+    const pad = (side: 'Left' | 'Right') => (parseFloat(cs[`padding${side}`]) || 0) * job.scale;
+    const start = cmFrom(job.origin, rtl ? rect.right - pad('Right') : rect.left + pad('Left'), job.scale);
     // The line's own width, not clientWidth: that is rounded up to whole px, and half a pixel
     // is enough to wrap the run a right-aligned stop puts at the end. One px of slack, since
     // a run ending exactly on the boundary wraps and a pixel short of it shows on nothing.
-    const lineCm = (rect.width / (job.scale || 1) - padLeft - parseFloat(cs.paddingRight || '0') - 1) / PX_PER_CM;
-    const own = parseTabStops(para.getAttribute('data-tab-stops')), clamped = clampStops(own, lineCm);
-    job.lineEnd = lineCm;
-    // As in the opened zone: a Word document's stop past the line end holds.
-    job.stops = !job.origin.rtl && para.closest('[data-spacing-model="max"]') ? own.map((s, i) => (s.pos > lineCm + 0.03 ? s : clamped[i])) : clamped;
-    job.origin.x = job.origin.rtl ? rect.right - parseFloat(cs.paddingRight || '0') * job.scale : rect.left + padLeft * job.scale;
+    job.lineEnd = cmFrom(job.origin, rtl ? rect.left + pad('Left') : rect.right - pad('Right'), job.scale) - 1 / PX_PER_CM;
+    const own = zoneStops(para, cs, start), clamped = clampStops(own, job.lineEnd);
+    // As in the opened zone: a Word document's stop past the line end holds, and its default
+    // stops are counted here, not by the browser (gridShift, passedStopCm).
+    const word = !!para.closest('[data-spacing-model="max"]');
+    job.stops = !rtl && word ? own.map((s, i) => (s.pos > job.lineEnd + 0.03 ? s : clamped[i])) : clamped;
+    job.grid = word ? (parseFloat(cs.tabSize) || 0) / PX_PER_CM : 0;
   }
   for (let i = 0; jobs.some((j) => i < j.tabs.length); i++) {
-    const round: ZoneAdvance[] = [];
+    const round: ZoneAdvance[] = [], plain: HTMLElement[] = [];
     for (const job of jobs) {
       if (i >= job.tabs.length || !job.scale) continue;
       const advance = zoneTabAdvance(job, i);
       if (advance) round.push(advance);
+      else plain.push(job.tabs[i]);
     }
+    for (const tab of plain) tab.style.tabSize = ''; // the browser's own grid
     for (const { tab, width, over, leader, rtl } of round) {
       tab.style[advanceSide(rtl)] = `${Math.round((width - over) * 100) / 100}px`;
       if (over) {
@@ -895,10 +934,12 @@ type ZoneAdvance = { tab: HTMLElement; width: number; over: number; leader: Retu
 // One tab's advance to its stop, read off the layout of the moment (the tabs before it
 // already carry theirs); null where no stop is left on the line.
 function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
-  const { para, tabs, stops, scale, origin, lineEnd } = job;
+  const { para, tabs, stops, scale, origin, lineEnd, grid } = job;
   const tab = tabs[i];
   const xCm = cmFrom(origin, origin.rtl ? rtlTabBox(tab).right : tab.getBoundingClientRect().left, scale);
-  const stop = stops.find((s) => s.pos > xCm + 0.01);
+  const behindTab = i > 0 && tab.previousSibling === tabs[i - 1];
+  const next = grid > 0 ? nextStopCm(xCm + (behindTab ? 0.01 : 0.001), [], grid) : NaN;
+  const stop: TabStop | null = stops.find((s) => s.pos > xCm + 0.01) ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
   if (!stop) return null;
   const glyph = tabGlyphPx(tab, scale, origin.rtl);
   let width = (stop.pos - xCm) * PX_PER_CM - glyph, over = 0;
