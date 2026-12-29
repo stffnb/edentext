@@ -69,7 +69,7 @@
 </script>
 
 <div class="dt-picker" use:popover={() => (open = false)}>
-  <button class="dt-trigger" onclick={openPicker} title={t().dateTime.insert} aria-pressed={open} aria-label={t().dateTime.insert}>
+  <button class="dt-trigger" onclick={openPicker} title={t().dateTime.insert} aria-haspopup="dialog" aria-expanded={open} aria-label={t().dateTime.insert}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <rect x="1.75" y="2.75" width="12.5" height="11.5" rx="1.5" stroke="currentColor" />
       <path d="M1.75 5.5h12.5M4.5 1.5v2.5M11.5 1.5v2.5" stroke="currentColor" stroke-linecap="round" />
@@ -127,7 +127,7 @@
     border-color: var(--color-primary);
   }
 
-  .dt-trigger[aria-pressed='true'] {
+  .dt-trigger[aria-expanded='true'] {
     background: var(--color-primary);
     color: white;
   }

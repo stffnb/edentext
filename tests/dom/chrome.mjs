@@ -422,10 +422,20 @@ export function install(page) {
         if (!document.querySelector(`[data-sweep="${i}"]`)?.isConnected) await S.mark(tab);
         const el = document.querySelector(`[data-sweep="${i}"]`);
         if (!usable(el) || SKIP.has(el.dataset.cmd ?? '') || el.type === 'file') return { skip: true };
-        // Focused first, as a click in Chromium does, so a window closing hands the keys on.
-        const act = async () => { el.focus(); if (!field(el)) el.click(); };
+        // Pressed as the mouse does: focused first, as in Chromium, unless the control keeps
+        // that off, and with a click that counts.
+        const act = async () => {
+          if (field(el)) return el.focus();
+          el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+          if (el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 }))) el.focus();
+          el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+          const kept = () => document.activeElement === el && el.getAttribute('aria-expanded') !== 'true' && !S.overlays().length;
+          for (let i = 0; i < 20 && kept(); i++) await new Promise((r) => setTimeout(r, i));
+          act.kept = kept();
+        };
         act.el = el;
-        return S.run(label(el), ctx, tab, act);
+        const r = await S.run(label(el), ctx, tab, act);
+        return act.kept ? { ...r, fault: [r.fault, 'the click leaves the keys on the button'].filter(Boolean).join('; ') } : r;
       },
       // An entry of the menu floating control i opens: n < 0 counts them. A field is given
       // another value (a number one more, the next choice), which must reach the document.

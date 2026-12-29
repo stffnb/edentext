@@ -164,7 +164,7 @@
     class:active={open}
     title={t().borders.title}
     aria-label={t().borders.title}
-    aria-expanded={open}
+    aria-haspopup="dialog" aria-expanded={open}
     onclick={() => (open = !open)}
   >
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">

@@ -55,7 +55,7 @@
         </button>
       {/each}
     </div>
-    <button class="tsp-more" class:active={open} title={t().table.tableStyle} aria-label={t().table.tableStyle} aria-expanded={open} onclick={() => (open = !open)}>
+    <button class="tsp-more" class:active={open} title={t().table.tableStyle} aria-label={t().table.tableStyle} aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = !open)}>
       <Icon name="chevronDown" size={10} />
     </button>
   {:else}
@@ -64,7 +64,7 @@
       class:active={open}
       title={t().table.tableStyle}
       aria-label={t().table.tableStyle}
-      aria-expanded={open}
+      aria-haspopup="dialog" aria-expanded={open}
       onclick={() => (open = !open)}
     >
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">

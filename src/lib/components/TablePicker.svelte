@@ -97,7 +97,7 @@
 </script>
 
 <div class="table-picker" use:popover={() => (open = false)}>
-  <button class="table-trigger" onclick={openPicker} title={t().table.insertTable} aria-pressed={open}>
+  <button class="table-trigger" onclick={openPicker} title={t().table.insertTable} aria-haspopup="dialog" aria-expanded={open}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path class="tint-w tint-blue" d="M1.5 5.5V2.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v3z"/>
       <rect x="1.5" y="1.5" width="13" height="13" rx="1" stroke="currentColor" stroke-width="1.5"/>
@@ -236,7 +236,7 @@
     border-color: var(--color-primary);
   }
 
-  .table-trigger[aria-pressed='true'] {
+  .table-trigger[aria-expanded='true'] {
     background: var(--color-primary);
     color: white;
   }

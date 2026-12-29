@@ -524,7 +524,6 @@
         data-tab={id}
         class:active={tab === id}
         class:contextual={(CONTEXTUAL as readonly string[]).includes(id)}
-        onmousedown={(e) => e.preventDefault()}
         onclick={() => { tab = id; collapsed = false; }}
       >
         {t().ribbon.tabs[id]}

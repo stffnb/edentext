@@ -58,7 +58,7 @@
     class:active={open}
     title={t().toolbarExpanded.paragraphBorders}
     aria-label={t().toolbarExpanded.paragraphBorders}
-    aria-expanded={open}
+    aria-haspopup="dialog" aria-expanded={open}
     onclick={() => (open = !open)}
   >
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">

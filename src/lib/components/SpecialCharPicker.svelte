@@ -50,7 +50,7 @@
 </script>
 
 <div class="char-picker" use:popover={() => (open = false)}>
-  <button class="char-trigger" onclick={openPicker} title={t().special.insertChar} aria-pressed={open}>
+  <button class="char-trigger" onclick={openPicker} title={t().special.insertChar} aria-haspopup="dialog" aria-expanded={open}>
     <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <text x="8" y="12.5" font-size="14" font-weight="700" font-family="var(--font-serif, serif)" fill="currentColor" text-anchor="middle">Ω</text>
     </svg>
@@ -88,7 +88,7 @@
     border-color: var(--color-primary);
   }
 
-  .char-trigger[aria-pressed='true'] {
+  .char-trigger[aria-expanded='true'] {
     background: var(--color-primary);
     color: white;
   }

@@ -796,15 +796,26 @@
   // A dialog closed without placing the caret (Escape, Cancel) hands the keys back to the
   // text, not to the button that opened it; a field that opened it keeps them. So does an
   // Escape or a click that closed a menu, a pane or a box and left nothing focused.
+  // A mouse click on the ribbon or the status bar hands them back too, unless a menu is open
+  // or a field has them; Tab, Enter and Space leave the focus on their button.
+  const CHROME = '.chrome-top, .toolbar-region, .statusbar';
+  const TYPED_IN = 'input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea, select, [contenteditable="true"]';
   onMount(() => {
     const back = (onlyUnfocused: boolean) => setTimeout(() => {
       if (document.querySelector('dialog[open]')) return;
       const active = document.activeElement;
       // A field in a window just hidden keeps the focus until the next frame: no keys there.
       const gone = !active || active === document.body || !active.getClientRects().length;
-      if (!gone && (onlyUnfocused || active.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      if (!gone && (onlyUnfocused || active.closest(TYPED_IN))) return;
       const view = (activeEditor as Editor | null)?.view;
       if (view && !view.isDestroyed) focusInPlace(view);
+    });
+    const backFromChrome = () => setTimeout(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && (!active.closest(CHROME) || active.matches(TYPED_IN))) return;
+      // `:is` takes a selector the browser does not know.
+      const open = [...document.querySelectorAll(CHROME)].some((el) => el.querySelector(':is([aria-haspopup][aria-expanded="true"], :popover-open)'));
+      if (!open) back(false);
     });
     // The focus a closing dialog gives back itself: WebKit scrolls to the caret after it.
     // A caret or text changed since then is the command's, and so is its scroll.
@@ -820,17 +831,37 @@
       returned = null;
       back(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') back(true); };
+    // The last press: its kind (not every engine's click says it) and its element (a slider may
+    // be let go of elsewhere).
+    let pointer = '';
+    let pressed: Element | null = null;
+    const onPointer = (e: PointerEvent) => { pointer = e.pointerType; pressed = e.target as Element; };
+    // Whether the mouse, and no key since, brought the focus into the chrome: Escape from the
+    // menu it opened then leads to the text, not to the menu's button.
+    let byMouse = false;
+    const onKey = (e: KeyboardEvent) => {
+      // Enter in the command search or the name box leaves the box.
+      if (e.key === 'Enter' && pointer !== 'touch' && (e.target as Element).closest?.(CHROME)) back(true);
+      if (e.key !== 'Escape') { byMouse = false; return; }
+      back(true);
+      if (byMouse) backFromChrome();
+    };
     // A tap leaves the on-screen keyboard down.
     const onClick = (e: MouseEvent) => {
+      if (pointer === 'touch') return;
       const el = e.target as Element;
-      if ((e as PointerEvent).pointerType !== 'touch') setTimeout(() => { if (!el.getClientRects().length) back(true); });
+      // A click a key or a script makes has no count.
+      byMouse = e.detail > 0 && pointer === 'mouse' && !!pressed?.closest(CHROME);
+      if (byMouse) backFromChrome();
+      setTimeout(() => { if (!el.getClientRects().length) back(true); });
     };
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('close', onClose, true);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer, true);
     window.addEventListener('click', onClick, true);
     return () => {
+      window.removeEventListener('pointerdown', onPointer, true);
       window.removeEventListener('click', onClick, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('close', onClose, true);
