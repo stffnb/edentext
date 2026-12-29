@@ -18,8 +18,9 @@ A layer is anything Back closes, kept in the order it opened:
   context menus, modeless windows (Link, Bookmark, Cross-reference). **A new menu or window with an
   `open` state of its own needs this line.** A docked pane needs only its place in `dockedPanes`.
 
-Focus mode, cropping, a frame's selection and the drawing modes are none: they are ways of working,
-not something lying over the page.
+- **Modes with an end of their own**: focus mode, cropping a picture, drawing a shape or a table.
+
+A frame's selection is none.
 
 ## History entries
 

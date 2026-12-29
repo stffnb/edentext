@@ -3,7 +3,9 @@
 // Drawing a shape on the page (Insert ▸ Shapes): the next drag over the page sets the
 // shape's corner and size, a click puts one of the default size there. The shape stands
 // in front of the text, anchored to the paragraph under the drag's start.
+
 import type { Editor } from '@tiptap/core';
+import { backLayer } from '../utils/backButton.svelte';
 import { isLineKind, type ShapeKind } from '../utils/shapes';
 import { t } from '../i18n/i18n.svelte';
 
@@ -54,6 +56,7 @@ export function startShapeDraw(editor: Editor, kind: ShapeKind): void {
   };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } };
   const finish = () => {
+    closed();
     window.removeEventListener('mousedown', down, true);
     window.removeEventListener('mousemove', move, true);
     window.removeEventListener('mouseup', up, true);
@@ -63,6 +66,7 @@ export function startShapeDraw(editor: Editor, kind: ShapeKind): void {
     doc.documentElement.classList.remove('shape-drawing');
     stop = null;
   };
+  const closed = backLayer(finish);
   // Armed after the click that started it, which is still on its way up.
   setTimeout(() => {
     if (stop !== finish) return;

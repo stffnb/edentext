@@ -46,7 +46,7 @@
   import { RECORDING, UNRECORDED, settledDoc } from './lib/editor/extensions/trackChanges';
   import { getColumnsFlowDebug } from './lib/editor/extensions/columnsFlow';
   import { getTextBoxDebug, withRenderedBoxHeights } from './lib/editor/extensions/textBox';
-  import { withFloatOffsets } from './lib/editor/extensions/image';
+  import { isCropping, withFloatOffsets } from './lib/editor/extensions/image';
   import { getTableCellDebug } from './lib/editor/extensions/tableCellAlign';
   import { getFrameDebug, renumberCaptions } from './lib/editor/extensions/caption';
   import { getColorDebug } from './lib/utils/colorDebug';
@@ -2177,6 +2177,9 @@
   const paneCovers = $derived(panesCover() && (draftInPane || dockedPanes.some(([open]) => open())));
   // Header and footer editing first, so a menu opened in it is closed before it.
   backCloses(() => !!hfActive, () => (hfActive = null));
+  backCloses(() => focusMode, () => (focusMode = false));
+  const cropper = $derived(tick >= 0 && activeEditor ? activeEditor as Editor : null);
+  backCloses(() => !!cropper && isCropping(cropper.state), () => cropper?.commands.toggleCropMode());
   backCloses(() => findOpen, closeFind);
   backCloses(() => paneCovers, closeCoverPanes);
   backCloses(() => openMenu() !== null, closeMenu);

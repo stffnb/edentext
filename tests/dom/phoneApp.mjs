@@ -157,6 +157,24 @@ async function goesBack(browser, port, check, pageErrors) {
     await page.evaluate((u) => history.replaceState(history.state, '', u), url);
 
     await file();
+    // Modes that end by Escape end by Back too.
+    const modes = {
+      'focus mode': ['.focus-exit', () => document.querySelector('.ribbon [data-cmd="focusMode"]').click()],
+      cropping: ['.image-cropping', () => { const { editor } = document.querySelector('.tiptap-host .tiptap'); editor.commands.setContent(`<p>x</p><img src="${document.createElement('canvas').toDataURL()}">`); let at = 0; editor.state.doc.descendants((n, p) => { if (n.type.name === 'image') at = p; }); editor.chain().setNodeSelection(at).toggleCropMode().run(); }],
+      'drawing a table': ['.shape-draw-hint', () => document.querySelector('[data-cmd="drawTable"]').click()],
+      'drawing a shape': ['.shape-draw-hint', () => document.querySelector('.shape-tile').click()],
+    };
+    for (const [what, [sel, start]] of Object.entries(modes)) {
+      if (what === 'focus mode') await page.locator('.ribbon-tab', { hasText: /^View$/ }).first().tap();
+      if (what.startsWith('drawing')) { await page.locator('.ribbon-tab', { hasText: /^Insert$/ }).first().tap(); await page.locator(what.endsWith('table') ? '.ribbon [data-cmd="table"] button' : '.ribbon .shape-btn').first().tap(); await wait(400); }
+      await page.evaluate(start);
+      await wait(400);
+      const on = await has(sel);
+      await back();
+      check(on === 1 && !(await has(sel)) && page.url() === url, `phone back: ${what} (${on}, ${page.url()})`);
+      await home(what);
+    }
+
     await page.reload({ waitUntil: 'load' });
     await ready(page);
     await wait(800);

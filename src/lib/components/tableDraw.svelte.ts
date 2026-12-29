@@ -4,6 +4,8 @@
 // rectangle on the page into a one-cell table of that size, and a line drawn inside a
 // table splits the cell under it there; the eraser merges the two cells either side of
 // the line clicked. The mode stays on until Esc, a click off the page or the button again.
+
+import { backLayer } from '../utils/backButton.svelte';
 import type { Editor } from '@tiptap/core';
 import { CellSelection } from '@tiptap/pm/tables';
 import { TextSelection } from '@tiptap/pm/state';
@@ -96,6 +98,7 @@ function start(editor: Editor, kind: TableDrawMode): void {
   };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); } };
   const finish = () => {
+    closed();
     window.removeEventListener('mousedown', down, true);
     window.removeEventListener('mousemove', move, true);
     window.removeEventListener('mouseup', up, true);
@@ -106,6 +109,7 @@ function start(editor: Editor, kind: TableDrawMode): void {
     stop = null;
     mode = null;
   };
+  const closed = backLayer(finish);
   // Armed after the click that started it, which is still on its way up.
   setTimeout(() => {
     if (stop !== finish) return;
