@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { boundedLength } from '../../import/importLimits';
 import { refusesEdit } from '../../collab/reading.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { featureOn } from '../../features';
@@ -77,10 +78,16 @@ export function parsePx(value: string | null): number | null {
   return Number.isFinite(n) ? Math.round(n) : null;
 }
 
-function parseCm(value: string | null): number | null {
+/** A width or height within what a file can hold. */
+export function parseSidePx(value: string | null): number | null {
+  const n = parsePx(value);
+  return n === null ? null : Math.round(boundedLength(n, 96 / 2.54));
+}
+
+export function parseCm(value: string | null): number | null {
   if (!value) return null;
   const n = parseFloat(value);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) ? boundedLength(n, 1) : null;
 }
 
 // The share of each side a file cuts off the picture (Word's a:srcRect, ODF's fo:clip):
@@ -903,12 +910,12 @@ export const Image = Node.create({
       // inline style / data-rotation) so one place drives the node view.
       width: {
         default: null,
-        parseHTML: el => parsePx(el.getAttribute('width') ?? (el as HTMLElement).style.width),
+        parseHTML: el => parseSidePx(el.getAttribute('width') ?? (el as HTMLElement).style.width),
         renderHTML: () => ({}),
       },
       height: {
         default: null,
-        parseHTML: el => parsePx(el.getAttribute('height') ?? (el as HTMLElement).style.height),
+        parseHTML: el => parseSidePx(el.getAttribute('height') ?? (el as HTMLElement).style.height),
         renderHTML: () => ({}),
       },
       rotation: {

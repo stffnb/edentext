@@ -18,7 +18,7 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResi
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, fromSheet, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -31,12 +31,6 @@ import { inkClass, normalizeColor } from '../../utils/color';
 import { isPlaceholderImage } from '../../import/imageFormats';
 import { linkedPicture } from '../../utils/linkedPicture';
 import { asTextWarp, fontworkScale, isDrawnWarp, warpPath, type TextWarp } from '../../utils/textWarp';
-
-// cm attribute value → number, for the frame offsets (px ones use parsePx).
-const parseCmAttr = (v: string | null): number | null => {
-  const n = v == null ? NaN : parseFloat(v);
-  return Number.isFinite(n) ? n : null;
-};
 
 // A text box / basic shape: a block-level frame with editable block content, a fill, a
 // stroke, and the image's wrap model (inline = in-flow; left/right/topBottom float).
@@ -278,12 +272,12 @@ export const TextBox = Node.create({
       // `fixedHeight` says the box is that tall and clips the rest, as a word processor's is.
       width: {
         default: null,
-        parseHTML: el => parsePx((el as HTMLElement).style.width),
+        parseHTML: el => parseSidePx((el as HTMLElement).style.width),
         renderHTML: () => ({}),
       },
       height: {
         default: null,
-        parseHTML: el => parsePx((el as HTMLElement).style.minHeight || (el as HTMLElement).style.height),
+        parseHTML: el => parseSidePx((el as HTMLElement).style.minHeight || (el as HTMLElement).style.height),
         renderHTML: () => ({}),
       },
       rotation: {
@@ -305,12 +299,12 @@ export const TextBox = Node.create({
       // Where the frame sits relative to its anchor, in cm — as on an image.
       wrapOffset: {
         default: null,
-        parseHTML: el => parseCmAttr((el as HTMLElement).getAttribute('data-wrap-offset')),
+        parseHTML: el => parseCm((el as HTMLElement).getAttribute('data-wrap-offset')),
         renderHTML: () => ({}),
       },
       wrapOffsetY: {
         default: null,
-        parseHTML: el => parseCmAttr((el as HTMLElement).getAttribute('data-wrap-offset-y')),
+        parseHTML: el => parseCm((el as HTMLElement).getAttribute('data-wrap-offset-y')),
         renderHTML: () => ({}),
       },
       // In front of the text rather than behind it (Word's behindDoc="0", ODF
@@ -368,17 +362,17 @@ export const TextBox = Node.create({
       // ring would make every such box a little taller and its text a little inset.
       paddingCm: {
         default: TEXTBOX_PADDING_CM,
-        parseHTML: el => parseCmAttr((el as HTMLElement).getAttribute('data-padding')) ?? TEXTBOX_PADDING_CM,
+        parseHTML: el => parseCm((el as HTMLElement).getAttribute('data-padding')) ?? TEXTBOX_PADDING_CM,
         renderHTML: () => ({}),
       },
       paddingTopCm: {
         default: null,
-        parseHTML: el => parseCmAttr((el as HTMLElement).getAttribute('data-padding-top')),
+        parseHTML: el => parseCm((el as HTMLElement).getAttribute('data-padding-top')),
         renderHTML: () => ({}),
       },
       paddingBottomCm: {
         default: null,
-        parseHTML: el => parseCmAttr((el as HTMLElement).getAttribute('data-padding-bottom')),
+        parseHTML: el => parseCm((el as HTMLElement).getAttribute('data-padding-bottom')),
         renderHTML: () => ({}),
       },
       shapeKind: {
