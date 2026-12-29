@@ -55,22 +55,24 @@ export async function killAndRestore(page) {
   await ready(page);
 }
 
-/** The text of each block of the editor at `where`, the caret as `|`, an object as `*`. */
+/** The text of each block of the editor at `where`, the caret as `|`, an object as `*`, `/` between a box's own. */
 export const lines = (page, where = BODY) => page.evaluate((where) => {
   const { doc, selection: { from, empty } } = document.querySelector(where).editor.state, out = [];
   doc.descendants((n, pos) => {
     if (!n.isTextblock) return true;
-    const text = (a, b) => n.textBetween(a, b, undefined, '*'), at = from - pos - 1;
+    const text = (a, b) => n.textBetween(a, b, '/', '*'), at = from - pos - 1;
     out.push(empty && at >= 0 && at <= n.content.size ? `${text(0, at)}|${text(at, n.content.size)}` : text(0, n.content.size));
     return false;
   });
   return out;
 }, where);
 
-/** A new text, not recorded where changes are; `focus` is a position or 'end'. */
+/** A new text, not recorded where changes are; `focus` is a position, a range or 'end'. */
 export async function setDoc(page, content, focus = 'end') {
   await page.evaluate(([where, content, focus]) => {
-    document.querySelector(where).editor.chain().setMeta('trackChangesUnrecorded', true).setContent(content).focus(focus).run();
+    const { editor } = document.querySelector(where);
+    editor.chain().setMeta('trackChangesUnrecorded', true).setContent(content).focus(focus.to ? 'start' : focus).run();
+    if (focus.to) editor.commands.setTextSelection(focus);
   }, [BODY, content, focus]);
   await page.waitForTimeout(60);
 }

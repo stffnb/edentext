@@ -954,15 +954,16 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
       markDeleted(tr, at, at + slice.size, revisionAttrs(options.author()));
       view.dispatch(tr.setMeta(RECORDING, true).setMeta('composition', id));
     };
-    // The composition starts inside its insertion, so recording its first letter redraws nothing
-    // under it. A selection over several blocks is struck first, as typing over it does.
+    // It begins inside its insertion, so recording the first letter redraws nothing under it. A
+    // selection over several blocks is struck first and written before, not behind: the browser
+    // counts the composed text's place from where the selection began.
     const composeInserted = (view: EditorView) => {
       const { state } = view, author = options.author();
       const { insertion } = state.schema.marks;
       const struck = state.selection.empty ? null : markPureDelete(state.tr.deleteSelection(), state, author);
       if (!state.selection.empty && !struck) return;
       const tr = struck ?? state.tr;
-      if (struck) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(state.selection.to)), -1)).setMeta(RECORDING, true);
+      if (struck) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(state.selection.from, -1)))).setMeta(RECORDING, true);
       const { $from } = tr.selection, marks = (struck ? null : state.storedMarks) ?? $from.marks();
       const own = adjacentInsertion(tr.doc, $from.pos, author) ?? revisionAttrs(author);
       const wanted = insertion.create(own).addToSet(marks.filter((m) => !['insertion', 'deletion', 'formatChange'].includes(m.type.name)));

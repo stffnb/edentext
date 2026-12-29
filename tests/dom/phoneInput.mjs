@@ -10,6 +10,7 @@ import { lines, openPhone, phoneKeyboard, phoneOf, setDoc } from './phone.mjs';
 const p = (...content) => ({ type: 'paragraph', content: content.filter(Boolean).map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) });
 const doc = (...content) => ({ type: 'doc', content });
 const picture = { type: 'image', attrs: { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', width: 40, height: 40 } };
+const box = (t) => ({ type: 'textBox', attrs: { width: 200, height: 80 }, content: [p(t)] });
 const table = (...cells) => ({ type: 'table', content: [{ type: 'tableRow', content: cells.map((c) => ({ type: 'tableCell', content: [p(...c)] })) }] });
 const list = (...items) => ({ type: 'bulletList', content: items.map((c) => ({ type: 'listItem', content: [p(...c)] })) });
 
@@ -26,6 +27,13 @@ const CASES = [
   ['a word behind a picture', doc(p('ab', picture)), 4, (k) => k.word('neu'), ['ab*neu|']],
   ['a word before a picture, taken back', doc(p(picture)), 1, async (k) => { await k.word('ab'); await k.backspace(2); }, ['|*']],
   ['a word behind a line break', doc(p('ab', { type: 'hardBreak' })), 4, (k) => k.word('neu'), ['ab*neu|']],
+  ['a text box', doc(p('ab ', box('alt')), p('x')), 9, async (k) => { await k.type(' neu da'); await k.backspace(); await k.enter(); await k.word('zwei'); }, ['ab Alt neu d/zwei|', 'x']],
+  ['an empty text box', doc(p(box('')), p('x')), 3, async (k) => { await k.type('eins zwei'); }, ['Eins zwei|', 'x']],
+  ['a word within a text box', doc(p(box('abcd')), p('x')), 5, async (k) => { await k.word('XY'); await k.swipe('Z'); }, ['abXYZ|cd', 'x']],
+  ['a suggestion in a text box', doc(p(box('das its')), p('x')), 10, async (k) => { await k.replace('its', 'ist'); await k.space(); }, ['das ist |', 'x']],
+  ['a selection in a text box', doc(p(box('one two')), p('x')), { from: 3, to: 6 }, (k) => k.word('neu'), ['neu| two', 'x']],
+  ['a suggestion in a cell', doc(table(['das its'], ['b']), p('x')), 11, async (k) => { await k.replace('its', 'ist'); await k.space(); await k.word('so'); }, ['das ist so|', 'b', 'x']],
+  ['a selection over two paragraphs', doc(p('eins'), p('zwei')), { from: 3, to: 9 }, (k) => k.word('neu'), ['eineu|ei']],
   ['AutoCorrect, quotes', doc(p()), 1, (k) => k.type('"ja" don\'t so'), ['“ja” don’t so|']],
   ['AutoCorrect, a dash at Enter', doc(p()), 1, async (k) => { await k.type('Eins - zwei'); await k.enter(); }, ['Eins – zwei', '|']],
 ];
@@ -89,12 +97,23 @@ async function recorded(browser, port, check, pageErrors, same) {
       ['a new paragraph', doc(p('eins')), 'end', async () => { await k.enter(); await k.type('neu da'); }, ['eins', 'Neu da|']],
       ['a word in the middle', doc(p('abcd')), 3, () => k.word('XY'), ['abXY|cd']],
       ['a suggestion', doc(p('das its')), 'end', () => k.replace('its', 'ist'), ['das itsst|']],
+      ['over two paragraphs', doc(p('Eins'), p('zwei')), { from: 3, to: 9 }, () => k.type('neu da'), 'Eineu daei'],
+      ['over three paragraphs', doc(p('eins'), p('zwei'), p('drei')), { from: 3, to: 15 }, () => k.swipe('neu'), 'eineuei'],
+      ['a text box', doc(p(box('abcd')), p('x')), 5, () => k.type('XY z'), ['aAbXY z|cd', 'x']],
+      ['a cell', doc(table(['abcd']), p('x')), 6, () => k.type('XY z'), ['aAbXY z|cd', 'x']],
       ['behind a picture', doc(p('ab', picture)), 4, () => k.word('neu'), ['ab*neu|']],
     ]) {
       await setDoc(page, content, caret);
       await act();
       await page.waitForTimeout(80);
-      same(await lines(page), want, `recording, ${what}`);
+      // One string: what is left once every change is accepted; refused, the text is as it was.
+      const settle = (cmd) => page.evaluate((cmd) => { const { editor } = document.querySelector('.tiptap-host .tiptap'); editor.commands[cmd](true); return editor.state.doc.textBetween(0, editor.state.doc.content.size, '/'); }, cmd);
+      if (typeof want !== 'string') { same(await lines(page), want, `recording, ${what}`); continue; }
+      same(await settle('acceptRevisions'), want, `recording, ${what}, accepted`);
+      await setDoc(page, content, caret);
+      await act();
+      await page.waitForTimeout(80);
+      same(await settle('rejectRevisions'), content.content.map((n) => n.content[0].text).join('/'), `recording, ${what}, refused`);
     }
   } finally { await context.close(); }
 }
