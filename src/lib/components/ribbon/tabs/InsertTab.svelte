@@ -46,9 +46,7 @@
   import { t } from '../../../i18n/i18n.svelte';
   import { shortcutHint } from '../../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from '../../toolbar/pageNumber';
-  import { readPicture } from '../../../utils/pictureData';
-  import { insertPictureFromUrl } from '../../pictureFile';
-  import { fitPicture } from '../../pictureFit';
+  import { insertPictureFiles, insertPictureFromUrl } from '../../pictureFile';
   import type { CoverGeometry } from '../../../templates/coverPages';
   import CoverPageGallery from '../../toolbar/CoverPageGallery.svelte';
   import { featureOn } from '../../../features';
@@ -123,10 +121,7 @@
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = ''; // so the same file can be picked again
-    if (!file || !editor) return;
-    void readPicture(file).then((pic) => {
-      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitPicture(editor!, pic.width, pic.height) }).run();
-    });
+    if (file && editor) void insertPictureFiles(editor, [file]);
   }
 
   // The dialogs live in EventDialogs.svelte — only the open tab is mounted, so one in here

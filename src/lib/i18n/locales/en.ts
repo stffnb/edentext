@@ -1179,6 +1179,7 @@ const en = {
     insertFrom: 'Insert a picture from…',
     urlPrompt: 'Web address of the picture',
     urlFailed: 'The picture could not be loaded. The site may not allow other pages to use its pictures, or the address is not a picture.',
+    unreadable: (names: string) => `Not inserted: ${names}. The file is damaged, or this browser cannot show its format, which is common with HEIC photos. Save the picture as JPEG or PNG and insert that.`,
     crop: 'Crop',
     rotate: 'Rotate',
     rotateRight: 'Rotate right 90°',

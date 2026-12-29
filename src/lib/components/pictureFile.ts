@@ -2,12 +2,16 @@
 
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
-import { NodeSelection } from '@tiptap/pm/state';
-import { copiedWithoutSquares, fetchPictureBlob } from '../editor/paste';
+import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { DOCUMENT_OPENED } from '../editor/extensions/overlay';
+import { clipStoredPictures, copiedWithoutSquares, fetchPictureBlob } from '../editor/paste';
 import { readPicture } from '../utils/pictureData';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
+import { isPictureFile } from '../import/fileType';
+import { modeInForce } from '../storage/editRestriction.svelte';
 import { t } from '../i18n/i18n.svelte';
+import { ltrIsland } from '../i18n/shortcut';
 
 /**
  * Insert ▸ Picture from web address: fetched once, as a pasted web picture is, and kept as
@@ -30,20 +34,52 @@ export async function insertPictureFromUrl(editor: Editor | null): Promise<void>
 /** The pictures a drop or a paste holds as files. */
 export function imageFilesFrom(dt: DataTransfer | null): File[] {
   if (!dt) return [];
-  const files = Array.from(dt.files).filter((f) => f.type.startsWith('image/'));
+  const files = Array.from(dt.files).filter(isPictureFile);
   if (files.length || !dt.items) return files;
   return Array.from(dt.items).flatMap((it) => (it.kind === 'file' && it.type.startsWith('image/') && it.getAsFile()) || []);
 }
 
-/** Puts picture files in at `pos`, else the caret; one the browser cannot decode is left out. */
-export async function insertPictureFiles(editor: Editor, files: Blob[], pos?: number): Promise<void> {
-  for (const file of files) {
-    const pic = await readPicture(file);
-    if (!pic || editor.isDestroyed) continue;
-    const chain = editor.chain().focus();
-    if (pos != null) chain.setTextSelection(pos);
-    chain.setImage({ src: pic.src, alt: file instanceof File ? file.name : '', ...fitPicture(editor, pic.width, pic.height, pos) }).run();
-  }
+/** Names the pictures that could not be read, a nameless one by its format, and what helps. */
+export function tellUnreadable(files: Blob[]): void {
+  const name = (f: Blob) => (f instanceof File && f.name) || f.type.replace(/^image\/(x-)?/, '').toUpperCase() || '?';
+  alert(t().image.unreadable(files.map((f) => ltrIsland(name(f))).join(', ')));
+}
+
+/** A picked file read for the document; one that cannot be is told, and null. */
+export async function readPictureOrTell(file: Blob): ReturnType<typeof readPicture> {
+  const pic = await readPicture(file);
+  if (!pic) tellUnreadable([file]);
+  return pic;
+}
+
+// Restrict Editing, an embedding host or a read link keeps pictures out; the filters refuse
+// the step anyway, but nothing should be read, selected or told for it.
+const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor.isEditable && !modeInForce();
+
+/**
+ * Puts picture files in at the selection, one after the other; those that cannot be read are
+ * named together at the end. Reading takes a moment: another document opened meanwhile gets
+ * none of them, and what was selected meanwhile is not replaced.
+ */
+export async function insertPictureFiles(editor: Editor, files: Blob[]): Promise<void> {
+  if (!files.length || !takesPictures(editor)) return;
+  const failed: Blob[] = [];
+  let left = false;
+  const watch = ({ transaction }: { transaction: Transaction }) => { left ||= !!transaction.getMeta(DOCUMENT_OPENED); };
+  editor.on('transaction', watch);
+  try {
+    let replaced = editor.state.selection;
+    for (const file of files) {
+      const pic = await readPicture(file);
+      if (left || !takesPictures(editor)) return;
+      if (!pic) { failed.push(file); continue; }
+      const { selection } = editor.state;
+      if (!selection.empty && !selection.eq(replaced)) editor.commands.setTextSelection(selection.to);
+      editor.chain().focus().setImage({ src: pic.src, alt: file instanceof File ? file.name : '', ...fitPicture(editor, pic.width, pic.height) }).run();
+      replaced = editor.state.selection;
+    }
+  } finally { editor.off('transaction', watch); }
+  if (failed.length) tellUnreadable(failed);
 }
 
 /**
@@ -54,14 +90,34 @@ export function pictureWins(text: string, html: string): boolean {
   return /^(?:(?:content|file):\/\/\S+)?$/i.test(text.trim()) && !html.includes('data-pm-slice');
 }
 
-/** The paste event's own pictures; false leaves the paste to the editor. */
-export function pastePictures(editor: Editor, e: ClipboardEvent): boolean {
-  const data = e.clipboardData;
-  const files = imageFilesFrom(data);
-  if (!data || !files.length || !pictureWins(data.getData('text/plain'), data.getData('text/html'))) return false;
-  e.preventDefault();
-  void insertPictureFiles(editor, files);
-  return true;
+/** The picture side of the body's and an open zone's clipboard and drop events. */
+export function pictureEvents(editor: () => Editor | null) {
+  return {
+    drop: (view: EditorView, e: DragEvent): boolean => {
+      const files = imageFilesFrom(e.dataTransfer), ed = editor();
+      if (!files.length || !ed) return false;
+      e.preventDefault();
+      if (!takesPictures(ed)) return true;
+      const at = view.posAtCoords({ left: e.clientX, top: e.clientY });
+      if (at) ed.commands.setTextSelection(at.pos);
+      void insertPictureFiles(ed, files);
+      return true;
+    },
+    paste: (_view: EditorView, e: ClipboardEvent): boolean => {
+      const data = e.clipboardData, files = imageFilesFrom(data), ed = editor();
+      if (!data || !files.length || !ed || !pictureWins(data.getData('text/plain'), data.getData('text/html'))) return false;
+      e.preventDefault();
+      void insertPictureFiles(ed, files);
+      return true;
+    },
+    // A picture still named by its image-store key goes as the store's picture.
+    copy: (view: EditorView, e: ClipboardEvent): boolean => {
+      if (clipStoredPictures(view, e, false)) return true;
+      copyPictureBitmap(view);
+      return false;
+    },
+    cut: (view: EditorView, e: ClipboardEvent): boolean => clipStoredPictures(view, e, true),
+  };
 }
 
 // A picture leaves the document as a file of its own (Save Picture As…) and, copied alone,
@@ -115,7 +171,7 @@ function pngOf(img: HTMLImageElement): Promise<Blob> {
  * every attribute) plus a PNG, after the event's own copy. The bitmap is a promise so the
  * write starts inside the gesture, as WebKit requires; where the API refuses, that copy stands.
  */
-export function copyPictureBitmap(view: EditorView): void {
+function copyPictureBitmap(view: EditorView): void {
   const img = selectedImg(view);
   if (!img || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return;
   const { dom, text } = view.serializeForClipboard(copiedWithoutSquares(view.state.selection.content()));

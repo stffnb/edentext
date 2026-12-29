@@ -15,6 +15,7 @@
   import { addStep, type KeyedSteps } from '../editor/draft';
   import { flushPending, landStates } from '../editor/extensions/stateHistory';
   import { between, commitTick, commitTyped, pickedIn, tickOf } from '../utils/fieldCommit';
+  import { tellUnreadable } from './pictureFile';
   import DraftDialog from './DraftDialog.svelte';
   import ColorPicker from './ColorPicker.svelte';
 
@@ -139,6 +140,7 @@
         const picture = { src, widthPt: img.naturalWidth * pt, heightPt: img.naturalHeight * pt, scale: 0, washout: true };
         put('picture', marked(() => ({ picture })));
       };
+      img.onerror = () => tellUnreadable([file]);
       img.src = src;
     };
     reader.readAsDataURL(file);

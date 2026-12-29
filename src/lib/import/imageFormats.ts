@@ -343,6 +343,14 @@ export async function convertImageToDataUrl(bytes: Uint8Array, path: string, bud
   return null;
 }
 
+/** A picture file the browser cannot draw itself, as one it can; null where no decoder here knows it. */
+export async function convertPictureFile(bytes: Uint8Array, name: string): Promise<string | null> {
+  const tiffs = new TiffWorker();
+  const url = await convertImageToDataUrl(bytes, name, { pixels: IMPORT_LIMITS.convertedImagePixels }, tiffs);
+  tiffs.close();
+  return url;
+}
+
 // Only archive entries in an image folder (ODF Pictures/ and an embedded object's
 // ObjectReplacements/, DOCX word/media/) are probed.
 function looksLikeMedia(path: string): boolean {

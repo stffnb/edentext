@@ -1171,6 +1171,7 @@ const ko: Messages = {
     insertFrom: '다음에서 그림 삽입…',
     urlPrompt: '그림의 웹 주소',
     urlFailed: '그림을 불러올 수 없습니다. 사이트가 다른 페이지에서 그림을 쓰도록 허용하지 않거나, 주소가 그림이 아닙니다.',
+    unreadable: (names: string) => `삽입하지 못함: ${names}. 파일이 손상되었거나 이 브라우저에서 표시할 수 없는 형식입니다. HEIC 사진에서 자주 생기는 문제입니다. 그림을 JPEG 또는 PNG로 저장한 다음 삽입하십시오.`,
     crop: '자르기',
     rotate: '회전',
     rotateRight: '오른쪽으로 90° 회전',

@@ -35,9 +35,7 @@
   import { withShortcut } from '../../i18n/shortcut';
   import { shortcutHint } from '../../editor/shortcuts';
   import { PAGE_NUMBER_ALIGNS, insertPageField, pageNumberPreset, type PageNumberAlign } from './pageNumber';
-  import { readPicture } from '../../utils/pictureData';
-  import { insertPictureFromUrl } from '../pictureFile';
-  import { fitPicture } from '../pictureFit';
+  import { insertPictureFiles, insertPictureFromUrl } from '../pictureFile';
   import CoverPageGallery from './CoverPageGallery.svelte';
 
   // The Insert category, as the ribbon's Insert tab.
@@ -79,10 +77,7 @@
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = ''; // so the same file can be picked again
-    if (!file || !editor) return; // editor = activeEditor (body or the active zone)
-    void readPicture(file).then((pic) => {
-      if (pic) editor!.chain().focus().setImage({ src: pic.src, alt: file.name, ...fitPicture(editor!, pic.width, pic.height) }).run();
-    });
+    if (file && editor) void insertPictureFiles(editor, [file]); // editor = activeEditor (body or the active zone)
   }
 
   // The dialogs live in EventDialogs.svelte, which hears Ctrl+K and the context menu too.

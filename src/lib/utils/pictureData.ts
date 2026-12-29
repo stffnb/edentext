@@ -29,15 +29,35 @@ const loaded = (src: string): Promise<HTMLImageElement | null> => new Promise((r
   img.src = src;
 });
 
-/** The picture as a data-URI and its pixel size, resampled where it is larger than the limit. */
+// Formats only some browsers draw (WebKit's): kept as one all of them do, or the document
+// would show a gap elsewhere. A photo becomes a JPEG, a scan a PNG.
+const REDRAWN: Record<string, string> = { 'image/heic': 'image/jpeg', 'image/heif': 'image/jpeg', 'image/tiff': 'image/png' };
+
+// What the browser cannot draw goes through the decoders an opened file's pictures use.
+async function converted(file: Blob): Promise<string | null> {
+  const { convertPictureFile } = await import('../import/imageFormats');
+  return convertPictureFile(new Uint8Array(await file.arrayBuffer()), file instanceof File ? file.name : '');
+}
+
+/** The picture as a data-URI and its pixel size, resampled where it is larger than the limit;
+ *  null where the file cannot be read or neither the browser nor a decoder here knows it. */
 export async function readPicture(file: Blob): Promise<{ src: string; width: number; height: number } | null> {
-  const src = await asDataUrl(file);
-  const img = await loaded(src);
-  if (!img?.naturalWidth || !img.naturalHeight) return null;
+  try {
+    const src = await asDataUrl(file);
+    const img = await loaded(src);
+    if (img?.naturalWidth && img.naturalHeight) return keptPicture(src, img, file.type);
+    const other = await converted(file);
+    const drawn = other && await loaded(other);
+    return drawn && drawn.naturalWidth && drawn.naturalHeight ? keptPicture(other, drawn, /^data:([^;,]+)/.exec(other)![1]) : null;
+  } catch { return null; }
+}
+
+function keptPicture(src: string, img: HTMLImageElement, mime: string): { src: string; width: number; height: number } {
   const natural = { src, width: img.naturalWidth, height: img.naturalHeight };
-  const type = RESAMPLED[file.type];
+  const redrawn = REDRAWN[mime];
+  const type = redrawn ?? RESAMPLED[mime];
   const size = downscaledSize(natural.width, natural.height);
-  if (!type || size.width === natural.width) return natural;
+  if (!type || (!redrawn && size.width === natural.width)) return natural;
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
@@ -47,5 +67,5 @@ export async function readPicture(file: Blob): Promise<{ src: string; width: num
   ctx.drawImage(img, 0, 0, size.width, size.height);
   const smaller = canvas.toDataURL(type, 0.9);
   // A browser that cannot write the type hands back PNG; keep whichever is shorter.
-  return smaller.length < src.length ? { src: smaller, ...size } : natural;
+  return redrawn || smaller.length < src.length ? { src: smaller, ...size } : natural;
 }

@@ -1169,6 +1169,7 @@ const de: Messages = {
     insertFrom: 'Bild einfügen aus…',
     urlPrompt: 'Webadresse des Bilds',
     urlFailed: 'Das Bild konnte nicht geladen werden. Vielleicht erlaubt die Website anderen Seiten nicht, ihre Bilder zu verwenden, oder die Adresse führt zu keinem Bild.',
+    unreadable: (names: string) => `Nicht eingefügt: ${names}. Die Datei ist beschädigt oder dieser Browser kann ihr Format nicht anzeigen, was bei HEIC-Fotos häufig vorkommt. Das Bild als JPEG oder PNG speichern und dann einfügen.`,
     crop: 'Zuschneiden',
     rotate: 'Drehen',
     rotateRight: 'Rechtsdrehung 90°',

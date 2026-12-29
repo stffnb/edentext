@@ -1177,6 +1177,7 @@ const fr: Messages = {
     insertFrom: 'Insérer une image à partir de…',
     urlPrompt: 'Adresse web de l’image',
     urlFailed: 'Impossible de charger l’image. Le site n’autorise peut-être pas d’autres pages à utiliser ses images, ou l’adresse ne mène pas à une image.',
+    unreadable: (names: string) => `Non inséré : ${names}. Le fichier est endommagé ou ce navigateur ne peut pas afficher son format, ce qui est fréquent avec les photos HEIC. Enregistrez l’image au format JPEG ou PNG, puis insérez-la.`,
     crop: 'Rogner',
     rotate: 'Rotation',
     rotateRight: 'Rotation à droite de 90°',

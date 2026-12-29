@@ -29,7 +29,7 @@
   import TableFormulaDialog from './TableFormulaDialog.svelte';
   import ImageToolbar from './ImageToolbar.svelte';
   import { openFrameProperties } from './frameCommands';
-  import { copyPictureBitmap, imageFilesFrom, insertPictureFiles, pastePictures } from './pictureFile';
+  import { pictureEvents } from './pictureFile';
   import { fitPicture } from './pictureFit';
   import { inkClass } from '../utils/color';
   import TextBoxToolbar from './TextBoxToolbar.svelte';
@@ -40,7 +40,7 @@
   import type { DOMSerializer, ResolvedPos } from '@tiptap/pm/model';
   import { blockText, headingNumbers } from '../editor/extensions/outline';
   import { catchUpIndexes } from '../editor/extensions/tableOfContents';
-  import { clipStoredPictures, copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
+  import { copiedWithoutSquares, dropOrphanPictures, fillPastedPictures, fitPastedSlice, localPastedHtml } from '../editor/paste';
   import { readClickCaret } from '../editor/clickCaret';
   import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
   import { FrameSelection } from '../editor/frameSelection';
@@ -1900,19 +1900,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         },
         handleDOMEvents: {
           mousedown: readClickCaret,
-          drop: (view, event) => {
-            const e = event as DragEvent;
-            const files = imageFilesFrom(e.dataTransfer);
-            if (!files.length) return false;
-            e.preventDefault();
-            const at = view.posAtCoords({ left: e.clientX, top: e.clientY });
-            if (editor) void insertPictureFiles(editor, files, at?.pos);
-            return true;
-          },
-          // A picture still named by its image-store key goes as the store's picture.
-          copy: (view, e) => { if (clipStoredPictures(view, e, false)) return true; copyPictureBitmap(view); return false; },
-          cut: (view, e) => clipStoredPictures(view, e, true),
-          paste: (_view, e) => !!editor && pastePictures(editor, e),
+          ...pictureEvents(() => editor),
         },
         // The direct prop wins over every plugin's, so the fitting fixes run here.
         transformPastedHTML: (html) => localPastedHtml(html, { view: () => editor?.view ?? null, fit: (src) => fittedSize(src) }),

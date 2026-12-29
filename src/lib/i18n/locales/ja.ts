@@ -1170,6 +1170,7 @@ const ja: Messages = {
     insertFrom: '画像の挿入元…',
     urlPrompt: '画像の Web アドレス',
     urlFailed: '画像を読み込めませんでした。サイトがほかのページでの画像の利用を許可していないか、アドレスが画像ではありません。',
+    unreadable: (names: string) => `挿入できませんでした: ${names}。ファイルが壊れているか、このブラウザーで表示できない形式です (HEIC の写真でよく起こります)。画像を JPEG または PNG で保存してから挿入してください。`,
     crop: 'トリミング',
     rotate: '回転',
     rotateRight: '右へ 90 度回転',

@@ -2,7 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { listShows } from '../editor/extensions/listStyle';
-import { readPicture } from '../utils/pictureData';
+import { readPictureOrTell } from './pictureFile';
 
 // Both bullet menus' Picture…: a picture file becomes the innermost bullet list's marker
 // (made first where the cursor is in none), as tall as the text there, its width to scale.
@@ -12,7 +12,7 @@ export function pickPictureBullet(editor: Editor): void {
   input.accept = 'image/*';
   input.onchange = async () => {
     const file = input.files?.[0];
-    const pic = file && (await readPicture(file));
+    const pic = file && (await readPictureOrTell(file));
     if (!pic || editor.isDestroyed) return;
     const at = editor.view.domAtPos(editor.state.selection.from).node;
     const el = at instanceof Element ? at : at.parentElement;

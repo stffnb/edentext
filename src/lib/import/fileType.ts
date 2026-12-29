@@ -90,6 +90,7 @@ export function isDocumentFile(file: { name: string; type: string }): boolean {
   return offered(DOCUMENT_EXTENSIONS).some((ext) => name.endsWith(ext)) || offered(DOCUMENT_MIMES).includes(file.type);
 }
 
-export function isPictureFile(file: { type: string }): boolean {
-  return file.type.startsWith('image/');
+/** By its type, or by the name where the system knows none for it. */
+export function isPictureFile(file: { type: string; name?: string }): boolean {
+  return file.type.startsWith('image/') || (!file.type && /\.(hei[cf]|tiff?|emf|wmf)$/i.test(file.name ?? ''));
 }

@@ -12,7 +12,7 @@ import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
-import { readPicture } from '../utils/pictureData';
+import { readPictureOrTell } from './pictureFile';
 import { requestAltText } from './altTextState.svelte';
 import { withoutDrawingSlots, withoutDuotone } from '../utils/docxDrawing';
 import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -218,7 +218,7 @@ export function resetPicture(editor: Editor | null, withSize = false): void {
 /** Another file in the same frame: place, width and wrap stay, the height follows the new ratio. */
 export function replacePicture(editor: Editor | null, file: File | undefined): void {
   if (!file || !selectedPicture(editor)) return;
-  void readPicture(file).then((pic) => {
+  void readPictureOrTell(file).then((pic) => {
     const w = selectedPicture(editor)?.width;
     if (!pic || typeof w !== 'number') return;
     editor?.chain().focus().setImageAttrs({ src: pic.src, alt: file.name, crop: null, object: null, original: null, linked: null, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) }).run();

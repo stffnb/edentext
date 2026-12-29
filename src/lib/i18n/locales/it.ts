@@ -1167,6 +1167,7 @@ const it: Messages = {
     insertFrom: 'Inserisci immagine da…',
     urlPrompt: 'Indirizzo web dell’immagine',
     urlFailed: 'Impossibile caricare l’immagine. Il sito potrebbe non consentire ad altre pagine di usare le sue immagini, oppure l’indirizzo non porta a un’immagine.',
+    unreadable: (names: string) => `Non inserito: ${names}. Il file è danneggiato oppure questo browser non può mostrarne il formato, cosa frequente con le foto HEIC. Salva l’immagine come JPEG o PNG e inserisci quella.`,
     crop: 'Ritaglia',
     rotate: 'Ruota',
     rotateRight: 'Ruota a destra di 90°',

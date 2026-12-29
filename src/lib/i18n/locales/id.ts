@@ -1166,6 +1166,7 @@ const id: Messages = {
     insertFrom: 'Sisipkan gambar dari…',
     urlPrompt: 'Alamat web gambar',
     urlFailed: 'Gambar tidak dapat dimuat. Mungkin situsnya tidak mengizinkan halaman lain memakai gambarnya, atau alamat itu bukan gambar.',
+    unreadable: (names: string) => `Tidak disisipkan: ${names}. Berkasnya rusak, atau browser ini tidak dapat menampilkan formatnya, yang sering terjadi pada foto HEIC. Simpan gambar sebagai JPEG atau PNG, lalu sisipkan.`,
     crop: 'Pangkas',
     rotate: 'Putar',
     rotateRight: 'Putar ke kanan 90°',
