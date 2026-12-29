@@ -35,7 +35,7 @@ export const FontWeight = Extension.create({
               return w && !/^(bold(er)?|[5-9]\d{2,})$/.test(w) ? w : null;
             },
             renderHTML: attributes => {
-              if (!attributes.fontWeight) return {};
+              if (!/^(normal|lighter|bold(er)?|\d{1,4})$/.test(String(attributes.fontWeight ?? ''))) return {};
               return { style: `font-weight: ${attributes.fontWeight}; -webkit-text-stroke-width: 0` };
             },
           },

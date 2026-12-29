@@ -164,7 +164,7 @@ export const Note = Node.create({
       textAlign: {
         default: null as string | null,
         parseHTML: (el) => (/^(left|center|right|justify)$/.test(el.style.textAlign) ? el.style.textAlign : null),
-        renderHTML: (attrs) => (attrs.textAlign ? { style: `text-align: ${attrs.textAlign}` } : {}),
+        renderHTML: (attrs) => (/^(left|center|right|justify)$/.test(attrs.textAlign) ? { style: `text-align: ${attrs.textAlign}` } : {}),
       },
       // false: the file sets no tab after the note's mark, so the DOCX export writes none.
       markerTab: {

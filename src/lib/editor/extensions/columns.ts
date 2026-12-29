@@ -476,7 +476,7 @@ export const Columns = Node.create({
       ...(a.separator ? { 'data-column-sep': 'true' } : {}),
       class: 'columns-node',
       // The rule takes no room, so a section with a line lays out as one without.
-      style: `column-count:${a.count};column-gap:${a.gapCm}cm${a.separator ? `;column-rule:${COLUMN_RULE_PT}pt solid currentColor` : ''}`,
+      style: `column-count:${clampColumnCount(Number(a.count) || 2)};column-gap:${Number(a.gapCm) || 0}cm${a.separator ? `;column-rule:${COLUMN_RULE_PT}pt solid currentColor` : ''}`,
     }), 0];
   },
 
