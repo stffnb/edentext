@@ -3,9 +3,13 @@
 import { backLayer } from '../../utils/backButton.svelte';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
+import { NodeSelection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { atomAttrTr } from './image';
+import { closeGroup } from '../undo';
+import { restrictionMode } from '../../storage/editRestriction.svelte';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
+import { focusInPlace } from './overlay';
 import { zoomOf } from '../../storage/uiScale.svelte';
 import { locale, t } from '../../i18n/i18n.svelte';
 import {
@@ -106,6 +110,33 @@ export function selectedControl(editor: Editor | null): { pos: number; node: PMN
   return sel instanceof NodeSelection && sel.node.type.name === 'contentControl' ? { pos: sel.from, node: sel.node } : null;
 }
 
+// Puts the caret behind the selected control and the space that follows it, so typing goes on
+// there. Filling in a form, the selection stays on the controls, where Tab steps from.
+function caretBehind(tr: Transaction): boolean {
+  const sel = tr.selection;
+  if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'contentControl' || restrictionMode() === 'forms') return false;
+  const next = sel.$to.nodeAfter;
+  const spaced = !!next?.isText && /^[ \u00a0]/.test(next.text!);
+  tr.setSelection(TextSelection.create(tr.doc, sel.to + (spaced ? 1 : 0)));
+  return true;
+}
+
+// A value given to the control at `pos`, one undo step of its own; `leave` goes on behind it.
+function giveValue(editor: Editor, pos: number, attrs: Partial<ContentControlAttrs>, leave = false): boolean {
+  const now = editor.state.doc.nodeAt(pos)?.attrs ?? {};
+  const same = Object.entries(attrs).every(([k, v]) => now[k] === v);
+  const chain = editor.chain().command(({ tr }) => { closeGroup(tr); return true; });
+  if (leave) chain.setNodeSelection(pos);
+  if (!same) chain.updateContentControl(attrs, pos);
+  if (leave) chain.command(({ tr }) => { caretBehind(tr); return true; });
+  const done = chain.run();
+  // The next edit starts a step too, however soon it comes.
+  const { tr } = editor.state;
+  closeGroup(tr);
+  editor.view.dispatch(tr);
+  return done;
+}
+
 // Opens the properties dialog (EventDialogs.svelte) for the control at `pos`.
 export function openControlProperties(pos: number): void {
   window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos } }));
@@ -201,7 +232,7 @@ export const ContentControl = Node.create({
       Space: () => {
         const c = selectedControl(this.editor);
         if (!c || c.node.attrs.kind !== 'checkbox' || controlFixed(c.node) || !this.editor.isEditable) return false;
-        return this.editor.commands.updateContentControl({ checked: !c.node.attrs.checked }, c.pos);
+        return giveValue(this.editor, c.pos, { checked: !c.node.attrs.checked });
       },
       Enter: () => {
         const c = selectedControl(this.editor);
@@ -217,6 +248,26 @@ export const ContentControl = Node.create({
         return true;
       },
     };
+  },
+
+  // Text typed at a selected control goes behind it instead of taking its place; Delete and
+  // Backspace remove it. The selection moves before the key's text is read or composed.
+  addProseMirrorPlugins() {
+    const goBehind = (view: EditorView) => {
+      const { tr } = view.state;
+      if (view.editable && caretBehind(tr)) view.dispatch(tr);
+      return false;
+    };
+    return [new Plugin({
+      props: {
+        handleDOMEvents: {
+          keydown: (view, e) => (e.isComposing || e.keyCode === 229) && goBehind(view),
+          keypress: (view, e) => !!e.key && e.key.length === 1 && !((e.ctrlKey && !e.altKey) || e.metaKey) && goBehind(view),
+          compositionstart: goBehind,
+          beforeinput: (view, e) => e.inputType === 'insertText' && !!e.data && goBehind(view),
+        },
+      },
+    })];
   },
 
   addNodeView() {
@@ -264,8 +315,13 @@ class ContentControlView {
   private popover: HTMLElement | null = null;
   private closed: (() => void) | null = null;
   private mark = '';
+  private touched = false;
   private closeOnOutside = (e: Event) => {
-    if (this.popover && !this.popover.contains(e.target as globalThis.Node) && !this.dom.contains(e.target as globalThis.Node)) this.close();
+    if (this.popover && !this.popover.contains(e.target as globalThis.Node) && !this.dom.contains(e.target as globalThis.Node)) {
+      // Its field reports what was typed only as it loses the focus, not as it is removed.
+      this.popover.querySelector('input')?.blur();
+      this.close();
+    }
   };
 
   constructor(private editor: Editor, private getPos: () => number | undefined, node: PMNode) {
@@ -273,13 +329,16 @@ class ContentControlView {
     this.dom = document.createElement('span');
     this.dom.setAttribute('contenteditable', 'false');
     this.paint();
+    this.dom.addEventListener('pointerdown', (e) => { this.touched = e.pointerType === 'touch'; });
     this.dom.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.editor.isEditable) return;
       const pos = this.getPos();
       if (pos === undefined) return;
       if (this.node.attrs.kind === 'checkbox' && !controlFixed(this.node)) {
         e.preventDefault();
-        this.editor.chain().setNodeSelection(pos).updateContentControl({ checked: !this.node.attrs.checked }, pos).run();
+        giveValue(this.editor, pos, { checked: !this.node.attrs.checked }, true);
+        // A tap ticks without bringing up the screen keyboard.
+        if (!this.touched) focusInPlace(this.editor.view);
         return;
       }
       e.preventDefault();
@@ -318,9 +377,19 @@ class ContentControlView {
     else this.open();
   }
 
+  // The value as a field in the popover changes; the field keeps the keys.
   private set(attrs: Partial<ContentControlAttrs>): void {
     const pos = this.getPos();
-    if (pos !== undefined) this.editor.chain().focus().updateContentControl(attrs, pos).run();
+    if (pos !== undefined) giveValue(this.editor, pos, attrs);
+  }
+
+  // The value chosen: the popover goes, and the text has the keys behind the control.
+  private choose(attrs: Partial<ContentControlAttrs>): void {
+    const pos = this.getPos();
+    this.close();
+    if (pos === undefined) return;
+    giveValue(this.editor, pos, attrs, true);
+    focusInPlace(this.editor.view);
   }
 
   private open(): void {
@@ -341,7 +410,7 @@ class ContentControlView {
     };
     if (a.kind === 'dropdown' || a.kind === 'combobox') {
       for (const item of a.items) {
-        pop.append(button(item.display, item.display === a.text ? 'cc-item cc-current' : 'cc-item', () => { this.set({ text: item.display }); this.close(); }));
+        pop.append(button(item.display, item.display === a.text ? 'cc-item cc-current' : 'cc-item', () => this.choose({ text: item.display })));
       }
       if (!a.items.length) {
         const empty = document.createElement('div');
@@ -357,7 +426,7 @@ class ContentControlView {
       input.placeholder = a.placeholder;
       input.setAttribute('aria-label', m.value);
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); this.set({ text: input.value }); this.close(); }
+        if (e.key === 'Enter') { e.preventDefault(); this.choose({ text: input.value }); }
       });
       input.addEventListener('change', () => this.set({ text: input.value }));
       pop.append(input);
@@ -368,7 +437,14 @@ class ContentControlView {
       input.type = 'date';
       input.value = a.date;
       input.setAttribute('aria-label', m.value);
-      input.addEventListener('change', () => this.set({ date: input.value }));
+      // The calendar's pick is the choice; typed, each part of the date reports a change.
+      let typing = false;
+      input.addEventListener('keydown', (e) => {
+        typing = true;
+        if (e.key === 'Enter') { e.preventDefault(); this.choose({ date: input.value }); }
+      });
+      input.addEventListener('pointerdown', () => { typing = false; });
+      input.addEventListener('change', () => (typing ? this.set({ date: input.value }) : this.choose({ date: input.value })));
       pop.append(input);
       queueMicrotask(() => input.focus());
     }

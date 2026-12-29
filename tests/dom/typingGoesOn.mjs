@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // Typing goes on in the text: after a mouse click on the ribbon, the quick access bar or the
-// status bar, while the keyboard, a menu, a field and a tap keep the focus where they put it.
+// status bar, while the keyboard, a menu, a field and a tap keep the focus where they put it;
+// and behind a form control just given its value.
 // run.mjs calls it; `node tests/dom/typingGoesOn.mjs` runs it alone. The chrome sweep
 // (chrome.mjs) holds the same rule for every control of the ribbon.
 import { checker, openApp, previewServer, settle, until } from '../browser.mjs';
@@ -13,7 +14,7 @@ async function load(page, content) {
   await page.evaluate((doc) => {
     document.querySelector('.tiptap').editor.commands.setContent(doc);
   }, { type: 'doc', content });
-  await settle(page);
+  await page.waitForTimeout(250);
 }
 const text = (page) => page.evaluate(() => document.querySelector('.tiptap').editor.state.doc.textContent);
 const caret = (page, at) => page.evaluate(async (pos) => {
@@ -138,6 +139,74 @@ export async function chromeFocus(page, check) {
   });
 }
 
+export async function controlTyping(page, check) {
+  const items = [{ display: 'Aa', value: 'Aa' }];
+  const shown = () => page.evaluate(() => {
+    let out = '';
+    document.querySelector('.tiptap').editor.state.doc.descendants((n) => {
+      if (n.isText) out += n.text;
+      else if (n.type.name === 'contentControl') out += `[${n.attrs.kind === 'checkbox' ? (n.attrs.checked ? 'x' : '') : n.attrs.text}]`;
+    });
+    return out;
+  });
+  const is = async (want, label) => check(await until(async () => await shown() === want, 2000), `${label} (${JSON.stringify(await shown())})`);
+  const control = page.locator('.tiptap .pm-content-control');
+  const put = async (kind) => {
+    await load(page, [para('Go ', { type: 'contentControl', attrs: { kind, items, placeholder: 'choose', dateFormat: 'yyyy-MM-dd' } }, ' tail')]);
+    await caret(page, 1);
+  };
+  const select = () => page.evaluate(() => { const { editor } = document.querySelector('.tiptap'); editor.view.focus(); editor.commands.setNodeSelection(4); });
+  const undo = () => page.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+
+  await put('checkbox');
+  await control.click();
+  await page.keyboard.type('zz');
+  await is('Go [x] zztail', 'typing goes on behind a box just ticked');
+  await undo();
+  await is('Go [x] tail', 'undo takes back the typing alone');
+  await undo();
+  await is('Go [] tail', 'and then the tick');
+  for (const kind of ['dropdown', 'combobox']) {
+    await put(kind);
+    await control.click();
+    await page.locator('.cc-item').first().click();
+    await page.keyboard.type('zz');
+    await is('Go [Aa] zztail', `typing goes on behind a ${kind} just chosen from`);
+  }
+  await put('text');
+  await control.click();
+  await page.keyboard.type('val');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('zz');
+  await is('Go [val] zztail', 'and behind a text field just filled in');
+  await put('text');
+  await control.click();
+  await page.keyboard.type('val');
+  const b = await page.locator('.tiptap').boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + 300);
+  await is('Go [val] tail', 'a click beside the popover keeps what was typed there');
+  await put('date');
+  await control.click();
+  await page.locator('.cc-popover input').fill('2026-03-04');
+  await page.keyboard.type('zz');
+  await is('Go [2026-03-04] zztail', 'and behind a date just picked');
+  for (const kind of ['checkbox', 'dropdown', 'date', 'text']) {
+    await put(kind);
+    await select();
+    await page.keyboard.type('y');
+    await is('Go [] ytail', `a letter at a selected ${kind} control goes behind it`);
+    await select();
+    await page.keyboard.press('Backspace');
+    await is('Go  ytail', 'Backspace removes the selected control');
+  }
+  await put('checkbox');
+  await select();
+  await page.keyboard.press('Space');
+  await is('Go [x] tail', 'Space ticks a selected box');
+  await page.keyboard.press('Space');
+  await is('Go [] tail', 'and unticks it again');
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = +(process.env.DOM_PORT ?? 4185);
   const { check, failures } = checker();
@@ -147,6 +216,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await settle(page, true);
+    await controlTyping(page, check);
     await chromeFocus(page, check);
   } catch (err) {
     check(false, `typing goes on threw: ${err.message ?? err}`);

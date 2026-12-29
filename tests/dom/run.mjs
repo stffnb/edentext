@@ -31,7 +31,7 @@ import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
 import { listStartUi } from './listStartUi.mjs';
 import { tableCaret, tableDialogs } from './tableCaret.mjs';
-import { chromeFocus } from './typingGoesOn.mjs';
+import { chromeFocus, controlTyping } from './typingGoesOn.mjs';
 import { quickAccess } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
 import { floatingContrast } from './floatingContrast.mjs';
@@ -4641,6 +4641,7 @@ try {
     await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
     await tableDialogs(page, check).catch((err) => check(false, `table dialogs threw: ${err.message ?? err}`));
     // A click on the ribbon or the status bar gives the keys back to the text (typingGoesOn.mjs).
+    await controlTyping(page, check).catch((err) => check(false, `form control typing threw: ${err.message ?? err}`));
     await chromeFocus(page, check).catch((err) => check(false, `typing goes on threw: ${err.message ?? err}`));
     // The quick access bar: its commands from any tab, menus at its buttons, right click and dialog (quickAccess.mjs); clears the storage too.
     await quickAccess(page, check).catch((err) => check(false, `quick access threw: ${err.message ?? err}`));
