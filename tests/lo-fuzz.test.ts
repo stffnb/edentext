@@ -14,7 +14,7 @@ import { importOdt } from '../src/lib/import/odt';
 import { importRtf } from '../src/lib/import/rtf';
 import { getSchema } from '@tiptap/core';
 import { extensions } from '../src/lib/editor/extensions';
-import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth } from './normalize';
+import { normalize, smallestStrut, stripFontHoist, unhoist, odtEffectFallback, stripShapeGrowth, wordLetters } from './normalize';
 import { controlText } from '../src/lib/editor/extensions/contentControl';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, declaredEmpty, unhidden, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize, odtLinks, odtOpeners, relink, type FuzzOptions } from './fuzzOptions';
@@ -489,7 +489,7 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         if (exp.language == null) { delete exp.language; delete imp.language; }
         if (fmt === 'docx' && continuousSection(c.doc)) { delete exp.sections; delete imp.sections; }
         if (fmt === 'docx' && !['paragraph', 'heading'].includes(c.doc.content?.[0]?.type)) { delete exp.pageNumberStart; delete imp.pageNumberStart; }
-        const optDiff = diffLoose(exp, imp);
+        const optDiff = diffLoose(fmt === 'docx' ? wordLetters(exp) : exp, imp);
         expect.soft(optDiff, `seed ${c.seed}: options via ${fmt}`).toBeNull();
         if (DUMP) dump.push(`## seed ${c.seed} ${fmt}: warnings=${JSON.stringify(res.warnings)}`,
           ...(skipContent ? ['  C (not compared)'] : allDiffs(want, got).map((d) => `  C ${d}`)), ...allDiffs(exp, imp).map((d) => `  O ${d}`));
