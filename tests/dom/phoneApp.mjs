@@ -261,7 +261,7 @@ async function shared(browser, port, check, pageErrors) {
     check(await page.locator('dialog[open] [data-choice="discard"]').count() === 1, 'share: a document asks before it replaces unsaved work');
     await answer(page, 'cancel');
     check(await text(page) === both, `share: cancelled, the work stays (${await text(page)})`);
-    await share(page, site, port, { files: [docx] });
+    await share(page, site, port, { files: [docx, { ...docx, name: 'Second letter.docx' }] });
     await answer(page, 'discard');
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').textContent === 'Mine').catch(() => {});
     check(await text(page) === 'Mine', `share: the document opens (${await text(page)})`);
@@ -286,6 +286,7 @@ async function shared(browser, port, check, pageErrors) {
 
     await share(page, site, port, { files: [{ name: 'broken.docx', mimeType: docx.mimeType, buffer: Buffer.from('PK\x03\x04 broken') }] });
     await page.waitForTimeout(800);
+    check(await page.getByText('Only “\u2068Shared letter.docx\u2069” was opened').or(page.getByText('Only “Shared letter.docx” was opened')).count() === 1, 'share: of several documents it says which one opened');
     check(page.said.length === 1 && await text(page) === 'Second', `share: a broken file is told and changes nothing (${JSON.stringify(page.said)}, ${await text(page)})`);
     page.said.length = 0;
     await share(page, site, port, { files: Array.from({ length: 21 }, (_, i) => ({ name: `${i}.png`, mimeType: 'image/png', buffer: PNG })) });

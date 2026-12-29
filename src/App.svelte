@@ -2285,10 +2285,16 @@
   });
 
   async function openDropped(files: File[]) {
+  // Of several files that came at once, one opens: the notice says which.
+  function tellOthers(opened: string) {
+    lossNotice = [t().dialogs.onlyOneOpened(isolated(opened)), lossNotice].filter(Boolean).join(' ');
+  }
+
     const doc = files.find(isDocumentFile);
     if (doc && !embedded) {
       try {
-        await applyImport(new Uint8Array(await doc.arrayBuffer()), null, doc.name);
+        const opened = await applyImport(new Uint8Array(await doc.arrayBuffer()), null, doc.name);
+        if (opened && files.length > 1) tellOthers(doc.name);
       } catch (err) {
         console.error('[open] Failed to open a dropped file:', err);
         alert(t().dialogs.couldNotOpen);
@@ -2350,7 +2356,8 @@
     if (shared === 'failed') return alert(t().dialogs.shareFailed);
     if ('document' in shared) {
       try {
-        await applyImport(new Uint8Array(await shared.document.arrayBuffer()), null, shared.document.name);
+        const opened = await applyImport(new Uint8Array(await shared.document.arrayBuffer()), null, shared.document.name);
+        if (opened && shared.others) tellOthers(shared.document.name);
       } catch (err) {
         console.error('[open] Failed to open a shared file:', err);
         alert(t().dialogs.couldNotOpen);

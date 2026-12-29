@@ -16,12 +16,12 @@ service worker (a copy served over plain HTTP) the app cannot be installed, so n
    window sees it again. Entries nobody took within an hour go at the next start.
 3. `openShared` (`App.svelte`): a document opens through `applyImport` like any file, with its
    question about unsaved work, its password dialog and its messages; the first one where several
-   came. Text (title, text and address, pasted as plain text) and pictures go into an empty page at
+   came, and a notice names it (`tellOthers`, also for files dropped together). Text (title, text and address, pasted as plain text) and pictures go into an empty page at
    once; where there is a document they ask first (Insert, New document, Cancel).
 
 An app that is started by a share begins with a new document, not with its last one
 (`lastOfApp`, `storage/docScope.ts`). One that was open is reloaded in place: its document comes
-back, and the text goes to the caret kept on leaving (`edentext-caret`, session storage).
+back, and the text goes to the caret kept as the page was put away (`edentext-caret`, `editor/lastPlace.ts`).
 
 ## Trust
 

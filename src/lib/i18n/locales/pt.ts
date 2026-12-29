@@ -2706,6 +2706,7 @@ const pt: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Inserir o conteúdo partilhado em «${name}»?`,
+    onlyOneOpened: (name: string) => `Só foi aberto “${name}”. Os restantes ficheiros têm de ser abertos um a um.`,
     shareFailed: 'O conteúdo partilhado não chegou. Se tiver mais de 100 MB, guarde-o como ficheiro e abra esse ficheiro.',
     unsavedQuestion: (name: string) => `Guardar primeiro as alterações a «${name}»?`,
     unsavedKept: (place: string) => `Se não guardar, esta versão fica neste navegador, em ${place}.`,

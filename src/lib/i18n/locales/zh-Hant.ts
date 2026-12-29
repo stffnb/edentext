@@ -2708,6 +2708,7 @@ const zhHant: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `要將分享的內容插入「${name}」嗎？`,
+    onlyOneOpened: (name: string) => `僅開啟了 「${name}」。其他檔案需要逐一開啟。`,
     shareFailed: '未能收到分享的內容。如果超過 100 MB，請先將其儲存為檔案，再開啟該檔案。',
     unsavedQuestion: (name: string) => `先儲存對「${name}」的變更嗎？`,
     unsavedKept: (place: string) => `如果不儲存，此版本仍會保留在此瀏覽器的「${place}」中。`,

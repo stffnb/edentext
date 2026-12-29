@@ -2722,6 +2722,7 @@ const uk: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Вставити отриманий вміст у «${name}»?`,
+    onlyOneOpened: (name: string) => `Відкрито лише файл «${name}». Решту файлів відкрийте по одному.`,
     shareFailed: 'Не вдалося отримати вміст. Якщо він більший за 100 МБ, збережіть його як файл і відкрийте цей файл.',
     unsavedQuestion: (name: string) => `Спершу зберегти зміни в «${name}»?`,
     unsavedKept: (place: string) => `Якщо не зберігати, ця версія залишиться в браузері: ${place}.`,

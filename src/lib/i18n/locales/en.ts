@@ -2726,6 +2726,7 @@ const en = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Insert the shared content into “${name}”?`,
+    onlyOneOpened: (name: string) => `Only “${name}” was opened. The other files have to be opened one at a time.`,
     shareFailed: 'The shared content did not arrive. If it is larger than 100 MB, save it as a file and open that.',
     unsavedQuestion: (name: string) => `Save the changes to “${name}” first?`,
     unsavedKept: (place: string) => `If you don't save, this version stays in this browser under ${place}.`,

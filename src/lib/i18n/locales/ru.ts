@@ -2722,6 +2722,7 @@ const ru: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Вставить полученное содержимое в «${name}»?`,
+    onlyOneOpened: (name: string) => `Открыт только файл «${name}». Остальные файлы откройте по одному.`,
     shareFailed: 'Не удалось получить содержимое. Если оно больше 100 МБ, сохраните его как файл и откройте этот файл.',
     unsavedQuestion: (name: string) => `Сначала сохранить изменения в «${name}»?`,
     unsavedKept: (place: string) => `Если не сохранять, эта версия останется в браузере: ${place}.`,

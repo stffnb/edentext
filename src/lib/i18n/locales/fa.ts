@@ -2717,6 +2717,7 @@ const fa: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `محتوای هم‌رسانی‌شده در «${name}» درج شود؟`,
+    onlyOneOpened: (name: string) => `فقط «${name}» باز شد. پرونده‌های دیگر را یکی‌یکی باز کنید.`,
     shareFailed: 'محتوای هم‌رسانی‌شده دریافت نشد. اگر حجم آن بیش از ۱۰۰ مگابایت است، آن را به‌صورت پرونده ذخیره و سپس باز کنید.',
     unsavedQuestion: (name: string) => `تغییرات «${name}» ذخیره شود؟`,
     unsavedKept: (place: string) => `اگر ذخیره نکنید، این نسخه در این مرورگر در ${place} می‌ماند.`,

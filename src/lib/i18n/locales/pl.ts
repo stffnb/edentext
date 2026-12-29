@@ -2728,6 +2728,7 @@ const pl: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Wstawić udostępnioną treść do „${name}”?`,
+    onlyOneOpened: (name: string) => `Otwarto tylko „${name}”. Pozostałe pliki trzeba otworzyć pojedynczo.`,
     shareFailed: 'Udostępniona treść nie dotarła. Jeśli ma ponad 100 MB, zapisz ją jako plik i otwórz ten plik.',
     unsavedQuestion: (name: string) => `Najpierw zapisać zmiany w „${name}”?`,
     unsavedKept: (place: string) => `Bez zapisu ta wersja zostanie w tej przeglądarce, w ${place}.`,

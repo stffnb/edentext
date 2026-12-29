@@ -2716,6 +2716,7 @@ const fr: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Insérer le contenu partagé dans « ${name} » ?`,
+    onlyOneOpened: (name: string) => `Seul « ${name} » a été ouvert. Les autres fichiers doivent être ouverts un par un.`,
     shareFailed: 'Le contenu partagé n’a pas été reçu. S’il dépasse 100 Mo, enregistrez-le dans un fichier, puis ouvrez ce fichier.',
     unsavedQuestion: (name: string) => `Enregistrer d’abord les modifications de « ${name} » ?`,
     unsavedKept: (place: string) => `Sans enregistrement, cette version reste dans ce navigateur, sous ${place}.`,

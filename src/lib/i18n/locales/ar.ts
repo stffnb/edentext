@@ -2724,6 +2724,7 @@ const ar: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `هل تريد إدراج المحتوى المُشارَك في «${name}»؟`,
+    onlyOneOpened: (name: string) => `فُتح «${name}» فقط. يجب فتح الملفات الأخرى واحدًا تلو الآخر.`,
     shareFailed: 'لم يصل المحتوى المُشارَك. إذا كان حجمه أكبر من 100 ميغابايت، فاحفظه كملف ثم افتح الملف.',
     unsavedQuestion: (name: string) => `هل تريد حفظ التغييرات على «${name}» أولًا؟`,
     unsavedKept: (place: string) => `إن لم تحفظ، تبقى هذه النسخة في هذا المتصفح ضمن ${place}.`,

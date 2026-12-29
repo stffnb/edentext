@@ -2724,6 +2724,7 @@ const nl: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `De gedeelde inhoud in “${name}” invoegen?`,
+    onlyOneOpened: (name: string) => `Alleen ‘${name}’ is geopend. Open de andere bestanden een voor een.`,
     shareFailed: 'De gedeelde inhoud is niet aangekomen. Is die groter dan 100 MB, sla die dan op als bestand en open dat.',
     unsavedQuestion: (name: string) => `Eerst de wijzigingen in “${name}” opslaan?`,
     unsavedKept: (place: string) => `Als u niet opslaat, blijft deze versie in deze browser bewaard onder ${place}.`,

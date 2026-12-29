@@ -12,7 +12,8 @@ import { isDocumentFile, isPictureFile } from './fileType';
 const CACHE = 'edentext-share';
 const FORGOTTEN_MS = 60 * 60_000;
 
-export type Shared = { document: File } | { pictures: File[]; text: string } | { text: string } | 'failed';
+/** `others`: more files came than the document that opens. */
+export type Shared = { document: File; others: boolean } | { pictures: File[]; text: string } | { text: string } | 'failed';
 
 /** Its text: a title the text repeats is left out, an address follows. */
 export function sharedText(title: string, text: string, url: string): string {
@@ -25,7 +26,7 @@ function sorted(form: FormData): Shared {
   const word = (name: string) => { const v = form.get(name); return typeof v === 'string' ? v : ''; };
   const files = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
   const document = files.find(isDocumentFile);
-  if (document) return { document };
+  if (document) return { document, others: files.length > 1 };
   const pictures = files.filter(isPictureFile), text = sharedText(word('title'), word('text'), word('url'));
   if (pictures.length) return { pictures, text: word('text').trim() };
   return text && !files.length ? { text } : 'failed';

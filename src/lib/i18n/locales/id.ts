@@ -2704,6 +2704,7 @@ const id: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Sisipkan konten yang dibagikan ke “${name}”?`,
+    onlyOneOpened: (name: string) => `Hanya “${name}” yang dibuka. File lainnya perlu dibuka satu per satu.`,
     shareFailed: 'Konten yang dibagikan tidak diterima. Jika ukurannya lebih dari 100 MB, simpan sebagai file lalu buka file itu.',
     unsavedQuestion: (name: string) => `Simpan dulu perubahan pada “${name}”?`,
     unsavedKept: (place: string) => `Kalau tidak disimpan, versi ini tetap ada di browser ini, di ${place}.`,

@@ -2705,6 +2705,7 @@ const it: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Inserire il contenuto condiviso in «${name}»?`,
+    onlyOneOpened: (name: string) => `È stato aperto solo “${name}”. Gli altri file vanno aperti uno alla volta.`,
     shareFailed: 'Il contenuto condiviso non è arrivato. Se supera i 100 MB, salvarlo come file e aprire il file.',
     unsavedQuestion: (name: string) => `Salvare prima le modifiche a «${name}»?`,
     unsavedKept: (place: string) => `Se non salvi, questa versione resta in questo browser, in ${place}.`,

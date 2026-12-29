@@ -2713,6 +2713,7 @@ const de: Messages = {
   },
   dialogs: {
     shareQuestion: (name: string) => `Geteilte Inhalte in „${name}“ einfügen?`,
+    onlyOneOpened: (name: string) => `Nur „${name}“ wurde geöffnet. Die übrigen Dateien bitte einzeln öffnen.`,
     shareFailed: 'Die geteilten Inhalte sind nicht angekommen. Sind sie größer als 100 MB, bitte als Datei speichern und diese öffnen.',
     unsavedQuestion: (name: string) => `Änderungen an „${name}“ zuerst speichern?`,
     unsavedKept: (place: string) => `Ohne Speichern bleibt diese Fassung in diesem Browser unter ${place} erhalten.`,
