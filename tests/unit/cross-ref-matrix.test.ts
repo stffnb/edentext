@@ -249,6 +249,26 @@ describe('a target in a note of its own', () => {
 });
 
 describe('the pieces a reference is assembled from', () => {
+  it('prints a list number with the text around it, and the levels above it from elsewhere', () => {
+    const li = (text: string, ...more: object[]) => ({ type: 'listItem', content: [P(T(text)), ...more] });
+    const list = (attrs: object, ...content: object[]) => ({ type: 'orderedList', attrs, content });
+    const read = (outer: object, inner: object) => {
+      const editor = makeEditor({ type: 'doc', content: [P(T('Away')), list(outer, li('One'), li('Two', list(inner, li('Two a'), li('Two b'))))] });
+      const doc = editor.state.doc;
+      const at = (text: string) => {
+        let found = -1;
+        doc.descendants((node, pos) => { if (node.isTextblock && node.textContent === text) found = pos + 1; });
+        return found;
+      };
+      const number = (format: CrossRefFormat, from: string) => numberAt(doc, at('Two b'), format, null, SHEET, new Map(), at(from));
+      const out = [number('number', 'Away'), number('number', 'Two a'), number('number-no-superior', 'Away'), number('number-all-superior', 'Two a')];
+      editor.destroy();
+      return out;
+    };
+    expect(read({ numPrefix: '(', numSuffix: ')' }, { numPrefix: '(', numSuffix: ')' })).toEqual(['(2)(b)', '(b)', '(b)', '(2)(b)']);
+    expect(read({}, {})).toEqual(['2.b', 'b', 'b', '2.b']);
+  });
+
   it('maps every number format onto the target\'s own number', () => {
     const editor = makeEditor({ type: 'doc', content: [
       { type: 'heading', attrs: { level: 1 }, content: [T('One')] },

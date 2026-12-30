@@ -295,7 +295,7 @@ export type RefTarget = {
 // can ask for. null = the block carries no number at all.
 export function numberAt(
   doc: PMNode, pos: number, format: CrossRefFormat, sep: string | null,
-  sheet: StyleSheet, headings: Map<number, HeadingNumber>,
+  sheet: StyleSheet, headings: Map<number, HeadingNumber>, from?: number,
 ): string | null {
   const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   let block = -1;
@@ -313,9 +313,23 @@ export function numberAt(
   }
   const list = listNumberAt(doc, block, sheet);
   if (!list) return null;
-  return format === 'number-no-superior' ? list.parts[list.parts.length - 1]
-    : format === 'number-all-superior' ? join(list.parts)
-    : list.shown;
+  const { parts, labels } = list, own = (labels ?? parts)[(labels ?? parts).length - 1];
+  // Such a label names the levels above it itself ("1.2.1").
+  const chained = list.shown !== parts[parts.length - 1];
+  if (format === 'number-no-superior') return own;
+  const levels = (n: number) => (labels && (chained || !sep) ? labels.slice(chained ? 0 : n).join('').trim() : join(parts.slice(n)));
+  if (format === 'number-all-superior') return levels(0);
+  // In context: without the levels the reference's own item shares with the target.
+  if (chained) return labels ? own : list.shown;
+  return from == null ? own : levels(Math.min(sharedItems(doc, from, block), parts.length - 1));
+}
+
+// How many items, from the outermost list down, hold both positions.
+function sharedItems(doc: PMNode, a: number, b: number): number {
+  const $a = doc.resolve(a), $b = doc.resolve(b);
+  let n = 0;
+  for (let d = 1; d <= $a.sharedDepth(b); d++) if ($b.node(d).type.name === 'listItem') n++;
+  return n;
 }
 
 // Every target of one type, in document order — the dialog's pick list. Word hides the
@@ -356,7 +370,7 @@ export function refTargets(
       const number = listNumberAt(doc, pos, sheet);
       const text = blockText(node);
       if (number && text) {
-        out.push({ kind: 'bookmark', from: pos + 1, to: pos + node.nodeSize - 1, label: `${number.shown}. ${text}` });
+        out.push({ kind: 'bookmark', from: pos + 1, to: pos + node.nodeSize - 1, label: `${number.labels ? number.labels[number.labels.length - 1] : `${number.shown}.`} ${text}` });
       }
       // On into the block: an inline frame carries its own, and a list in a text box is
       // as numbered as one in the body.
@@ -509,7 +523,7 @@ function resolveText(view: EditorView, node: PMNode, pos: number, target: Bookma
   }
   if (format === 'direction') return pos < target.from ? t().crossRef.below : t().crossRef.above;
   if (format.startsWith('number')) {
-    return numberAt(ctx.doc, target.from, format, node.attrs.sep as string | null, ctx.sheet, ctx.headings) ?? cached;
+    return numberAt(ctx.doc, target.from, format, node.attrs.sep as string | null, ctx.sheet, ctx.headings, pos) ?? cached;
   }
   if (CAPTION_FORMATS.includes(format)) return captionPart(ctx.doc, target.from, format) ?? target.text;
   return target.text;

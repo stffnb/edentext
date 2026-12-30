@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingLook, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { numAffixes, chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingLook, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
@@ -150,10 +150,11 @@ export function listStyleAttrs(doc: ProseMirrorNode, sheet: StyleSheet): { pos: 
  *
  * null = not in a list, or a level that renders a bullet and so has no number.
  * `shown` is the marker's own number, with the parent chain where it shows one ("1.2.1").
+ * `labels`: only where a level opens with text ("(2)", "(b)"), each as a reference prints it.
  */
 export function listNumberAt(
   doc: ProseMirrorNode, pos: number, sheet: StyleSheet,
-): { parts: string[]; shown: string } | null {
+): { parts: string[]; shown: string; labels?: string[] } | null {
   const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size)));
   const chain: { list: ProseMirrorNode; index: number; pos: number }[] = [];
   let derived = false;
@@ -179,6 +180,7 @@ export function listNumberAt(
   let multilevel = false;
   const parts: string[] = [];
   const byLevel: string[] = [];
+  const affixes: { prefix: string; suffix: string }[] = [];
   let numChain: string | null = null;
   for (let depth = 1; depth <= chain.length; depth++) {
     const { list, index, pos: listPos } = chain[depth - 1];
@@ -202,11 +204,12 @@ export function listNumberAt(
       if (depth === chain.length) return null;
       multilevel ||= !!style?.multilevel && !list.attrs.listStyleType;
       byLevel[depth] = chained;
-      if (multilevel) parts.push(byLevel[depth]);
+      if (multilevel) { parts.push(byLevel[depth]); affixes.push({ prefix: '', suffix: '' }); }
       cycle = childCycle(cycle, own as OrderedListType | null, true);
       continue;
     }
     parts.push(!top && type === 'multilevel' ? chained : formatOrdinal(start + index, orderedTypeDef(top ?? type).numFormat));
+    affixes.push(numAffixes(eff, orderedTypeDef(top ?? type)));
     byLevel[depth] = chained;
     cycle = childCycle(cycle, own as OrderedListType | null, true);
     numChain = eff.numChain;
@@ -214,7 +217,16 @@ export function listNumberAt(
   }
   if (!parts.length) return null;
   const shown = numChain ? chainParts(numChain, (n) => byLevel[n]).join('') : multilevel ? parts.join('.') : parts[parts.length - 1];
-  return { parts, shown };
+  const own = affixes[affixes.length - 1];
+  if (numChain || multilevel) return { parts, shown, ...(own.prefix ? { labels: [(own.prefix + shown + own.suffix).trim()] } : {}) };
+  if (!affixes.some((a) => a.prefix.trim())) return { parts, shown };
+  // As LibreOffice prints them: a label without a prefix drops its suffix at the end and
+  // before one that has a prefix, "(2)(b)" and "2(b)" but "(1)a".
+  const labels = parts.map((part, i) => {
+    const { prefix, suffix } = affixes[i], next = affixes[i + 1];
+    return prefix.trimStart() + part + (prefix.trim() || (next && !next.prefix.trim()) ? suffix : '');
+  });
+  return { parts, shown, labels };
 }
 
 const listStyleKey = new PluginKey<DecorationSet>('listStyleEff');
