@@ -2509,17 +2509,14 @@ export const PageBreaks = Extension.create({
           // The last line no split may start on: the split before, or the end of a wrapped atom.
           const under = opens && below === -Infinity && underFrame(el, lines[0]);
           let floor = below === -Infinity ? (opens && !under ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
-          let k = -1;
-          for (let i = floor + 1; i < lines.length; i++) {
-            // A line's leading may hang past the page end (Leaf.hang), an in-line atom
-            // may not: it is drawn `lift` above its flow place, as the whole block is.
+          // A line's leading may hang past the page end (Leaf.hang), an in-line atom
+          // may not: it is drawn `lift` above its flow place, as the whole block is.
+          const misses = (i: number): boolean => {
             const atomBottom = lines[i].atomBottom;
-            const needs = Math.max(lineBoxBottomNatural(i) - hang, atomBottom === undefined ? -Infinity : toNatural(atomBottom) - lift);
-            if (needs > overflowDistance + LINE_FIT_SLACK_PX) {
-              k = i;
-              break;
-            }
-          }
+            return Math.max(lineBoxBottomNatural(i) - hang, atomBottom === undefined ? -Infinity : toNatural(atomBottom) - lift) > overflowDistance + LINE_FIT_SLACK_PX;
+          };
+          let k = -1;
+          for (let i = floor + 1; i < lines.length && k < 0; i++) if (misses(i)) k = i;
           for (const f of movingFloats(el, room)) {
             if (toNatural(f.rect.bottom) - lift <= overflowDistance + LINE_FIT_SLACK_PX) continue;
             const pos = docPosBeforeElement(f.el);
@@ -2528,8 +2525,9 @@ export const PageBreaks = Extension.create({
             const at = lines.findLastIndex((l) => l.top <= top + 1);
             if (at > floor && (k < 0 || at < k)) k = at;
           }
-          // Below a band at the page's foot only the block's own spacing reaches past its end.
-          if (k < 0 && bands.length && below === -Infinity) return 'fits';
+          // Below a band at the page's foot only the block's own spacing reaches past its end. One risen
+          // into the space above has the block measured from higher up than its lines are here.
+          if (k < 0 && bands.length && below === -Infinity && !misses(0) && bands.every((b) => toNatural(b.top) > -1)) return 'fits';
           if (k < 0 || (k === 0 && !under)) return null;
           // Widow: too few lines would carry over, so take one more down with them.
           if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
