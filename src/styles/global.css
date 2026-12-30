@@ -1474,7 +1474,7 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 :root.table-erasing .paper, :root.table-erasing .paper * { cursor: cell !important; }
 /* The table's floating bar, pushed into view over the cells by a scroll, would take the
    pencil's or the eraser's press there and end the mode. */
-:root:is(.table-drawing, .table-erasing, .shape-drawing) .table-toolbar { visibility: hidden; }
+:root:is(.table-drawing, .table-erasing, .shape-drawing) :is(.table-toolbar, .bar-tab) { visibility: hidden; }
 .shape-draw-band.table-draw-line { border-style: solid; background: none; }
 .shape-draw-band {
   position: fixed;

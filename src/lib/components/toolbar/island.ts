@@ -147,6 +147,24 @@ function offCaret(node: HTMLElement, r: DOMRect, down: number, clear: Span[]): n
   return down;
 }
 
+/** A place in the pane's scrolled content, px. */
+export type Spot = { left: number; top: number };
+
+// Where the tab of an object's bar stands (client px): beside its top, left or `right`
+// of it, on the other side where text runs beside the object on that one alone.
+export function besideObject(r: DOMRect, right: boolean): Spot {
+  const size = 20 * zoomOf(document.querySelector('.ui-zoom') ?? document.body), top = r.top + 2;
+  const taken = (left: number) => document.elementsFromPoint(left + size / 2, top + size / 2).some((el) => {
+    if (!el.matches('.tiptap :is(p, h1, h2, h3, h4, h5, h6, pre)')) return false;
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return [...text.getClientRects()].some((q) => q.left < left + size && q.right > left && q.top < top + size && q.bottom > top);
+  });
+  const sides = [r.left - 8 - size, r.right + 8];
+  if (right) sides.reverse();
+  return { left: sides.find((left) => !taken(left)) ?? sides[0], top };
+}
+
 // The island clips its overflow sideways, so a panel near the window's edge would be cut
 // off: it slides back inside, keeping 8px to the edge. A changed parameter places it again.
 export function keepInView(node: HTMLElement, at?: Placing) {

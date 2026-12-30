@@ -27,7 +27,8 @@
   import type { ChapterStart } from '../utils/chapterField';
   import { ReachHold, type Reach } from './reachHold';
   import TableToolbar from './TableToolbar.svelte';
-  import type { Span } from './toolbar/island';
+  import BarTab from './BarTab.svelte';
+  import { besideObject, type Span, type Spot } from './toolbar/island';
   import { domCellAround } from '../editor/extensions/tableColumnResize';
   import TableSplitDialog from './TableSplitDialog.svelte';
   import TableSortDialog from './TableSortDialog.svelte';
@@ -1236,7 +1237,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // --- Floating table-editing toolbar ---
   // Shown when the selection is inside a table; positioned just above that table.
-  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number; below?: boolean; covers?: boolean; clear?: Span[] }>({ visible: false, top: 0, left: 0, bottom: 0 });
+  let tableUi = $state<{ visible: boolean; top: number; left: number; bottom: number; below?: boolean; covers?: boolean; tab?: Spot; clear?: Span[] }>({ visible: false, top: 0, left: 0, bottom: 0 });
   let tableUiRaf = 0;
   // The popover the table toolbar has open, in its place. One at a time.
   let tableDialog = $state<'split' | 'sort' | 'formula' | null>(null);
@@ -1345,35 +1346,42 @@ import type { PageVAlign } from '../storage/pageVAlign';
     scheduleTableUi();
   }
 
-  // Where the bar of the caret's table or text box can only lie over lines of text (`covers`) it
-  // is there while the pointer is on that object or the bar, or a finger pressed the object,
-  // until a key is typed. Selected cells and a selected frame keep it.
+  // Where the bar of the caret's table or text box can only lie over lines of text (`covers`) a
+  // tab beside that object stands for it and leaves them free: the bar is there while the pointer
+  // is on the tab or the bar, until a key is typed. Selected cells and a selected frame keep it.
   let barAimed = $state(false);
   let aimedAt: Element | null = null;
   let aimTimer: ReturnType<typeof setTimeout> | undefined;
   let tableBarH = 40;
   let boxBarH = 40;
   const coveringBar = () => (tableUi.visible && tableUi.covers) || (textBoxUi.visible && textBoxUi.covers);
-  function onObject(): boolean {
-    // An open menu or a field in use of the bar may reach past both.
-    for (const bar of document.querySelectorAll('.table-toolbar, .tb-toolbar')) {
-      if (bar.contains(aimedAt) || bar.querySelector('[aria-expanded="true"], [popover], :is(input, select, textarea):focus')) return true;
-    }
-    const ed = uiEditor, view = uiView();
-    if (!aimedAt || !ed || !view) return false;
-    const box = findTextBox(ed.state);
-    return !!activeTableDOM(ed, view)?.contains(aimedAt) || !!(box && view.nodeDOM(box.pos)?.contains(aimedAt));
+  function onBar(): boolean {
+    if (aimedAt?.closest('.bar-tab')) return true;
+    // An open menu or a field in use of the bar may reach past it.
+    return [...document.querySelectorAll('.table-toolbar, .tb-toolbar')].some((bar) =>
+      bar.contains(aimedAt) || !!bar.querySelector('[aria-expanded="true"], [popover], :is(input, select, textarea):focus'));
   }
   function aimBar(): void {
-    if (onObject()) {
+    if (onBar()) {
       clearTimeout(aimTimer);
       aimTimer = undefined;
       barAimed = true;
-    } else if (barAimed) aimTimer ??= setTimeout(() => { aimTimer = undefined; barAimed = onObject(); }, 300);
+    } else if (barAimed) aimTimer ??= setTimeout(() => { aimTimer = undefined; barAimed = onBar(); }, 300);
   }
   function pointerAt(e: PointerEvent): void {
     aimedAt = e.target instanceof Element ? e.target : null;
     if (coveringBar()) aimBar();
+  }
+  // Pressed by a key or a reader's software, no pointer is on the tab.
+  function openBar(e: MouseEvent): void {
+    aimedAt = e.currentTarget as Element;
+    aimBar();
+  }
+  // The tab's place in the pane's content. A finger's row grips stand at the object's start.
+  function tabSpot(object: HTMLElement, container: HTMLElement): Spot {
+    const c = container.getBoundingClientRect();
+    const at = besideObject(object.getBoundingClientRect(), coarse.current && getComputedStyle(object).direction !== 'rtl');
+    return { left: at.left - c.left - container.clientLeft + container.scrollLeft, top: at.top - c.top + container.scrollTop };
   }
   function typedAt(e: KeyboardEvent): void {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || !(e.target instanceof Element && e.target.closest('.tiptap'))) return;
@@ -1401,7 +1409,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const cRect = container.getBoundingClientRect();
     const left = tRect.left - cRect.left - container.clientLeft + container.scrollLeft;
     // Above the table unless a line with content sits where the bar would, and none sits in
-    // its place under the table, which is in view; covering either way, it stays above.
+    // its place under the table, which is in view; covering either way, it stays above if it can.
     // The grips a finger takes stand outside the table's corners and must stay free.
     const grips = coarse.current ? 26 : 0;
     let top = tRect.top - cRect.top + container.scrollTop - grips;
@@ -1417,11 +1425,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
       // Pushed down for want of room it would lie on the table and what a finger takes there.
       const pushed = coarse.current && tRect.top - barH < cRect.top;
       covers = d > 0 && contentInBand(view, st.doc.resolve(fromSel.before(d)), -1, tRect.top - barH);
-      if (d > 0 && (pushed || (covers
-        && !contentInBand(view, st.doc.resolve(fromSel.after(d)), 1, tRect.bottom + barH)))
-        && tRect.bottom + barH <= cRect.bottom) {
+      const under = d > 0 && (pushed || covers) && contentInBand(view, st.doc.resolve(fromSel.after(d)), 1, tRect.bottom + barH);
+      if (d > 0 && (pushed || (covers && !under)) && tRect.bottom + barH <= cRect.bottom) {
         below = true;
-        covers = false;
+        covers = under;
         top = tRect.bottom - cRect.top + container.scrollTop + 6 + grips;
       }
     } catch { /* keep the anchor above */ }
@@ -1449,7 +1456,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
       } catch { /* fall back to the table-top anchor */ }
     }
 
-    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below, covers: covers && st.selection instanceof TextSelection, clear: caretSpans(view, container) };
+    covers &&= st.selection instanceof TextSelection;
+    tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below, covers, tab: covers ? tabSpot(dom, container) : undefined, clear: caretSpans(view, container) };
     if (tableUi.covers) aimBar();
   }
 
@@ -1506,7 +1514,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Shown when a text box is node-selected or the cursor is inside one; positioned
   // just above it. Hidden while the image toolbar shows (an image inside a box).
   let textBoxUi = $state<{
-    visible: boolean; top: number; left: number; covers?: boolean; clear?: Span[]; frame?: Span;
+    visible: boolean; top: number; left: number; covers?: boolean; tab?: Spot; clear?: Span[]; frame?: Span;
     wrap: WrapMode; inFront: boolean; wrapAlign: string | null; shapeKind: ShapeKind; fillColor: string | null;
     strokeColor: string | null; strokeWidthPt: number; textVertical: boolean | 'up'; textVAlign: TextVAlign; wrapDist: unknown;
   }>({ visible: false, top: 0, left: 0, wrap: 'inline', inFront: false, wrapAlign: null, shapeKind: 'textbox', fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1, textVertical: false, textVAlign: 'top', wrapDist: null });
@@ -1536,6 +1544,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     textBoxUi = {
       visible: true,
       covers,
+      tab: covers ? tabSpot(dom, container!) : undefined,
       top: frame.top,
       frame,
       left: r.left - cRect.left - container!.clientLeft + container!.scrollLeft,
@@ -2743,6 +2752,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
 {#snippet chrome(i: number)}
   {#if i === activePane}
   <ReadGate>
+  {#if tableUi.visible && tableUi.tab && !tableDialog && !dragging && floatingToolbars()}
+    <BarTab {...tableUi.tab} label={t().table.editing} open={barAimed} onOpen={openBar} />
+  {/if}
   {#if tableUi.visible && (!tableUi.covers || barAimed) && !tableDialog && !dragging && floatingToolbars()}
     <TableToolbar
       editor={uiEditor}
@@ -2790,6 +2802,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
   {/if}
   {#if imageUi.visible && !dragging && floatingToolbars()}
     <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} frame={imageUi.frame} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
+  {/if}
+  {#if textBoxUi.visible && textBoxUi.tab && !dragging && floatingToolbars()}
+    <BarTab {...textBoxUi.tab} label={t().textBox.toolbar} open={barAimed} onOpen={openBar} />
   {/if}
   {#if textBoxUi.visible && (!textBoxUi.covers || barAimed) && !dragging && floatingToolbars()}
     <TextBoxToolbar

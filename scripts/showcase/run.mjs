@@ -88,7 +88,7 @@ try {
       });
       // Unknown names would wear squiggles in every shot; the review shot keeps them. The
       // floating table toolbar would cover the table the ribbon is already showing.
-      await page.addStyleTag({ content: `.table-toolbar { display: none !important; }
+      await page.addStyleTag({ content: `.table-toolbar, .bar-tab { display: none !important; }
         ${shot.spelling ? '' : '.pm-spell-error { text-decoration: none !important; background: none !important; }'}` });
       // One .paper holds every page; page n starts n-1 page cycles down it. The caret
       // goes to the first paragraph in view, so the ribbon shows the body's formatting.
