@@ -479,6 +479,11 @@ describe('what an entry holds', () => {
       const ids = new Map<unknown, string>(), own = (v: unknown) => ids.get(v) ?? (ids.set(v, `#${ids.size}`), ids.get(v)!);
       const walk = (n: Json): Json => {
         const { sectionBreak: _b, linkSource: _l, body: _n, ...attrs } = n.attrs ?? {};
+        // The font of a block whose text all names one follows that text once edited (blockFontSize.ts).
+        const runs = (n.content ?? []).filter((c: Json) => c.type === 'text');
+        for (const k of ['fontSize', 'fontFamily']) {
+          if (runs.length && k in attrs && runs.every((r: Json) => r.marks?.some((m: Json) => m.type === 'textStyle' && m.attrs[k]))) attrs[k] = null;
+        }
         if (/^note(Ref)?$/.test(n.type)) attrs.id = own(attrs.id);
         const marks = (n.marks ?? []).filter((m: Json) => Object.values(m.attrs ?? { on: true }).some((v) => v !== null))
           .map((m: Json) => (m.type === 'comment' ? { ...m, attrs: { ...m.attrs, id: own(m.attrs.id) } } : m));
