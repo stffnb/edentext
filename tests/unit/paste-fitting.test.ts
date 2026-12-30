@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect, vi } from 'vitest';
-import { generateHTML, getSchema } from '@tiptap/core';
-import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice } from '@tiptap/pm/model';
+import { Editor, generateHTML, getSchema } from '@tiptap/core';
+import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
 
@@ -346,6 +347,31 @@ describe('a copy pasted back into the editor', () => {
       dom.append(DOMSerializer.fromSchema(schema).serializeFragment(Fragment.from(p)));
       const back = PMDOMParser.fromSchema(schema).parse(dom).firstChild!.firstChild!;
       expect([JSON.stringify(attrs), back.marks.map((m) => m.toJSON())]).toEqual([JSON.stringify(attrs), [schema.marks.textStyle.create(attrs).toJSON()]]);
+    }
+  });
+});
+
+// A triple click selects the cell itself.
+describe('a paste over selected cells', () => {
+  const [ROW, NEXT] = ['<table><tr><td style="background-color:#ffff00" data-formula="=B1"><p>a</p></td><td><p>b</p></td></tr>', '<tr><td colspan="2"><p>c</p></td></tr></table><p>end</p>'];
+  const open = (html: string) => new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: html });
+  const paste = (e: Editor, html: string) => e.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+  const inTable = (e: Editor) => { const out: [number, PMNode][] = []; e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') out.push([pos, n]); }); return out; };
+  const tree = (n: PMNode): string => (n.isText ? n.text! : `${n.type.name}(${n.children.map(tree).join()})`);
+  it.each([
+    ['a list', '<ul><li>P</li><li>Q</li></ul>'], ['one item', '<ul><li>P</li></ul>'], ['a numbered list', '<ol start="3"><li>P</li><li>Q</li></ol>'], ['a sub-list', '<ul><li>P<ul><li>Q</li></ul></li></ul>'],
+    ['text and a list', '<p>o</p><ul><li>P</li></ul>'], ['a heading', '<h2>P</h2><p>Q</p>'], ['a quote', '<blockquote><p>P</p><p>Q</p></blockquote>'], ['code', '<pre><code>P\nQ</code></pre>'], ['text', '<p>P</p>'],
+  ])('puts %s in as into an empty paragraph, and the cells stay', (_name, html) => {
+    const plain = open('<p></p>');
+    paste(plain, html);
+    const want = plain.state.doc.children.map(tree);
+    for (const [first, last, filled] of [[0, 0, [0]], [0, 1, [0, 1]], [2, 2, [2]], [0, 2, [0, 1, 2]]] as [number, number, number[]][]) {
+      const e = open(ROW + NEXT), was = inTable(e);
+      e.view.dispatch(e.state.tr.setSelection(CellSelection.create(e.state.doc, was[first][0], was[last][0])));
+      paste(e, html);
+      const now = inTable(e).map(([, n]) => n);
+      expect(now.map((n) => n.attrs)).toEqual(was.map(([, n], i) => (filled.includes(i) ? { ...n.attrs, formula: null } : n.attrs)));
+      for (const i of filled) expect(now[i].children.map(tree)).toEqual(want);
     }
   });
 });

@@ -5,7 +5,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
-import { CellSelection, TableMap, cellAround, handlePaste, isInTable, selectionCell } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, __pastedCells, cellAround, handlePaste, isInTable, selectionCell } from '@tiptap/pm/tables';
 import { PASTED_CELLS, selectedRect, selectedTableNode } from './tableSelection';
 import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
@@ -105,18 +105,33 @@ function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): 
   return true;
 }
 
-// prosemirror-tables' own paste, told apart from every other edit over selected cells.
+// A paste over selected cells. Cells take their place (prosemirror-tables' own paste); anything
+// else goes into each of them as into an empty paragraph, a list with its first item's bullet,
+// and the cell keeps its shading, borders and width.
 function pasteOverCells(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
-  const { state } = view;
-  return state.selection instanceof CellSelection
-    && handlePaste({ state, dispatch: (tr: Transaction) => view.dispatch(tr.setMeta(PASTED_CELLS, true)) } as EditorView, event, slice);
+  const { state } = view, sel = state.selection;
+  if (!(sel instanceof CellSelection)) return false;
+  const paste = (tr: Transaction) => view.dispatch(tr.setMeta(PASTED_CELLS, true));
+  if (__pastedCells(slice)) return pasteOverSpans(view, event, slice) || handlePaste({ state, dispatch: paste } as EditorView, event, slice);
+  const empty = state.schema.nodes.tableCell.createAndFill()!;
+  const fit = EditorState.create({ doc: empty, selection: TextSelection.create(empty, 1) }).tr;
+  // Whole blocks stand in the cell as they are, with no empty paragraph above a table.
+  const { content } = (slice.openStart && !slice.content.firstChild!.type.spec.tableRole ? fit.replaceSelection(slice) : fit.replace(0, empty.content.size, slice)).doc;
+  const { tr } = state;
+  sel.forEachCell((cell, pos) => {
+    const at = tr.mapping.map(pos);
+    tr.replaceWith(at + 1, at + cell.nodeSize - 1, content);
+    if (cell.attrs.formula) tr.setNodeAttribute(at, 'formula', null);
+  });
+  paste(tr);
+  return true;
 }
 
 export function tableClipboardPlugin(editor: Editor): Plugin {
   return new Plugin({
     key: tableClipboardKey,
     props: {
-      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverSpans(view, event, slice) || pasteOverCells(view, event, slice),
+      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverCells(view, event, slice) || pasteOverSpans(view, event, slice),
       transformCopied: (slice, view) => {
         if (wholeColumns(view.state)) return wholeState(view.state).selection.content();
         const node = selectedTableNode(view.state.selection);

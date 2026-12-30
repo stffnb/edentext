@@ -3,7 +3,7 @@
 import { NodeSelection, Plugin, TextSelection, type EditorState, type Selection, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
-import { ReplaceStep } from '@tiptap/pm/transform';
+import { AttrStep, ReplaceStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from '../undo';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
@@ -73,6 +73,8 @@ export function editedCells(tr: Transaction, sel: CellSelection): Set<number> | 
   const cells: number[] = [], edited = new Set<number>();
   sel.forEachCell((_node, pos) => cells.push(pos));
   for (const [i, step] of tr.steps.entries()) {
+    // A paste over a cell's formula takes that from the cell.
+    if (step instanceof AttrStep && step.attr === 'formula' && tr.getMeta(PASTED_CELLS)) continue;
     if (!(step instanceof ReplaceStep)) return null;
     const cell = cells.find((pos) => {
       const at = tr.mapping.slice(0, i).map(pos), now = tr.docs[i].nodeAt(at);
@@ -84,7 +86,7 @@ export function editedCells(tr: Transaction, sel: CellSelection): Set<number> | 
   return edited;
 }
 
-/** On a paste over selected cells: it replaces the cells themselves. */
+/** On a paste over selected cells: it replaces the cells themselves, or all they hold. */
 export const PASTED_CELLS = 'pastedCells';
 
 // Emptied or written over, a cell keeps the format of its last paragraph, as its end mark does

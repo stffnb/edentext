@@ -79,8 +79,16 @@ const OVER: [string, Act[]][] = [
   ['a paragraph pasted over', [paste('<p>P</p>')]], ['two paragraphs pasted over', [paste('<p>P</p><p>Q</p>')]], ['a list pasted over', [paste('<p>o</p><ul><li>P</li><li>Q</li></ul>')]],
   ['a cell pasted over', [paste('<table><tr><td><p>P</p></td></tr></table>')]],
 ];
+// Blocks that keep their own kind, over the cells where that matters.
+const BLOCKS_OVER: [string, Act[]][] = [
+  ['a list alone pasted over', [paste('<ul><li>P</li><li>Q</li></ul>')]], ['a numbered item pasted over', [paste('<ol><li>P</li></ol>')]], ['a heading pasted over', [paste('<h2>P</h2>')]],
+  ['a centred paragraph pasted over', [paste('<p style="text-align:center">P</p><p>Q</p>')]],
+  ['a table and text pasted over', [paste('<table><tr><td><p>P</p></td></tr></table><p>Q</p>')]],
+];
 export const CELL_CASES: [string, string, Act[]][] = [
   ...HELD.flatMap(([held, html]) => OVER.map(([done, steps]): [string, string, Act[]] => [`a cell of ${held}, ${done}`, `<table><tbody><tr><td>${html}</td><td><p>b</p></td></tr></tbody></table><p>tail</p>`, [cells(0, 0), ...steps]])),
+  ...HELD.filter(([held]) => /^(text|a list|a figure.*)$/.test(held)).flatMap(([held, html]) => BLOCKS_OVER.map(([done, steps]): [string, string, Act[]] => [`a cell of ${held}, ${done}`, `<table><tbody><tr><td style="background-color:#ffff00">${html}</td><td><p>b</p></td></tr></tbody></table><p>tail</p>`, [cells(0, 0), ...steps]])),
+  ['a list pasted over a merged cell', TALL, [cells(0, 0), paste('<ul><li>P</li><li>Q</li></ul>')]],
   ...OVER.flatMap(([done, steps]): [string, string, Act[]][] => [[`two cells, ${done}`, TABLE, [cells(0, 1), ...steps]], [`cells selected backwards, ${done}`, TABLE, [cells(3, 0), ...steps]],
     [`a paragraph, ${done}`, THREE, [(e) => select(e, 7, 11), ...steps.map((s) => (s === clearCells ? (e: Editor) => e.commands.deleteSelection() : s))]],
     [`a list item, ${done}`, LIST, [(e) => select(e, 3, 6), ...steps.map((s) => (s === clearCells ? (e: Editor) => e.commands.deleteSelection() : s))]]]),

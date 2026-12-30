@@ -6,7 +6,7 @@ import { isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { resetOuterLines } from './tableEdges';
 import { partsAt } from './tableParts';
-import { editedCells } from './tableSelection';
+import { editedCells, PASTED_CELLS } from './tableSelection';
 import { CellSelection, TableMap, removeColumn, removeRow } from '@tiptap/pm/tables';
 import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, liftTarget, type Step, type StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
@@ -1936,15 +1936,16 @@ function recordPastedCells(marked: Transaction, state: EditorState, attrs: Revis
 function editCells(tr: Transaction, state: EditorState, author: string): Transaction | null {
   const sel = state.selection;
   if (!(sel instanceof CellSelection)) return null;
-  // A deleted row, a picture or a table put over the cells is another change.
+  // A deleted row, a picture or a table put over the cells other than by a paste is another change.
   const edited = editedCells(tr, sel);
   if (!edited) return null;
   const marked = state.tr, gone = revisionAttrs(author), fresh = revisionAttrs(author);
   let caret = -1;
   for (const pos of edited) {
-    const left = tr.doc.nodeAt(tr.mapping.map(pos));
-    if (!left?.childCount || !left.children.every((n) => n.isTextblock)) return null;
-    caret = Math.max(caret, editCell(marked, marked.mapping.map(pos), left.content, gone, fresh));
+    const left = tr.doc.nodeAt(tr.mapping.map(pos)), at = marked.mapping.map(pos);
+    if (!left?.childCount || (!tr.getMeta(PASTED_CELLS) && !left.children.every((n) => n.isTextblock))) return null;
+    caret = Math.max(caret, editCell(marked, at, left.content, gone, fresh));
+    if (left.attrs.formula !== marked.doc.nodeAt(at)!.attrs.formula) marked.setNodeAttribute(at, 'formula', left.attrs.formula);
   }
   if (caret >= 0) marked.setSelection(TextSelection.near(marked.doc.resolve(caret), -1));
   if (tr.scrolledIntoView) marked.scrollIntoView();
@@ -1957,7 +1958,10 @@ function editCells(tr: Transaction, state: EditorState, author: string): Transac
 function editCell(tr: Transaction, at: number, left: Fragment, gone: RevisionAttrs, fresh: RevisionAttrs): number {
   const inside = () => at + tr.doc.nodeAt(at)!.nodeSize - 1;
   const ends = [tr.doc.nodeAt(at)!.lastChild!, left.firstChild!, left.lastChild!];
-  const depth = ends.every((n) => n.isTextblock) ? 1 : 0, text = left.childCount > 1 || left.firstChild!.content.size > 0;
+  // Only a plain paragraph runs on in that block, and takes its format: a heading stands below.
+  const { paragraph } = tr.doc.type.schema.nodes, was = { ...ends[0].attrs, revMark: null, revFormat: null };
+  const runsOn = ends[1].hasMarkup(paragraph, paragraph.create().attrs) || ends[1].hasMarkup(ends[0].type, was);
+  const depth = runsOn && ends.every((n) => n.isTextblock) ? 1 : 0, text = left.childCount > 1 || left.firstChild!.content.size > 0;
   markDeleted(tr, at + 1, inside(), gone);
   if (!text && depth) return -1;
   const behind = depth ? null : lastBlock(tr.doc, at);
