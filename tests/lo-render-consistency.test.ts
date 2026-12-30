@@ -70,8 +70,8 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
     const sheet = kitchenSinkSheet();
     const opts = kitchenSinkOptions();
     // Neutral page options: decor and line numbering ride LibreOffice's DOCX import
-    // differently and would drown the content comparison. Spacing model 'max' — the
-    // one both formats express; 'add' is ODF-only and drifts every DOCX page.
+    // differently and would drown the content comparison. Spacing model 'max', a Word
+    // document's usual one.
     const args = [doc, undefined, 'portrait', undefined, opts.language, 'A4',
       sheet, undefined, 'max', false, opts.notesSettings, opts.props, true,
       opts.pageNumbering] as const;

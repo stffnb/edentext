@@ -690,8 +690,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     orientation: docPaper.orientation,
     format: docPaper.format,
     tabIntervalCm: docTabInterval(files),
-    // Word takes the larger of the two spacings, unless the file turns its HTML spacing off;
-    // LibreOffice takes the larger for every DOCX.
+    // Word takes the larger of the two spacings, unless the file turns its HTML spacing
+    // off; LibreOffice does the same (probed in 26.8).
     spacingModel: styles.fixedAuto ? 'add' as const : 'max' as const,
     // Word 2013's layout keeps the space above a block the document breaks to a page only at
     // a section start, an older one everywhere (probed in LibreOffice), its own flag nowhere.

@@ -51,8 +51,7 @@ DOCX automatic spacing (`w:beforeAutospacing`/`w:afterAutospacing`, Word's HTML 
 is 14pt in place of the twips (`readSpacing`); it is an explicit zero above the body's first
 paragraph and between two numbered paragraphs (`applyAutoSpacing`), as LibreOffice lays such
 a file out (probed on a 212-page manual: list items line-tight, 14pt around the list, none
-above the cover title). Under `w:doNotUseHTMLParagraphAutoSpacing` it is Word's fixed 5pt above
-and 10pt below, everywhere, and the document adds its spacings (`storage/spacingModel.ts`). Its first or last paragraph in a table cell is not probed yet.
+above the cover title; its first or last paragraph in a table cell is not probed yet). Under `w:doNotUseHTMLParagraphAutoSpacing` it is a fixed 5pt above and 10pt below, everywhere, and the document adds its spacings (`storage/spacingModel.ts`).
 
 A replaced level's own start counts only in a file of this editor (`ownFile`: EdenText up to 0.18 wrote no `w:startOverride`). Alignment tabs (`docxPtab.ts`) become stops, or a line break. A DOCX level's number format the editor lacks (`ordinal`, `ideographZodiac`) counts 1, 2, 3; it, `w:lvlRestart`
 (a level counting on over the one above, in lists by `listStarts`, in headings by `countHeading`; an ODT states the numbers), a centred `w:lvlJc` (drawn as `data-marker-align="center"`) and `w:legacy` ride to the next DOCX (`utils/docxLevel.ts`) until the user picks a type (the level's tab stops stay).
