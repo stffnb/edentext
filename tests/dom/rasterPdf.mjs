@@ -654,8 +654,9 @@ async function checkFrameLayers(tab, check) {
         return ps.map((p) => p.getBoundingClientRect()).filter((b) => b.left < x && b.right > x && b.bottom > r.top + 4 && b.bottom < r.bottom - 4)
           .map((b) => +f.contains(doc.elementFromPoint(x, b.bottom - 0.4 * zoom))).join('');
       });
+      // Its boxes' heights: WebKit leaves a sliver of a block opening a column in the one before.
       const top = ps[0].getBoundingClientRect().top;
-      return { covers, places: ps.map((p) => [p.matches('.columns-node *, .columns-node ~ *') ? 0 : p.getBoundingClientRect().top - top, p.getBoundingClientRect().height].map((v) => Math.round(v / zoom))) };
+      return { covers, places: ps.map((p) => [p.matches('.columns-node *, .columns-node ~ *') ? 0 : p.getBoundingClientRect().top - top, [...p.getClientRects()].reduce((h, r) => h + r.height, 0)].map((v) => Math.round(v / zoom))) };
     };
     const paper = document.querySelector('.paper'), live = document.querySelector('.tiptap-host .tiptap');
     const page = read(live, '.image-node:not(.frame-members *), .textbox-node', paper.getBoundingClientRect().width / paper.offsetWidth);

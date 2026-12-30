@@ -131,6 +131,23 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
+/** The blocks a section beside frames opens its columns with, as the page's plan has them
+ *  (columnFill.ts): the engine balancing them itself tears a frame (WebKit) too early. */
+export function takeColumnCuts(host: HTMLElement): void {
+  const live = Array.from(livePage()?.querySelectorAll<HTMLElement>(':scope > .columns-node') ?? []), copies = host.querySelectorAll<HTMLElement>(':scope > .columns-node');
+  if (live.length !== copies.length) return;
+  live.forEach((el, i) => {
+    if (!el.querySelector(':scope > p :is([data-wrap="left"], [data-wrap="right"])')) return;
+    const spacers = Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-col-spacer]'));
+    const blocks = Array.from(el.children).filter((c) => !(c instanceof HTMLElement && (c.dataset.colSpacer || c.dataset.pageBreakSpacer)));
+    if (blocks.length !== copies[i].children.length) return;
+    for (const spacer of spacers) {
+      const at = blocks.indexOf(spacer.nextElementSibling!);
+      if (at > 0) (copies[i].children[at] as HTMLElement).style.breakBefore = 'column';
+    }
+  });
+}
+
 // The engine cuts no turned cell, so one a page cuts is level here and holds its text in a turned
 // box as long as its part; `data-row-part` is the height of the parts before it, less page gaps.
 function boxTurned(td: HTMLElement, live: HTMLElement): void {

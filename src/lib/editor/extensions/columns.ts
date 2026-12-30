@@ -137,9 +137,21 @@ export function columnFrames(el: Element): { height: number; lines: number }[] {
       return { height: f.offsetHeight, lines: before.length - (beside ? 1 : 0) };
     });
 }
-// The tallest of them on the lines a page keeps together at the paragraph's start.
+// The tallest frame on the lines a page keeps together at the paragraph's start, one beside
+// the text down to its lower edge: like its line, it goes on whole.
 export function headFramePx(el: Element): number {
-  return Math.max(0, ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
+  return Math.max(headSidePx(el), ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
+}
+function headSidePx(el: Element): number {
+  if (el.tagName !== 'P') return 0;
+  const reaches = Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
+    .filter((f) => /^(left|right)$/.test(f.dataset.wrap ?? '') && !!f.style.float && !f.parentElement?.closest('.textbox-node'))
+    .filter((f) => lineRects(el, f).length <= MIN_TAIL_LINES)
+    .map((f) => {
+      const cs = getComputedStyle(f);
+      return (parseFloat(cs.marginTop) || 0) + f.offsetHeight + Math.min(0, parseFloat(cs.marginBottom) || 0);
+    });
+  return Math.max(0, ...reaches);
 }
 
 export const isListEl = (el: Element | null | undefined): boolean => !!el && /^[UO]L$/.test(el.tagName);

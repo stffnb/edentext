@@ -276,11 +276,25 @@ function listStays(el: Element): boolean[] {
   });
 }
 
+// A block's boxes, one per column. A block drawn off its place (`--line-shift`) reaches with a
+// sliver into the column beside it in WebKit, which is no break: one box again.
+function columnParts(el: HTMLElement, scale: number): DOMRect[] {
+  const rects = Array.from(el.getClientRects()).filter((r) => r.height > 0);
+  if (rects.length < 2) return rects;
+  const shift = parseFloat(getComputedStyle(el).top) || 0;
+  const sliver = (r: DOMRect) => r.height / scale <= Math.abs(shift) + 0.2;
+  const [first, next] = rects;
+  if (shift < 0 && sliver(first)) return [new DOMRect(next.left, next.top - first.height, next.width, next.height + first.height), ...rects.slice(2)];
+  const [before, last] = rects.slice(-2);
+  if (shift > 0 && sliver(last)) return [...rects.slice(0, -2), new DOMRect(before.left, before.top, before.width, before.height + last.height)];
+  return rects;
+}
+
 // A block's slices from its rendered lines. Each line's box starts its half leading above
 // the glyphs (`lineRects` already lifts a line with emphasis marks); a line that ends a
 // column fragment has no next top, so it takes the block's line advance plus its own lift.
 function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[]): { units: number[]; lines: LineRect[] } | null {
-  const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
+  const frags = columnParts(el, scale);
   const lines = isListEl(el) ? listLines(el).map((l) => l.line) : lineRects(el);
   if (!frags.length || !lines.length) return null;
   const fragOf = lines.map((l) => {
@@ -405,7 +419,7 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     // Anything else is one slice; it must not be cut, which the fill keeps to. A table the
     // engine cut between columns is measured by its rows, a row WebKit split by its parts.
     // A frame reaching into the next column gives its paragraph an empty box there.
-    const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
+    const frags = columnParts(el, scale);
     const table = el.querySelector(':scope > table');
     const trs = table ? tableRowEls(table) : [];
     const first = trs.length ? rowRects(trs[0])[0] : undefined;

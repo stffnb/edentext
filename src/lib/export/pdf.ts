@@ -43,7 +43,7 @@ import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes, tuckBlankLines 
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
-import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeLoneRows, withLooks } from './printLooks';
+import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeColumnCuts, takeLoneRows, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1815,6 +1815,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   tuckLastRows(host);
   takeCellMeasures(host);
   takeLoneRows(host);
+  takeColumnCuts(host);
   takePageFields(host);
   takeNeighbourLooks(host);
   takeFlowFlags(host);

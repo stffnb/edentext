@@ -891,7 +891,7 @@ export const ColumnsFlow = Extension.create({
               // Overflow. Same first-block fit test (incl. margin) as pageBreaks'
               // push decision — the two must agree, or split/push/join cycle.
               const first = Math.max(headFitPx(children[0], count, scale), MIN_BLOCK_PX);
-              if (first + COLUMNS_FIT_MARGIN_PX > available) {
+              if (first + COLUMNS_FIT_MARGIN_PX > available && !(atPageTop && sided)) {
                 // Not even the first block's head fits. Mid-page, pageBreaks pushes the
                 // fragment; at a page top pushing can't help — split the paragraph
                 // or table at a line or row boundary instead.
