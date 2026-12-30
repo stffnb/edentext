@@ -43,7 +43,7 @@ function rowBorders(row: PMNode): [string, string][] {
 const cellsLook = (row: PMNode) => [...rowPads(row), ...rowBorders(row)];
 // What such a row's `height` comes to (px), every part of its calc() below: a table's own cell
 // margins count where its cells name none.
-function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
+export function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
   const inherited = parseCellPadding(table.attrs.cellPadding);
   let top = 0, bottom = 0;
   row.forEach((cell) => {
@@ -73,6 +73,8 @@ const exactKey = new PluginKey<DecorationSet>('exactRowClip');
 
 // Whether a drawn row has a height besides its cells': one of its own, or a span's growth.
 export const heightSet = (tr: HTMLElement): boolean => !!tr.style.height || tr.dataset.grown !== undefined;
+// What the page gaps a row set higher than a page crosses add to it (pageBreaks.ts).
+export const rowGap = (tr: HTMLElement): number => parseFloat(tr.style.getPropertyValue('--row-gap')) || 0;
 
 const FIXED_ROWS = 'tr[data-fixed-height]';
 const styledHeight = (tr: HTMLElement) => parseFloat(/([\d.]+)px/.exec(tr.style.height)?.[1] ?? '');
@@ -87,7 +89,7 @@ function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration
   // The zoom, from the editor's own box: a cell's whole-pixel offsetHeight skews it.
   const scale = view.dom.offsetWidth / (view.dom.getBoundingClientRect().width || 1) || 1;
   for (const tr of rows) {
-    const h = styledHeight(tr);
+    const h = styledHeight(tr) + rowGap(tr);
     if (!Number.isFinite(h)) continue;
     for (const td of Array.from(tr.children) as HTMLTableCellElement[]) {
       const first = td.firstElementChild as HTMLElement | null;
@@ -164,7 +166,7 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
     const natural = trs.map((tr, k) => {
       // A spacer row's drawn height may hold a share of what the last row still lacks.
       if (!rows[k]) return spacerPx(tr);
-      const { node, table } = rows[k]!, min = Number(node.attrs.rowHeight) ? minRowPx(node, table, !tr.nextElementSibling) : 0;
+      const { node, table } = rows[k]!, min = Number(node.attrs.rowHeight) ? minRowPx(node, table, !tr.nextElementSibling) + rowGap(tr) : 0;
       if (min && node.attrs.fixedHeight) return min;
       return Math.max(...Array.from(tr.cells).filter((c) => c.rowSpan <= 1 && (!min || !c.matches(TURNED))).map(need), min);
     });
@@ -189,7 +191,7 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
       let length = -chrome(cell);
       for (let k = r; k <= last; k++) {
         const a = rows[k]?.node.attrs;
-        if (a) length += grow.get(k) ?? natural[k];
+        if (a) length += (grow.get(k) ?? natural[k]) - rowGap(trs[k]);
       }
       decos.push(cellStyle(view, cell, `--row-text: ${Math.max(0, Math.round(length * 100) / 100)}px`));
     }
@@ -337,7 +339,7 @@ export const ResizableTableRow = TableRow.extend({
           const pad = attributes.fixedHeight ? '' : ` + ${top} + var(--row-border-t, 0px) + var(--row-border-last, 0px)`;
           // --row-text is the content box's height: the line length of a turned cell's text.
           const text = attributes.fixedHeight ? `calc(${h}px - ${top})` : `${h}px`;
-          return { style: `height: calc(${h}px${pad} + var(--row-pad-b, var(--cell-pad-b, 0px))); --row-text: ${text}` };
+          return { style: `height: calc(${h}px${pad} + var(--row-gap, 0px) + var(--row-pad-b, var(--cell-pad-b, 0px))); --row-text: ${text}` };
         },
       },
       // The height is exact, not a minimum; only meaningful with a rowHeight.

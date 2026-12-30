@@ -2445,6 +2445,7 @@ tr[data-grown] {
   --edge-pad-t: initial;
   --edge-pad-b: initial;
   --edge-over-t: initial;
+  --row-gap: initial;
   --row-text: initial;
   --row-part: initial;
   --row-lead: initial;

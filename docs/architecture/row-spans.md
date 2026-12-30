@@ -72,6 +72,14 @@ gives the block no auto margin and gets it moved up instead (`--row-rest`). The 
 vector PDF cuts no turned cell: `boxTurned` (`printLooks.ts`) puts the text in a turned box of the
 part's height in a level cell.
 
+## A row set higher than a page
+
+A height set is a length on paper: such a row (`boxTall`, `rowBox`) goes on over the page's end past its
+cells' text and grows by what it crosses between the pages (`--row-gap`, in the row's `height`), as a
+cell's own spacers lengthen it; LibreOffice puts what follows at the same place. The mask closes and opens
+it at each cut. `checkTallRow` in `tests/dom/columnFill.mjs`. The vector PDF still moves it whole to the
+next page (`rowAbove` parts no row with a height), and a repeated header is not drawn above an empty rest.
+
 ## What the break draws
 
 A spacer row inside a span bridges only the row's own columns (`spanReach`), one cell for each
