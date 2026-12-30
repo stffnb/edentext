@@ -10,12 +10,16 @@ export async function objectsUi(page, check, MOD) {
   const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
   const holds = (label, cond) => check(cond, label);
   const quiet = (ms = 200) => page.waitForTimeout(ms);
-  const json = () => ed('return JSON.stringify(ed.getJSON())');
-  const load = async (doc) => { await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc); await quiet(500); };
+  const json = () => page.evaluate(() => JSON.stringify(document.querySelector('.tiptap').editor.getJSON()));
+  const load = async (doc) => { await page.evaluate((d) => { document.querySelector('.tiptap').editor.chain().setMeta('addToHistory', false).setContent(d).run(); }, doc); await quiet(500); };
   const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
   const tab = (name) => page.locator('.ribbon-tab', { hasText: name }).first().click();
   const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await page.keyboard.press(k); await quiet(150); } await quiet(); };
-  const nodes = (type) => ed(`const out = []; ed.state.doc.descendants((n, pos) => { if (n.type.name === a) out.push({ pos, attrs: n.attrs }); }); return out;`, type);
+  const nodes = (type) => page.evaluate((a) => {
+    const out = [];
+    document.querySelector('.tiptap').editor.state.doc.descendants((n, pos) => { if (n.type.name === a) out.push({ pos, attrs: n.attrs }); });
+    return out;
+  }, type);
   // One step: `act` changes the document, one undo gives it back, one redo the change again.
   const oneStep = async (label, act, expect) => {
     const before = await json();
@@ -186,6 +190,49 @@ export async function objectsUi(page, check, MOD) {
       await page.locator('button[data-cmd="groupObjects"]').click();
       await page.locator('button[data-cmd="groupObjects-ungroup"]').click();
     }, async () => (await nodes('frameGroup')).length === 0 && (await nodes('image')).length === 2);
+  }
+
+  // The group's box follows a member dragged past its edge or a box whose text grows, nothing
+  // else moving; members and box agree on the page.
+  const small = (alt, x, y) => ({ type: 'image', attrs: { src: PNG, width: 80, height: 60, alt, wrap: 'through', wrapOffset: x, wrapOffsetY: y, inFront: true } });
+  const grows = { type: 'textBox', attrs: { width: 100, height: 40, wrap: 'through', wrapOffset: 4, wrapOffsetY: 2, inFront: true }, content: [para('Box')] };
+  const seen = () => page.evaluate(() => {
+    const of = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; };
+    const g = document.querySelector('.tiptap .frame-group'), all = [...g.querySelectorAll('.frame-members .image-node, .frame-members .textbox-rotor')].map(of);
+    const union = [0, 1, 2, 3].map((i) => Math[i < 2 ? 'min' : 'max'](...all.map((b) => b[i])));
+    return { all, off: Math.max(...of(g.querySelector(':scope > .image-rotor')).map((v, i) => Math.abs(v - union[i]))) };
+  });
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
+  const said1 = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'number' ? Math.round(x * 10) / 10 : x));
+  const at = { width: 251, height: 116, wrapOffset: 3, wrapOffsetY: 2 };
+  for (const [where, attrs, dir] of [['free', { ...at, wrap: 'through', inFront: true }, null], ['on the page', { ...at, wrap: 'through', inFront: true, wrapFromPage: true, wrapOffset: 6, wrapOffsetY: 8 }, 'rtl'], ['wrapped', { ...at, wrap: 'left' }, null], ['between the lines', { ...at, wrap: 'topBottom' }, null]]) {
+    await load({ type: 'doc', content: [text, { type: 'paragraph', attrs: { dir }, content: [{ type: 'frameGroup', attrs, content: [small('m', 0, 0), grows] }, ...text.content] }, text] });
+    const was = await seen();
+    const pic = page.locator('.tiptap img[alt="m"]');
+    await pic.click();
+    await pic.click();
+    const b = await pic.boundingBox();
+    await oneStep(`a member of a group ${where} dragged past its corner`, async () => {
+      await page.mouse.move(b.x + 40, b.y + 30);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 20, b.y + 20, { steps: 3 });
+      await page.mouse.move(b.x - 10, b.y + 5, { steps: 3 });
+      await page.mouse.up();
+    }, async () => {
+      const now = await seen();
+      const ok = now.off <= 1 && same(now.all[0], was.all[0].map((v, i) => v - (i % 2 ? 25 : 50))) && same(now.all[1], was.all[1]);
+      if (!ok) console.log(said1({ was, now }));
+      return ok;
+    });
+    const [boxAt] = await nodes('textBox');
+    const stood = await seen();
+    await page.evaluate((p) => { document.querySelector('.tiptap').editor.commands.focus(p); }, boxAt.pos + 5);
+    await oneStep(`the text of a box in a group ${where} growing past its edge`, async () => { await page.keyboard.insertText(' grows and grows'.repeat(4)); }, async () => {
+      const now = await seen();
+      const ok = now.off <= 1 && now.all[1][3] > stood.all[1][3] + 20 && same(now.all[0], stood.all[0]) && same(now.all[1].slice(0, 3), stood.all[1]);
+      if (!ok) console.log(said1({ stood, now }));
+      return ok;
+    });
   }
 
   // A chart, and a frame the text wraps round, are not grouped: Group is unavailable and says why,

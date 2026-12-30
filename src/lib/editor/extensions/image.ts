@@ -1707,6 +1707,7 @@ export class ImageView {
     d.style.left = '';
     this.rotor.style.top = '';
     this.rotor.style.left = '';
+    if (this.contentDOM) this.contentDOM.style.left = '';
     clearPagePlace(d);
     const a = this.node.attrs;
     markX(d, a, !!this.dragBy);
@@ -1762,6 +1763,10 @@ export class ImageView {
     const x = wrap === 'topBottom' && !a.wrapAlign ? a.wrapOffset : null;
     this.rotor.style.left = typeof x === 'number'
       ? `${Math.round(cmToPx(x)) + (parseFloat(this.rotor.style.width) || 0) / 2}px` : '';
+    // A band's members count from its own corner, not from the column's edge.
+    if (this.contentDOM && wrap === 'topBottom') {
+      this.contentDOM.style.left = `calc(${this.rotor.style.left || '50%'} - ${(parseFloat(this.rotor.style.width) || 0) / 2}px)`;
+    }
   }
 
   // Placed from its page's top-left corner, behind the text like the header layer's page

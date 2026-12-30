@@ -52,7 +52,7 @@ import { resolveGeometry, type ResolvedGeometry } from '../utils/enhancedGeometr
 import { isPresetName, presetAdjust } from '../utils/shapePresets';
 import type { DrawingMlPreset } from '../utils/shapes';
 import { imageDataUrl, imageSizeCm, keptPictureOf, placeholderImage, SPACER_IMAGE, unzipArchive, type ConvertedImages } from './imageFormats';
-import { dissolveGroup, groupJson, memberJson } from '../utils/frameGroups';
+import { dissolveGroup, groupJson, memberJson, turnedBox, unionOf } from '../utils/frameGroups';
 import { boundedInt, cellSpan, IMPORT_LIMITS, parseImportXml } from './importLimits';
 import { astToLatex } from '../math/latex';
 import { parseMathml } from '../math/mathml';
@@ -1570,10 +1570,7 @@ function convertDrawGroup(g: Element, ctx: Ctx): Node[] {
   }
   if (!members.length) { if (!others.length) ctx.warnings.add(WARN.drawingsRemoved); return others; }
 
-  const minX = Math.min(...members.map((m) => m.box.x));
-  const minY = Math.min(...members.map((m) => m.box.y));
-  const wCm = Math.max(...members.map((m) => m.box.x + m.box.w)) - minX;
-  const hCm = Math.max(...members.map((m) => m.box.y + m.box.h)) - minY;
+  const { x: minX, y: minY, w: wCm, h: hCm } = unionOf(members.map(({ node, box }) => turnedBox(box, Number(node.attrs?.rotation) || 0)));
   const bounds = g.cloneNode(false) as Element;
   bounds.setAttributeNS(NS.svg, 'svg:x', `${minX}cm`);
   bounds.setAttributeNS(NS.svg, 'svg:y', `${minY}cm`);

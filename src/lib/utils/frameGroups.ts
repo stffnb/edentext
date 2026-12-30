@@ -78,6 +78,15 @@ export function withoutGroups<T extends FrameJson>(doc: T): T {
   return (found ? out : doc) as T;
 }
 
+// The upright box round `b` turned by `deg` about its middle, as a turned member counts in its
+// group's box.
+export function turnedBox(b: { x: number; y: number; w: number; h: number }, deg: number): { x: number; y: number; w: number; h: number } {
+  if (!deg) return b;
+  const th = (deg * Math.PI) / 180, cos = Math.abs(Math.cos(th)), sin = Math.abs(Math.sin(th));
+  const w = b.w * cos + b.h * sin, h = b.w * sin + b.h * cos;
+  return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h };
+}
+
 // Members' boxes (cm, in any one space) as a group: its corner and size, each member's
 // offsets from that corner.
 export function unionOf(boxes: readonly { x: number; y: number; w: number; h: number }[]): { x: number; y: number; w: number; h: number } {

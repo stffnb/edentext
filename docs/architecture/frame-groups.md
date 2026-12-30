@@ -108,12 +108,38 @@ Nested groups flatten into one level (both word processors keep them; the gain i
   the dissolved form (`withoutGroups`); text exports read the members' text.
 - **Tests.** `freeform-shape.test.ts` (imports, compared through `withoutGroups` with the
   probed placements; round trips ODT, DOCX and across in three placements),
-  `frame-selection.test.ts` (Group/Ungroup), the kitchen sink (an in-line group, schema).
+  `frame-selection.test.ts` (Group/Ungroup, the group's box), `dom/objectsUi.mjs` (dragged, typed in), the kitchen sink (an in-line group, schema).
 
 Limits: resizing a group does not scale its members; a box member of a page-anchored group
 is written from its page (`wrapFromPage`), as a box has no page anchor; the assistant
 has no group token (ai-coverage `todo`); LibreOffice's reading
 of the written `draw:g` and `wpg:wgp` is not yet probed in its own render.
+
+## The group's box
+
+`groupBox.ts` keeps a group's box the union of its members' turned boxes (`turnedBox`), as Word
+does: a plugin compares the members' places and sizes before and after each edit made inside a
+group (moved, resized, turned, nudged, replaced, pasted, deleted) and, where they differ, moves the
+group's offsets and size to the union and counts the members back, in the edit's own undo step. A
+drag commits at its end, so it fits once. `ungroup`, both exports and layout see one consistent box.
+
+- **Only a changed member.** A group opened, pasted or moved whole keeps the box it came with,
+  larger than its members or not; so does one whose member only changed its look or its text.
+- **Text.** A box growing with its text is measured once laid out (the plugin view's `update`),
+  a second transaction that both undo backends join to the edit (`appendedTransaction`). A style
+  or font changed elsewhere does not fit a group until a member changes next.
+- **Placement** (`movedPlace`). Out of the text nothing moves. A float stays in its column and below
+  its paragraph's top, one in the line at its place there: growing over that edge moves its members
+  together, and the text makes room. A right float and a centred band get an x where their edge moves.
+- **Turned or mirrored groups, nested groups** do not exist here: both importers turn and flatten
+  the members. ODF states no box, so `convertDrawGroup` takes the turned union too.
+- **Cells, headers, right to left** need nothing of their own: offsets count from the left edge there.
+- **Recording** marks no fit: attribute steps under `RECORDING`. A member struck through still counts.
+- **Shared sessions.** Only the client that made the change fits; another's update, undo and redo do not.
+
+Frames pasted with a member selected join its group half a centimetre beside it (`joinGroup`,
+`frameOrder.ts`), wherever they were copied from; a copied group, or a chart in a group without one,
+goes in behind the group.
 
 ## What a frame's x counts from between columns
 

@@ -614,7 +614,8 @@ export function attachYjsUndo(
     if (sync) sync.addToHistory = true;
     label = describeTransaction(tr);
     const c = tr.getMeta('composition') ?? null;
-    if (c !== null && c === composition) um.lastChange = Date.now();
+    // What follows an edit once it is laid out (groupBox.ts) belongs to that edit.
+    if (tr.getMeta('appendedTransaction') || (c !== null && c === composition)) um.lastChange = Date.now();
     else if (!adjacent(tr, prev)) stop();
     composition = c;
   };

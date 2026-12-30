@@ -8,8 +8,9 @@ import type { EditorView } from '@tiptap/pm/view';
 import { Image, ImageView, frameOffsets } from './image';
 import { FrameSelection, selectedFrames } from '../frameSelection';
 import { layerOf, paintOrder, setPaintOrder } from '../frameOrder';
+import { groupBoxPlugin } from '../groupBox';
 import { closeGroup } from '../undo';
-import { CLEAR_PICTURE, dissolveGroup, groupJson, memberJson, unionOf, type FrameJson } from '../../utils/frameGroups';
+import { CLEAR_PICTURE, dissolveGroup, groupJson, memberJson, turnedBox, unionOf, type FrameJson } from '../../utils/frameGroups';
 
 // A group of pictures and boxes placed as one frame (docs/architecture/frame-groups.md): the
 // group carries a picture's placement attrs for the union of its members, each member runs
@@ -67,7 +68,7 @@ export function groupFrames(view: EditorView, tr: Transaction | null): boolean {
   const zoom = rects[0].r.width / rects[0].el.offsetWidth || 1;
   const cm = (px: number) => (px / zoom) * 2.54 / 96;
   const cmBoxes = rects.map(({ r }) => ({ x: cm(r.left), y: cm(r.top), w: cm(r.width), h: cm(r.height) }));
-  const all = unionOf(cmBoxes);
+  const all = unionOf(cmBoxes.map((b, i) => turnedBox(b, Number(state.doc.nodeAt(frames[i])!.attrs.rotation) || 0)));
   const first = state.doc.nodeAt(frames[0])!, at = frameOffsets(view, frames[0]);
   if (!at) return false;
   const fa = first.attrs;
@@ -151,6 +152,10 @@ export const FrameGroup = Node.create({
       groupFrames: () => ({ view, tr, dispatch }) => groupFrames(view, dispatch ? tr : null),
       ungroupFrames: () => ({ view, tr, dispatch }) => ungroupFrames(view, dispatch ? tr : null),
     };
+  },
+
+  addProseMirrorPlugins() {
+    return [groupBoxPlugin()];
   },
 
   addNodeView() {

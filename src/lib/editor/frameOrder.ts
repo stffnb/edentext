@@ -2,12 +2,13 @@
 
 // Which frame lies over which (docs/architecture/frames.md, "Stacking order"): a frame's rank
 // `zIndex` within its layer, ties in document order.
-import { Fragment, type Node as PMNode, type Slice } from '@tiptap/pm/model';
+import { Fragment, type Node as PMNode, type ResolvedPos, type Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { FrameSelection } from './frameSelection';
 import { closeGroup } from './undo';
+import { memberJson, type FrameJson } from '../utils/frameGroups';
 import { drawnZoom } from '../utils/zoom';
 import { readVerticalMargins } from './extensions/pageBreaks';
 
@@ -86,15 +87,33 @@ function onlyFrames(content: Fragment): PMNode[] | null {
   return frames.length && frames.length === content.childCount ? frames : null;
 }
 
+// Copied frames as members of the group whose members `picked` are selected: placed where those
+// are, wherever they were copied from. Null where one cannot be: a group, a chart in a group without.
+function joinGroup(group: PMNode, picked: readonly PMNode[], copied: readonly PMNode[]): PMNode[] | null {
+  const charts = group.content.content.some((m) => m.attrs.chart);
+  if (copied.some((n) => n.type.name === 'frameGroup' || (n.attrs.chart && !charts))) return null;
+  const least = (nodes: readonly PMNode[], k: string) => Math.min(...nodes.map((n) => Number(n.attrs[k]) || 0));
+  const dx = least(picked, 'wrapOffset') - least(copied, 'wrapOffset'), dy = least(picked, 'wrapOffsetY') - least(copied, 'wrapOffsetY');
+  return copied.map((n) => n.type.schema.nodeFromJSON(memberJson(n.toJSON() as FrameJson,
+    (Number(n.attrs.wrapOffset) || 0) + dx, (Number(n.attrs.wrapOffsetY) || 0) + dy, picked[0].attrs.inFront === true)));
+}
+
 // Frames out of the line pasted while such a frame is selected go in behind it, and are
 // selected: replacing it, a copy would seem to do nothing. Any other paste replaces it.
 function pasteBeside(view: EditorView, slice: Slice): boolean {
-  const { state } = view, { ranges } = state.selection, frames = onlyFrames(slice.content);
+  const { state } = view, { ranges } = state.selection, copied = onlyFrames(slice.content);
   const taken = ranges.map((g) => g.$from.nodeAfter);
-  if (!frames || state.selection.empty || !ranges.every((g, i) => layerOf(taken[i]) && taken[i]!.nodeSize === g.$to.pos - g.$from.pos)) return false;
-  const { $to } = ranges[ranges.length - 1], at = $to.pos, index = $to.index();
-  // A group's members are not joined by a copy, and a box takes no box.
-  if ($to.parent.type.name === 'frameGroup' || !$to.parent.canReplace(index, index, Fragment.from(frames))) return false;
+  if (!copied || state.selection.empty || !ranges.every((g, i) => layerOf(taken[i]) && taken[i]!.nodeSize === g.$to.pos - g.$from.pos)) return false;
+  const { $to } = ranges[ranges.length - 1];
+  const takes = ($p: ResolvedPos, nodes: PMNode[]) => $p.parent.canReplace($p.index(), $p.index(), Fragment.from(nodes));
+  let frames = copied, at = $to.pos;
+  if ($to.parent.type.name === 'frameGroup') {
+    const members = joinGroup($to.parent, taken as PMNode[], copied);
+    if (members && takes($to, members)) frames = members;
+    else at = $to.after();
+  }
+  // A box takes no box.
+  if (!takes(state.doc.resolve(at), frames)) return false;
   const tr = state.tr.insert(at, frames);
   let end = at;
   const placed = frames.map((n) => (end += n.nodeSize) - n.nodeSize);
@@ -126,7 +145,7 @@ function shiftPasted(tr: Transaction, added: readonly number[], pageAt: (pos: nu
     // One cut while recording is still there, struck through.
     const p = isFrame(n.type.name) && !n.marks.some((m) => m.type.name === 'deletion') ? place(pos) : null;
     if (p) (added.includes(pos) ? mine : there).push(p);
-    return n.type.name !== 'frameGroup';
+    return n.type.name !== 'frameGroup' || added.some((a) => a > pos && a < pos + n.nodeSize);
   });
   let by = 0;
   while (mine.some((m) => there.some((t) => t.on === m.on && Math.abs(t.x - m.x - by) < 0.05 && Math.abs(t.y - m.y - by) < 0.05))) by += PASTE_STEP_CM;
@@ -161,9 +180,11 @@ export function frameOrderPlugin(): Plugin {
           const a = rest.map(start, -1), b = Math.min(rest.map(end, 1), state.doc.content.size);
           if (b > a) state.doc.nodesBetween(a, b, (n, pos) => {
             const layer = layerOf(n);
-            if (!layer || pos < a || pos >= b) return;
+            if (!layer || pos < a || pos >= b) return true;
             const list = fresh.get(layer) ?? fresh.set(layer, []).get(layer)!;
             if (!list.includes(pos)) list.push(pos);
+            // A group comes as one frame: its members keep their places in it.
+            return n.type.name !== 'frameGroup';
           });
         }));
         for (const added of fresh.values()) {

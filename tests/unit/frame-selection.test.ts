@@ -13,6 +13,7 @@ import { Image } from '../../src/lib/editor/extensions/image';
 import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
 import { isFrame, paintOrder } from '../../src/lib/editor/frameOrder';
 import type { EditorView } from '@tiptap/pm/view';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { fitFrames, type PaperSetup } from '../../src/lib/editor/fitFrames';
@@ -235,6 +236,94 @@ describe('grouping frames', () => {
       expect(groupRefusal(state)).toBe(why);
       expect(groupFrames(viewOf(state), null)).toBe(!why);
     }
+  });
+});
+
+describe('the box of a group', () => {
+  const CM = 96 / 2.54, r2 = (v: number) => Math.round(v * 100) / 100;
+  const pic = (x: number, y: number, more = {}) => ({ type: 'image', attrs: { src: PNG, width: 2 * CM, height: CM, wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y, ...more } });
+  const words = { type: 'textBox', attrs: { width: 2 * CM, height: CM, wrap: 'through', wrapOffset: 3, wrapOffsetY: 2 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Box' }] }] };
+  const free = { wrap: 'through', inFront: true, wrapOffset: 4, wrapOffsetY: 3 };
+  const open = (place: object, members: object[] = [pic(0, 0), pic(3, 2)], size = [5, 3]) => new Editor({ element: document.body.appendChild(document.createElement('div')), extensions,
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'frameGroup', attrs: { width: size[0] * CM, height: size[1] * CM, ...place }, content: members }, { type: 'text', text: 'Beside' }] }] } });
+  const group = (ed: Editor) => { let g = ed.state.doc.firstChild!.firstChild!; ed.state.doc.descendants((n) => { if (n.type.name === 'frameGroup') g = n; return true; }); return g; };
+  const size = (ed: Editor) => { const a = group(ed).attrs; return [r2(a.width / CM), r2(a.height / CM)]; };
+  const at = (n: { attrs: Record<string, unknown> }) => [Number(n.attrs.wrapOffset) || 0, Number(n.attrs.wrapOffsetY) || 0];
+  // Each member's place on the page: the group's offsets and its own.
+  const places = (ed: Editor) => { const [x, y] = at(group(ed)); return group(ed).content.content.map((m) => { const [mx, my] = at(m); return [r2(x + mx), r2(y + my)]; }); };
+  // The group stands at 1, its members at 2 and 3.
+  const change = (ed: Editor, pos: number, attrs: object) => ed.view.dispatch(ed.state.tr.setNodeMarkup(pos, undefined, { ...ed.state.doc.nodeAt(pos)!.attrs, ...attrs }));
+
+  it.each([
+    ['moved past the corner', { wrapOffset: -1, wrapOffsetY: -0.5 }, [6, 3.5], [[3, 2.5], [7, 5]]],
+    ['moved in from the edge', { wrapOffset: 3, wrapOffsetY: 1 }, [2, 2], [[7, 4], [7, 5]]],
+    ['made larger', { width: 8 * CM, height: 4 * CM }, [8, 4], [[4, 3], [7, 5]]],
+    ['turned', { rotation: 90 }, [4.5, 3.5], [[4, 3], [7, 5]]],
+  ])('follows a member %s, nothing else moving, in one step', (_name, attrs, want, stand) => {
+    for (const place of [free, { ...free, wrapFromPage: true }, { ...free, wrap: 'inline', anchorPage: 1 }, { ...free, wrap: 'left' }, { ...free, wrap: 'topBottom' }]) {
+      const ed = open(place), before = JSON.stringify(ed.getJSON());
+      change(ed, 2, attrs);
+      expect(size(ed)).toEqual(want);
+      expect(places(ed)).toEqual(stand);
+      const after = JSON.stringify(ed.getJSON());
+      ed.commands.undo();
+      expect(JSON.stringify(ed.getJSON())).toBe(before);
+      ed.commands.redo();
+      expect(JSON.stringify(ed.getJSON())).toBe(after);
+      ed.destroy();
+    }
+  });
+
+  it('keeps a box the file made larger until a member changes its place or size', () => {
+    const ed = open(free, [pic(1, 1), words], [9, 9]), before = JSON.stringify(group(ed).attrs);
+    change(ed, 2, { alt: 'said' });
+    ed.commands.insertContentAt(6, 'More');
+    ed.commands.insertContentAt(ed.state.doc.content.size - 1, 'text');
+    expect(JSON.stringify(group(ed).attrs)).toBe(before);
+    const stood = places(ed);
+    ed.view.dispatch(ed.state.tr.delete(2, 3));
+    expect([size(ed), places(ed)]).toEqual([[2, 1], [stood[1]]]);
+    ed.destroy();
+  });
+
+  it('is fitted for a recorded change, and never for another client\'s', () => {
+    const ed = open(free);
+    setRecordChanges(true);
+    try { change(ed, 3, { wrapOffset: 6 }); } finally { setRecordChanges(false); }
+    expect([size(ed), places(ed)]).toEqual([[8, 3], [[4, 3], [10, 5]]]);
+    ed.view.dispatch(ed.state.tr.setNodeAttribute(3, 'wrapOffset', 9).setMeta(ySyncPluginKey, { isChangeOrigin: true }));
+    expect(size(ed)).toEqual([8, 3]);
+    ed.destroy();
+  });
+
+  it.each([['a picture', pic(3, 2), false], ['a recorded box', words, true]])('takes a copy of %s in it beside that', (_name, member, record) => {
+    const ed = open(free, [pic(0, 0), member]), before = JSON.stringify(ed.getJSON());
+    ed.commands.setNodeSelection(3);
+    const html = ed.view.serializeForClipboard(ed.state.selection.content()).dom.innerHTML;
+    setRecordChanges(record);
+    try { for (let i = 0; i < 2; i++) ed.view.pasteHTML(html, new Event('paste') as ClipboardEvent); } finally { setRecordChanges(false); }
+    expect(places(ed)).toEqual([[4, 3], [7, 5], [7.5, 5.5], [8, 6]]);
+    // The clipboard's HTML rounds a size to the pixel.
+    size(ed).forEach((v, i) => expect(v).toBeCloseTo([6, 4][i], 1));
+    expect(ed.state.selection.$from.parent.type.name).toBe('frameGroup');
+    ed.commands.undo();
+    ed.commands.undo();
+    expect(JSON.stringify(ed.getJSON())).toBe(before);
+    ed.destroy();
+  });
+
+  it('copied whole keeps its members\' places in it, and goes beside a group whose member is selected', () => {
+    const ed = open(free);
+    ed.commands.setNodeSelection(1);
+    const html = ed.view.serializeForClipboard(ed.state.selection.content()).dom.innerHTML;
+    for (const pick of [1, 2]) {
+      ed.commands.setNodeSelection(pick);
+      ed.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+    }
+    const groups = ed.state.doc.firstChild!.content.content.filter((n) => n.type.name === 'frameGroup');
+    expect(groups.map((g) => g.content.content.map(at))).toEqual([1, 2, 3].map(() => [[0, 0], [3, 2]]));
+    expect(groups.map(at).sort()).toEqual([[4, 3], [4.5, 3.5], [5, 4]]);
+    ed.destroy();
   });
 });
 

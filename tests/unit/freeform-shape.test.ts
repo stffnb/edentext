@@ -436,6 +436,15 @@ describe('a group of frames', () => {
     }
   });
 
+  // Turned, a member reaches past its own box, so its offsets start left of the group's corner.
+  it.each([['free', { wrap: 'through', inFront: true, wrapOffset: 2, wrapOffsetY: 1 }], ['in the line', {}], ['wrapped', { wrap: 'left', wrapOffset: 1, wrapOffsetY: 0.5 }]])('keeps the box round a turned member, %s', async (_, place) => {
+    const turned = { ...pic, attrs: { ...pic.attrs, rotation: 90, wrapOffset: -0.5, wrapOffsetY: 0.5 } };
+    const d = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'frameGroup', attrs: { ...place, width: px(6), height: px(4) }, content: [turned, { ...box, attrs: { ...box.attrs, wrapOffset: 3, wrapOffsetY: 2 } }] }] }] };
+    for (const [name, x] of [['odt', await toOdt(d)], ['docx', await toDocx(d)]] as const) {
+      expect([name, groupsOf(x).map(shape)]).toEqual([name, groupsOf(d).map(shape)]);
+    }
+  });
+
   // Overlapping members lie over each other as before: by rank, then as they stand in the group.
   it.each([['by rank', [2, 0, 1], 'BCA'], ['as they stand', [0, 0, 0], 'ABC']])('keeps which member lies over which, %s', async (_, ranks, order) => {
     const members = ['A', 'B', 'C'].map((name, i) => ({ ...box, attrs: { ...box.attrs, wrapOffset: i, zIndex: ranks[i] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: name }] }] }));
