@@ -10,7 +10,7 @@ import { isUndoRedo } from '../undo';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun';
-import { emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
+import { emptiedBlocks, emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
 import { blockFontSize } from '../../utils/fontSize';
 import { ASIAN_SCRIPT_RE } from '../../utils/script';
 import { charStyleText } from './paragraphStyle';
@@ -243,6 +243,9 @@ export const BlockFontSize = Extension.create({
       },
       props: { decorations: (state) => markLineKey.getState(state) },
       appendTransaction: (trs, _old, state) => joinedBlocks(trs, state),
+    }), new Plugin({
+      // After a join's own marks, and before the caret takes its block's.
+      appendTransaction: (trs, _old, state) => emptiedBlocks(trs, state),
     }), new Plugin({
       // Its own plugin, so a join appended above does not hide the caret's move from it.
       // It answers a shared doc's redraw too, which drops the caret's stored marks.

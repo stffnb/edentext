@@ -505,6 +505,34 @@ describe('recording keeps its promise', () => {
     }
   });
 
+  it('letters typed after Delete keep the format of the text, recorded or not, and rejecting them leaves none', async () => {
+    const bold = (e: Editor, text: string) => { let out: unknown = null; e.state.doc.descendants((n) => { if (n.isText && n.text === text) out = n.marks.some((m) => m.type.name === 'bold'); }); return out; };
+    const letter = (ed: Editor) => {
+      const { view } = ed, { $from, $to } = view.state.selection, plain = () => view.state.tr.insertText('N');
+      if (!view.someProp('handleTextInput', (f) => f(view, $from.pos, $to.pos, 'N', plain))) view.dispatch(plain());
+      return true;
+    };
+    const html = '<table><tbody><tr><td><p><strong>x</strong></p></td><td><p>y</p></td></tr></tbody></table><p>t</p>';
+    for (const recording of [false, true]) {
+      const e = open(html);
+      setRecordChanges(recording);
+      await edit(e, [cells(0, 0), (x) => deleteCellSelection(x.state, x.view.dispatch), letter]);
+      expect(bold(e, 'N'), `recording ${recording}`).toBe(true);
+      setRecordChanges(false);
+      if (recording) e.commands.rejectRevisions(true); else while (e.commands.undo());
+      expect(shape(e)).toEqual(shape(open(html)));
+    }
+    // Text of one's own taken back or rejected in a block that was empty.
+    for (const last of [(x: Editor) => x.commands.rejectRevisions(true), (x: Editor) => x.view.dispatch(x.state.tr.delete(1, 4))]) {
+      const e = open('<p></p><p>t</p>'), before = e.getJSON();
+      setRecordChanges(true);
+      await edit(e, [(x) => x.commands.insertContentAt(1, '<strong>new</strong>'), last]);
+      setRecordChanges(false);
+      e.commands.rejectRevisions(true);
+      expect(e.getJSON()).toEqual(before);
+    }
+  });
+
   it('goes on typing in the cell it began in, over cells one has just written', async () => {
     const e = open('<table><tbody><tr><td><p>x</p></td><td><p>y</p></td></tr></tbody></table><p>tail</p>');
     setRecordChanges(true);

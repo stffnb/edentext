@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
+import { deleteCellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { importDocx } from '../../src/lib/import/docx';
@@ -33,7 +34,7 @@ const markRPr = (xml: string) => /<w:p>(?:(?!<\/w:p>).)*?<w:pPr>(?:(?!<\/w:pPr>)
 const open = (body: string) => importDocx(docxOf(body));
 const save = (doc: N, styles: N, hf?: N) => buildDocx(doc, MARGINS, 'portrait', hf, null, 'A4', styles);
 const docXml = async (doc: N, styles: N) => strFromU8(unzipSync(await save(doc, styles))['word/document.xml']);
-const ts = (marks: N[] | null | undefined) => marks?.find((m) => m.type === 'textStyle')?.attrs ?? {};
+const ts = (marks: N[] | null | undefined) => marks?.find((m) => (m.type.name ?? m.type) === 'textStyle')?.attrs ?? {};
 
 describe('a paragraph mark of its own beside text', () => {
   it.each([
@@ -335,6 +336,48 @@ describe('the paragraph mark of a block without text', () => {
   const blocks = (e: Editor) => { const out: N[] = []; e.state.doc.descendants((n) => { if (n.isTextblock) out.push(n); }); return out; };
   const away = (e: Editor) => e.commands.setTextSelection(e.state.doc.content.size - 1);
   const cellsOf = (e: Editor) => { const out: number[] = []; e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') out.push(pos); }); return out; };
+
+  // [blocks, the text deleted (or the cells), what is typed there after it]
+  const BIG = '<span style="font-family: Arial; font-size: 20pt; color: #ff0000"><strong>bold</strong></span>';
+  const row = (...cells: string[]) => `<table><tbody><tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr></tbody></table><p>end</p>`;
+  const LOOK = ['Arial', '20pt', '#FF0000', true];
+  it.each<[string, string, string, unknown[]]>([
+    ['a cell', row(`<p>${BIG}</p>`, '<p>b</p>'), 'cells', LOOK],
+    ['several cells', row(`<p>${BIG}</p>`, `<p>${BIG}</p>`), 'cells', LOOK],
+    ['a cell of a list', row(`<ul><li><p>${BIG}</p></li></ul>`), 'cells', LOOK],
+    ['a cell of two paragraphs, as its last one', row(`<p>plain</p><p>${BIG}</p>`), 'cells', LOOK],
+    ['a cell ending in plain text', row(`<p>${BIG}</p><p>plain</p>`), 'cells', []],
+    ['the text of a cell', row(`<p>${BIG}</p>`), 'text', LOOK],
+    ['a paragraph', `<p>${BIG}</p><p>end</p>`, 'text', LOOK],
+    ['two paragraphs, as the last one', `<p>plain</p><p>${BIG}</p><p>end</p>`, 'text', LOOK],
+    ['a paragraph ending in a link', `<p>${BIG}<a href="https://example.org"><em>link</em></a></p><p>end</p>`, 'text', LOOK],
+    ['a plain paragraph', '<p>plain</p><p>end</p>', 'text', []],
+  ])('keeps the format the deleted text of %s ended in', (_name, html, what, want) => {
+    for (const remove of ['delete', 'cut'] as const) for (const leaves of [false, true]) {
+      const e = new Editor({ extensions, content: html }), before = e.getJSON(), at = cellsOf(e);
+      if (what === 'cells') e.commands.setCellSelection({ anchorCell: at[0], headCell: at.at(-1)! });
+      else {
+        const found: number[] = [];
+        e.state.doc.descendants((n, pos) => { if (n.isText && n.text !== 'end') found.push(pos, pos + n.nodeSize); });
+        e.commands.setTextSelection({ from: found[0], to: found.at(-1)! });
+      }
+      if (remove === 'cut' || what === 'text') e.view.dispatch(e.state.tr.deleteSelection());
+      else deleteCellSelection(e.state, e.view.dispatch);
+      const wiped = blocks(e).filter((n) => !n.content.size).length;
+      expect(wiped).toBe(what === 'cells' ? at.length : 1);
+      if (leaves) away(e);
+      let first = 0;
+      e.state.doc.descendants((n, pos) => { if (!first && n.isTextblock && !n.content.size) first = pos + 1; });
+      e.commands.setTextSelection(first);
+      e.view.dispatch(e.state.tr.insertText('X'));
+      const typed = blocks(e).find((n) => n.textContent === 'X')!.firstChild!;
+      const { fontFamily, fontSize, color } = ts(typed.marks);
+      expect([fontFamily, fontSize, color, typed.marks.some((m: N) => m.type.name === 'bold') || null].filter(Boolean), `${remove}, ${leaves}`).toEqual(want);
+      while (e.commands.undo());
+      expect(e.getJSON()).toEqual(before);
+      e.destroy();
+    }
+  });
 
   it('keeps what a caret set there after the caret leaves and comes back', async () => {
     const editor = make([empty(), { type: 'paragraph', content: [{ type: 'text', text: 'Elsewhere' }] }]);

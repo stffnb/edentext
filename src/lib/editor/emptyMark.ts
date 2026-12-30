@@ -2,6 +2,9 @@
 
 import { Mark, type MarkType, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { isUndoRedo } from './undo';
 import { emptyMarkRun, inMarkOrder, MARK_FONT_KEYS, type MarkJson } from '../utils/markRun';
 
 // The paragraph mark of a block without text is all the block holds, so formatting set
@@ -64,6 +67,38 @@ function changeOwnMark(tr: Transaction, pos: number, next: (marks: readonly Mark
   }));
   const markRun = own.length ? own : null;
   if (JSON.stringify(markRun) !== JSON.stringify(run)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, markRun });
+}
+
+/** The mark of a block as marks: its own, else the format its text ends in, which such a
+ *  mark shares. A link's look is the link's, and text a recorded change put into a block
+ *  that was there is not the block's, so taking it back leaves nothing. */
+export function endMarkOf(block: PMNode): readonly Mark[] {
+  if (!block.content.size) return emptyMarkOf(block);
+  const foreign = (block.attrs.revMark as { insertion?: unknown } | null)?.insertion ? ['link'] : ['link', 'insertion'];
+  let last: PMNode | null = null;
+  block.forEach((n) => { if (n.isText && !n.marks.some((m) => foreign.includes(m.type.name))) last = n; });
+  const run = block.attrs.markRun as MarkJson[] | null;
+  const own = run ? marksOf(block, run) : (last as PMNode | null)?.marks.filter((m) => m.type.spec.inclusive !== false) ?? [];
+  return applyMarkChange(emptyMarkOf(block.type.create({ ...block.attrs, markRun: null })), [], own);
+}
+
+/** A block whose text an edit deletes keeps the format the text ended in as its mark, as both
+ *  word processors do; of several blocks deleted together, the last one's. */
+export function emptiedBlocks(trs: readonly Transaction[], state: EditorState): Transaction | null {
+  const tr = state.tr;
+  trs.forEach((t, k) => {
+    if (!t.docChanged || t.getMeta(ySyncPluginKey) || isUndoRedo(t)) return;
+    t.steps.forEach((step, i) => {
+      if (!(step instanceof ReplaceStep) || step.to <= step.from || step.slice.size) return;
+      const $from = t.docs[i].resolve(step.from), $to = t.docs[i].resolve(step.to);
+      if (!$from.parent.isTextblock || !$to.parent.isTextblock || !t.docs[i].textBetween(step.from, step.to)) return;
+      const pos = trs.slice(k + 1).reduce((p, later) => later.mapping.map(p, -1), t.mapping.slice(i + 1).map(step.from, -1));
+      const $at = state.doc.resolve(pos);
+      if ($at.depth && isEmptyMarkBlock($at.parent)) setEmptyMark(tr, $at.before(), endMarkOf($to.parent));
+    });
+  });
+  if (!tr.docChanged) return null;
+  return state.storedMarks ? tr.setStoredMarks(state.storedMarks) : tr;
 }
 
 export type EmptyPiece = { pos: number; node: PMNode; $pos: ResolvedPos };

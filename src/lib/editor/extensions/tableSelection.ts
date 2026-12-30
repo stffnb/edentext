@@ -9,7 +9,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from '../undo';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 import { onTableParts } from './tableParts';
-import { emptyMarkOf } from '../emptyMark';
+import { emptyMarkOf, endMarkOf, setEmptyMark } from '../emptyMark';
 
 // A table selected whole (the move handle's node selection) is, for every table command and
 // toolbar state, all of its cells selected: prosemirror-tables reads a cell around the
@@ -92,8 +92,8 @@ export function editedCells(tr: Transaction, sel: CellSelection): Set<number> | 
 export const PASTED_CELLS = 'pastedCells';
 
 // Emptied or written over, a cell keeps the format of its last paragraph, as its end mark does
-// in both word processors: a column of figures stays aligned right. prosemirror-tables leaves
-// a default paragraph; pasted text with a format of its own keeps that.
+// in both word processors: a column of figures stays aligned right, a bold one bold. The edit
+// leaves a default paragraph; pasted text with a format of its own keeps that.
 function keepCellFormat(transactions: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   const sel = old.selection, edit = transactions.find((t) => t.docChanged);
   if (!(sel instanceof CellSelection) || !edit || edit.before !== old.doc || transactions.some((t) => isUndoRedo(t) || t.getMeta(ySyncPluginKey))) return null;
@@ -102,29 +102,36 @@ function keepCellFormat(transactions: readonly Transaction[], old: EditorState, 
   if (table?.type !== before.type) return null;
   const was = TableMap.get(before), map = TableMap.get(table), tr = state.tr;
   sel.forEachCell((cell, pos) => {
-    const { left, top } = was.findCell(pos - start), last = cell.lastChild!;
-    if (left >= map.width || top >= map.height || !last.isTextblock) return;
+    const { left, top } = was.findCell(pos - start);
+    let last = cell.lastChild!;
+    if (left >= map.width || top >= map.height) return;
     const at = start + map.map[top * map.width + left] + 1, now = tr.doc.nodeAt(at);
     // Only text goes on in that paragraph: a list or a picture's frame stands on its own.
     if (now?.type.name !== 'paragraph' || !tr.doc.nodeAt(at - 1)!.lastChild!.isTextblock || !now.hasMarkup(now.type, now.type.create().attrs)) return;
-    const attrs = { ...last.attrs, revMark: null, revFormat: null };
-    if (!now.hasMarkup(last.type, attrs)) tr.setNodeMarkup(at, last.type, attrs);
+    if (last.isTextblock) {
+      const attrs = { ...last.attrs, revMark: null, revFormat: null };
+      if (!now.hasMarkup(last.type, attrs)) tr.setNodeMarkup(at, last.type, attrs);
+    }
+    while (last.lastChild && !last.isTextblock) last = last.lastChild;
+    if (last.isTextblock && !edit.getMeta(PASTED_CELLS)) setEmptyMark(tr, at, endMarkOf(last));
   });
   return tr.docChanged ? tr : null;
 }
 
 // Text typed over selected cells goes on in the format of the first character it replaces, as
-// over text selected in a paragraph; a paste brings its own. The text lands in the head cell.
+// over text selected in a paragraph, or after text a recorded edit struck in that of its end;
+// a paste brings its own. The text lands in the head cell.
 function typedOverCells(view: EditorView, _from: number, _to: number, text: string): boolean {
   const { selection: sel, storedMarks, tr } = view.state;
   if (!(sel instanceof CellSelection) || storedMarks) return false;
-  let marks: readonly Mark[] | null = null;
+  let marks: readonly Mark[] | null = null, struck: readonly Mark[] | null = null;
   view.state.doc.nodesBetween(sel.ranges[0].$from.pos, sel.ranges[0].$to.pos, (node) => {
-    if (!marks && node.isText && !node.marks.some((m) => m.type.name === 'deletion')) marks = node.marks;
+    if (!marks && node.isText && node.marks.some((m) => m.type.name === 'deletion')) struck = node.marks;
+    else if (!marks && node.isText) marks = node.marks;
     else if (!marks && node.isTextblock && !node.content.size) marks = emptyMarkOf(node);
     return !marks;
   });
-  const kept = (marks ?? [] as readonly Mark[]).filter((m) => m.type.spec.inclusive !== false && !REVISION_MARKS.has(m.type.name));
+  const kept = (marks ?? struck ?? [] as readonly Mark[]).filter((m) => m.type.spec.inclusive !== false && !REVISION_MARKS.has(m.type.name));
   // Stored marks last only at a caret, so the text goes in with them.
   if (kept.length) view.dispatch(tr.setStoredMarks(kept).insertText(text).scrollIntoView());
   return kept.length > 0;
