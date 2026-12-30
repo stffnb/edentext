@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { EditorState, Transaction } from '@tiptap/pm/state';
-import { closeHistory, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history';
+import type { EditorState, Plugin, Transaction } from '@tiptap/pm/state';
+import { closeHistory, history, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history';
 import { changesText } from './shownChange';
 
 // The body's undo, behind one interface: ProseMirror's history alone, Yjs's undo manager
@@ -41,6 +41,20 @@ export const pmUndo: UndoBackend = {
   isUndoRedo: (tr) => isHistoryTransaction(tr) || !!tr.getMeta(STATE_RESTORED),
   closeGroup: (tr) => { closeHistory(tr); },
 };
+
+/** ProseMirror's history, told that what a plugin recounts after an undo or redo (a table's
+ *  sums) only moves positions. It would take the recount for a part of that step and leave
+ *  the other stack's steps where the text was before it. */
+export function bodyHistory(options: Parameters<typeof history>[0]): Plugin {
+  const plugin = history(options), field = plugin.spec.state!, { apply } = field;
+  field.apply = function (tr, value, old, state) {
+    const root = tr.getMeta('appendedTransaction') as Transaction | undefined;
+    const recount = !!root && isHistoryTransaction(root) && !isHistoryTransaction(tr) && tr.getMeta('addToHistory') === false;
+    const own = recount ? Object.create(tr, { getMeta: { value: (key: string) => (key === 'appendedTransaction' ? undefined : tr.getMeta(key)) } }) as Transaction : tr;
+    return apply.call(plugin, own, value, old, state);
+  };
+  return plugin;
+}
 
 let active: UndoBackend = pmUndo;
 export const undoBackend = (): UndoBackend => active;

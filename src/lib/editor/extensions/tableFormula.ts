@@ -15,7 +15,7 @@ import {
 import { cellValue, commonCellFormat, formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
 import { numberRecognition, tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 import { t } from '../../i18n/i18n.svelte';
-import { liveText } from './trackChanges';
+import { liveText, UNRECORDED } from './trackChanges';
 
 // A cell's formula, on the cell itself — which is where ODF puts it
 // (`table:formula`), Word keeping it in a field inside the cell instead. The
@@ -167,6 +167,11 @@ function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
   return edits;
 }
 
+// Descending, so an earlier edit's positions still hold for the next one.
+function writeResults(tr: Transaction): void {
+  for (const { pos, cell, text } of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).reverse()) setCellText(tr, pos, cell, text);
+}
+
 // LibreOffice's number recognition, applied where it applies it: on leaving the cell,
 // a text that reads as a number is rewritten in the document's number format, or in the
 // cell's own one.
@@ -229,9 +234,13 @@ export const TableFormula = Extension.create({
             const own = isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : null;
             const cellFormat = format !== undefined ? format
               : own ?? (formula ? commonFormat(rect.table, { row: rect.top, col: rect.left }, formula) : null);
-            dispatch(state.tr.setNodeMarkup(pos, undefined, {
+            const tr = state.tr.setNodeMarkup(pos, undefined, {
               ...cell.attrs, formula: formula || null, cellFormat,
-            }));
+            });
+            // The result goes in with the formula: recounted after it, outside the history,
+            // it would take what stood in the cell with it for good.
+            writeResults(tr);
+            dispatch(tr.setMeta(UNRECORDED, true));
           }
           return true;
         },
@@ -279,10 +288,7 @@ export const TableFormula = Extension.create({
             }
           }
           if (!recognized && !trs.some((t) => t.docChanged)) return null;
-          // Descending, so an earlier edit's positions still hold for the next one.
-          for (const edit of formulaEdits(tr.doc, loc, tableLanguage()).reverse()) {
-            setCellText(tr, edit.pos, edit.cell, edit.text);
-          }
+          writeResults(tr);
           return tr.steps.length ? tr.setMeta('addToHistory', false) : null;
         },
       }),

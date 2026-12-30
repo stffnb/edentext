@@ -42,7 +42,7 @@ import { ResizableTableRow } from './extensions/tableRow';
 import { insertLines } from './extensions/tableInsert';
 import { resetOuterLines } from './extensions/tableEdges';
 import History from '@tiptap/extension-history';
-import { undoBackend } from './undo';
+import { bodyHistory, undoBackend } from './undo';
 import { StateHistory } from './extensions/stateHistory';
 import { inNote } from './extensions/notes';
 import { Placeholder } from './extensions/placeholder';
@@ -583,6 +583,7 @@ export const extensions = [
   CaretInText,
   // Undo and redo run on whichever history is in use (undo.ts).
   History.extend({
+    addProseMirrorPlugins() { return [bodyHistory(this.options)]; },
     addCommands: () => ({
       undo: () => ({ state, dispatch, tr }) => undoBackend().run('undo', state, dispatch, tr),
       redo: () => ({ state, dispatch, tr }) => undoBackend().run('redo', state, dispatch, tr),
