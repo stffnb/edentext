@@ -73,6 +73,7 @@ page from one's own pagination) stay local instead of answering each other.
   `REPAIR_ORIGIN` and its held edits as its own, undoable. Writing a held edit at once
   would bring the repair twice; holding it keeps one writer per repair and the caret where
   it was. A repair after one's own edit is part of that edit, as alone.
+- **Rows with formulas.** A row that comes or goes shifts the formulas below it. The rows are written first with the formulas and results they had (`formulasAs`), then the formulas: written together, each row differs, an equal empty row further down is taken for the new one, and every row between is rewritten as its neighbour, so what the other types there lands a row off.
 - **Moves.** A move is a rewrite in Yjs, so the notes plugin moves as little as it can:
   the fullest note section stays, the others' notes join it, blocks past it go ahead of it,
   and anchor order keeps the longest run of notes already in order. A note that comes or goes is written before the numbers it shifts (`numberedAs`), or every block behind it would differ and be matched to its neighbour's. What is typed into a

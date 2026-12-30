@@ -717,3 +717,49 @@ describe('header and footer pictures in a shared doc', () => {
     }
   });
 });
+
+// Item, quantity, price and line total; below them the sum, a fifth of it and both.
+describe('a table with formulas both change', () => {
+  const td = (text: string | number, formula: string | null = null) => ({ type: 'tableCell', attrs: { formula }, content: [text === '' ? { type: 'paragraph' } : P(String(text))] });
+  const row = (...cells: object[]) => ({ type: 'tableRow', content: cells });
+  const names = [1, 2, 3, 4, 5, 6].map((i) => `item${i}`);
+  const COSTS = { type: 'doc', content: [P('Costs.'), { type: 'table', content: [
+    ...names.map((name, i) => row(td(name), td(i + 2), td(10 * i + 11), td((i + 2) * (10 * i + 11), `B${i + 1}*C${i + 1}`))),
+    row(td('Net'), td(''), td(''), td(1147, 'SUM(D1:D6)')), row(td('VAT'), td(''), td(''), td(229.4, 'ROUND(D7*0.2,2)')), row(td('Gross'), td(''), td(''), td(1376.4, 'D7+D8')),
+  ] }, P('End.')] };
+  const rowsOf = (ed: Editor) => {
+    const rows: string[][] = [];
+    ed.state.doc.descendants((n) => { if (n.type.name === 'tableRow') rows.push(n.children.map((c) => c.textContent)); });
+    return rows;
+  };
+  const go = (ed: Editor, name: string) => ed.chain().setTextSelection(posOf(ed, name));
+  const quantity = (ed: Editor, name: string, text: string) => {
+    const from = posOf(ed, name) + name.length + 4;
+    ed.view.dispatch(ed.state.tr.insertText(text, from, from + ed.state.doc.resolve(from).parent.content.size));
+  };
+  const right = (cs: Client[], quantities: Record<string, string> = {}) => {
+    for (const c of cs) expect(c.ed.getJSON()).toEqual(cs[0].ed.getJSON());
+    const rows = rowsOf(cs[0].ed), items = rows.filter((r) => r[0].startsWith('item'));
+    for (const [name, q] of Object.entries(quantities)) expect(rows.find((r) => r[0] === name)![1], name).toBe(q);
+    for (const r of items) expect(Number(r[3]), String(r)).toBe(Number(r[1]) * Number(r[2]));
+    const net = items.reduce((sum, r) => sum + Number(r[3]), 0), of = (name: string) => Number(rows.find((r) => r[0] === name)![3]);
+    expect([of('Net'), of('VAT'), of('Gross')]).toEqual([net, expect.closeTo(net / 5), expect.closeTo(net * 1.2)]);
+  };
+  type Edit = (ed: Editor) => unknown;
+  const add = (name: string): Edit => (ed) => go(ed, name).addRowAfter().run();
+  const drop = (name: string): Edit => (ed) => go(ed, name).deleteRow().run();
+  const down = (name: string): Edit => (ed) => go(ed, name).moveRow(1).run();
+
+  // An empty row further down is equal to the one coming in.
+  it.each<[string, Edit]>([['added', add('item1')], ['deleted', drop('item1')], ['moved', down('item1')]])('an amount stays in its row while a row above is %s', async (_, edit) => {
+    for (const first of [0, 1]) for (const spare of [false, true]) {
+      const cs = clients(2, COSTS);
+      if (spare) add('item5')(cs[0].ed);
+      await relay(cs, () => 0.5);
+      edit(cs[first].ed);
+      quantity(cs[1 - first].ed, 'item4', '40');
+      await relay(cs, () => 0.5);
+      right(cs, { item3: '4', item4: '40', item5: '6' });
+    }
+  });
+});

@@ -69,6 +69,42 @@ function numberedAs(was: PMNode, doc: PMNode): PMNode {
   return held(doc);
 }
 
+// `doc` with the formulas and results its table rows had in `was`, where rows came, went or
+// moved. Every row below reads on in shifted formulas: written together, each would differ and
+// be taken for its neighbour, and what another client types there would land a row off.
+function formulasAs(was: PMNode, doc: PMNode): PMNode {
+  const tables = (root: PMNode, known?: Set<PMNode>): Set<PMNode> => {
+    const out = new Set<PMNode>();
+    root.descendants((n) => {
+      if (n.type.name === 'table' && !known?.has(n)) out.add(n);
+      return !n.isTextblock && n.type.name !== 'table';
+    });
+    return out;
+  };
+  const before = tables(was), changed = tables(doc, before);
+  if (!changed.size) return doc;
+  const rows = new Map<PMNode, { row: PMNode; index: number }>();
+  for (const t of before) t.forEach((row, _o, index) => row.forEach((c) => { if (!c.attrs.formula) rows.set(c, { row, index }); }));
+  const held = (n: PMNode): PMNode => {
+    if (n.isTextblock || n.isLeaf) return n;
+    if (!changed.has(n)) {
+      if (n.type.name === 'table') return n;
+      const kids = n.children.map(held);
+      return kids.some((k, i) => k !== n.child(i)) ? n.copy(Fragment.from(kids)) : n;
+    }
+    let moved = false;
+    const kids = n.children.map((row, i) => {
+      const plain = row.children.find((c) => !c.attrs.formula), old = plain && rows.get(plain);
+      if (!old || old.row === row || old.row.childCount !== row.childCount) return row;
+      if (!row.children.every((c, k) => c === old.row.child(k) || (c.attrs.formula && old.row.child(k).attrs.formula))) return row;
+      moved ||= old.index !== i;
+      return old.row;
+    });
+    return moved ? n.copy(Fragment.from(kids)) : n;
+  };
+  return held(doc);
+}
+
 // Steps that turn `a` into `b`, as narrow as the two allow: a changed attribute is an
 // AttrStep, a changed child among as many children is replaced alone. Children run back to
 // front, so the positions ahead of each step stay put.
@@ -289,11 +325,11 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
 
   // y-tiptap writes the whole document after a local transaction; the overlay stays out.
   const raw = binding._prosemirrorChanged;
-  // The shared document as of the last transaction, the overlay's numbers left out.
+  // The shared document as of the last transaction, the overlay's numbers and formulas left out.
   let lastDoc = editor.state.doc;
   const write = (doc: PMNode) => {
     if (binding.invalidContentError) return;
-    const held = numberedAs(lastDoc, doc);
+    const held = formulasAs(lastDoc, numberedAs(lastDoc, doc));
     ydoc.transact(() => {
       for (const d of held === doc ? [doc] : [held, doc]) {
         const out = shared(d);
