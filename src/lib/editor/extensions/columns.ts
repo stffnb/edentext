@@ -140,7 +140,30 @@ export function columnFrames(el: Element): { height: number; lines: number }[] {
 // The tallest frame on the lines a page keeps together at the paragraph's start, one beside
 // the text down to its lower edge: like its line, it goes on whole.
 export function headFramePx(el: Element): number {
-  return Math.max(headSidePx(el), ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
+  return Math.max(headSidePx(el), headBandPx(el), ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
+}
+// The bands of a block (a frame with text above and below it only) that stand under their own
+// line; one sunk by an offset leaves its room to the text above, and two may share one band.
+export function bandsIn(el: Element): HTMLElement[] {
+  return Array.from(el.querySelectorAll<HTMLElement>('[data-wrap="topBottom"]'))
+    .filter((f) => !!f.style.float && f.style.clear === 'both' && f.dataset.pageFloat == null && !f.parentElement?.closest('.textbox-node') && !f.closest('[data-band-over]'));
+}
+/** The room a band takes from the text, its distances with it, in document px. */
+export function bandPx(f: HTMLElement): number {
+  const cs = getComputedStyle(f);
+  return Math.max(0, (parseFloat(cs.marginTop) || 0) + f.offsetHeight + (parseFloat(cs.marginBottom) || 0));
+}
+function headBandPx(el: Element): number {
+  if (el.tagName !== 'P') return 0;
+  let px = 0, line = 0;
+  for (const f of bandsIn(el)) {
+    const lines = lineRects(el, f);
+    if (lines.length > MIN_TAIL_LINES) continue;
+    const first = lineRects(el)[0];
+    line = Math.max(line, first ? Math.max(1, lines.length) * first.height / drawnZoom(el) : 0);
+    px += bandPx(f);
+  }
+  return px + line;
 }
 function headSidePx(el: Element): number {
   if (el.tagName !== 'P') return 0;

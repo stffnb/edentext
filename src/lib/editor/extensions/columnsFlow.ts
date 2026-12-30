@@ -12,7 +12,7 @@ import {
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
-  isListEl, firstText,
+  isListEl, firstText, bandsIn,
   type LineRect,
 } from './columns';
 import { continued, cutList, seamDepth } from '../joinParts';
@@ -22,7 +22,7 @@ import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, brokenTextPx, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, bandShift, brokenTextPx, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary and any before a
@@ -83,14 +83,15 @@ export function getColumnsFlowDebug(view: EditorView): ColumnsFlowDebug | null {
 // A block's flowed height in document px: the sum of its rects per column, less the column
 // spacers in it. A text block broken between columns fills the first to its foot: blank room
 // there beyond the cut's own headroom (a line's) is no text, so its lines count instead.
-function blockHeightPx(el: Element, scale: number): number {
+function blockHeightPx(el: Element, scale: number, bands: HTMLElement[]): number {
   let h = 0;
   for (const r of Array.from(el.getClientRects())) h += r.height;
   for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) {
     for (const r of Array.from(s.getClientRects())) h -= r.height;
   }
-  const lines = brokenTextPx(el, scale);
-  return lines !== null && h / scale - lines > SAFETY_PX ? lines : h / scale;
+  const lines = brokenTextPx(el, scale, bands);
+  h = h / scale + bandShift(el, bands, scale);
+  return lines !== null && h - lines > SAFETY_PX ? lines : h;
 }
 
 // A section's blocks, without the spacers placed between them.
@@ -190,6 +191,7 @@ const nextColumnTop = (flowPx: number, columnPx: number): number =>
 function flowSpans(children: Element[], scale: number, columnPx = 0): { start: number[]; end: number[] } {
   const start: number[] = [];
   const end: number[] = [];
+  const bands = children.flatMap(bandsIn);
   let sum = 0;
   let prevMb = 0;
   for (let i = 0; i < children.length; i++) {
@@ -199,7 +201,7 @@ function flowSpans(children: Element[], scale: number, columnPx = 0): { start: n
     if (i > 0) sum += Math.max(prevMb, mt);
     if (i > 0 && columnPx > 0 && isColumnBreak(children[i])) sum = nextColumnTop(sum, columnPx);
     start.push(sum);
-    sum += blockHeightPx(children[i], scale);
+    sum += blockHeightPx(children[i], scale, bands);
     end.push(sum);
     prevMb = mb;
   }
@@ -317,9 +319,9 @@ function pageCut(blocks: MeasuredBlock[] | null, columnPx: number, count: number
   return plan ? plan.cuts[count - 1] ?? null : undefined;
 }
 
-// A side frame moves on with its paragraph and leaves its column short, which the blocks'
+// A side frame or a band moves on with its paragraph and leaves its column short, which the blocks'
 // heights do not tell: such a section is cut by its plan.
-const hasSideFrame = (children: Element[]): boolean => children.some((c) => c.tagName === 'P' && !!sideFrames(c)?.length);
+const hasSideFrame = (children: Element[]): boolean => children.some((c) => c.tagName === 'P' && (!!sideFrames(c)?.length || !!bandsIn(c).length));
 
 // The end of the section the caret writes in when only empty paragraphs follow it, else
 // -1. That one fills column by column, so typing does not reshuffle its columns; every
@@ -725,7 +727,7 @@ export const ColumnsFlow = Extension.create({
           const headIsJoinPrev = seamDepth(node.lastChild, headBlock) > 0;
           if (headBlock.type.name === 'table') {
             const first = tableRows(nextFirst, headBlock)?.[0];
-            const row = first ? rowHeight(first) / scale + rowsTopPx([first], scale) : blockHeightPx(nextFirst, scale) / count;
+            const row = first ? rowHeight(first) / scale + rowsTopPx([first], scale) : blockHeightPx(nextFirst, scale, []) / count;
             return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX), frame: 0 };
           }
           const text = firstText(nextFirst);
@@ -735,7 +737,7 @@ export const ColumnsFlow = Extension.create({
             ? Math.max(headAdvance, MIN_BLOCK_PX)
             : headLines.length >= 2
               ? Math.max(MIN_TAIL_LINES * headAdvance, MIN_BLOCK_PX)
-              : Math.max(blockHeightPx(text, scale) / count, MIN_BLOCK_PX);
+              : Math.max(blockHeightPx(text, scale, bandsIn(text)) / count, MIN_BLOCK_PX);
           return { headIsJoinPrev, need, frame: headFramePx(nextFirst) };
         }
 
@@ -796,7 +798,7 @@ export const ColumnsFlow = Extension.create({
             else {
               const last = children[children.length - 1];
               const gap = Math.max(parseFloat(getComputedStyle(last).marginBottom) || 0, parseFloat(getComputedStyle(nextFirst).marginTop) || 0);
-              share = (gap + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(nextFirst, scale))) / count;
+              share = (gap + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(nextFirst, scale, bandsIn(nextFirst)))) / count;
             }
             if (used + share <= available - SAFETY_PX - headNotesPx(nextFirst, joined ? 1 : MIN_TAIL_LINES, noted)) return true;
           }
@@ -984,6 +986,7 @@ export const ColumnsFlow = Extension.create({
         let planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
         // A fragment whose plan spilled past its box once: the engine fills it from then on.
         let spilled = new WeakSet<PMNode>();
+        let replanned = new WeakSet<PMNode>();
         let plannedFor = sheets;
         function shift(drawn: Drawn | null, by: number): Drawn | null {
           return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ ...s, pos: s.pos + by, ...(s.table !== undefined && { table: s.table + by }) })) };
@@ -1043,7 +1046,16 @@ export const ColumnsFlow = Extension.create({
             // end it moves the next block on by itself.
             const below = unit === 0 ? blocks[block - 1].below : 0;
             const clear = plan.lows[c] > plan.heights[c] + below;
-            const rest = Math.floor(height - (clear ? plan.lows[c] : plan.heights[c] + below) - SPACER_GAP_PX + MEASURE_NOISE_PX);
+            const free = height - (clear ? plan.lows[c] : plan.heights[c] + below);
+            const rest = Math.floor(free - SPACER_GAP_PX + MEASURE_NOISE_PX);
+            const opener = unit === 0 ? editorView.nodeDOM(start) : null;
+            // Firefox keeps a band opening its block in any room left above the column's end, unless
+            // the block's space above goes over it: no gap then, or one that space reaches past.
+            if (free > 0 && opener instanceof HTMLElement && opener.dataset.bandLed === '') {
+              const gap = Math.min(SPACER_GAP_PX, (parseFloat(getComputedStyle(opener).marginTop) || 0) / 2);
+              spacers.push({ pos: at, height: Math.ceil((free + Math.round(height) - height - gap) * 100) / 100, clear });
+              continue;
+            }
             if (rest > 0 || !below || clear) spacers.push({ pos: at, height: Math.max(0, rest), clear });
           }
           return { height, spacers };
@@ -1053,11 +1065,17 @@ export const ColumnsFlow = Extension.create({
           const count = Math.max(1, node.attrs.count as number);
           let sig = `${balanced}|${Math.round(available)}|${scale}|${el.clientWidth}|`;
           const known = planned.get(node);
-          // A plan that spilled past its box (a line measured short): the engine's own fill
-          // shows every line, so it takes this fragment over. One drawn for other room does not count.
-          if (el.dataset.colPlan !== undefined && known?.sig.startsWith(sig) && spillsOut(el, children)) spilled.add(node);
-          if (spilled.has(node)) return null;
+          // One drawn for other room does not count.
+          const drawnNow = el.dataset.colPlan !== undefined && known?.sig.startsWith(sig);
           for (const c of children) sig += `|${c.offsetHeight}`;
+          // A plan that spilled past its box (a line measured short): the engine's own fill shows
+          // every line, so it takes this fragment over. Where the blocks changed since (a box laid
+          // out late) it is planned once more.
+          if (drawnNow && spillsOut(el, children)) {
+            if (known?.sig === sig || replanned.has(node)) spilled.add(node);
+            replanned.add(node);
+          }
+          if (spilled.has(node)) return null;
           if (known?.sig === sig) return shift(known.drawn, pos);
           const blocks = measureColumnBlocks(children, scale);
           // Rows fit the box's own whole-px height exactly, or one is torn by the fraction.
@@ -1219,6 +1237,7 @@ export const ColumnsFlow = Extension.create({
             for (const { node } of frags) {
               planned.delete(node);
               spilled.delete(node);
+              replanned.delete(node);
             }
             editorView.dispatch(editorView.state.tr.setMeta(FLOW_TX, true).setMeta(FORCE_PAGE_RECALC, true).setMeta(LAYOUT_ANSWER, true));
             return;
@@ -1479,6 +1498,7 @@ export const ColumnsFlow = Extension.create({
               plannedFor = sheets;
               planned = new WeakMap();
               spilled = new WeakSet();
+              replanned = new WeakSet();
             }
             // The caret entering or leaving an open section switches its fill too.
             if (
