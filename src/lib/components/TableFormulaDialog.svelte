@@ -12,20 +12,24 @@
     cell = null,
     initial = '=SUM(ABOVE)',
     initialFormat = null,
+    guessFormat = () => null,
     onApply,
     onClose,
   }: {
     /** The cell's name (A1), which is how a formula refers to it. */
     cell?: string | null;
     initial?: string;
+    /** The cell's own format; null = none chosen yet, so the formula's cells propose one. */
     initialFormat?: CellFormat | null;
+    guessFormat?: (formula: string) => CellFormat | null;
     onApply: (formula: string, format: CellFormat | null) => void;
     onClose: () => void;
   } = $props();
 
   // Seeded from the cell the dialog opened on; from there the field is the user's.
   let text = $state(untrack(() => initial));
-  let format = $state<CellFormat>(untrack(() => initialFormat ?? 'general'));
+  let chosen = $state<CellFormat | null>(untrack(() => initialFormat));
+  const format = $derived<CellFormat>(chosen ?? guessFormat(text) ?? 'general');
   let field = $state<HTMLInputElement | null>(null);
 
   $effect(() => {
@@ -57,7 +61,7 @@
   </label>
   <label class="formula-row">
     <span>{t().table.numberFormat}</span>
-    <select bind:value={format}>
+    <select bind:value={() => format, (f) => { chosen = f; }}>
       {#each CELL_FORMATS as f}<option value={f}>{t().table.numberFormats[f]}</option>{/each}
     </select>
   </label>

@@ -6,9 +6,10 @@
 
 export type NumberLocale = { decimal: string; group: string };
 
-// The separators the document's language uses, from Intl rather than a table.
+// The separators the document's language uses, from Intl rather than a table. Seven digits:
+// Spanish, Polish and European Portuguese leave four ungrouped.
 export function numberLocale(lang: string): NumberLocale {
-  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234.5);
+  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234567.5);
   return {
     decimal: parts.find((p) => p.type === 'decimal')?.value ?? '.',
     group: parts.find((p) => p.type === 'group')?.value ?? ',',
@@ -20,7 +21,8 @@ export function numberLocale(lang: string): NumberLocale {
 // number has them, not in a date or a chapter (15.01.2024, 1.2.3 in German); anything
 // else beyond one sign and one decimal separator makes it text, as in LibreOffice.
 export function parseCellNumber(text: string, loc: NumberLocale): number | null {
-  let s = text.replace(/[\s  ]/g, '');
+  // The Swiss apostrophe is typed straight and printed curly.
+  let s = (loc.group === '’' ? text.replace(/'/g, '’') : text).replace(/[\s  ]/g, '');
   if (loc.group && s.includes(loc.group)) {
     const [whole] = s.split(loc.decimal), groups = whole.replace(/^[+-]/, '').split(loc.group);
     // Two digits between separators are Indian grouping.
@@ -50,6 +52,8 @@ export type FormulaCtx = {
   self: CellRef;
   // null = the cell holds no number, which stops a directional walk.
   valueAt: (ref: CellRef) => number | null;
+  // The cell a place belongs to: a merged one covers several and counts once.
+  cellAt?: (ref: CellRef) => unknown;
 };
 
 export function colName(col: number): string {
@@ -229,10 +233,12 @@ class Parser {
       to = end;
     }
     const out: number[] = [];
+    const seen = new Set<unknown>();
     for (let r = Math.min(from.row, to.row); r <= Math.min(Math.max(from.row, to.row), this.ctx.rows - 1); r++) {
       for (let c = Math.min(from.col, to.col); c <= Math.min(Math.max(from.col, to.col), this.ctx.cols - 1); c++) {
-        const v = this.ctx.valueAt({ row: r, col: c });
-        if (v != null) out.push(v);
+        const ref = { row: r, col: c };
+        const v = this.ctx.valueAt(ref);
+        if (v != null && this.first(ref, seen)) out.push(v);
       }
     }
     return out;
@@ -243,12 +249,19 @@ class Parser {
   private direction(name: string): number[] {
     if (!(DIRECTIONS as readonly string[]).includes(name)) throw new Error('name');
     const out: number[] = [];
+    const seen = new Set<unknown>();
     for (const ref of walk(name as Direction, this.ctx)) {
       const v = this.ctx.valueAt(ref);
       if (v == null) break;
-      out.push(v);
+      if (this.first(ref, seen)) out.push(v);
     }
     return out;
+  }
+
+  private first(ref: CellRef, seen: Set<unknown>): boolean {
+    if (!this.ctx.cellAt) return true;
+    const cell = this.ctx.cellAt(ref);
+    return !seen.has(cell) && !!seen.add(cell);
   }
 }
 

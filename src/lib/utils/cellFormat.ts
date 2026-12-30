@@ -15,7 +15,7 @@ export const CELL_FORMATS: CellFormat[] =
 // Word reads a `\#` picture with the *reader's* regional separators (a German Word takes
 // `.` as grouping, so "0.00" prints 84 as "084") — write the document language's own.
 function numberSeparators(lang: string): { group: string; decimal: string } {
-  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234.5);
+  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234567.5);
   const pick = (t: string, fb: string) => parts.find((p) => p.type === t)?.value ?? fb;
   // Any spacing group char (a no-break space) becomes the plain space Word's dialog writes.
   return { group: pick('group', ',').replace(/\s/gu, ' '), decimal: pick('decimal', '.') };
@@ -152,7 +152,7 @@ export function formatCellValue(n: number, format: CellFormat, loc: NumberLocale
     currency: spec.kind === 'currency' ? localeCurrency(lang) : undefined,
     minimumFractionDigits: spec.decimals,
     maximumFractionDigits: spec.decimals,
-    useGrouping: spec.grouping,
+    useGrouping: spec.grouping ? 'always' : false,
   }).format(value);
   return spec.kind === 'percent' ? `${body}%` : body;
 }
@@ -165,12 +165,54 @@ export function parseCellValue(text: string, loc: NumberLocale, lang: string): n
   if (date != null) return date;
   const plain = parseCellNumber(text, loc);
   if (plain != null) return plain;
-  let s = text.split(currencyParts(lang).symbol).join('').trim();
+  let s = withoutCurrency(text, lang) ?? text.trim();
   const percent = s.endsWith('%');
   if (percent) s = s.slice(0, -1);
   // Intl writes a negative amount with the minus sign, not the hyphen.
   const n = parseCellNumber(s.replace(/−/g, '-'), loc);
   return n == null ? null : percent ? n / 100 : n;
+}
+
+// The amount without the language's currency sign before or behind it; null without one.
+function withoutCurrency(text: string, lang: string): string | null {
+  const { symbol } = currencyParts(lang);
+  const [, sign, body] = /^([+\-−]?)\s*(.*)$/su.exec(text.trim())!;
+  if (body.startsWith(symbol)) return sign + body.slice(symbol.length).trim();
+  return body.endsWith(symbol) ? sign + body.slice(0, -symbol.length).trim() : null;
+}
+
+/** The value a formula reads from a cell: in the cell's own format, or as a plain number or
+ *  an amount in the language's currency. */
+export function cellValue(text: string, format: unknown, loc: NumberLocale, lang: string): number | null {
+  if (isCellFormat(format)) return parseCellValue(text, loc, lang);
+  const plain = parseCellNumber(text, loc);
+  if (plain != null) return plain;
+  const amount = withoutCurrency(text, lang);
+  return amount == null ? null : parseCellNumber(amount.replace(/−/g, '-'), loc);
+}
+
+// How a number cell is written; `grouping` null = too short a number to tell.
+type Shape = { decimals: number; grouping: boolean | null; kind: FormatKind };
+
+function shapeOf(text: string, format: unknown, loc: NumberLocale, lang: string): Shape {
+  if (isCellFormat(format) && format !== 'general') return CELL_FORMAT_SPECS[format];
+  const amount = withoutCurrency(text, lang);
+  const [whole, fraction = ''] = (amount ?? text).trim().split(loc.decimal);
+  return {
+    kind: amount == null ? 'number' : 'currency',
+    decimals: fraction.length,
+    grouping: /\d\D+\d/.test(whole) ? true : whole.replace(/\D/g, '').length > 3 ? false : null,
+  };
+}
+
+/** The format number cells have in common; null where they differ or none of ours says it. */
+export function commonCellFormat(cells: { text: string; format: unknown }[], loc: NumberLocale, lang: string): CellFormat | null {
+  const shapes = cells.map((c) => shapeOf(c.text, c.format, loc, lang));
+  const every = (test: (s: Shape) => boolean) => shapes.length > 0 && shapes.every(test);
+  if (every((s) => s.kind === 'percent')) return every((s) => s.decimals === 0) ? 'percent' : 'percent2';
+  if (every((s) => s.kind === 'currency' && s.decimals <= 2)) return 'currency';
+  if (!every((s) => (s.kind === 'number' || s.kind === 'currency') && s.decimals === 2)) return null;
+  return shapes.some((s) => s.grouping) && every((s) => s.grouping !== false) ? 'group2' : 'dec2';
 }
 
 function parseShortDate(text: string, lang: string): number | null {

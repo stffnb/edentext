@@ -22,7 +22,7 @@
   import { setSpellingOn } from '../spell/spelling.svelte';
   import { cellsView, isInTable, selectedRect } from '../editor/extensions/tableSelection';
   import { wholeState } from '../editor/extensions/tableParts';
-  import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../editor/extensions/tableFormula';
+  import { currentCellFormat, currentCellFormula, currentCellName, guessFormat, guessFormula } from '../editor/extensions/tableFormula';
   import type { CellFormat } from '../utils/cellFormat';
   import type { ChapterStart } from '../utils/chapterField';
   import { ReachHold, type Reach } from './reachHold';
@@ -1247,7 +1247,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     return {
       cell: currentCellName(state),
       formula: currentCellFormula(state) || guessFormula(state),
-      format: currentCellFormat(state),
+      // A formula already there keeps its format, the general one included.
+      format: currentCellFormat(state) ?? (currentCellFormula(state) ? 'general' : null),
     };
   });
   // Drop the dialog if the selection leaves the table (toolbar hidden).
@@ -2773,6 +2774,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           cell={tableGrid.cell}
           initial={tableGrid.formula}
           initialFormat={tableGrid.format}
+          guessFormat={(formula) => (uiEditor ? guessFormat(uiEditor.state, formula) : null)}
           onApply={(formula, format) => {
             uiEditor?.chain().focus().setCellFormula(formula, format).run();
             tableDialog = null;

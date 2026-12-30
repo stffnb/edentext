@@ -64,7 +64,7 @@ import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
 import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
-import { numberLocale, parseCellNumber, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
+import { numberLocale, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
@@ -85,7 +85,7 @@ import { citationText, isBibType } from '../editor/extensions/bibliographyEntry'
 import { isCitationStyle, rowTemplate, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
-import { CELL_FORMAT_SPECS, currencyParts, datePattern, isCellFormat, parseCellValue, type CellFormat } from '../utils/cellFormat';
+import { CELL_FORMAT_SPECS, cellValue, currencyParts, datePattern, isCellFormat, type CellFormat } from '../utils/cellFormat';
 import { findFormat, renderFormat, odfNumberStyle, toDateValue, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type DtFormat } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
@@ -6553,15 +6553,17 @@ type CellGridJson = {
   rows: number;
   cols: number;
   text: (ref: CellRef) => string;
+  format: (ref: CellRef) => unknown;
 };
 
 function cellText(node: TiptapNode): string {
+  if (node.marks?.some((m) => m.type === 'deletion')) return '';
   if (node.type === 'text') return node.text ?? '';
   return (node.content ?? []).map(cellText).join('');
 }
 
 function tableGridJson(rows: TiptapNode[]): CellGridJson {
-  const slots: (string | undefined)[][] = [];
+  const slots: ({ text: string; format: unknown } | undefined)[][] = [];
   const at = new Map<TiptapNode, CellRef>();
   rows.forEach((row, r) => {
     slots[r] ??= [];
@@ -6570,12 +6572,12 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
       if (cell.type !== 'tableCell' && cell.type !== 'tableHeader') continue;
       while (slots[r][c] !== undefined) c++;
       at.set(cell, { row: r, col: c });
-      const text = cellText(cell);
+      const slot = { text: cellText(cell), format: cell.attrs?.cellFormat };
       const colspan = (cell.attrs?.colspan as number) ?? 1;
       const rowspan = (cell.attrs?.rowspan as number) ?? 1;
       for (let dr = 0; dr < rowspan; dr++) {
         slots[r + dr] ??= [];
-        for (let dc = 0; dc < colspan; dc++) slots[r + dr][c + dc] = text;
+        for (let dc = 0; dc < colspan; dc++) slots[r + dr][c + dc] = slot;
       }
       c += colspan;
     }
@@ -6584,7 +6586,8 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
     at,
     rows: rows.length,
     cols: Math.max(0, ...slots.map((s) => s.length)),
-    text: (ref) => slots[ref.row]?.[ref.col] ?? '',
+    text: (ref) => slots[ref.row]?.[ref.col]?.text ?? '',
+    format: (ref) => slots[ref.row]?.[ref.col]?.format,
   };
 }
 
@@ -6595,9 +6598,9 @@ function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, 
   const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
   const self = grid.at.get(cell);
   if ((!formula && !format) || !self) return null;
-  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt: (ref: CellRef) => parseCellNumber(grid.text(ref), loc) };
+  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt: (ref: CellRef) => cellValue(grid.text(ref), grid.format(ref), loc, lang) };
   // A formatted text (a currency, a date) reads back as its value.
-  const value = format ? parseCellValue(grid.text(self), loc, lang) : parseCellNumber(grid.text(self), loc);
+  const value = cellValue(grid.text(self), format, loc, lang);
   return { formula: formula ? toWriterFormula(formula, ctx) : '', value, format };
 }
 

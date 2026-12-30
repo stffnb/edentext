@@ -24,7 +24,7 @@
   import { activeTableLook, activeTableStyle, styleRegions } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import type { TableRegion } from '../../../styles/tableStyles';
-    import { currentCellFormat, currentCellFormula, currentCellName, guessFormula } from '../../../editor/extensions/tableFormula';
+    import { currentCellFormat, currentCellFormula, currentCellName, guessFormat, guessFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
   import { t } from '../../../i18n/i18n.svelte';
@@ -65,7 +65,8 @@
     return {
       cell: currentCellName(editor.state),
       formula: currentCellFormula(editor.state) || guessFormula(editor.state),
-      format: currentCellFormat(editor.state),
+      // A formula already there keeps its format, the general one included.
+      format: currentCellFormat(editor.state) ?? (currentCellFormula(editor.state) ? 'general' : null),
     };
   });
   // Word's order, rows down the first column and columns down the second. The header row
@@ -414,6 +415,7 @@
             cell={grid.cell}
             initial={grid.formula}
             initialFormat={grid.format}
+            guessFormat={(formula) => (editor ? guessFormat(editor.state, formula) : null)}
             onApply={(formula, format) => { closeMenu(); editor?.chain().focus().setCellFormula(formula, format).run(); }}
             onClose={cancel}
           />

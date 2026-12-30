@@ -12,7 +12,7 @@ import {
   evalFormula, parseCellNumber, formatCellNumber, refName,
   type CellRef, type NumberLocale,
 } from '../../utils/tableFormula';
-import { formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
+import { cellValue, commonCellFormat, formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
 import { numberRecognition, tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 import { t } from '../../i18n/i18n.svelte';
 import { liveText } from './trackChanges';
@@ -24,6 +24,7 @@ import { liveText } from './trackChanges';
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tableFormula: {
+      /** Without a format the cell keeps its own, or takes the one of the cells it reads. */
       setCellFormula: (formula: string | null, format?: CellFormat | null) => ReturnType;
       /** The selected cells' number format (null or general: the general one). */
       setCellNumberFormat: (format: CellFormat | null) => ReturnType;
@@ -59,6 +60,16 @@ export function cellGrid(table: PMNode): CellGrid {
 // reference to another formula resolves through it, so a chain settles in one pass;
 // a cycle yields the error text rather than looping.
 export function evaluateTable(table: PMNode, loc: NumberLocale, error: string, lang = 'en'): Map<number, string> {
+  const { grid, valueOf, results } = tableReader(table, loc, error, lang);
+  for (let row = 0; row < grid.map.height; row++) {
+    for (let col = 0; col < grid.map.width; col++) {
+      if (grid.nodeAt({ row, col })?.attrs.formula) valueOf({ row, col });
+    }
+  }
+  return results;
+}
+
+function tableReader(table: PMNode, loc: NumberLocale, error: string, lang: string) {
   const grid = cellGrid(table);
   const results = new Map<number, string>();
   const cache = new Map<number, number | null>();
@@ -70,11 +81,11 @@ export function evaluateTable(table: PMNode, loc: NumberLocale, error: string, l
     if (off == null || !node) return null;
     if (cache.has(off)) return cache.get(off) ?? null;
     const formula = node.attrs.formula as string | null;
-    if (!formula) return isCellFormat(node.attrs.cellFormat) ? parseCellValue(liveText(node), loc, lang) : parseCellNumber(liveText(node), loc);
+    if (!formula) return cellValue(liveText(node), node.attrs.cellFormat, loc, lang);
     if (busy.has(off)) return null;
     busy.add(off);
     const value = evalFormula(formula, {
-      rows: grid.map.height, cols: grid.map.width, self: ref, valueAt: valueOf,
+      rows: grid.map.height, cols: grid.map.width, self: ref, valueAt: valueOf, cellAt: grid.offsetAt,
     });
     busy.delete(off);
     cache.set(off, value);
@@ -82,13 +93,35 @@ export function evaluateTable(table: PMNode, loc: NumberLocale, error: string, l
     results.set(off, value == null ? error : formatCellValue(value, format, loc, lang));
     return value;
   };
+  return { grid, valueOf, results };
+}
 
-  for (let row = 0; row < grid.map.height; row++) {
-    for (let col = 0; col < grid.map.width; col++) {
-      if (grid.nodeAt({ row, col })?.attrs.formula) valueOf({ row, col });
-    }
-  }
-  return results;
+// What keeps the unit and the decimals of the cells it reads; a count or a product does not.
+const KEEPS_FORMAT = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'ABS', 'ABOVE', 'BELOW', 'LEFT', 'RIGHT']);
+
+// The number format `formula` in the cell `self` would share with the cells it reads: null
+// where they differ, or where the format would hide digits of the result.
+function commonFormat(table: PMNode, self: CellRef, formula: string): CellFormat | null {
+  const names: string[] = formula.toUpperCase().match(/\b[A-Z]+\b/g) ?? [];
+  if (/[*/%]/.test(formula) || !names.every((n) => KEEPS_FORMAT.has(n))) return null;
+  const loc = tableNumberLocale(), lang = tableLanguage();
+  const { grid, valueOf } = tableReader(table, loc, '', lang);
+  const read = new Set<PMNode>();
+  const value = evalFormula(formula, {
+    rows: grid.map.height, cols: grid.map.width, self, cellAt: grid.offsetAt,
+    valueAt: (ref) => {
+      const cell = grid.nodeAt(ref), v = valueOf(ref);
+      if (cell && v != null) read.add(cell);
+      return v;
+    },
+  });
+  if (value == null) return null;
+  // A year heading a column of amounts says nothing about their format.
+  const all = [...read], body = all.filter((c) => c.type.spec.tableRole !== 'header_cell');
+  const format = commonCellFormat((body.length ? body : all).map((c) => ({ text: liveText(c), format: c.attrs.cellFormat })), loc, lang);
+  if (!format || names.includes('AVERAGE')) return format;
+  const shown = parseCellValue(formatCellValue(value, format, loc, lang), loc, lang);
+  return shown != null && Math.abs(shown - value) <= 1e-9 * Math.max(1, Math.abs(value)) ? format : null;
 }
 
 // The cell the cursor sits in, as a document position.
@@ -183,7 +216,7 @@ export const TableFormula = Extension.create({
   addCommands() {
     return onCellsAll({
       setCellFormula:
-        (formula: string | null, format: CellFormat | null = null) =>
+        (formula: string | null, format?: CellFormat | null) =>
         ({ state, dispatch }: CommandProps) => {
           if (!isInTable(state)) return false;
           const rect = selectedRect(state);
@@ -193,8 +226,11 @@ export const TableFormula = Extension.create({
           const cell = state.doc.nodeAt(pos);
           if (!cell) return false;
           if (dispatch) {
+            const own = isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : null;
+            const cellFormat = format !== undefined ? format
+              : own ?? (formula ? commonFormat(rect.table, { row: rect.top, col: rect.left }, formula) : null);
             dispatch(state.tr.setNodeMarkup(pos, undefined, {
-              ...cell.attrs, formula: formula || null, cellFormat: format,
+              ...cell.attrs, formula: formula || null, cellFormat,
             }));
           }
           return true;
@@ -264,11 +300,19 @@ export function guessFormula(current: EditorState): string {
   const loc = tableNumberLocale();
   const numeric = (ref: CellRef): boolean => {
     const node = grid.nodeAt(ref);
-    return !!node && !node.attrs.formula && parseCellNumber(liveText(node), loc) != null;
+    return !!node && !node.attrs.formula && cellValue(liveText(node), node.attrs.cellFormat, loc, tableLanguage()) != null;
   };
   if (rect.top > 0 && numeric({ row: rect.top - 1, col: rect.left })) return '=SUM(ABOVE)';
   if (rect.left > 0 && numeric({ row: rect.top, col: rect.left - 1 })) return '=SUM(LEFT)';
   return '=SUM(ABOVE)';
+}
+
+/** The number format the dialog proposes for `formula` in the cell the cursor is in. */
+export function guessFormat(current: EditorState, formula: string): CellFormat | null {
+  const state = wholeState(current);
+  if (!isInTable(state)) return null;
+  const rect = selectedRect(state);
+  return commonFormat(rect.table, { row: rect.top, col: rect.left }, formula);
 }
 
 // The cell the cursor is in, named the way a formula refers to it (LibreOffice shows

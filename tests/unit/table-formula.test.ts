@@ -55,6 +55,12 @@ describe('number recognition', () => {
     expect(parseCellNumber('12,34,567', EN)).toBe(1234567);
   });
 
+  it('reads the languages that leave four digits ungrouped, and the straight Swiss apostrophe', () => {
+    for (const [text, lang] of [['12,50', 'es'], ['1.234.012,50', 'es'], ['1 012,50', 'pl'], ["1'012.50", 'de-CH']] as const) {
+      expect(parseCellNumber(text, numberLocale(lang))! % 1000, `${text} ${lang}`).toBe(12.5);
+    }
+  });
+
   it('writes it back in the general number format', () => {
     expect(formatCellNumber(19.5, EN)).toBe('19.5');
     expect(formatCellNumber(19.5, DE)).toBe('19,5');
@@ -155,6 +161,12 @@ describe('evaluateTable', () => {
   it('does not loop on a formula that reads itself', () => {
     const t = table([cell('', 'A2')], [cell('', 'A1')]);
     expect([...evaluateTable(t, EN, ERR).values()]).toEqual(['0', '0']);
+  });
+
+  it('counts a merged cell once', () => {
+    const merged = { ...cell('5'), attrs: { ...cell('5').attrs, rowspan: 2 } };
+    const t = table([merged, cell('1')], [cell('1')], [cell('', 'SUM(ABOVE)'), cell('', 'SUM(A1:B2)')]);
+    expect([...evaluateTable(t, EN, ERR).values()]).toEqual(['5', '7']);
   });
 
   it('reports a formula it cannot read', () => {
