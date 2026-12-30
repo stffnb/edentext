@@ -1882,6 +1882,21 @@ function breakCharSpace(node: Node): Record<string, number> {
   return node.type === 'paragraph' || node.type === 'heading' ? { spaceBefore: 0 } : {};
 }
 
+// Leads a paragraph's frames within each part a break makes of it (splitParaAtPageBreaks):
+// one anchored behind a column or page break stays behind it. A page break drops the space above.
+function sinkFrames(content: Node[], spaceCm: number): void {
+  let space = spaceCm;
+  for (let from = 0; from <= content.length; ) {
+    let to = from;
+    while (to < content.length && content[to].type !== PB_MARKER) to++;
+    const part = content.slice(from, to);
+    sinkOffsetFrames(part, space);
+    content.splice(from, part.length, ...part);
+    if (content[to]?.attrs?.column !== true) space = 0;
+    from = to + 1;
+  }
+}
+
 // Split a converted body paragraph at run-level page breaks (PB_MARKER): each break
 // starts a new block via breakBefore: 'page'. A break at the paragraph's end reports
 // trailingBreak so the caller moves the NEXT block. Cells and lists strip the markers.
@@ -2826,7 +2841,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     const markRun = emptyMarkRun(ctx.styles === ctx.styles.base ? marksBeyond(own, plain) : own);
     if (markRun) attrs.markRun = markRun;
   }
-  sinkOffsetFrames(content, twipToCm(attrs.spaceBefore != null ? Number(attrs.spaceBefore) * 20 : ctx.styles.paragraphSpacing(styleId).before ?? 0));
+  sinkFrames(content, twipToCm(attrs.spaceBefore != null ? Number(attrs.spaceBefore) * 20 : ctx.styles.paragraphSpacing(styleId).before ?? 0));
   // Over text that all hides, a hidden mark says nothing more: the export writes one there.
   if (attrs.hiddenMark === true && content.length && content.every((c) => c.marks?.some((m) => m.type === 'textStyle' && m.attrs?.hidden === true))) delete attrs.hiddenMark;
 

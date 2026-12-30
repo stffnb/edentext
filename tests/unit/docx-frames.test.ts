@@ -50,6 +50,31 @@ it('keeps the x that centres a side-wrapped frame on the column or the page', ()
   expect(boxes.map((b) => b.attrs.wrapOffset)).toEqual([3, 3.5]);
 });
 
+// A frame counts from the paragraph its break opens: led ahead of the break, it stood in an
+// empty paragraph of its own in the column or on the page before.
+it('keeps a frame behind the break that opens its paragraph, opened and saved twice, in both formats', async () => {
+  const T = (text: string) => ({ type: 'text', text });
+  const box = (wrap: string, wrapOffsetY: number) => ({ type: 'textBox', attrs: { width: 120, height: 40, wrap, wrapOffset: 0, wrapOffsetY }, content: [{ type: 'paragraph', content: [T('in the box')] }] });
+  const paras = (kind: string) => [['left', 0], ['right', 0.5], ['topBottom', 0], ['inline', 0]].flatMap(([wrap, y]) => [
+    { type: 'paragraph', content: [T('before')] },
+    { type: 'paragraph', attrs: { breakBefore: kind, spaceBefore: 12 }, content: [box(wrap as string, y as number), T(`beside ${wrap}`)] }]);
+  const content = [{ type: 'columns', attrs: { count: 2, gapCm: 1 }, content: paras('column') }, { type: 'paragraph', content: [T('after')] }, ...paras('page')];
+  const shape = (doc: N) => ['paragraph'].flatMap((t) => collect(doc, t)).filter((p) => !/in the box/.test(p.content?.[0]?.text ?? ''))
+    .map((p) => [p.attrs?.breakBefore ?? null, ...(p.content ?? []).map((n: N) => n.text ?? `${n.type} ${n.attrs.wrap ?? 'inline'} ${n.attrs.wrapOffsetY ?? 0}`)].join('|'));
+  const want = shape({ content });
+  for (const ext of ['docx', 'odt']) {
+    let doc: N = { type: 'doc', content };
+    for (let round = 0; round < 2; round++) {
+      doc = ext === 'docx' ? importDocx(await buildDocx(doc)).content : importOdt(await buildOdt(doc)).content;
+      expect(shape(doc), `${ext}, round ${round + 1}`).toEqual(want);
+    }
+  }
+  // A break within a paragraph: each part leads its own frames.
+  const frame = /<w:r>(?:(?!<w:r>).)*?<w:drawing>.*?<\/w:drawing>.*?<\/w:r>/s.exec(strFromU8(unzipSync(await buildDocx({ type: 'doc', content: [{ type: 'paragraph', content: [box('left', 0), T('x')] }] }))['word/document.xml']))![0];
+  const split = importDocx(docxOf(`<w:p><w:r><w:t>one</w:t></w:r><w:r><w:br w:type="page"/></w:r><w:r><w:t>two</w:t></w:r>${frame}</w:p>`)).content;
+  expect(shape(split)).toEqual(['|one', 'page|textBox left 0|two']);
+});
+
 // A band leads its paragraph whatever its offset counts from, as an edit leads it.
 it('leads a band placed from its line, as an edit would', () => {
   const band = (from: string) => `<w:p><w:r><w:t>text before </w:t></w:r><w:r><w:drawing><wp:anchor allowOverlap="1"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>`
