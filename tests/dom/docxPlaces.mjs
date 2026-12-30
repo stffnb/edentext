@@ -238,6 +238,41 @@ export const CASES = {
       check(Math.abs(moved.Nc2?.[1] - 35) < 0.6, `DOCX places: a frame whose anchor goes to the other column goes with it (${moved.Nc2?.map((v) => v.toFixed(1))})`);
     },
   },
+  // Drawn by the editor's own plan (columnFill.ts): only Chromium breaks a column by itself.
+  'a column break follows paragraphs and list items with space below them': {
+    docx: { body: p(run('First')) + item('L1') + item('L2') + p(`<w:r><w:br w:type="column"/></w:r>${run('Next')}`) + item('M1') + [1, 2, 3, 4].map((n) => p(run(`B${n}`))).join('') + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('End')),
+      numbering: NUMBERS, styles: '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="400"/></w:pPr></w:style>' },
+    at: { First: [1, 25, null], Next: [1, 111.25, 25], B4: [1, 111.25, null] },
+    then: async (page, check) => {
+      const planned = () => page.evaluate(() => document.querySelector('.columns-node').dataset.colPlan !== undefined);
+      const opened = await planned();
+      // The style's space grows as the style dialog writes it: the document's sheet, then a pass.
+      await page.evaluate(() => {
+        const sheet = document.getElementById('document-styles'), { view } = document.querySelector('.tiptap').editor;
+        sheet.textContent = sheet.textContent.replace(/(--space-after|margin-bottom): *20pt/g, '$1: 40pt');
+        view.dispatch(view.state.tr.setMeta('forcePageBreakRecalc', true).setMeta('sheetChanged', true));
+      });
+      await settle(page, true);
+      const { at } = await page.evaluate(places, [['Next', 'B1', 'B2'], []]), gap = at.B2[2] - at.B1[2];
+      check(opened && await planned() && Math.abs(at.Next[1] - 111.25) < 0.6 && gap > 17, `DOCX places: the columns are planned with the space below, a style's new one too (${opened}, ${at.Next}, ${gap})`);
+    },
+  },
+  'a frame at the end of a column keeps its size': {
+    docx: { body: [...Array(28)].map((_, i) => p(run(`A${i}`))).join('') + p(placedBox(90, 'Low', 'none', 'column', 10) + run('atLow')) + [...Array(30)].map((_, i) => p(run(`B${i}`))).join('') + section('continuous', '<w:cols w:num="2" w:space="708"/>') + p(run('End')) },
+    at: { Low: [1, null, null] },
+    then: async (page, check) => {
+      const got = await page.evaluate(async () => {
+        const el = [...document.querySelectorAll('.textbox-node')].find((e) => e.textContent === 'Low');
+        let writes = 0;
+        const seen = new MutationObserver(() => writes++);
+        seen.observe(el, { attributes: true });
+        await new Promise((r) => setTimeout(r, 500));
+        seen.disconnect();
+        return { w: el.offsetWidth, h: el.offsetHeight, writes };
+      });
+      check(got.w < 130 && got.h < 60 && !got.writes, `DOCX places: a frame reaching past its column's end keeps its size and rests (${JSON.stringify(got)})`);
+    },
+  },
   'an index in two columns longer than its page': {
     docx: { body: p(run('Head')) },
     at: { Head: [1, 25, 24.7] },

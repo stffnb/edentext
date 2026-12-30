@@ -16,6 +16,7 @@ import {
   type LineRect,
 } from './columns';
 import { continued, cutList, seamDepth } from '../joinParts';
+import { SHEET_CHANGED } from './listMarker';
 import { tabStopsKey } from './tabStops';
 import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
@@ -343,6 +344,8 @@ export const ColumnsFlow = Extension.create({
     let decorations = DecorationSet.empty;
     // Edits of the document (not the flow's own ops): the pause after one cuts afresh once.
     let edits = 0;
+    // Rewrites of the style sheet, which move lines and spacing under unchanged sections.
+    let sheets = 0;
     let recutFor = 0;
 
     const plugin = new Plugin<number>({
@@ -373,6 +376,10 @@ export const ColumnsFlow = Extension.create({
                 if (stale.length) decorations = decorations.remove(stale);
               }
             }
+          }
+          if (tr.getMeta(SHEET_CHANGED)) {
+            sheets++;
+            decorations = decorations.remove(decorations.find(undefined, undefined, (spec) => spec.colSpacer !== undefined || spec.colHead));
           }
           // A pass of its own never refreshes the budget — not even the recalc the
           // decoration update asks for, or reflow and decorations pump each other forever.
@@ -952,7 +959,8 @@ export const ColumnsFlow = Extension.create({
         // A font landing re-breaks lines at the same heights, so it drops every plan.
         let planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
         // A fragment whose plan spilled past its box once: the engine fills it from then on.
-        const spilled = new WeakSet<PMNode>();
+        let spilled = new WeakSet<PMNode>();
+        let plannedFor = sheets;
         function shift(drawn: Drawn | null, by: number): Drawn | null {
           return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ ...s, pos: s.pos + by, ...(s.table !== undefined && { table: s.table + by }) })) };
         }
@@ -1007,7 +1015,11 @@ export const ColumnsFlow = Extension.create({
               for (let d = $at?.depth ?? 0; $at && d > 2 && at === $at.start(d); d--) at = $at.before(d);
             } else if (unit > 0) at = lineStartOf(blocks[block].lines, unit, start + 1, start + child.nodeSize - 1);
             if (at === null) return null;
-            spacers.push({ pos: at, height: Math.max(0, Math.floor(height - plan.heights[c] - SPACER_GAP_PX)) });
+            // The space below the block before stands above the spacer; reaching the column's
+            // end it moves the next block on by itself.
+            const below = unit === 0 ? blocks[block - 1].below : 0;
+            const rest = Math.floor(height - plan.heights[c] - below - SPACER_GAP_PX);
+            if (rest > 0 || !below) spacers.push({ pos: at, height: Math.max(0, rest) });
           }
           return { height, spacers };
         }
@@ -1029,7 +1041,9 @@ export const ColumnsFlow = Extension.create({
           }
           const plan: ColumnPlan | null = !blocks ? null
             : balanced ? balanceColumns(blocks, count, available) : fillColumns(blocks, available, count);
-          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.heights)) + 1 : available) : null;
+          // The space below the section's last block is part of its height, as far as the page goes.
+          const tail = blocks && plan ? Math.min(available, plan.heights[plan.heights.length - 1] + blocks[blocks.length - 1].below) : 0;
+          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(tail, ...plan.heights)) + 1 : available) : null;
           // Kept relative to the fragment, so an edit above it reuses the plan.
           planned.set(node, { sig, drawn: shift(drawn, -pos) });
           return drawn;
@@ -1433,6 +1447,11 @@ export const ColumnsFlow = Extension.create({
 
         return {
           update(_view, prevState) {
+            if (sheets !== plannedFor) {
+              plannedFor = sheets;
+              planned = new WeakMap();
+              spilled = new WeakSet();
+            }
             // The caret entering or leaving an open section switches its fill too.
             if (
               flowKey.getState(prevState) !== flowKey.getState(editorView.state) ||

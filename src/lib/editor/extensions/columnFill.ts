@@ -14,7 +14,8 @@ export type FillBlock = {
   // The heights of the slices a column break may fall between (a paragraph's lines);
   // one slice is a block nothing may cut.
   units: number[];
-  // Space above, dropped where the block opens a column.
+  // Space above, collapsed with the one below the block before; dropped where the block
+  // opens a column.
   marginTop: number;
   // Widow/orphan control: two lines at least on either side of a break.
   widow: boolean;
@@ -127,8 +128,9 @@ export function balanceColumns(blocks: FillBlock[], count: number, maxHeight: nu
 const TEXT_BLOCK = /^(P|H[1-9]|H10|UL|OL)$/;
 
 /** A measured block: its plan input and, per slice, the line it starts with (viewport);
- *  a table cut by its rows gives the row each slice starts with instead. */
-export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: number[]; headerRows?: number };
+ *  a table cut by its rows gives the row each slice starts with instead. `below`: its
+ *  bottom margin, which stands before a spacer placed after it. */
+export type MeasuredBlock = FillBlock & { lines: (LineRect | null)[]; rows?: number[]; headerRows?: number; below: number };
 
 // How far a spacer row reaches past its column's end: a row starting short of it is torn.
 export const ROW_LEAD_PX = 0.5;
@@ -308,20 +310,32 @@ function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[]): { u
   return { units, lines };
 }
 
+// A block's margin on one side; a list's paragraphs reach theirs through it.
+function edgeMargin(el: Element, side: 'Top' | 'Bottom'): number {
+  let margin = 0;
+  for (let at: Element | null = el; at; at = /^(UL|OL|LI)$/.test(at.tagName) ? (side === 'Top' ? at.firstElementChild : at.lastElementChild) : null) {
+    margin = Math.max(margin, parseFloat(getComputedStyle(at)[`margin${side}`]) || 0);
+  }
+  return margin;
+}
+
 /** The plan input of a section's blocks, measured as they render; null where a block is
  *  one the plan cannot measure or draw (a picture's line, a list, a table cut in two). */
 export function measureColumnBlocks(children: HTMLElement[], scale: number): MeasuredBlock[] | null {
   const out: MeasuredBlock[] = [];
+  let above = 0;
   for (const el of children) {
-    const cs = getComputedStyle(el);
     const heading = /^H/.test(el.tagName);
+    const below = edgeMargin(el, 'Bottom');
     const base = {
-      marginTop: parseFloat(cs.marginTop) || 0,
+      marginTop: Math.max(above, edgeMargin(el, 'Top')),
+      below,
       widow: el.dataset.widowControl !== 'false' && !/^[UO]L$/.test(el.tagName),
       keepLines: el.dataset.keepLines === 'true',
       keepNext: heading ? el.dataset.keepNext !== 'false' : el.dataset.keepNext === 'true',
       breakBefore: el.dataset.pageBreakBefore === 'column',
     };
+    above = below;
     const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]'));
     const sliced = TEXT_BLOCK.test(el.tagName) && !el.querySelector('img, .textbox-node, .formula, table')
       ? textSlices(el, scale, spacers) : null;
@@ -337,7 +351,8 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     }
     // Anything else is one slice; it must not be cut, which the fill keeps to. A table the
     // engine cut between columns is measured by its rows, a row WebKit split by its parts.
-    const frags = Array.from(el.getClientRects());
+    // A frame reaching into the next column gives its paragraph an empty box there.
+    const frags = Array.from(el.getClientRects()).filter((r) => r.height > 0);
     const table = el.querySelector(':scope > table');
     const trs = table ? tableRowEls(table) : [];
     const first = trs.length ? rowRects(trs[0])[0] : undefined;
