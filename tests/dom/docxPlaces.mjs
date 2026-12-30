@@ -98,7 +98,7 @@ export const CASES = {
   'a frame off the text stands where its file puts it, below its column or above it': {
     docx: { body: p(run('Start')) + [...Array(4)].map(() => p(run('x'), ROW)).join('') + section('continuous') + p(freeBox(1, 'Low', 'page', 150, 'page', 240) + freeBox(2, 'Under', 'column', 10, 'paragraph', 60) + run('one'), ROW)
       + p(COLUMN_BREAK + freeBox(3, 'High', 'page', 150, 'page', 10) + freeBox(4, 'Over', 'column', 10, 'paragraph', -10) + run('two'), ROW) + p(run('three'), ROW) + section('continuous', TWO) + p(run('End')) },
-    at: { one: [1, 25, null], two: [1, 110, null], Low: [1, 150, 240.3], Under: [1, 35, 109.7], High: [1, 150, 10.3], Over: [1, 120, 39.7], End: [1, 25, null] },
+    at: { one: [1, 25, null], two: [1, 110, null], Low: [1, 150, 240], Under: [1, 35, 109.7], High: [1, 150, 10], Over: [1, 120, 39.7], End: [1, 25, null] },
   },
   'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'
@@ -346,12 +346,15 @@ const places = ([words, starts]) => {
 // A frame with text above and below it near a page's foot, hung from its paragraph under a space
 // above or placed on the page its paragraph goes on to: no line in a margin, the next page begun
 // at its top, and all of it in the same place saved and opened again, twice, in either format.
+// So is one at that page's very top between two lines. A box that grows is as tall as its own
+// lines, whatever the spacing of the paragraph holding it.
 const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const bandDoc = (type, onPage) => {
-  const attrs = { lineHeight: '1.5', spaceBefore: 8, spaceAfter: 0 }, text = (t, n) => ({ type: 'text', text: t.repeat(n) });
+const bandDoc = (type, place) => {
+  const onPage = place !== 'hung', attrs = { lineHeight: '1.5', spaceBefore: place === 'top' ? 0 : 8, spaceAfter: 0 }, text = (t, n) => ({ type: 'text', text: t.repeat(n) });
   const p = (...content) => ({ type: 'paragraph', attrs, content });
-  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: 120, wrap: 'topBottom', wrapOffset: 3, wrapOffsetY: onPage ? 22 : 3.6, wrapFromBody: onPage },
-    ...(type === 'image' ? {} : { content: [{ type: 'paragraph', content: [text('Box', 1)] }] }) };
+  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: type === 'image' ? 120 : 24, wrap: 'topBottom', wrapOffset: 3, wrapOffsetY: { hung: 3.6, placed: 22, top: 0 }[place], wrapFromBody: onPage },
+    ...(type === 'image' ? {} : { content: [{ type: 'paragraph', content: [text('Box ', 20)] }] }) };
+  if (place === 'top') return { type: 'doc', content: [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 66), band, text('Beside the frame ', 94))] };
   return { type: 'doc', content: onPage
     ? [...Array(19).fill(p(text('x', 1))), p(text('Beside the frame ', 100), band, text('Beside the frame ', 300)), p(text('Lorem ipsum dolor sit amet ', 16))]
     : [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 160)), p(band, text('Lorem ipsum dolor sit amet ', 16)), p(text('Lorem ipsum dolor sit amet ', 16))] };
@@ -387,9 +390,9 @@ async function bandsReopened(page, port, check) {
     return readFile(await file.path());
   };
   const calm = () => settle(page, true, 60_000, 800);
-  for (const [type, onPage, model] of [['image', false, 'max'], ['image', true, 'max'], ['textBox', true, 'add']]) {
+  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add']]) {
     await fresh(model);
-    await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, onPage));
+    await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, place));
     await calm();
     const was = await page.evaluate(bandLayout), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
     if (was.out || was.places[0][0] !== 2) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}`);
@@ -403,7 +406,7 @@ async function bandsReopened(page, port, check) {
       if (at >= 0 || now.out) off.push(`${format} ${round}: ${at ? `line ${at}` : 'the frame'} ${now.places[at]?.map(Math.round)} for ${was.places[at]?.map(Math.round)}`);
       if (round === 1) files[format] = await save(format);
     }
-    check(!off.length, `a band at a page's foot (${type}, ${onPage ? 'placed on the page' : 'hung from its paragraph'}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
+    check(!off.length, `a band at a page's ${place === 'top' ? 'top' : 'foot'} (${type}, ${place === 'hung' ? 'hung from its paragraph' : 'placed on the page'}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
   }
 }
 

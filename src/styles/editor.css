@@ -1324,7 +1324,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
 /* `.print-frame` holds a box on the vector PDF's page (export/printPlaces.ts). */
 .paper .tiptap :is(.textbox-content, .print-frame > [data-textbox]) {
   /* A frame's paragraphs take nothing from the one holding it, as in both word
-     processors: CSS would hand a centred or bold anchor's look to every one of them. */
+     processors: CSS would hand a centred or bold anchor's look, or its line spacing, to each. */
   text-align: start;
   text-indent: 0;
   font-weight: normal;
@@ -1332,6 +1332,12 @@ html:is(.shape-drawing, .table-drawing) .editor {
   font-variant-caps: normal;
   text-transform: none;
   letter-spacing: normal;
+  --line-factor: 1;
+  --line-fixed: initial;
+  --line-min: initial;
+  --line-shrink: 0;
+  --marker-line: initial;
+  --run-fixed: initial;
 }
 .paper .tiptap .textbox-content > :first-child,
 .paper .tiptap .print-frame > [data-textbox] > :is(:first-child, .textbox-outline + *) {
