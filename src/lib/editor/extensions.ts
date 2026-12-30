@@ -39,7 +39,7 @@ import { CoreFormats, onTableParts, wholeColumns, wholeColumnsPlugin, withFormat
 import { ListParts, withListParts } from './extensions/listParts';
 import { isInTable, KeepCellSelection, onCellsAll, selectedRect } from './extensions/tableSelection';
 import { ResizableTableRow } from './extensions/tableRow';
-import { insertLines } from './extensions/tableInsert';
+import { caretToRowStart, insertLines } from './extensions/tableInsert';
 import { resetOuterLines } from './extensions/tableEdges';
 import History from '@tiptap/extension-history';
 import { bodyHistory, undoBackend } from './undo';
@@ -452,6 +452,9 @@ export const extensions = [
           : wholeColumns(this.editor.state) && this.editor.commands.command(onTableParts(({ state, dispatch }) => deleteCellSelection(state, dispatch))) : !!parent[key]?.(props));
       return {
         ...parent,
+        // Past the last cell a new row begins at its first one, whatever column an insert leaves the caret in.
+        Tab: () => this.editor.commands.goToNextCell()
+          || (this.editor.can().addRowAfter() && this.editor.chain().addRowAfter().command(({ tr }) => caretToRowStart(tr)).run()),
         Backspace: (props) => lines() || !!parent.Backspace?.(props),
         'Mod-Backspace': (props) => lines() || !!parent['Mod-Backspace']?.(props),
         Delete: remove('Delete'),

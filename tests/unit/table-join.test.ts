@@ -187,6 +187,18 @@ describe('several rows and columns at once', () => {
     while (!editor.state.doc.eq(doc)) expect(editor.commands.undo()).toBe(true);
     expect(editor.state.selection.toJSON()).toEqual(selection.toJSON());
   });
+
+  it.each([['b', '<table><tr><td>a</td><td>b</td></tr></table>'], ['c', '<table><tr><td rowspan="2">a</td><td>b</td></tr><tr><td>c</td></tr></table>']])(
+    'Tab past the last cell %s fills new rows from their first cell on', (last, html) => {
+      open(html);
+      caretAt(last);
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      for (const text of ['1', '2', '3', '4']) {
+        expect(editor.view.someProp('handleKeyDown', (f) => f(editor.view, tab))).toBe(true);
+        editor.commands.insertContent(text);
+      }
+      expect(tables()[0].textContent.slice(-4)).toBe('1234');
+    });
 });
 
 describe('whole rows and columns by key, select all in a table', () => {

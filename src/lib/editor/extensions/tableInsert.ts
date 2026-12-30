@@ -70,6 +70,15 @@ export function insertLines(insert: PmCommand, axis: 'row' | 'column', side: 'be
   };
 }
 
+/** The caret into the first cell of the row it is in. */
+export function caretToRowStart(tr: Transaction): boolean {
+  const { $from } = tr.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.spec.tableRole === 'row') tr.setSelection(TextSelection.near(tr.doc.resolve($from.start(d) + 1)));
+  }
+  return true;
+}
+
 function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', line: number, source: number) {
   const table = tr.doc.nodeAt(tableStart - 1);
   if (!table) return;

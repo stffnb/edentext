@@ -60,7 +60,7 @@ both word processors do (`insertLines`): each insert lands beside the same band,
 them copy its formatting (`inheritingInsert`). A bare caret inserts one, and so does a table
 selected whole by its move handle: that selects the table as an object, not every line of it,
 and it stays selected. Else the caret goes into the first new line, in the column (row) it was
-in, as in Word.
+in, as in Word; Tab past the last cell goes to the new row's first cell.
 
 Lines set on the cells keep standing around the table (`resetOuterLines`, `tableEdges.ts`):
 inserting, deleting, merging, splitting and joining give the outermost cells the outer line
