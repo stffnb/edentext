@@ -80,6 +80,16 @@ describe('an ODT saved twice', () => {
     await check(bytes);
   });
 
+  // Beside 1.9cm of room the text wraps only by the file's SurroundTextWrapSmall.
+  it.each([6, 14.8])('keeps the text beside an optimally wrapped frame %scm wide', async (width) => {
+    const bytes = foreignOdt('<style:style style:name="F" style:family="graphic"><style:graphic-properties style:wrap="dynamic" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"/></style:style>',
+      `<text:p><draw:frame draw:style-name="F" text:anchor-type="paragraph" svg:x="${width > 10 ? 1.9 : 5}cm" svg:y="0cm" svg:width="${width}cm" svg:height="2cm"><draw:text-box><text:p>box</text:p></draw:text-box></draw:frame>text</text:p>`,
+      '<config:config-item config:name="SurroundTextWrapSmall" config:type="boolean">true</config:config-item>');
+    const [a, b] = [bytes, (await openAndSave(bytes, 'odt')).bytes].map((x) => nodesOf(importOdt(x).content, 'textBox')[0].attrs);
+    expect(a.wrap).toMatch(/^(left|right)$/);
+    expect([b.wrap, b.wrapOffset, b.wrapSide]).toEqual([a.wrap, a.wrapOffset, a.wrapSide]);
+  });
+
   it('keeps several spaces in an index row and title', async () => {
     const bytes = foreignOdt('', '<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="3"/><text:index-body><text:index-title text:name="H"><text:p>The<text:s text:c="2"/>index</text:p></text:index-title>'
       + '<text:p>1<text:s text:c="3"/>One<text:tab/>1</text:p></text:index-body></text:table-of-content><text:h text:outline-level="1">One</text:h>');

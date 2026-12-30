@@ -533,7 +533,8 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   if (anchor || wrapVal) {
     attrs.wrap = wrapModeFromOdf(wrapVal, gp['style:horizontal-pos']);
     if (wrapVal === 'dynamic' && !dynamicWrapRoom(el, gp, contentCm, heights?.wrapSmall)) attrs.wrap = 'topBottom';
-    const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' ? 'dynamic' : null;
+    // Room only that setting grants: the side by name, as a saved file has no such setting.
+    const sides = wrapVal === 'parallel' ? 'both' : wrapVal === 'biggest' ? 'largest' : wrapVal === 'dynamic' && dynamicWrapRoom(el, gp, contentCm) ? 'dynamic' : null;
     if (sides && attrs.wrap !== 'topBottom') attrs.wrapSide = sides;
   }
   if (gp['style:wrap-contour'] === 'true' && (attrs.wrap === 'left' || attrs.wrap === 'right')) {
