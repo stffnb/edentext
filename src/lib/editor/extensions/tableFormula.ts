@@ -6,6 +6,8 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { closeGroup, isUndoRedo } from '../undo';
 import { tableRefsPlugin } from './tableRefs';
 import { cutTables, realPos, wholeState, wholeTable } from './tableParts';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
@@ -33,7 +35,11 @@ declare module '@tiptap/core' {
   }
 }
 
-const key = new PluginKey('tableFormula');
+// The cell the cursor is in and whether what it holds was edited since it came there.
+type Visit = { cell: number | null; edited: boolean };
+const key = new PluginKey<Visit>('tableFormula');
+// An undo, a redo and another client's edit are no input of this user's.
+const foreign = (tr: Transaction) => isUndoRedo(tr) || !!tr.getMeta(ySyncPluginKey);
 
 export type CellGrid = {
   map: TableMap;
@@ -176,21 +182,31 @@ function writeResults(tr: Transaction): void {
   for (const { pos, cell, text } of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).sort((a, b) => b.pos - a.pos)) setCellText(tr, pos, cell, text);
 }
 
-// LibreOffice's number recognition, applied where it applies it: on leaving the cell,
-// a text that reads as a number is rewritten in the document's number format, or in the
-// cell's own one.
-function recognitionEdit(doc: PMNode, cellPos: number, loc: NumberLocale, lang: string): Edit | null {
+// The number in a cell the cursor left, written in the cell's own format, or in the document's
+// general one where recognition is on. LibreOffice reads both there (probed); what the format
+// cannot say in full, a third decimal of a price, stays as typed.
+function leaveEdit(doc: PMNode, cellPos: number, loc: NumberLocale, lang: string): Edit | null {
   const cell = doc.nodeAt(cellPos);
   const role = cell?.type.spec.tableRole;
   if (!cell || (role !== 'cell' && role !== 'header_cell') || cell.attrs.formula) return null;
-  return formatEdit(cell, cellPos, isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : null, loc, lang);
+  const format = isCellFormat(cell.attrs.cellFormat) ? cell.attrs.cellFormat : null;
+  if (!format) return numberRecognition() ? formatEdit(cell, cellPos, null, loc, lang) : null;
+  // A bare number is no date, and in a percentage it counts the percent.
+  const typed = parseCellNumber(cell.textContent, loc), text = typed != null && format.startsWith('percent') ? `${cell.textContent.trim()}%` : cell.textContent;
+  if (format === 'date' && typed != null && !/\d\D+\d+\D+\d/.test(text)) return null;
+  const edit = formatEdit(cell, cellPos, format, loc, lang, true, text);
+  if (!edit) return null;
+  const value = parseCellValue(text, loc, lang)!, shown = parseCellValue(edit.text, loc, lang);
+  return shown != null && Math.abs(shown - value) <= 1e-9 * Math.max(1, Math.abs(value)) ? edit : null;
 }
 
 // A plain cell's number rewritten in `format` (null: the general one); null where its text
-// is no number or recorded changes run through it.
-function formatEdit(cell: PMNode, pos: number, format: CellFormat | null, loc: NumberLocale, lang: string, anyForm = format != null): Edit | null {
-  if (liveText(cell) !== cell.textContent) return null;
-  const value = anyForm ? parseCellValue(cell.textContent, loc, lang) : parseCellNumber(cell.textContent, loc);
+// is no number, holds more than one line of text, or recorded changes run through it.
+function formatEdit(cell: PMNode, pos: number, format: CellFormat | null, loc: NumberLocale, lang: string, anyForm = format != null, typed = cell.textContent): Edit | null {
+  const runs = cell.childCount === 1 && cell.firstChild!.isTextblock ? cell.firstChild!.children : [];
+  const isNew = (run: PMNode) => run.marks.some((m) => m.type.name === 'insertion');
+  if (!runs.length || !runs.every((run) => run.isText && isNew(run) === isNew(runs[0])) || liveText(cell) !== cell.textContent) return null;
+  const value = anyForm ? parseCellValue(typed, loc, lang) : parseCellNumber(typed, loc);
   if (value == null) return null;
   const text = format ? formatCellValue(value, format, loc, lang) : formatCellNumber(value, loc);
   return text === cell.textContent ? null : { pos, cell, text };
@@ -275,24 +291,30 @@ export const TableFormula = Extension.create({
       tableRefsPlugin(), // ahead of the recount, which reads the formulas
       new Plugin({
         key,
+        state: {
+          init: (_config, state) => ({ cell: cellPosOf(state.selection.$from), edited: false }),
+          apply(tr, visit, old, state) {
+            const cell = cellPosOf(state.selection.$from), was = visit.cell == null ? null : tr.mapping.map(visit.cell);
+            if (cell == null || cell !== was || foreign(tr)) return { cell, edited: false };
+            const edited = tr.docChanged && old.doc.nodeAt(visit.cell!)?.textContent !== state.doc.nodeAt(cell)?.textContent;
+            return { cell, edited: visit.edited || edited };
+          },
+        },
         appendTransaction(trs, oldState, newState) {
-          const loc = tableNumberLocale();
           const tr = newState.tr;
-          // Recognition first: it feeds the formulas that read the cell.
-          let recognized = false;
-          if (numberRecognition()) {
-            const left = cellPosOf(oldState.selection.$from);
-            const now = cellPosOf(newState.selection.$from);
-            const moved = left == null ? null : trs.reduce((p, t) => t.mapping.map(p), left);
-            if (moved != null && moved !== now) {
-              const edit = recognitionEdit(newState.doc, moved, loc, tableLanguage());
-              if (edit) {
-                setCellText(tr, edit.pos, edit.cell, edit.text);
-                recognized = true;
-              }
+          const { cell: left, edited } = key.getState(oldState)!;
+          // First, and a step of its own: the recount below then reads it. Undoing it gives
+          // the number back as typed.
+          if (left != null && (edited || numberRecognition()) && !trs.some(foreign)) {
+            const moved = trs.reduce((p, t) => t.mapping.map(p), left);
+            const edit = moved === cellPosOf(newState.selection.$from) ? null : leaveEdit(newState.doc, moved, tableNumberLocale(), tableLanguage());
+            if (edit) {
+              setCellText(tr, edit.pos, edit.cell, edit.text);
+              closeGroup(tr);
+              return tr.setMeta(UNRECORDED, true);
             }
           }
-          if (!recognized && !trs.some((t) => t.docChanged)) return null;
+          if (!trs.some((t) => t.docChanged)) return null;
           writeResults(tr);
           return tr.steps.length ? tr.setMeta('addToHistory', false) : null;
         },

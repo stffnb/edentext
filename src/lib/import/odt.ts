@@ -6152,9 +6152,10 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
       const rawFormula = cellEl.getAttributeNS(NS.table, 'formula');
       const formula = rawFormula ? fromWriterFormula(rawFormula, writerSigns(ctx.resolver.documentLanguage().main ?? 'en')) : '';
       // The number format is on the cell's style, as a reference to a data style; a plain
-      // cell has one only where it holds a value (number recognition or Number Format).
+      // cell has one where it holds a value or, waiting for one, nothing
+      // (a recorded row's empty cell holds a joiner).
       const valueType = cellEl.getAttributeNS(NS.office, 'value-type');
-      const cellFormat = formula || (valueType && valueType !== 'string') ? cellNumberFormat(cellEl, ctx) : null;
+      const cellFormat = formula || (valueType ? valueType !== 'string' : /^[\s\u200d]*$/.test(cellEl.textContent ?? '')) ? cellNumberFormat(cellEl, ctx) : null;
       for (let r = 0; r < repeated; r++) {
         const attrs: Record<string, unknown> = { colspan, rowspan, ...borders };
         if (paint?.regions.length) attrs.region = paint.regions.join(' ');

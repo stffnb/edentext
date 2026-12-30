@@ -15,6 +15,7 @@ import { guessFormat, guessFormula } from '../../src/lib/editor/extensions/table
 import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setTableLanguage, tableLanguage } from '../../src/lib/storage/tableOptions.svelte';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import en from '../../src/lib/i18n/locales/en';
 import de from '../../src/lib/i18n/locales/de';
 import es from '../../src/lib/i18n/locales/es';
@@ -37,7 +38,7 @@ const EN = { decimal: '.', group: ',' };
 const cell = (text: string, attrs: N = {}): N => ({
   type: 'tableCell',
   attrs: { colspan: 1, rowspan: 1, colwidth: null, ...attrs },
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }],
 });
 const doc: N = {
   type: 'doc',
@@ -367,5 +368,85 @@ describe('the format a formula takes from the cells it reads', () => {
       expect(plain(cellsOf(back).at(-1)!.node.textContent)).toBe(plain(shown.textContent).replace('2.470', '2.850'));
       back.destroy();
     }
+  });
+});
+
+// A new row of a price list takes the column's format, as in LibreOffice, and with it the number
+// typed there once the cursor leaves the cell, number recognition on or off.
+describe('a number typed into a formatted cell', () => {
+  const lang = tableLanguage();
+  afterEach(() => { setTableLanguage(lang); setRecordChanges(false); });
+  const cellsOf = (e: Editor) => {
+    const out: { pos: number; node: N }[] = [];
+    e.state.doc.descendants((node, pos) => { if (/^table(Cell|Header)$/.test(node.type.name)) out.push({ pos, node }); });
+    return out;
+  };
+  const texts = (e: Editor) => cellsOf(e).map(({ node }) => node.textContent.replace(/\s/gu, ' '));
+  const open = (format: string | null, texts = ['1', '2']) => {
+    setTableLanguage('de');
+    return new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [
+      { type: 'table', content: texts.map((t) => ({ type: 'tableRow', content: [cell(t, { cellFormat: format })] })) }, { type: 'paragraph' }] } });
+  };
+  const into = (e: Editor, i: number) => e.commands.setTextSelection(cellsOf(e)[i].pos + 2);
+  const leave = (e: Editor) => e.commands.setTextSelection(e.state.doc.content.size - 1);
+
+  it.each<[string, number, (e: Editor) => unknown]>([
+    ['a row below', 0, (e) => e.commands.addRowAfter()], ['a row above', 1, (e) => e.commands.addRowBefore()],
+    ['a column', 0, (e) => e.commands.addColumnAfter()],
+    ['Tab in the last cell', 1, (e) => e.view.someProp('handleKeyDown', (f) => f(e.view, new KeyboardEvent('keydown', { key: 'Tab' })))],
+  ])('%s takes the format, recorded or not', async (_name, at, insert) => {
+    for (const recording of [false, true]) {
+      const e = open('currency');
+      into(e, at);
+      setRecordChanges(recording);
+      insert(e);
+      const i = cellsOf(e).findIndex(({ node }) => !node.textContent);
+      into(e, i);
+      // Empty, the cell keeps it through a file.
+      const back = new Editor({ extensions, content: importOdt(await buildOdt(e.getJSON(), margins, 'portrait')).content });
+      expect(cellsOf(back)[i].node.attrs.cellFormat).toBe('currency');
+      e.view.dispatch(e.state.tr.insertText('12,5'));
+      leave(e);
+      expect(texts(e)[i]).toBe('12,50 €');
+      e.commands.undo();
+      expect(texts(e)[i]).toBe('12,5');
+      leave(e);
+      e.commands.redo();
+      expect(texts(e)[i]).toBe('12,50 €');
+      if (!recording) continue;
+      e.commands.rejectRevisions(true);
+      expect(texts(e)).toEqual(['1', '2']);
+    }
+  });
+
+  it.each([
+    ['currency', '12', '12,00 €'], ['currency', '12 €', '12,00 €'], ['currency', '12,345', '12,345'], ['currency', 'free', 'free'],
+    ['percent', '25', '25%'], ['percent', '12,5', '12,5'], ['int', '1,5', '1,5'], ['date', '2024', '2024'], ['date', '1.2.24', '01.02.24'], [null, '12', '12'],
+  ])('in %s %s reads %s', (format, typed, shown) => {
+    const e = open(format, ['']);
+    into(e, 0);
+    e.view.dispatch(e.state.tr.insertText(typed));
+    leave(e);
+    expect(texts(e)).toEqual([shown]);
+  });
+
+  it('a cell only passed through stays as it was', () => {
+    const e = open('currency');
+    into(e, 0);
+    into(e, 1);
+    leave(e);
+    expect(texts(e)).toEqual(['1', '2']);
+  });
+
+  it('a number over two lines stays', () => {
+    const e = open('currency', ['']);
+    into(e, 0);
+    e.view.dispatch(e.state.tr.insertText('12'));
+    e.commands.splitBlock();
+    e.view.dispatch(e.state.tr.insertText('34'));
+    leave(e);
+    into(e, 0);
+    e.commands.setCellNumberFormat('dec2');
+    expect(texts(e)).toEqual(['1234']);
   });
 });
