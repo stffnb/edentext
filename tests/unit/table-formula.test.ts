@@ -143,6 +143,28 @@ describe('translating to and from LibreOffice', () => {
     expect(toWriterFormula('SUM((A1+A2)*2)', ctx)).toBe('sum ((<A1>+<A2>)*2)');
   });
 
+  // A points table is printed with its cells still blank, and filled in later.
+  it.each([
+    ['blank', ['', '', ''], 0],
+    ['partly filled', ['', '', '4'], 4],
+    ['a text beside it', ['', '4', 'n/a'], 0],
+    ['nothing beside it', [], 0],
+  ])('names cells for a direction that finds no number: %s', (_, texts, sum) => {
+    const ctxOf = (cells: string[]) => ({
+      rows: 1, cols: cells.length + 1, self: { row: 0, col: cells.length },
+      valueAt: ({ col }: { col: number }) => { if (col === cells.length) throw new Error('itself'); return parseCellNumber(cells[col], EN); },
+      emptyAt: ({ col }: { col: number }) => cells[col] === '',
+    });
+    for (const f of ['SUM(LEFT)', 'MAX(LEFT)']) {
+      const back = fromWriterFormula(toWriterFormula(f, ctxOf(texts)));
+      expect(evalFormula(back, ctxOf(texts)), back).toBe(sum);
+      const filled = ctxOf(texts.map((t) => t || '2'));
+      if (f === 'SUM(LEFT)' || !sum) expect(evalFormula(back, filled), back).toBe(evalFormula(f, filled));
+    }
+    // A blank cell is 0 in LibreOffice's least and greatest value.
+    if (sum) expect(toWriterFormula('MIN(LEFT)', ctxOf(texts))).toBe('min <C1>');
+  });
+
   it('reads back what either word processor wrote', () => {
     expect(fromWriterFormula('ooow:sum <A1:A3>')).toBe('SUM(A1:A3)');
     expect(fromWriterFormula('ooow:mean <A1:A3>')).toBe('AVERAGE(A1:A3)');

@@ -6601,7 +6601,8 @@ function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, 
   if ((!formula && !format && !grid.calculates) || !self) return null;
   // A formula in error does not end the range of a direction: the total reading it is one too.
   const valueAt = (ref: CellRef) => cellValue(grid.text(ref), grid.format(ref), loc, lang) ?? (grid.cellAt(ref)?.formula ? 0 : null);
-  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt, cellAt: grid.cellAt };
+  const emptyAt = (ref: CellRef) => !grid.text(ref).trim() && !grid.cellAt(ref)?.formula;
+  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt, emptyAt, cellAt: grid.cellAt };
   // A formatted text (a currency, a date) reads back as its value.
   const value = cellValue(grid.text(self), format, loc, lang);
   if (!formula && !format && value == null) return null;

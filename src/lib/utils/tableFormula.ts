@@ -106,6 +106,7 @@ export type FormulaCtx = {
   // null = the cell holds no number, which stops a directional walk. Throws for a formula
   // in error, which the one reading it then is too.
   valueAt: (ref: CellRef) => number | null;
+  emptyAt?: (ref: CellRef) => boolean;
   // The cell a place belongs to: a merged one covers several and counts once.
   cellAt?: (ref: CellRef) => unknown;
 };
@@ -430,18 +431,18 @@ export function evalFormula(formula: string, ctx: FormulaCtx): number | null {
   }
 }
 
-// The range a direction stands for, so the ODF leg can name cells: LibreOffice's
-// formula language has no ABOVE. An empty run collapses to the cell itself.
-function resolveDirection(name: string, ctx: FormulaCtx): string {
-  if (!(DIRECTIONS as readonly string[]).includes(name)) return name;
-  const run: CellRef[] = [];
-  for (const ref of walk(name as Direction, ctx)) {
-    if (ctx.valueAt(ref) == null) break;
-    run.push(ref);
-  }
-  if (run.length === 0) return refName(ctx.self);
-  const [a, b] = [refName(run[run.length - 1]), refName(run[0])];
-  return a === b ? a : `${a}:${b}`;
+// The cells a direction stands for, as LibreOffice's formula language names them: it has no
+// ABOVE. The empty cells behind the numbers are in, so one filled in later counts; a least or
+// greatest value reads them as 0 there. Without a number: those cells, a text beside it, or 0.
+function resolveDirection(name: string, ctx: FormulaCtx, emptyIsZero: boolean): string {
+  if (!(DIRECTIONS as readonly string[]).includes(name)) return `<${name}>`;
+  const cells = walk(name as Direction, ctx);
+  let end = cells.findIndex((ref) => ctx.valueAt(ref) == null);
+  if (end < 0) end = cells.length;
+  if (end === 0 || !emptyIsZero) while (end < cells.length && ctx.emptyAt?.(cells[end])) end++;
+  if (cells.length === 0) return '0';
+  const [a, b] = [refName(cells[Math.max(end, 1) - 1]), refName(cells[0])];
+  return a === b ? `<${a}>` : `<${a}:${b}>`;
 }
 
 const opAt = (toks: Token[], i: number, value: string): boolean => {
@@ -506,6 +507,7 @@ const ANY_ORDER = new Set(['SUM', 'PRODUCT', 'AVERAGE', 'MIN', 'MAX', 'COUNT']);
 export function toWriterFormula(formula: string, ctx: FormulaCtx, signs: FormulaSigns = writerSigns('en')): string {
   const toks = tokenize(plainRefs(formula.replace(/^=/, '')));
   if (!translatable(toks, isWord)) return fromStoredSigns(formula, signs);
+  const emptyIsZero = toks.some((t) => t.kind === 'name' && (t.value === 'MIN' || t.value === 'MAX'));
   const item = (part: Token[]): string => {
     const text = write(part, false);
     const plain = part.length === 1 || (part.length === 3 && opAt(part, 1, ':'));
@@ -527,7 +529,7 @@ export function toWriterFormula(formula: string, ctx: FormulaCtx, signs: Formula
         const end = opAt(part, i + 1, ':') ? part[i + 2] : undefined;
         out.push(end?.kind === 'ref' ? `<${t.value}:${end.value}>` : `<${t.value}>`);
         if (end?.kind === 'ref') i += 2;
-      } else if (t.kind === 'name' && !isFunc(t.value)) out.push(`<${resolveDirection(t.value, ctx)}>`);
+      } else if (t.kind === 'name' && !isFunc(t.value)) out.push(resolveDirection(t.value, ctx, emptyIsZero));
       else if (t.kind === 'name') {
         const end = callEnd(part, i), braced = opAt(part, i + 1, '(');
         const text = call(storedFunc(t.value), listItems(braced ? part.slice(i + 2, end - 1) : part.slice(i + 1, end)));
