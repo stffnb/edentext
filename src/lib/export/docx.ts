@@ -753,7 +753,7 @@ class Numbering {
       const chain = [];
       if (def.displayLevels) for (let k = from; k <= l + 1; k++) if (outline[k - 1]?.format !== 'none') chain.push(`%${k}`);
       // The label's own run and the indent it hangs out of; a level with no stop to
-      // run to is followed by nothing, its gap already part of the label text.
+      // run to is followed by the space its text ends in, or by nothing.
       const run = def.labelText ? runPropsOf(def.labelText) : {};
       const indent: Writable<IIndentAttributesProperties> = {};
       if (def.indentCm) indent.left = cmToTwip(def.indentCm);
@@ -764,14 +764,18 @@ class Numbering {
       const style: { run?: IRunStylePropertiesOptions; paragraph?: { indent: IIndentAttributesProperties } } = {};
       if (Object.keys(run).length) style.run = run;
       if (Object.keys(indent).length) style.paragraph = { indent };
+      // The space before the title is what follows the label (w:suff), not the label's own:
+      // a reference to the heading's number would end in it.
+      const label = `${def.prefix}${own ? docxChain(own) : chain.join('.')}`;
+      const spaced = def.tabCm == null && def.suffix.endsWith(' ') && (label + def.suffix).trim() !== '';
       levels.push({
         level: l,
         format: isBulletLabel(def) ? LevelFormat.BULLET : def.format === 'none' ? LevelFormat.NONE : ORDERED_FORMAT[def.format] ?? LevelFormat.DECIMAL,
-        text: `${def.prefix}${own ? docxChain(own) : chain.join('.')}${def.suffix}`,
+        text: label + (spaced ? def.suffix.slice(0, -1) : def.suffix),
         start: def.start ?? 1,
         ...(def.legal ? { isLegalNumberingStyle: true } : {}),
         alignment: def.labelAlign === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        suffix: def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
+        suffix: spaced ? LevelSuffix.SPACE : def.tabCm == null ? LevelSuffix.NOTHING : LevelSuffix.TAB,
         ...(Object.keys(style).length ? { style } : {}),
       });
     }

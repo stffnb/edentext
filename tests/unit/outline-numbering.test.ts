@@ -73,7 +73,10 @@ it('shows a gap after a chapter number only where the file has one', async () =>
     [follow('listtab'), true, '§ 1 Scope'], [follow('space'), true, '§ 1 Scope'], [follow('nothing'), false, '§ 1Scope'], [importOdt(odt('>')), false, '§ 1Scope'], [importOdt(odt('style:num-suffix=" ">')), true, '§ 1 Scope'],
   ] as const) {
     const args = [read.content as never, margins, 'portrait', undefined, null, 'A4', read.styles!] as const;
-    const saved = [read, importDocx(await buildDocx(...args)), importOdt(await buildOdt(...args)), importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(read.content), { widthCm: 21, heightCm: 29.7, margins }, { title: 'T' }, read.styles!)))];
+    const word = await buildDocx(...args);
+    // A space before the title inside the label would show in every reference to the number.
+    expect(strFromU8(unzipSync(word)['word/numbering.xml'])).not.toMatch(/<w:lvlText w:val="§[^"]* "/);
+    const saved = [read, importDocx(word), importOdt(await buildOdt(...args)), importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(read.content), { widthCm: 21, heightCm: 29.7, margins }, { title: 'T' }, read.styles!)))];
     for (const { content, styles } of saved) {
       const own = styles!.outline![0], drawn = /content: ([^;]*);/.exec(outlineCss(styles!.outline))![1];
       expect([own.tabCm != null || drawn.endsWith('\u00a0"'), row]).toEqual([gap, row]);
