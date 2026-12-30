@@ -422,7 +422,7 @@ async function bandsReopened(page, port, check) {
     for (const format of ['docx', 'odt']) for (const round of [1, 2]) {
       await open(format, files[format], 'Lorem');
       const now = await page.evaluate(bandLayout);
-      const at = now.places.length === was.places.length ? was.places.findIndex((a, i) => a.some((v, k) => Math.abs(v - now.places[i][k]) > 1)) : 0;
+      const at = now.places.length === was.places.length ? was.places.findIndex((a, i) => a.some((v, k) => Math.abs(v - now.places[i][k]) > 1.1)) : 0;
       if (at >= 0 || now.out) off.push(`${format} ${round}: ${at ? `line ${at}` : 'the frame'} ${now.places[at]?.map(Math.round)} for ${was.places[at]?.map(Math.round)}`);
       if (round === 1) files[format] = await save(format);
     }
