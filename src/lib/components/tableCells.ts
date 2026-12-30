@@ -99,12 +99,13 @@ export function repeatsHeader(state: EditorState): boolean {
 }
 
 /** Repeat Header Rows, as Word's: the selected rows from the first one down repeat (else
- *  the first row); with them already repeating it is switched off. */
+ *  the first row, as for the whole table, which has no rows left to repeat them over);
+ *  with them already repeating it is switched off. */
 export function toggleRepeatHeader(c: ChainedCommands, state: EditorState): ChainedCommands {
   if (!isInTable(state)) return c;
   const rect = selectedRect(wholeState(state));
   const now = headerRowCount(rect.table.attrs.repeatHeader, rect.map.height);
-  const want = rect.top === 0 ? rect.bottom : 1;
+  const want = rect.top === 0 && rect.bottom < rect.map.height ? rect.bottom : 1;
   return c.setTableAttributes({ repeatHeader: now && (now === want || rect.top > 0) ? null : headerRowAttr(want) });
 }
 

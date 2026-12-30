@@ -3,13 +3,14 @@
 // Unit test for the header-row styling toggle: drives toggleHeaderRowStyle against a
 // ProseMirror EditorState and checks the first row gains/loses bold + the header fill.
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
+import { CellSelection } from '@tiptap/pm/tables';
 import { Table, TableHeader, TableCell } from '@tiptap/extension-table';
 import { ResizableTableRow } from '../../src/lib/editor/extensions/tableRow';
 import { TableCellBackground } from '../../src/lib/editor/extensions/tableCellBackground';
@@ -19,6 +20,8 @@ import {
   toggleHeaderStyle,
   type HeaderAxis,
 } from '../../src/lib/editor/extensions/tableHeaderRow';
+import { extensions } from '../../src/lib/editor/extensions';
+import { toggleRepeatHeader } from '../../src/lib/components/tableCells';
 
 type N = any;
 
@@ -123,5 +126,23 @@ describe('toggleHeaderRowStyle', () => {
     state = run(state, 'column');
     expect(isHeaderStyled(state, 'column')).toBe(false);
     for (const c of col(state)) expect(c.attrs.backgroundColor == null).toBe(true);
+  });
+});
+
+describe('toggleRepeatHeader', () => {
+  it('repeats the selected rows, the first alone where the whole table is selected', () => {
+    const line = '<tr><td><p>a</p></td></tr>';
+    const ed = new Editor({ extensions, content: `<table>${line.repeat(4)}</table>` });
+    const cells: number[] = [];
+    ed.state.doc.descendants((n, p) => { if (n.type.name === 'tableCell') cells.push(p); });
+    const repeated = (last: number) => {
+      ed.view.dispatch(ed.state.tr.setSelection(CellSelection.create(ed.state.doc, cells[0], cells[last])));
+      toggleRepeatHeader(ed.chain(), ed.state).run();
+      return ed.state.doc.firstChild!.attrs.repeatHeader;
+    };
+    expect(repeated(1)).toBe(2);
+    expect(repeated(3)).toBe(true);
+    expect(repeated(3)).toBeNull();
+    ed.destroy();
   });
 });
