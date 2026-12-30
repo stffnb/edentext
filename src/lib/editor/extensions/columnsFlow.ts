@@ -1061,9 +1061,12 @@ export const ColumnsFlow = Extension.create({
           }
           const plan: ColumnPlan | null = !blocks ? null
             : balanced ? balanceColumns(blocks, count, available) : fillColumns(blocks, available, count);
-          // The space below the section's last block is part of its height, as far as the page goes.
-          const tail = blocks && plan ? Math.min(available, plan.heights[plan.heights.length - 1] + blocks[blocks.length - 1].below) : 0;
-          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(tail, ...plan.lows, ...plan.heights)) + 1 : available) : null;
+          // The space below a column's last block is part of the section's height, as far as the page goes.
+          const ends = blocks && plan ? plan.heights.map((h, c) => {
+            const cut = plan.cuts[c];
+            return Math.min(available, h + (cut?.unit ? 0 : blocks[(cut?.block ?? blocks.length) - 1].below));
+          }) : [];
+          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.lows, ...plan.heights, ...ends)) + 1 : available) : null;
           // Kept relative to the fragment, so an edit above it reuses the plan.
           planned.set(node, { sig, drawn: shift(drawn, -pos) });
           return drawn;

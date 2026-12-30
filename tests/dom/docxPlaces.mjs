@@ -73,6 +73,7 @@ const inColumn = (col) => IN_COLUMNS.filter((c) => c[2] === col).map(([t, wrap, 
 const ROW = '<w:spacing w:line="283" w:lineRule="exact"/>';
 const TWO = '<w:cols w:num="2" w:space="567"/>';
 const sideBox = (id, t, high) => placedBox(id, t, 'square', 'column', 0).replace(/<wp:posOffset>252000</, '<wp:posOffset>0<').replace('cy="360000"', `cy="${high * 36000}"`);
+const SPACED = '<w:spacing w:after="200" w:line="283" w:lineRule="exact"/>';
 const COLUMN_BREAK = '<w:r><w:br w:type="column"/></w:r>';
 
 // `at`: word → [page, x, y], null where it is not held.
@@ -86,6 +87,11 @@ export const CASES = {
     docx: { body: p(run('Start')) + section('continuous') + p(run('one'), ROW) + p(sideBox(1, 'Low', 20) + run('beside'), ROW) + p(COLUMN_BREAK + sideBox(2, 'Next', 15) + run('two'), ROW) + p(run('three'), ROW)
       + section('continuous', TWO) + p(run('End')) },
     at: { one: [1, 25, null], Low: [1, 25, null], beside: [1, 58, null], Next: [1, 110, null], two: [1, 143, null], three: [1, 143, null], End: [1, 25, null] },
+  },
+  'the space below the last paragraph of the longest column is part of the section, broken by hand or not': {
+    docx: { body: p(run('Start')) + section('continuous') + [1, 2, 3].map((n) => p(run(`a${n}`), SPACED)).join('') + p(COLUMN_BREAK + run('a4'), SPACED) + section('continuous', TWO) + p(run('Mid')) + section('continuous')
+      + [1, 2, 3].map((n) => p(run(`b${n}`), SPACED)).join('') + section('continuous', TWO) + p(run('End')) },
+    at: { a1: [1, 25, null], a4: [1, 110, null], Mid: [1, 25, 55.2], b3: [1, 110, null], End: [1, 25, 76.9] },
   },
   'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'
