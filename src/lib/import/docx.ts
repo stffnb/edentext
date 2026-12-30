@@ -89,7 +89,7 @@ import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { fromWordFormula, wordSigns, type FormulaSigns } from '../utils/tableFormula';
-import { dropHeight, keepAlign, keepColumnX, keepPageX, type AlignWord } from '../utils/frameAlign';
+import { dropHeight, keepAlign, keepColumnX, keepPageX, xInColumn, type AlignWord } from '../utils/frameAlign';
 import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { BY_STYLE, cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
 import { cellFormatFromCode, type CellFormat } from '../utils/cellFormat';
@@ -4811,7 +4811,7 @@ function setAnchorAttrs(attrs: Record<string, unknown>, anchor: Element, ctx: Ct
   if (fromBody) attrs.wrapFromBody = true;
   if (distCm != null) attrs.wrapDist = distCm;
   if (alignH && wrap === 'topBottom') attrs.wrapAlign = alignH;
-  keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left', severalColumns(ctx));
+  keepAlign(attrs, alignWords(anchor), wrap === 'topBottom' ? 'center' : 'left', textWidthOf(attrs, ctx));
   keepSheetX(attrs, anchor, ctx);
   if (wrap === 'through') attrs.inFront = anchor.getAttribute('behindDoc') !== '1';
   const rank = stackRank(anchor, null, 'relativeHeight');
@@ -5380,6 +5380,13 @@ function keepSheetX(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): 
 }
 // Outside of columns, in a zone and in a cell a frame's column is the text area.
 const severalColumns = (ctx: Ctx): boolean => (ctx.sectionCols?.count ?? 1) > 1 && !ctx.zone && ctx.cellWidthCm == null;
+// What a save counts a frame without words of its own from. Through the text of columns no
+// word stands for that: there the frame stays at its anchor, in a column at the column's edge.
+function textWidthOf(attrs: Record<string, unknown>, ctx: Ctx): string | null {
+  if ((ctx.sectionCols?.count ?? 1) <= 1 || ctx.zone) return 'margin';
+  if (attrs.wrap === 'through' && severalColumns(ctx)) return null;
+  return xInColumn(attrs) ? 'column' : 'margin';
+}
 
 // Wrap mode and place are independent: the mode is what the file's wrap element says,
 // the place its position offsets. Only where neither names a side does the frame's own
@@ -5470,7 +5477,7 @@ function setBoxAnchorAttrs(attrs: Record<string, unknown>, root: Element, ctx: C
     ?.getElementsByTagNameNS(WP, 'align')[0]?.textContent?.trim();
   if ((wrap === 'topBottom' || wrap === 'through') && offsetCm == null
     && (align === 'center' || align === 'right' || align === 'outside')) attrs.wrapAlign = align === 'center' ? align : 'right';
-  keepAlign(attrs, alignWords(root), 'left', severalColumns(ctx));
+  keepAlign(attrs, alignWords(root), 'left', textWidthOf(attrs, ctx));
   keepSheetX(attrs, root, ctx);
   if (wrap === 'through') attrs.inFront = root.getAttribute('behindDoc') !== '1';
   const rank = stackRank(root, null, 'relativeHeight');

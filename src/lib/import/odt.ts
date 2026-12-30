@@ -435,7 +435,7 @@ function applyInlineVAlign(el: Element, attrs: Record<string, unknown>, gp: Prop
 // The words the file aligns the frame by, for a save that leaves it there (frameAlign.ts).
 function keepWords(gp: PropMap, attrs: Record<string, unknown>, ctx: Ctx): void {
   if (!attrs.wrap || attrs.wrap === 'inline' || attrs.anchorPage || attrs.wrapFromCarrier || ctx.cellWidthCm != null) return;
-  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) }, 'left', severalColumns(ctx));
+  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) }, 'left', severalColumns(ctx) ? null : 'margin');
 }
 // Outside of columns, in a zone and in a cell a frame's column is the text area.
 const columnCm = (textCm: number, cols: OdfColumns): number => (textCm - cols.gapCm * (cols.count - 1)) / cols.count;

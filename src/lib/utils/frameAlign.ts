@@ -27,14 +27,14 @@ function placeKey(axis: Axis, a: NonNullable<Attrs>): string {
 }
 
 /** Notes the file's words on a frame whose place is read, but for what the place says itself:
- *  in the text's width its wrap or alignment, `plain` where it has neither. Of several
- *  columns that width is not the frame's own, so there the words are kept. */
-export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left', inColumns = false): void {
+ *  in the text's width its wrap or alignment, `plain` where it has neither. `textWidth` is
+ *  what a save counts that from, null where it is not the frame's own width. */
+export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left', textWidth: string | null = 'margin'): void {
   const out: Partial<Record<Axis, Kept>> = {};
   const said = typeof attrs.wrapOffset === 'number' ? null : /^(left|right)$/.test(String(attrs.wrap)) ? attrs.wrap : attrs.wrapAlign ?? plain;
   for (const axis of ['h', 'v'] as const) {
     const w = words[axis];
-    if (axis === 'h' && !inColumns && w?.[0] === 'margin' && w[1] === said) continue;
+    if (axis === 'h' && w?.[0] === textWidth && w[1] === said) continue;
     if (w && FROM[axis].test(w[0]) && ALIGN[axis].test(w[1])) out[axis] = { from: w[0], align: w[1], at: placeKey(axis, attrs) };
   }
   if (out.h || out.v) attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), ...out };
