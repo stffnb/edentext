@@ -3943,6 +3943,9 @@ export const PageBreaks = Extension.create({
                   const next = leaves[j];
                   const wantLines = next.el.getAttribute('data-widow-control') === 'false' ? 1 : MIN_KEPT_LINES;
                   if (next.indexHead !== undefined) return run(j) + next.indexHead;
+                  // A section in columns starts where its head fits, however tall the flow drew it for
+                  // another page: held to that box, a heading left it and both stayed apart.
+                  if (next.columnsFragment) return run(j) + Math.min(next.naturalHeight, next.columnsFragment.firstBlockNeededPx + COLUMNS_FIT_MARGIN_PX);
                   // A block that cannot split needs the box the fit test holds against the page
                   // end, not its glyphs' extent, or it is pushed from under a block kept with it.
                   if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, textHeight(sectionIndex));

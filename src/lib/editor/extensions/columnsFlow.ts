@@ -335,7 +335,9 @@ export const ColumnsFlow = Extension.create({
     // estimate of two lines but can cost thirty, and the overflow branch then splits at
     // the very boundary the join removed — measured: four boundaries flip-flopping for
     // as long as the budget lasts. The join that undoes a split(pos) sits at pos + 1.
-    const splitAt = new Set<number>();
+    // By the room the fragment had there: a cut made while the section stood lower on its page
+    // (the layout above not settled yet) is undone once that room has clearly grown.
+    const splitAt = new Map<number, number>();
     // Cuts inside a block, by the boundary their join would remove, and how often this budget
     // made them. Joined and cut twice, the room came from the cut itself (a note gone to the
     // next page with its line), so the cut stands; once is a join on room found since.
@@ -673,7 +675,7 @@ export const ColumnsFlow = Extension.create({
           if (n >= lines.length && blockIndex < children.length - 1) {
             // Whole on the page: what follows opens the next.
             const boundary = start + frag.node.child(blockIndex).nodeSize;
-            splitAt.add(boundary + 1);
+            splitAt.set(boundary + 1, available);
             dispatchFlow(tr.split(boundary, 1, [{ type: frag.node.type, attrs: frag.node.attrs }]));
             return true;
           }
@@ -913,7 +915,7 @@ export const ColumnsFlow = Extension.create({
               for (let j = 0; j < k; j++) boundary += node.child(j).nodeSize;
               const typesAfter = [{ type: node.type, attrs: node.attrs }];
               if (!canSplit(editorView.state.doc, boundary, 1, typesAfter)) continue;
-              splitAt.add(boundary + 1);
+              splitAt.set(boundary + 1, available);
               dispatchFlow(editorView.state.tr.split(boundary, 1, typesAfter));
               done(false);
               continue;
@@ -927,7 +929,7 @@ export const ColumnsFlow = Extension.create({
               const nextFirst = nextEl?.firstElementChild;
               if (!nextFirst || opensPage(nextFirst)) continue;
               const joinPos = pos + node.nodeSize;
-              if (splitAt.has(joinPos) || (cutsInside.get(joinPos) ?? 0) > 1) continue; // this budget split here; see splitAt
+              if (available <= (splitAt.get(joinPos) ?? -Infinity) + HYSTERESIS_PX || (cutsInside.get(joinPos) ?? 0) > 1) continue; // this budget split here; see splitAt
               const { headIsJoinPrev, need, frame } = headNeed(node, next, nextFirst, count, scale);
               if (frame > available) continue;
               // A head that breaks the column needs a column still free on this page.
