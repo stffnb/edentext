@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { DOCUMENT_OPENED } from '../../src/lib/editor/extensions/overlay';
-import { insertPictureFromUrl } from '../../src/lib/components/pictureFile';
+import { insertPictureFiles, insertPictureFromUrl } from '../../src/lib/components/pictureFile';
+import { replacePicture } from '../../src/lib/components/frameCommands';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 
 let address = '';
 vi.mock('../../src/lib/components/PromptDialog.svelte', () => ({ askText: async () => address }));
@@ -46,5 +48,41 @@ describe('a picture from a web address', () => {
   it('leaves what was selected meanwhile', async () => {
     expect(await insertWhile(() => editor.commands.setTextSelection({ from: 1, to: 4 }))).toEqual(['cat.png']);
     expect(editor.state.doc.textContent).toBe('one two');
+  });
+});
+
+describe('another file for a picture', () => {
+  const set = { width: 80, height: 80, wrap: 'left', wrapOffset: 1, rotation: 90, border: { width: 2, color: '#ff0000', style: 'solid' }, zIndex: 3 };
+  const file = new File(['x'], 'new.png', { type: 'image/png' });
+  const pictures = () => { const out: { attrs: Record<string, unknown>; marks: string[] }[] = []; editor.state.doc.descendants((n) => { if (n.type.name === 'image') out.push({ attrs: n.attrs, marks: n.marks.map((m) => m.type.name) }); }); return out; };
+  const ways: [string, () => void | Promise<void>][] = [
+    ['Replace picture', () => replacePicture(editor, file)],
+    ['a paste over it', () => insertPictureFiles(editor, [file])],
+  ];
+  const open = (alt: string) => {
+    editor = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ab' },
+      { type: 'image', attrs: { ...set, src: 'data:image/png;base64,BB==', alt }, marks: [{ type: 'link', attrs: { href: 'https://example.org/' } }] }, { type: 'text', text: 'cd' }] }] } });
+    editor.commands.setNodeSelection(3);
+  };
+
+  it.each(ways)('%s keeps its place, look, link and a written description, in one step', async (_name, run) => {
+    for (const [alt, want] of [['Our house in May.', 'Our house in May.'], ['old photo.JPG', 'new.png'], ['', 'new.png']]) {
+      open(alt);
+      const before = JSON.stringify(editor.getJSON());
+      await run();
+      await vi.waitFor(() => expect(pictures()[0].attrs.src).toBe('data:image/png;base64,AA=='));
+      expect(pictures()).toHaveLength(1);
+      expect(pictures()[0]).toMatchObject({ attrs: { ...set, height: 40, alt: want }, marks: ['link'] });
+      editor.commands.undo();
+      expect(JSON.stringify(editor.getJSON())).toBe(before);
+      if (alt) editor.destroy();
+    }
+  });
+
+  it('pasted while changes are recorded leaves the former one struck out', async () => {
+    open('Our house');
+    setRecordChanges(true);
+    try { await insertPictureFiles(editor, [file]); } finally { setRecordChanges(false); }
+    expect(pictures().map((p) => [p.attrs.alt, p.attrs.wrap, p.marks.filter((m) => m !== 'link').join()])).toEqual([['Our house', 'left', 'deletion'], ['Our house', 'left', 'insertion']]);
   });
 });

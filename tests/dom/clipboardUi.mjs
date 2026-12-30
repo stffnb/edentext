@@ -319,6 +319,17 @@ export async function pictureRoutes(main, check) {
       await input.waitFor({ state: 'attached' });
       await input.setInputFiles(file('a.heic'));
       await is('Replace picture names the unreadable file', 'Here<old>', NAMED);
+      const look = () => ed('const a = ed.state.doc.nodeAt(5).attrs; return [a.wrap, a.width, a.rotation, ed.state.doc.nodeAt(5).marks.length].join();');
+      for (const [alt, want] of [['A written description', 'A written description'], ['old.png', 'b.png']]) {
+        const old = image(alt);
+        await set([para(text('Here'), { ...old, attrs: { ...old.attrs, wrap: 'left', width: 60, rotation: 90 }, marks: [{ type: 'link', attrs: { href: 'https://example.com/' } }] })], 'ed.chain().focus().setNodeSelection(5).run()');
+        const had = await look();
+        await page.evaluate(() => { window.__said = []; });
+        await input.setInputFiles(file('b.png'));
+        await until(async () => await ed('return ed.state.doc.nodeAt(5).attrs.height') === 30, 3000);
+        await is(`Replace picture ${want === alt ? 'keeps a written description' : 'renames one named by its file'}`, `Here<${want}>`);
+        check(await look() === had, `picture routes: Replace picture keeps wrap, width, turn and link (${had} → ${await look()})`);
+      }
     });
     await step('bullet', async () => {
       await set([para(text('Here'))]);
@@ -333,7 +344,7 @@ export async function pictureRoutes(main, check) {
       const PICK = 'ed.chain().focus().setNodeSelection(5).run()';
       for (const [how, run] of [['the paste event', () => fire('paste', ['b.png', 'd.png'])],
         ['the context menu', async () => { await clip({ 'image/png': 'png' }); check(await menu(`${BODY} .image-node`, 'Paste'), 'picture routes: a selected picture\'s menu has Paste'); }]]) {
-        await set([para(text('Here'), image('old'), text('after'))], PICK);
+        await set([para(text('Here'), image('old.png'), text('after'))], PICK);
         await run();
         await is(`${how} replaces a selected picture`, how === 'the paste event' ? 'Here<b.png><d.png>after' : 'Here<>after');
       }

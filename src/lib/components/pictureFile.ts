@@ -5,6 +5,8 @@ import type { EditorView } from '@tiptap/pm/view';
 import { NodeSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { DOCUMENT_OPENED } from '../editor/extensions/overlay';
 import { clipStoredPictures, copiedWithoutSquares, fetchPictureBlob } from '../editor/paste';
+import { MIN_SIZE_PX, framePx } from '../editor/extensions/image';
+import { asDocxDrawing } from '../utils/docxDrawing';
 import { readPicture } from '../utils/pictureData';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
@@ -13,6 +15,8 @@ import { refusesEdit } from '../collab/reading.svelte';
 import { modeInForce } from '../storage/editRestriction.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { ltrIsland } from '../i18n/shortcut';
+
+type Attrs = Record<string, unknown>;
 
 /**
  * Insert ▸ Picture from web address: fetched once, as a pasted web picture is, and kept as
@@ -55,10 +59,28 @@ export async function stillThere<T>(editor: Editor, work: Promise<T>): Promise<T
   } finally { editor.off('transaction', watch); }
 }
 
-// What was selected since `before` is not replaced: the picture goes after it.
+const FILE_NAME = /^[^\n]+\.(png|jpe?g|jfif|gif|svgz?|webp|bmp|ico|avif|hei[cf]|tiff?|jxl|emf|wmf)$/i;
+
+/** The attributes of the picture `was` with another file in it, as both word processors change
+ *  one: place, width, look and a written description stay, the height follows the new ratio. */
+export function changedPicture(was: Attrs, pic: { src: string; width: number; height: number }, name: string): Attrs {
+  const w = typeof was.width === 'number' ? was.width : pic.width;
+  const alt = String(was.alt ?? ''), unsaid = JSON.stringify(asDocxDrawing(was.docxDrawing)?.s.docExt ?? '').includes('adec:decorative');
+  return { ...was, src: pic.src, alt: FILE_NAME.test(alt.trim()) || (!alt.trim() && !unsaid) ? name : alt,
+    crop: null, object: null, original: null, linked: null, chart: null, width: w, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) };
+}
+
+// What was selected since `before` is not replaced: the picture goes after it. A picture
+// still selected gives its place to it, as a whole node, so a recorded change can go back.
 function putPicture(editor: Editor, pic: { src: string; width: number; height: number }, alt: string, before: Selection): void {
   const { selection } = editor.state;
   if (!selection.empty && !selection.eq(before)) editor.commands.setTextSelection(selection.to);
+  const over = editor.state.selection;
+  if (over instanceof NodeSelection && over.node.type.name === 'image') {
+    const { type, marks } = over.node;
+    editor.chain().focus().insertContent({ type: type.name, attrs: changedPicture(over.node.attrs, pic, alt), marks: marks.map((m) => m.toJSON()) }).run();
+    return;
+  }
   editor.chain().focus().setImage({ src: pic.src, alt, ...fitPicture(editor, pic.width, pic.height) }).run();
 }
 
