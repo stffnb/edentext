@@ -815,7 +815,7 @@ export function htmlBody(source: PMNode, look: HtmlLook): HTMLElement {
   // The space round a cell's text: the cell's own, else its table's, else the page's.
   for (const cell of Array.from(host.querySelectorAll<HTMLElement>('td, th'))) {
     // A header cell is as bold and as centred as its text says, where a browser makes it both.
-    if (cell.tagName === 'TH') { cell.style.fontWeight ||= 'normal'; cell.style.textAlign ||= 'left'; }
+    if (cell.tagName === 'TH') { cell.style.fontWeight ||= 'normal'; cell.style.textAlign ||= 'start'; }
     const table = cell.closest('table');
     cell.style.padding = CELL_PAD_VARS.map((v, i) => cell.style.getPropertyValue(v) || table?.style.getPropertyValue(v) || `${DEFAULT_CELL_PADDING[i]}cm`).join(' ');
   }
