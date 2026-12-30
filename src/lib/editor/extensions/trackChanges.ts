@@ -2367,6 +2367,47 @@ export function trackedReplace(tr: Transaction, from: number, to: number, slice:
   return tr.setMeta(RECORDING, true);
 }
 
+/** The document with every change rejected, and where a position of it stands there. */
+export function rejectedDoc(doc: PMNode): { doc: PMNode; map: (pos: number, assoc: number) => number } {
+  const { tr } = EditorState.create({ doc });
+  settleEverything(tr, false);
+  return { doc: tr.doc, map: (pos, assoc) => tr.mapping.map(pos, assoc) };
+}
+
+/** Accepts the part of the changes that lies in [from,to); with `formats` the format changes alone. */
+export function acceptWithin(tr: Transaction, from: number, to: number, formats: boolean): void {
+  const inside = revisions(tr.doc).filter((r) => !formats || r.kind === 'formatChange')
+    .map((r) => ({ ...r, spans: r.spans.filter(([a, b]) => a >= from && b <= to), marks: r.marks.filter((pos) => pos >= from && pos < to) }));
+  apply(tr, inside.filter((r) => r.spans.length || r.marks.length), true);
+}
+
+/** `trackedReplace` with no content, over changes others recorded, where `working` is to be
+ *  handed on as insertions: what is recorded as new stays that, and struck text is new as well. */
+export function trackedAsNew(tr: Transaction, from: number, to: number, working: string, author: string): void {
+  const { insertion, deletion } = tr.doc.type.schema.marks, attrs = revisionAttrs(author);
+  const has = (node: PMNode, kind: MarkedKind) => node.marks.some((m) => m.type.name === kind);
+  const eachIn = (see: (node: PMNode, from: number, to: number) => void) => tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isInline) see(node, Math.max(from, pos), Math.min(to, pos + node.nodeSize));
+    return !node.isInline;
+  });
+  eachIn((node, a, b) => { if (has(node, 'deletion') && !has(node, 'insertion')) markRange(tr, a, b, insertion.create(attrs)); });
+  for (const pos of deleteRanges(tr.doc, from, to, working).blocks) {
+    const rev = tr.doc.nodeAt(pos)!.attrs.revMark as RevMark | null;
+    if (rev?.deletion && !rev.insertion) tr.setNodeAttribute(pos, 'revMark', { ...rev, insertion: attrs });
+  }
+  trackedReplace(tr, from, to, null, working);
+  eachIn((node, a, b) => {
+    const own = node.marks.find((m) => m.type.name === 'deletion' && m.attrs.author === working);
+    if (!own || !has(node, 'insertion')) return;
+    tr.removeMark(a, b, own);
+    if (!node.isLeaf) tr.setNodeMarkup(a, null, node.attrs, deletion.removeFromSet(node.marks));
+  });
+  for (const pos of deleteRanges(tr.doc, from, to, working).blocks) {
+    const rev = tr.doc.nodeAt(pos)!.attrs.revMark as RevMark | null;
+    if (rev?.insertion && rev.deletion?.author === working) tr.setNodeAttribute(pos, 'revMark', { insertion: rev.insertion });
+  }
+}
+
 /** Hands the changes recorded under `working` to `author`; `swap` makes each the opposite one. */
 export function claimRevisions(tr: Transaction, working: string, author: string, swap: boolean): void {
   const { marks } = tr.doc.type.schema;

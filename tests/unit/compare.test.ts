@@ -2,8 +2,11 @@
 
 // What comparing promises: however two documents differ, the recorded changes lead from one
 // to the other, and from the other back, with what is the same left untouched.
-import { describe, it, expect } from 'vitest';
-import { open } from '../trackChangesCases';
+import { afterEach, describe, it, expect } from 'vitest';
+import { cells, del, edit, enter, open, select } from '../trackChangesCases';
+import { randomEdits, run as runOp, STARTS } from '../trackChangesRandom';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { setUserName } from '../../src/lib/storage/userName.svelte';
 import { recordDifferences, recordZoneDifferences } from '../../src/lib/editor/compare';
 import { connectZones, zoneNodeOf } from '../../src/lib/editor/zoneReview';
 import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
@@ -290,5 +293,147 @@ describe('comparing generated documents', () => {
       expect(settle(!theirs), 'back to this one').toEqual(recorded(mine));
       expect(settle(theirs), 'to the file').toEqual(recorded(file));
     }
+  });
+});
+
+// A document that holds open changes against the file they were made to: rejecting all gives
+// the file, accepting all what this document reads as, and each change stays its author's.
+describe('comparing a document that holds recorded changes', () => {
+  afterEach(() => { setRecordChanges(false); setUserName('', false); });
+  type Edit = (e: ReturnType<typeof open>) => unknown;
+  const at = (e: ReturnType<typeof open>, text: string) => {
+    let found = -1;
+    e.state.doc.descendants((n, pos) => { if (found < 0 && n.isText && n.text!.includes(text)) found = pos + n.text!.indexOf(text); });
+    return found;
+  };
+  const block = (e: ReturnType<typeof open>, text: string) => e.state.doc.resolve(at(e, text));
+  const swap = (text: string, by: string): Edit[] => [(e) => select(e, at(e, text), at(e, text) + text.length), (e) => (by ? e.commands.insertContent(by) : e.commands.deleteSelection())];
+  const on = (text: string, act: Edit): Edit[] => [(e) => select(e, at(e, text)), act];
+  const cut = (text: string): Edit => (e) => { const $p = block(e, text); select(e, $p.start(), $p.end() + 2); e.commands.deleteSelection(); };
+  const added = (after: string, text: string): Edit[] => [(e) => select(e, block(e, after).end()), (e) => e.commands.splitBlock(), (e) => e.commands.insertContent(text)];
+  const moved = (text: string, before: string): Edit => (e) => {
+    const $p = block(e, text), from = $p.before(), slice = e.state.doc.slice(from, $p.after()), tr = e.state.tr.delete(from, $p.after());
+    e.view.dispatch(tr.replace(tr.mapping.map(block(e, before).before()), undefined, slice).setMeta('uiEvent', 'drop'));
+  };
+
+  const DOC = '<h1>First</h1><p>The fee is 4.500,00 Euro a month.</p><p>It is due at once. Late pay costs interest.</p><h2>Second</h2><p>The term is two years.</p><p>Notice is three months.</p><p>What it costs:</p>'
+    + '<table><tbody><tr><td><p>item</p></td><td><p>price</p></td></tr><tr><td><p>hosting</p></td><td><p>100 Euro</p></td></tr><tr><td><p>support</p></td><td><p>200 Euro</p></td></tr></tbody></table>'
+    + '<ul><li><p>annex one</p></li><li><p>annex two</p></li></ul><h2>Third</h2><p>Courts of the town.</p><p>End of it all.</p>';
+  const note: Edit[] = [(e) => select(e, at(e, ' term')), (e) => e.commands.insertNote('footnote'), (e) => { e.view.dispatch(e.state.tr.insertText('as agreed', e.state.doc.content.size - 2)); }];
+
+  const RECORDED: [string, Edit[], Edit[]?][] = [
+    ['text changed inside a paragraph', [...swap('4.500', '4.200'), ...swap('month', 'year')]],
+    ['the same text changed by both', swap('4.500', '4.200'), [...swap('4.200', '3.900'), ...swap('Euro', 'Dollar')]],
+    ['a part of a word struck, another put in', [...swap('erest', ''), ...on('ice is', (e) => e.commands.insertContent('XX'))]],
+    ['a deleted sentence', swap('It is due at once. ', '')],
+    ['a paragraph inserted', added('The fee', 'A new clause.')],
+    ['a paragraph inserted, another deleted, by two', added('The fee', 'A new clause.'), [cut(' term is')]],
+    ['a deleted heading and its paragraph', [cut('Second'), cut(' term is')]],
+    ['paragraphs joined', [(e) => { const end = block(e, 'The fee').end(); select(e, end, end + 2); e.commands.deleteSelection(); }]],
+    ['a paragraph split', on('Late pay', (e) => e.commands.splitBlock())],
+    ['a paragraph split, its second half changed by the other', on('Late pay', (e) => e.commands.splitBlock()), swap('interest', 'money')],
+    ['a moved paragraph', [moved('It is due', 'The fee')]],
+    ['a moved paragraph, changed by the other', [moved('It is due', 'The fee')], swap('interest', 'money')],
+    ['a table cell\'s text', swap('100', '150'), swap('200', '250')],
+    ['table rows inserted and deleted', [...on('hosting', (e) => e.commands.addRowAfter()), (e) => { cells(4, 4)(e); select(e, e.state.selection.from + 2); e.commands.insertContent('backup'); }], on('support', (e) => e.commands.deleteRow())],
+    ['a table column deleted', on('price', (e) => e.commands.deleteColumn())],
+    ['cells cleared', [cells(2, 3), (e) => e.commands.deleteSelection()]],
+    ['a list item inserted, another deleted', added('annex one', 'annex new'), [cut('annex two')]],
+    ['formats of runs and blocks', [(e) => select(e, at(e, 'fee'), at(e, 'fee') + 3), (e) => e.commands.setBold(), ...on('Notice', (e) => e.commands.setTextAlign('center'))], swap('Notice', 'Warning')],
+    ['a paragraph made a heading', on('Courts', (e) => e.commands.setParagraphStyle('Heading 2')), swap('town', 'city')],
+    ['a paragraph made a list', on('Courts', (e) => e.commands.toggleBulletList())],
+    ['a note\'s text changed', swap('agreed', 'settled')],
+    ['a note deleted, another put in', [(e) => { let p = 0; e.state.doc.descendants((n, pos) => { if (n.type.name === 'noteRef') p = pos; }); select(e, p, p + 1); e.commands.deleteSelection(); }], [(e) => select(e, at(e, ' months')), (e) => e.commands.insertNote('footnote')]],
+    ['everything at once', [...swap('4.500', '4.200'), ...added('The fee', 'A new clause.'), ...swap('It is due at once. ', ''), ...on('hosting', (e) => e.commands.addRowAfter())],
+      [...swap('Second', 'Next'), moved('Courts', 'It is due'), ...swap('200', '250'), ...swap('new clause', 'fresh clause'), cut(' term is')]],
+  ];
+
+  const start = async () => { const e = open(DOC); await edit(e, note); return e; };
+  const made = async (base: unknown, first: Edit[], second: Edit[] = []) => {
+    const e = open(base);
+    for (const [author, acts] of [['Ann', first], ['Bob', second]] as const) {
+      setUserName(author, false);
+      setRecordChanges(true);
+      await edit(e, acts);
+    }
+    setRecordChanges(false);
+    return e;
+  };
+  // A settled copy has not run the notes' own repair, which drops a note whose anchor went.
+  const plain = (json: any) => {
+    const doc = structuredClone(json);
+    const body = JSON.stringify(doc.content.filter((b: any) => b.type !== 'noteSection'));
+    const unnumbered = (n: any) => { if (/^note/.test(n.type) && n.attrs) delete n.attrs.text; (n.content ?? []).forEach(unnumbered); };
+    unnumbered(doc);
+    // Each document names its notes its own way: here a note is its text.
+    const names = new Map<string, string>();
+    const texts = (n: any): string => n.text ?? (n.content ?? []).map(texts).join('');
+    for (const b of doc.content) if (b.type === 'noteSection') for (const n of b.content) names.set(n.attrs.id, `${n.attrs.kind} ${texts(n)}`);
+    const named = (n: any) => { if (/^note/.test(n.type) && names.has(n.attrs?.id)) n.attrs.id = names.get(n.attrs.id); (n.content ?? []).forEach(named); };
+    named(doc);
+    const held = (n: any) => body.includes(`"id":"${n.attrs.id}"`);
+    return recorded({ ...doc, content: doc.content.flatMap((b: any) => (b.type !== 'noteSection' ? [b] : b.content.some(held) ? [{ ...b, content: b.content.filter(held) }] : [])) });
+  };
+  const json = (doc: any) => plain(doc.toJSON());
+  // Comparing `e` with `file` as the review tab does, and what comes of settling it.
+  const compared = (e: ReturnType<typeof open>, file: any, theirs = false) => {
+    const { tr } = e.state;
+    const differs = recordDifferences(tr, settledDoc(e.schema.nodeFromJSON(file), true), 'Me', theirs);
+    if (!differs) return { doc: e.state.doc, differs };
+    e.view.dispatch(tr);
+    e.state.doc.check();
+    return { doc: e.state.doc, differs };
+  };
+  const doubled = (doc: any) => {
+    const out: string[] = [];
+    doc.descendants((n: any) => { if (n.marks.filter((m: any) => m.type.name === 'insertion').length > 1) out.push(n.textContent); });
+    return out;
+  };
+
+  it.each(RECORDED)('%s: against the file the changes were made to, they are the comparison', async (_n, first, second) => {
+    const base = (await start()).getJSON(), e = await made(base, first, second), before = e.getJSON();
+    expect(revisions(e.state.doc).length).toBeGreaterThan(0);
+    const { doc, differs } = compared(e, base);
+    expect(differs).toBe(true);
+    expect(doc.toJSON()).toEqual(before);
+    expect(json(settledDoc(doc, false))).toEqual(plain(base));
+  });
+
+  // The file has a word, a paragraph and a cell of its own, and lacks a paragraph.
+  const BEYOND: [string, Edit[]][] = [
+    ['words of its own', [...swap('month', 'week'), ...swap('Late', 'Any late'), ...swap('years', 'winters'), ...swap('three', 'six'), ...swap('100', '99'), ...swap('annex one', 'annex 1'), ...swap('town', 'village')]],
+    ['blocks of its own', [...added('It is due', 'Only in the file.'), cut(' term is'), ...added('End of', 'More at the end.'), ...on('First', (e) => e.commands.insertContentAt(0, '<p>Ahead.</p>'))]],
+    ['formats of its own', [(e) => select(e, at(e, 'is 4'), at(e, 'is 4') + 8), (e) => e.commands.setItalic(), ...on('Notice', (e) => e.commands.setTextAlign('right')), ...on('Courts', (e) => e.commands.setTextAlign('right'))]],
+  ];
+  it.each(RECORDED.flatMap(([n, a, b]) => BEYOND.map(([m, c]) => [`${n}; the file has ${m}`, a, b, c] as [string, Edit[], Edit[] | undefined, Edit[]])))('%s', async (_n, first, second, beyond) => {
+    const base = (await start()).getJSON(), other = open(base);
+    await edit(other, beyond);
+    const file = other.getJSON();
+    const e = await made(base, first, second), accepted = json(settledDoc(e.state.doc, true));
+    const { doc } = compared(e, file);
+    expect(doubled(doc)).toEqual([]);
+    expect(json(settledDoc(doc, false)), 'rejecting gives the file').toEqual(plain(file));
+    expect(json(settledDoc(doc, true)), 'accepting gives this document').toEqual(accepted);
+  });
+
+  it.each(RECORDED)('%s: against a file that holds the first author\'s changes, or all', async (_n, first, second) => {
+    const base = (await start()).getJSON(), e = await made(base, first, second), all = e.getJSON();
+    const file = (await made(base, first)).getJSON(), accepted = json(settledDoc(e.state.doc, true));
+    // A file that reads as this document does is no older one: nothing is recorded or settled.
+    expect(compared(open(all), all).differs).toBe(false);
+    if (!second) return;
+    const { doc } = compared(e, file);
+    expect(json(settledDoc(doc, false)), 'rejecting gives the file').toEqual(json(settledDoc(e.schema.nodeFromJSON(file), true)));
+    expect(json(settledDoc(doc, true)), 'accepting gives this document').toEqual(accepted);
+    expect(revisions(doc).some((r) => r.author === 'Bob')).toBe(true);
+  });
+
+  it.each(RECORDED)('%s: merging a file takes it, and gives back what was here', async (_n, first, second) => {
+    const base = (await start()).getJSON(), other = open(base);
+    await edit(other, BEYOND[0][1]);
+    const e = await made(base, first, second), file = other.getJSON();
+    const { doc } = compared(e, file, true);
+    expect(json(settledDoc(doc, true)), 'accepting gives the file').toEqual(plain(file));
+    expect(json(settledDoc(doc, false)), 'rejecting gives the document before all changes').toEqual(plain(base));
   });
 });
