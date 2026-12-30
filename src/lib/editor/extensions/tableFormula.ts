@@ -170,9 +170,10 @@ function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
   return edits;
 }
 
-// Descending, so an earlier edit's positions still hold for the next one.
+// From the last cell up, so the positions of the others hold: the results come in the order
+// they are calculated in, a formula behind the ones it reads.
 function writeResults(tr: Transaction): void {
-  for (const { pos, cell, text } of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).reverse()) setCellText(tr, pos, cell, text);
+  for (const { pos, cell, text } of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).sort((a, b) => b.pos - a.pos)) setCellText(tr, pos, cell, text);
 }
 
 // LibreOffice's number recognition, applied where it applies it: on leaving the cell,

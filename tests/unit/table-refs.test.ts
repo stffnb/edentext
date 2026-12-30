@@ -97,6 +97,14 @@ it('a formula whose cell is gone is one in error, and undo brings it back', () =
   right(editor, 'undone');
 });
 
+it('formulas reading ones below them leave the text around alone', () => {
+  const editor = open(extensions, `<table>${['A3+1', 'A3+22', '', 'A5*2', ''].map((f, i) => `<tr>${td(f ? 'old result' : i === 2 ? 5 : 7, f)}</tr>`).join('')}</table><p>after the table</p>`);
+  expect(texts(tables(editor.state.doc)[0]).flat()).toEqual(['6', '27', '5', '14', '7']);
+  const chain = open(extensions, `<table>${['A2*10', 'A3*10', 'A4*10', ''].map((f) => `<tr>${td(f ? 'a long old result' : 7, f)}</tr>`).join('')}</table><p>after the table</p>`);
+  expect(texts(tables(chain.state.doc)[0]).flat()).toEqual(['7000', '700', '70', '7']);
+  expect(chain.state.doc.lastChild!.textContent).toBe('after the table!');
+});
+
 it('a table split and joined again', () => {
   const editor = open();
   caret(editor, 'Tax');
