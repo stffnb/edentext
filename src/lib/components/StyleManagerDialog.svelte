@@ -270,6 +270,12 @@
     edit({ para: { [key]: width === 'none' ? (parentHas ? 'none' : undefined) : borderValue(width, color, line) } });
   }
 
+  const ruledAcross = $derived([resolved.para.borderTop, resolved.para.borderBottom].some((b) => b && b !== 'none'));
+  function setLinesBetween(on: boolean) {
+    const parentOn = !!style.parent && resolveStyle(sheet, style.parent, family).para.borderJoin === false;
+    edit({ para: { borderJoin: on === parentOn ? undefined : !on } });
+  }
+
   function depthOf(s: Style): number {
     let depth = 0;
     let cur = s.parent;
@@ -1116,6 +1122,9 @@
               onchange={(e) => edit({ para: { borderPadding: num(e.currentTarget.value) } })} />
           </label>
         </div>
+        <label class="check" title={ruledAcross ? undefined : t().borders.betweenHint}><input type="checkbox" checked={ruledAcross && resolved.para.borderJoin === false} disabled={!ruledAcross}
+          onchange={(e) => setLinesBetween(e.currentTarget.checked)} />
+          {t().borders.between}</label>
         {/if}
         {/if}
       </div>

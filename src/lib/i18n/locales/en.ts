@@ -1633,6 +1633,8 @@ const en = {
     left: 'Left border',
     right: 'Right border',
     none: 'No border',
+    between: 'Line between paragraphs',
+    betweenHint: 'Only for paragraphs with a top or bottom border',
     lineWidth: 'Line width',
     lineStyle: 'Line style',
     lineColor: 'Line color',

@@ -1632,6 +1632,8 @@ const nl: Messages = {
     left: 'Linkerrand',
     right: 'Rechterrand',
     none: 'Geen rand',
+    between: "Lijn tussen alinea's",
+    betweenHint: "Alleen voor alinea's met een boven- of onderrand",
     lineWidth: 'Lijndikte',
     lineStyle: 'Lijnstijl',
     lineColor: 'Lijnkleur',

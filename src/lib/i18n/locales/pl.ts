@@ -1637,6 +1637,8 @@ const pl: Messages = {
     left: 'Krawędź lewa',
     right: 'Krawędź prawa',
     none: 'Brak krawędzi',
+    between: 'Linia między akapitami',
+    betweenHint: 'Tylko dla akapitów z krawędzią górną lub dolną',
     lineWidth: 'Grubość linii',
     lineStyle: 'Styl linii',
     lineColor: 'Kolor linii',

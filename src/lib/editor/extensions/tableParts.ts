@@ -235,7 +235,7 @@ export const onTableParts = (run: Run): Run => (props) => {
 const FORMATS = new Set(`setMark unsetMark toggleMark unsetAllMarks setNode toggleNode clearNodes updateAttributes resetAttributes
   setParagraph setHeading toggleHeading setParagraphStyle setCharacterStyle unsetCharacterStyle setLineHeight unsetLineHeight
   setSpaceBefore setSpaceAfter setIndent unsetIndent setIndentChars setIndentFirst setIndentFirstChars setIndentRight setIndentRightChars
-  indentMore indentLess setTabStops setParagraphBackground setParagraphBorders setPageBreakBefore unsetPageBreakBefore togglePageBreakBefore
+  indentMore indentLess setTabStops setParagraphBackground setParagraphBorders setLinesBetween setPageBreakBefore unsetPageBreakBefore togglePageBreakBefore
   setOutlineLevel shiftOutlineLevel setTextDirection unsetTextDirection setDropCap setHiddenParagraph setHiddenText toggleHiddenText
   setBold toggleBold unsetBold setItalic toggleItalic unsetItalic setUnderline toggleUnderline unsetUnderline setStrike toggleStrike unsetStrike
   setSubscript toggleSubscript unsetSubscript setSuperscript toggleSuperscript unsetSuperscript setHighlight toggleHighlight unsetHighlight

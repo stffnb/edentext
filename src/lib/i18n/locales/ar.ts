@@ -1637,6 +1637,8 @@ const ar: Messages = {
     left: 'حد أيسر',
     right: 'حد أيمن',
     none: 'بلا حدود',
+    between: 'خط بين الفقرات',
+    betweenHint: 'للفقرات ذات الحد العلوي أو السفلي فقط',
     lineWidth: 'عرض الحد',
     lineStyle: 'نمط الخط',
     lineColor: 'لون الحد',

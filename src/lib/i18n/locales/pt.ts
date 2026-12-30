@@ -1618,6 +1618,8 @@ const pt: Messages = {
     left: 'Limite esquerdo',
     right: 'Limite direito',
     none: 'Sem limite',
+    between: 'Linha entre parágrafos',
+    betweenHint: 'Apenas para parágrafos com limite superior ou inferior',
     lineWidth: 'Largura da linha',
     lineStyle: 'Estilo de linha',
     lineColor: 'Cor da linha',

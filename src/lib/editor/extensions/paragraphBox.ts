@@ -68,6 +68,8 @@ declare module '@tiptap/core' {
     paragraphBox: {
       setParagraphBackground: (color: string | null) => ReturnType;
       setParagraphBorders: (preset: ParaBorderPreset, spec: BorderSpec) => ReturnType;
+      /** Whether the selected paragraphs keep their lines towards like neighbours, or share one box. */
+      setLinesBetween: (on: boolean) => ReturnType;
       /** An empty paragraph ruled below, after the caret's paragraph (LibreOffice's Horizontal Line). */
       insertHorizontalLine: () => ReturnType;
     };
@@ -227,6 +229,21 @@ export const ParagraphBox = Extension.create({
           }
           return true;
         },
+      setLinesBetween:
+        (on: boolean) =>
+        ({ state, tr, dispatch }: CommandProps): boolean => {
+          const blocks = selectedBlocks(state).filter(({ node }) => ruledAcross(node));
+          if (!blocks.length) return false;
+          if (dispatch) {
+            // Only a word against the style's is the block's own.
+            for (const { pos, node } of blocks) {
+              const styled = blockStyleOf(node).para.borderJoin !== false;
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, borderJoin: styled === !on ? null : !on });
+            }
+            dispatch(tr);
+          }
+          return true;
+        },
       // The same line the `---` AutoCorrect draws. An empty paragraph at the caret takes the
       // rule itself; else a ruled paragraph goes after the caret's, and the caret below it.
       insertHorizontalLine:
@@ -257,6 +274,14 @@ const JOIN_KEYS = [...BORDER_SIDES, 'borderPadding', 'indent', 'indentRight'] as
 const shownAttr = (node: PMNode, key: (typeof JOIN_KEYS)[number]) => node.attrs[key] ?? blockStyleOf(node).para[key] ?? null;
 // Whether a block's rules merge with a like neighbour's: its own word, else its style's.
 const joinsRules = (node: PMNode) => (node.attrs.borderJoin ?? blockStyleOf(node).para.borderJoin) !== false;
+const ruledAcross = (node: PMNode) => !!(shownRule(node, 'borderTop') || shownRule(node, 'borderBottom'));
+
+/** Whether the selected paragraphs keep the lines between them; null where none has a line above or below. */
+export function linesBetween(state: EditorState): boolean | null {
+  const blocks = selectedBlocks(state).filter(({ node }) => ruledAcross(node));
+  return blocks.length ? blocks.every(({ node }) => !joinsRules(node)) : null;
+}
+
 // The blocks joined here: with rules of their own, or joined against their style's word. The
 // sheet joins the others (styleSheet.ts).
 const ruledBlock = (node: PMNode) => (BORDER_SIDES.some((s) => node.attrs[s]) || node.attrs.borderJoin === true)

@@ -1617,6 +1617,8 @@ const it: Messages = {
     left: 'Bordo sinistro',
     right: 'Bordo destro',
     none: 'Nessun bordo',
+    between: 'Linea tra i paragrafi',
+    betweenHint: 'Solo per paragrafi con bordo superiore o inferiore',
     lineWidth: 'Spessore linea',
     lineStyle: 'Stile linea',
     lineColor: 'Colore linea',

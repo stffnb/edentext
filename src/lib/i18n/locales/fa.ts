@@ -1629,6 +1629,8 @@ const fa: Messages = {
     left: 'کادر چپ',
     right: 'کادر راست',
     none: 'بدون کادر',
+    between: 'خط بین پاراگراف‌ها',
+    betweenHint: 'فقط برای پاراگراف‌هایی با کادر بالا یا پایین',
     lineWidth: 'ضخامت خط',
     lineStyle: 'سبک خط',
     lineColor: 'رنگ خط',

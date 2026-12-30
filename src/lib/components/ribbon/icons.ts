@@ -312,6 +312,8 @@ export const STROKED = {
   coverPage: ['M3.5 1.5h9v13h-9z', 'M3.5 5.5h9', 'M5.5 8.5h5', 'M6.5 12h3'],
   // Text above and below a full-width rule.
   horizontalLine: ['M3 3.5h10M3 5.8h7', 'M1.5 8.5h13', 'M3 11.2h10M3 13.5h7'],
+  // Three rows, a rule under each.
+  linesBetween: ['M3 2.5h7M3 7h7M3 11.5h7', 'M1.5 4.75h13M1.5 9.25h13M1.5 13.75h13'],
   // A big glyph with its small reading over it: what the annotation prints.
   ruby: ['M4.5 13.2V6.6M4.5 6.6h4.2M8.7 6.6v6.6', 'M11 4.6h3.2M12.6 4.6v-2.4'],
   // A ticked box beside a field's line: the controls a form is filled in with.

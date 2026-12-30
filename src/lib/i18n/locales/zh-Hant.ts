@@ -1620,6 +1620,8 @@ const zhHant: Messages = {
     left: '左框線',
     right: '右框線',
     none: '無框線',
+    between: '段落之間的框線',
+    betweenHint: '僅適用於有上框線或下框線的段落',
     lineWidth: '線條寬度',
     lineStyle: '線條樣式',
     lineColor: '線條色彩',

@@ -1621,6 +1621,8 @@ const ko: Messages = {
     left: '왼쪽 테두리',
     right: '오른쪽 테두리',
     none: '테두리 없음',
+    between: '단락 사이 가로줄',
+    betweenHint: '위쪽 또는 아래쪽 테두리가 있는 단락에만 쓸 수 있습니다',
     lineWidth: '선 두께',
     lineStyle: '선 스타일',
     lineColor: '선 색',

@@ -1619,6 +1619,8 @@ const zhHans: Messages = {
     left: '左框线',
     right: '右框线',
     none: '无框线',
+    between: '段落之间的框线',
+    betweenHint: '仅适用于有上框线或下框线的段落',
     lineWidth: '线宽',
     lineStyle: '线型',
     lineColor: '线条颜色',

@@ -108,6 +108,7 @@ export const RIBBON_COMMANDS: RibbonCommand[] = [
   c('home', 'textDir-rtl', (m) => `${m.paragraphDialog.textDirection}: ${m.paragraphDialog.dirRtl}`, 'textDir'),
   c('home', 'paragraphShading', (m) => m.toolbarExpanded.paragraphShading),
   c('home', 'paragraphBorders', (m) => m.toolbarExpanded.paragraphBorders),
+  c('home', 'linesBetween', (m) => m.borders.between, 'paragraphBorders'),
   c('home', 'horizontalLine', (m) => m.ribbon.horizontalLine, 'paragraphBorders'),
   c('home', 'find', (m) => m.ribbon.find),
   c('home', 'replace', (m) => m.ribbon.replace),

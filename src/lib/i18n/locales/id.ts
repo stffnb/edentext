@@ -1616,6 +1616,8 @@ const id: Messages = {
     left: 'Batas kiri',
     right: 'Batas kanan',
     none: 'Tanpa batas',
+    between: 'Garis antarparagraf',
+    betweenHint: 'Hanya untuk paragraf dengan batas atas atau bawah',
     lineWidth: 'Lebar garis',
     lineStyle: 'Gaya garis',
     lineColor: 'Warna garis',

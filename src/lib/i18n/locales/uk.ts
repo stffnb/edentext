@@ -1632,6 +1632,8 @@ const uk: Messages = {
     left: 'Ліва межа',
     right: 'Права межа',
     none: 'Без меж',
+    between: 'Лінія між абзацами',
+    betweenHint: 'Лише для абзаців із верхньою або нижньою межею',
     lineWidth: 'Товщина лінії',
     lineStyle: 'Тип лінії',
     lineColor: 'Колір лінії',

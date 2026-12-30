@@ -4,7 +4,7 @@
   import { backCloses } from '../utils/backButton.svelte';
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
-  import { activeParagraphBorderPresets, type ParaBorderPreset } from '../editor/extensions/paragraphBox';
+  import { activeParagraphBorderPresets, linesBetween, type ParaBorderPreset } from '../editor/extensions/paragraphBox';
   import { t } from '../i18n/i18n.svelte';
   import BorderWidthBox from './BorderWidthBox.svelte';
   import Icon from './ribbon/Icon.svelte';
@@ -41,6 +41,8 @@
   const active = $derived(
     tick >= 0 && editor ? activeParagraphBorderPresets(editor.state, { widthPt, color }) : null,
   );
+
+  const between = $derived(tick >= 0 && editor ? linesBetween(editor.state) : null);
 
   // Clicking an inactive preset applies the pen; an active one toggles those borders off.
   function apply(id: ParaBorderPreset | 'none') {
@@ -106,6 +108,11 @@
           </button>
         {/each}
       </div>
+      <button class="bp-item" class:active={!!between} data-cmd="linesBetween" aria-pressed={!!between} disabled={between === null}
+        title={between === null ? t().borders.betweenHint : t().borders.between}
+        onclick={() => editor?.chain().focus().setLinesBetween(!between).run()}>
+        <Icon name="linesBetween" size={16} />{t().borders.between}
+      </button>
       <!-- A rule between paragraphs is an insert, not a border, but lives here as in the usual word processors. -->
       <button class="bp-item" data-cmd="horizontalLine" onclick={() => { open = false; editor?.chain().focus().insertHorizontalLine().run(); }}>
         <Icon name="horizontalLine" size={16} />{t().ribbon.horizontalLine}
@@ -232,11 +239,17 @@
     cursor: pointer;
   }
 
-  .bp-item:hover {
+  .bp-item:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .bp-item:hover:not(:disabled) {
     background: var(--color-btn-hover);
   }
 
-  .bp-preset.active {
+  .bp-preset.active,
+  .bp-item.active {
     outline: 2px solid var(--color-primary);
     outline-offset: -1px;
   }

@@ -14,6 +14,7 @@ import { setStyleSheet } from '../src/lib/styles/sheet.svelte';
 import { rtfDocument } from '../src/lib/export/rtf';
 import { docxOf } from './docxFixture';
 import { builtinStyleSheet, styleCss } from '../src/lib/styles/styleSheet';
+import { linesBetween } from '../src/lib/editor/extensions/paragraphBox';
 import { SHEET_CHANGED } from '../src/lib/editor/extensions/listMarker';
 import { setRecordChanges } from '../src/lib/storage/trackChanges.svelte';
 
@@ -293,6 +294,29 @@ describe('whether like neighbours share one box', () => {
         expect(drawn(again, back.styles)).toBe(want);
         again.destroy();
       }
+    }
+    setStyleSheet(builtinStyleSheet());
+  });
+
+  it.each([[undefined, false], [false, true]])('the switch goes against the style only where it has to (style join: %s)', (join, first) => {
+    setStyleSheet(sheet(join));
+    for (const recording of [false, true]) {
+      const e = open({ type: 'doc', content: [...rows({}), { type: 'paragraph' }] }), before = e.getJSON();
+      const own = () => [0, 1, 2].map((i) => e.state.doc.child(i).attrs.borderJoin);
+      e.commands.setTextSelection(e.state.doc.content.size - 1);
+      expect([linesBetween(e.state), e.commands.setLinesBetween(true)]).toEqual([null, false]);
+      e.commands.setTextSelection({ from: 1, to: e.state.doc.child(0).nodeSize * 3 - 1 });
+      expect(linesBetween(e.state)).toBe(first);
+      setRecordChanges(recording);
+      e.commands.setLinesBetween(!first);
+      setRecordChanges(false);
+      expect([linesBetween(e.state), own()]).toEqual([!first, Array(3).fill(first)]);
+      e.commands.undo();
+      expect(e.getJSON()).toEqual(before);
+      e.commands.setLinesBetween(!first);
+      e.commands.setLinesBetween(first);
+      expect([linesBetween(e.state), own()]).toEqual([first, [null, null, null]]);
+      e.destroy();
     }
     setStyleSheet(builtinStyleSheet());
   });

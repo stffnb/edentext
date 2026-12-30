@@ -1620,6 +1620,8 @@ const es: Messages = {
     left: 'Borde izquierdo',
     right: 'Borde derecho',
     none: 'Sin borde',
+    between: 'Línea entre párrafos',
+    betweenHint: 'Solo para párrafos con borde superior o inferior',
     lineWidth: 'Grosor de la línea',
     lineStyle: 'Estilo de línea',
     lineColor: 'Color de la línea',

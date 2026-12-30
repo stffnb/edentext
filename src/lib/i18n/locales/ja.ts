@@ -1621,6 +1621,8 @@ const ja: Messages = {
     left: '左罫線',
     right: '右罫線',
     none: '枠なし',
+    between: '段落間の罫線',
+    betweenHint: '上罫線または下罫線がある段落でのみ使えます',
     lineWidth: '線の太さ',
     lineStyle: '線の種類',
     lineColor: '線の色',

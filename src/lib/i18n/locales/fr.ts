@@ -1628,6 +1628,8 @@ const fr: Messages = {
     left: 'Bordure gauche',
     right: 'Bordure droite',
     none: 'Aucune bordure',
+    between: 'Ligne entre les paragraphes',
+    betweenHint: 'Seulement pour les paragraphes avec une bordure supérieure ou inférieure',
     lineWidth: 'Épaisseur de ligne',
     lineStyle: 'Style de trait',
     lineColor: 'Couleur de ligne',

@@ -1623,6 +1623,8 @@ const de: Messages = {
     left: 'Linke Rahmenlinie',
     right: 'Rechte Rahmenlinie',
     none: 'Kein Rahmen',
+    between: 'Linie zwischen den Absätzen',
+    betweenHint: 'Nur bei Absätzen mit oberer oder unterer Rahmenlinie',
     lineWidth: 'Linienbreite',
     lineStyle: 'Linienart',
     lineColor: 'Linienfarbe',
