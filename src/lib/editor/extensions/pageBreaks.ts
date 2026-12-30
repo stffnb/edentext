@@ -2472,13 +2472,14 @@ export const PageBreaks = Extension.create({
           // Where a frame across the column begins, its gap to there included.
           const bandTop = (f: HTMLElement) => f.getBoundingClientRect().top - (parseFloat(f.style.marginTop) || 0) * scale;
           const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
-            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom }));
+            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }));
           function lineBoxBottomNatural(i: number): number {
             const next = lines[i + 1], mid = (lines[i].top + lines[i].bottom) / 2;
             const end = next ? toNatural(next.top) - (next.atom ? 0 : lift) : leafNaturalHeight;
-            if (next) return end;
-            // One below the last line is no part of it, unless it misses the page.
-            const between = bands.filter((b) => b.top > mid);
+            // One between the two is no part of the line, which ends where it begins. The last line
+            // still counts to the block's end where one under it misses the page.
+            const between = bands.filter((b) => b.top > mid && (!next || b.foot + b.below <= next.top + 1));
+            if (next) return between.reduce((y, b) => y - (b.foot + b.below - b.top) / scale, end);
             if (between.some((b) => toNatural(b.foot) - lift > overflowDistance + LINE_FIT_SLACK_PX)) return end;
             return Math.min(end, ...between.map((b) => toNatural(b.top)));
           }
@@ -2590,19 +2591,27 @@ export const PageBreaks = Extension.create({
 
           // The carried line's box top lands on the page start; LibreOffice puts the lift
           // below the line instead — without it the rest of the block rides that high.
-          const naturalLineTop = toNatural(lines[k].top) - lift;
+          let naturalLineTop = toNatural(lines[k].top) - lift;
           lo = trueLineStart(editorView, lo, (lines[k].top + lines[k].bottom) / 2);
           // A float before the line's first letter that began higher up stays with the lines beside it.
+          // A band with no room under them opens the page, above its line.
+          let opensBand = false;
           while (isFloatAt(lo)) {
             const f = editorView.nodeDOM(lo) as HTMLElement;
             const r = f.getBoundingClientRect();
+            const from = f.dataset.wrap === 'topBottom' ? toNatural(bandTop(f)) : Infinity;
+            if (from !== Infinity && from + f.offsetHeight > overflowDistance + LINE_FIT_SLACK_PX) {
+              naturalLineTop = Math.min(naturalLineTop, from);
+              opensBand = true;
+              break;
+            }
             if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || toNatural(r.bottom) - lift > overflowDistance + LINE_FIT_SLACK_PX)) break;
             lo += editorView.state.doc.nodeAt(lo)!.nodeSize;
           }
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
           const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
-          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 || underFrame(el, lines[k], lines[k - 1]) };
+          return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 || (!opensBand && underFrame(el, lines[k], lines[k - 1])) };
         }
 
         // The larger-of spacing model draws the space above as a margin (editor.css): it lies

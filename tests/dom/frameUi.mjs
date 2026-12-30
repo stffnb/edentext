@@ -125,7 +125,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // Top and bottom picked for a frame over a later page, or a band dragged there, stands where it showed:
-  // moved into the page's text area, or under the page's first line. Any spacing, on the app's own page and on a file's with wider
+  // moved into the page's text area. Any spacing, on the app's own page and on a file's with wider
   // margins; `rest` blocks follow, or a short paragraph, so that no text is on the page it shows on.
   for (const [setup, file] of [['the default page', null], ["a file's page", 'docs/showcase/thesis.docx']]) for (const type of ['image', 'textBox']) {
     const off = [];
@@ -170,9 +170,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         }
         await quiet(drag ? 1000 : 600);
         const now = await top(), want = Math.min(await onPage(b), await onPage(Math.floor(foot / 1143) * 1143 + 1000));
-        const room = want % 1143 < 100 ? 32 : 3;
         await undoAll(1);
-        if (now < want - 3 || now > want + room || (await json()) !== was) off.push(`${lineHeight}/${spaceAfter} ${drag ? 'drag' : `${lead}/${y}${rest ? '' : ' alone'}`}: ${Math.round(now)} for ${Math.round(want)}`);
+        if (Math.abs(now - want) > 3 || (await json()) !== was) off.push(`${lineHeight}/${spaceAfter} ${drag ? 'drag' : `${lead}/${y}${rest ? '' : ' alone'}`}: ${Math.round(now)} for ${Math.round(want)}`);
       }
     }
     check(!off.length, `a band on a later page stands where the ${type} showed, at any spacing, on ${setup} (${off.join('; ') || 'all'})`);

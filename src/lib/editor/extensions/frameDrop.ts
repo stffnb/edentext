@@ -115,8 +115,9 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
       const mid = (lo + hi) >> 1, line = coordsAt(view, mid);
       if (band ? pageOf(line.top + 1) >= page : line.bottom > top + 1) hi = mid; else lo = mid + 1;
     }
-    // Behind that line's first word: a frame inside it lets WebKit set the letters before it on the page before.
-    if (band && lo < end) {
+    // Before that line where it stands less than one down the page, else behind its first word:
+    // inside the word WebKit would set the letters before it on the page before.
+    if (band && lo < end && (top - (grid!.contentTopOf(page) - origin) * zoom) >= lineOf(block.el) * zoom) {
       let w = lo;
       for (let n = doc.nodeAt(w); n?.isText && w < end && w < lo + 60 && !/\s/.test(doc.textBetween(w, w + 1)); n = doc.nodeAt(w)) w++;
       lo = w < end && doc.nodeAt(w)?.isText && w < lo + 60 ? w + 1 : lo + 1;
