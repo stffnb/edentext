@@ -262,7 +262,7 @@ try {
     getSelection().addRange(range);
   }, word);
   const ask = () => page.evaluate(() => window.dispatchEvent(new Event('odf-new-comment')));
-  const composer = '.balloon textarea[aria-label]';
+  const composer = '.balloon .quote + textarea';
   await page.locator('.tiptap p', { hasText: 'Absatz 5.' }).click();
   await selectWord('Absatz 5.');
   await settle();
