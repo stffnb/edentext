@@ -2459,6 +2459,9 @@ html:is(.shape-drawing, .table-drawing) .editor {
   margin-inline: var(--ind, 0px) var(--ind-r, 0px) !important;
   padding-inline: 0 !important;
 }
+.paper .tiptap :is(td, th)[data-text-flow] > :is(ol, ul) {
+  padding-inline: 1.27cm 0 !important;
+}
 
 /* Header-row cells (tableHeaderRow.ts toggle): bold rendered presentationally so all
    text — existing, typed, or pasted — is bold. The light fill comes from the cell's

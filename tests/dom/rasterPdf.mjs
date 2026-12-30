@@ -186,6 +186,59 @@ export async function checkRasterSelection({ page: tab, check }) {
   check(pages.includes('formula') && Object.values(drawn).every((n) => n === 0), `the raster PDF shows no selection (pixels changed: ${JSON.stringify(drawn)})`);
 }
 
+// Turned text (cells both ways, at each place across the cell and over several rows; a box,
+// a shape, Asian letters, a rotated run) is drawn where the page has it: the ink of each
+// block in the PDF's picture covers what its letters cover on the page.
+export async function checkRasterTurned({ page: tab, check }) {
+  const p = (...content) => ({ type: 'paragraph', content }), t = (text) => ({ type: 'text', text });
+  const cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
+  const long = 'A long text that wraps over a few lines of the cell';
+  const table = (textFlow) => ({ type: 'table', content: [
+    { type: 'tableRow', attrs: { rowHeight: 110 }, content: [null, 'middle', 'bottom'].map((verticalAlign) => cell({ textFlow, verticalAlign }, p(t('Physics yes')), p(t('two')))) },
+    { type: 'tableRow', attrs: { rowHeight: 60 }, content: [cell({ textFlow, rowspan: 2 }, p(t(long))), cell({ textFlow, rowspan: 2 }, { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('item'))] }] }), cell({}, p(t('n')))] },
+    { type: 'tableRow', attrs: { rowHeight: 60 }, content: [cell({}, p(t('n')))] }] });
+  const box = (attrs, text = 'Box text one goes on') => ({ type: 'textBox', attrs: { width: 120, height: 110, ...attrs }, content: [p(t(text))] });
+  await tab.evaluate((doc) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(doc), { type: 'doc', content: [table('btLr'), p(t('-')), table('tbRl'),
+    p(box({ textVertical: 'up' }), box({ textVertical: 'down', textVAlign: 'middle' }), box({ textVertical: 'down', shapeKind: 'ellipse', fillColor: '#ddffdd', strokeColor: '#ddffdd' }), box({ textVertical: 'down' }, '縦書き文字、日本ABC')),
+    p(t('Turned '), { type: 'text', text: 'rotated', marks: [{ type: 'textStyle', attrs: { textRotation: 90 } }] })] });
+  await settle(tab, true);
+  const live = await tab.evaluate(() => {
+    const paper = document.querySelector('.paper').getBoundingClientRect(), range = document.createRange();
+    const rel = (r) => [r.left - paper.left, r.top - paper.top, r.right - paper.left, r.bottom - paper.top].map((v) => v / (paper.width / 794));
+    return [...document.querySelectorAll('.tiptap-host .tiptap :is([data-text-flow], .textbox-content, .ea-rot)')].map((el) => {
+      range.selectNodeContents(el);
+      const walk = document.createTreeWalker(el, 4), rects = [];
+      while (walk.nextNode()) { range.selectNodeContents(walk.currentNode); rects.push(...range.getClientRects()); }
+      return { text: el.textContent, box: rel(el.getBoundingClientRect()), ink: rel({ left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)) }), list: !!el.querySelector('li') };
+    });
+  });
+  await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
+  await tab.click('.ribbon-tab-file');
+  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+  await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+  await tab.click('dialog[open] [data-pdf-export-go]');
+  await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+  const drawn = await tab.evaluate(async (blocks) => {
+    const text = Array.from(window.__pdfBytes, (b) => String.fromCharCode(b)).join(''), at = text.indexOf('stream', text.indexOf('/DCTDecode')) + 6;
+    const img = await createImageBitmap(new Blob([window.__pdfBytes.slice(at + (text[at] === '\r' ? 2 : 1), text.indexOf('endstream', at))], { type: 'image/jpeg' }));
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const ctx = canvas.getContext('2d'), z = img.width / 794;
+    ctx.drawImage(img, 0, 0);
+    delete window.__edentextPdfSink; delete window.__pdfBytes;
+    return blocks.map(({ box: [l, t, r, b] }) => {
+      // Inside the cell's own lines.
+      const x0 = Math.round((l + 2.5) * z), y0 = Math.round((t + 2.5) * z), w = Math.round((r - l - 5) * z), h = Math.round((b - t - 5) * z);
+      const { data } = ctx.getImageData(x0, y0, w, h), out = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < w * h; i++) if (data[i * 4 + 1] < 110) { const x = x0 + (i % w), y = y0 + Math.floor(i / w); out[0] = Math.min(out[0], x); out[1] = Math.min(out[1], y); out[2] = Math.max(out[2], x + 1); out[3] = Math.max(out[3], y + 1); }
+      return out.map((v) => v / z);
+    });
+  }, live);
+  // Letters keep a few px inside their line's box; a list's label stands before its text.
+  const off = live.flatMap(({ text, ink, list }, i) => (drawn[i].every((v, k) => { const d = k < 2 ? v - ink[k] : ink[k] - v; return d > -3 && d < 13 || (list && d < 0 && d > -30); }) ? [] : [`${text}: ${ink.map(Math.round)} / ${drawn[i].map(Math.round)}`]));
+  check(live.length === 15 && !off.length, `the raster PDF draws turned text where the page has it (${live.length} blocks; ${off.join('; ') || 'ok'})`);
+}
+
 // The vector PDF's print page, as the export dialog hands it to the engine.
 export async function vectorHtml(tab) {
   await tab.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
@@ -441,7 +494,7 @@ export async function checkVectorFrames({ page: tab, check }) {
     const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 60, ...attrs }, content: [{ type: 'paragraph', content: [text('Box')] }] });
     ed.commands.setContent({ type: 'doc', content: [
       para([], long),
-      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('In '), box({}), text(' the '), box({ shapeKind: 'ellipse' }), text(' line'), pic({ rotation: 60 })] },
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('In '), box({}), text(' the '), box({ shapeKind: 'ellipse', fillColor: '#ddffdd', strokeColor: '#ddffdd' }), text(' line'), pic({ rotation: 60 })] },
       para([pic({ wrap: 'right', wrapFromPage: true, wrapOffsetY: 9 }), box({ wrap: 'left', wrapFromBody: true, wrapOffsetY: 9 })], `A ${long}`),
       para([box({ wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 0.5 })], `B ${long}`),
       para([pic({ wrap: 'through', wrapFromPage: true, wrapOffset: 0.5, wrapOffsetY: 20 }), box({ wrap: 'through', wrapOffset: 3, wrapOffsetY: 1, rotation: 30 })], `C ${long}`),
@@ -494,7 +547,7 @@ async function checkFrameLayers(tab, check) {
       ...Array.from({ length: 4 }, () => ({ type: 'paragraph', attrs: { borderBottom: '1pt solid #000000', borderJoin: false } }))];
     const members = [pic({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 })];
     document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
-      ...block(pic({ wrap: 'right' }), box({ wrap: 'left' })), ...block(box({ wrap: 'right', shapeKind: 'ellipse' })),
+      ...block(pic({ wrap: 'right' }), box({ wrap: 'left' })), ...block(box({ wrap: 'right', shapeKind: 'ellipse', fillColor: '#ddffdd', strokeColor: '#ddffdd' })),
       ...block(pic({ wrap: 'through', wrapOffset: 4, wrapOffsetY: 0 }), box({ wrap: 'through', inFront: true, wrapOffset: 9, wrapOffsetY: 0 })),
       ...block({ type: 'frameGroup', attrs: { wrap: 'right', width: 90, height: 64 }, content: members }), ...block(pic({ wrap: 'topBottom' })),
       { type: 'columns', attrs: { count: 2 }, content: [...block(pic({ wrap: 'right' })), ...block(box({ wrap: 'left' }))] }, { type: 'paragraph', content: [{ type: 'text', text: 'End' }] },

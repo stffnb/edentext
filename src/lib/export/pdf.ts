@@ -33,6 +33,7 @@ import { saveDocument } from './saveFile';
 import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
 import { makePdfA } from './pdfa';
 import { bakeFormulas } from './formulaPicture';
+import { levelRect, levelTurned } from './turnedText';
 import { addTextLayer, type TextRun } from './pdfTextLayer';
 import { addPdfNavigation, type PdfInfo, type PdfLink, type PdfOutlineItem, type PdfSpot } from './pdfNav';
 import type { PageDecor } from '../storage/pageDecor';
@@ -110,7 +111,7 @@ export interface PdfOptions {
   hiddenText?: boolean;
 }
 
-type Run = { str: string; x: number; y: number; h: number; w: number; rtl: boolean }; // doc px, relative to .paper top-left
+type Run = { str: string; x: number; y: number; h: number; w: number; rtl: boolean; turn?: number }; // doc px, relative to .paper top-left
 
 function pageDims(format: PageFormat, orientation: Orientation): { pageW: number; pageH: number } {
   const { w, h } = pageDimsCm(format, orientation);
@@ -203,8 +204,11 @@ function collectRuns(root: HTMLElement): Run[] {
     // Hidden text (the zones' measuring copies) paints nothing, so it is no page's text.
     const style = tn.parentElement && getComputedStyle(tn.parentElement);
     if (style && style.visibility !== 'visible') continue;
+    // Turned text is read as it lay before its turn (turnedText.ts).
+    const turn = Number(tn.parentElement?.closest<HTMLElement>('[data-turned]')?.dataset.turned ?? 0);
+    const rectsOf = () => Array.from(range.getClientRects(), (r) => (turn ? levelRect(r, turn) : r));
     range.selectNodeContents(tn);
-    const rects = lineRects(Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0));
+    const rects = lineRects(rectsOf().filter((r) => r.width > 0 && r.height > 0));
     if (!rects.length) continue;
 
     let offset = 0;
@@ -220,7 +224,7 @@ function collectRuns(root: HTMLElement): Run[] {
           const mid = (lo + hi) >> 1;
           range.setStart(tn, offset);
           range.setEnd(tn, mid);
-          const rs = range.getClientRects();
+          const rs = rectsOf();
           const t = rs.length ? rs[rs.length - 1].top : rects[li].top;
           if (t < nextTop - 0.5) { best = mid; lo = mid + 1; } else { hi = mid - 1; }
         }
@@ -228,7 +232,8 @@ function collectRuns(root: HTMLElement): Run[] {
       }
       const str = text.slice(offset, end);
       const r = rects[li];
-      if (str.trim()) runs.push({ str, x: r.left - base.left, y: r.top - base.top, h: r.height, w: r.width, rtl: style?.direction === 'rtl' });
+      const [x, y] = turn > 0 ? [-r.top, r.left] : turn ? [r.top, -r.left] : [r.left, r.top];
+      if (str.trim()) runs.push({ str, x: x - base.left, y: y - base.top, h: r.height, w: r.width, rtl: style?.direction === 'rtl', turn });
       offset = end;
     }
   }
@@ -538,11 +543,13 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
 
   try {
     await document.fonts.ready;
+    const turnText = levelTurned(clone);
     materializeListMarkers(clone);
     materializeOutlineLabels(clone);
     materializeColumnRules(clone);
     unturnSvgs(clone);
     await bakeFormulas(clone, scale);
+    turnText();
     // html2canvas draws no CSS filter: a picture's colour mode and levels go into its pixels.
     await Promise.all(Array.from(clone.querySelectorAll<HTMLImageElement>('.image-node img'))
       .filter((img) => img.style.filter && img.style.filter !== 'none').map((img) => bakeFilter(img, img.style.filter)));
@@ -912,7 +919,7 @@ export async function exportPdf(opts: PdfOptions): Promise<ArrayBuffer | undefin
     // Invisible selectable text for each page, added to the finished file (pdfTextLayer.ts).
     const layer: TextRun[][] = [];
     const textRun = (r: Run, left: number, top: number): TextRun =>
-      ({ str: r.str, x: (r.x - left) * PT, y: (r.y - top) * PT, w: r.w * PT, size: Math.max(1, r.h * PT), rtl: r.rtl });
+      ({ str: r.str, x: (r.x - left) * PT, y: (r.y - top) * PT, w: r.w * PT, size: Math.max(1, r.h * PT), rtl: r.rtl, turn: r.turn });
     for (let i = 0; i < pagesOut.length; i++) {
       const b = boxes[pagesOut[i]];
       if (i > 0) add(doc, b);

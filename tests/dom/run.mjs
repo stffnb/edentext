@@ -24,7 +24,7 @@ import { quickPartsUi } from './quickPartsUi.mjs';
 import { libraryFoldersUi } from './libraryFoldersUi.mjs';
 import { textLibraryUi } from './textLibraryUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRtfFormulaPicture, checkTextBothSides, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
+import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRasterTurned, checkRtfFormulaPicture, checkTextBothSides, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4572,6 +4572,7 @@ try {
     await page.waitForSelector('.tiptap');
     await checkRasterPdf({ page, check });
     await checkRasterSelection({ page, check });
+    await checkRasterTurned({ page, check });
     // The vector PDF's print page takes the lists', formulas' and shapes' looks over (rasterPdf.mjs).
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());

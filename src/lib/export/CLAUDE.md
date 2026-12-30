@@ -55,6 +55,7 @@ html2canvas's negative z-index order (the page sheets covered the page border), 
 A strip clones only the parts it keeps (`utils/pageStrip.ts`, also the navigator's thumbnails), and page JPEGs are cropped and encoded in
 `pageWorker.ts` workers while the next strip renders.
 
+`turnedText.ts` lays vertical text (turned cells, text boxes, rotated runs) out level in the raster's page copy, with the page's line breaks, and turns it by a transform once all else is measured, since html2canvas knows no writing-mode; upright letters, pictures and formulas are turned back, and the text layer turns with it.
 `pdfNav.ts` adds bookmarks, links and info to finished PDF bytes as an incremental update (classic xref tables only, as jsPDF and Chromium write them); `collectNav` in `pdf.ts` locates headings and link targets in the raster's page copy (`docs/architecture/export.md`, PDF navigation).
 `pdfTextLayer.ts` writes the raster's invisible text as an update too: a Type0 font without a font program, whose codes are UTF-16 units (ToUnicode maps them back), right-to-left stretches in display order (`utils/bidi.ts`), so any script reads back; jsPDF's own text knows Latin-1 only.
 `pdfa.ts` makes the raster PDF PDF/A-2b in a further update (output intent, XMP, matching info); the desktop vector PDF is always tagged (`docs/architecture/pdfa.md`).

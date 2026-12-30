@@ -8,8 +8,9 @@ import { zlibSync } from 'fflate';
 import { bidiLevels, hasRtlText } from '../utils/bidi';
 import { appendUpdate, firstFreeId, objectDict, pagesOf, parse, refOf } from './pdfNav';
 
-/** One line's text: x, y (its top) and width in pt from the page's top-left, size its height in pt. */
-export interface TextRun { str: string; x: number; y: number; w: number; size: number; rtl?: boolean }
+/** One line's text: x, y (its top) and width in pt from the page's top-left, size its height in pt;
+ *  `turn` (90 clockwise, -90) turns it about that corner. */
+export interface TextRun { str: string; x: number; y: number; w: number; size: number; rtl?: boolean; turn?: number }
 
 const FONT = 'EdT';
 // Supplementary characters take codes from the surrogate block, which no BMP character uses.
@@ -105,7 +106,10 @@ export function addTextLayer(bytes: Uint8Array, pages: TextRun[][]): Uint8Array 
       const codes = encode(visualOrder(r.str, !!r.rtl));
       // A glyph is half an em wide (/DW 500); the scaling stretches the line to its measured width.
       const scale = r.w > 0 ? (100 * r.w) / ((codes.length / 4) * r.size * 0.5) : 100;
-      return `/${FONT} ${num(r.size)} Tf ${num(scale)} Tz 1 0 0 1 ${num(r.x)} ${num(pg.height - r.y - r.size * 0.8)} Tm <${codes}> Tj`;
+      const base = r.size * 0.8, y = pg.height - r.y;
+      const at = !r.turn ? `1 0 0 1 ${num(r.x)} ${num(y - base)}`
+        : r.turn > 0 ? `0 -1 1 0 ${num(r.x - base)} ${num(y)}` : `0 1 -1 0 ${num(r.x + base)} ${num(y)}`;
+      return `/${FONT} ${num(r.size)} Tf ${num(scale)} Tz ${at} Tm <${codes}> Tj`;
     });
     const contentId = nextId++;
     objects.set(contentId, stream(`q BT 3 Tr\n${ops.join('\n')}\nET Q`));
