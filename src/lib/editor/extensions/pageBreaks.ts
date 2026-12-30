@@ -639,6 +639,13 @@ function shiftX(el: HTMLElement, px: number): void {
   if (rtlAnchor(el)) { el.style.marginRight = `${-px}px`; el.style.marginLeft = '0px'; } else el.style.marginLeft = `${px}px`;
 }
 
+// The group's box a frame is a member of, a mark's element (a link, a tracked insertion)
+// between the two or not: it stands at its offsets from the group's corner (frameGroup.ts).
+export function memberOf(el: Element): HTMLElement | null {
+  const box = el.parentElement?.closest<HTMLElement>('.frame-members, .textbox-node');
+  return box?.classList.contains('frame-members') ? box : null;
+}
+
 export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid): void {
   pagePlace(view, el, unpushedTops([[view, el]]), grid)?.();
 }
@@ -648,8 +655,7 @@ export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid
 function pagePlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, Unpushed>, grid?: PageGrid): (() => void) | void {
   // A header/footer zone has no page grid of its own: its layer places the frame by CSS.
   if ((view.dom as HTMLElement).closest('.hf-zone')) return;
-  // A group's member stands at its offsets from the group's corner (frameGroup.ts).
-  if (el.parentElement?.classList.contains('frame-members')) return;
+  if (memberOf(el)) return;
   const g = grid ?? readVerticalMargins(view.dom as HTMLElement).grid;
   const held = unpushed.get(el);
   const top = held?.top ?? topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
@@ -772,7 +778,7 @@ function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElemen
   // A note is a textblock of its own, so a picture in one is anchored to it.
   const blockOf = (e: HTMLElement) => e.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note');
   const block = blockOf(el);
-  if (!el.isConnected || !block || el.dataset.columnY == null || el.parentElement?.classList.contains('frame-members')) return;
+  if (!el.isConnected || !block || el.dataset.columnY == null || memberOf(el)) return;
   const side = el.dataset.columnSide, cs = getComputedStyle(block);
   const held = unpushed.get(el), left = held?.left ?? staticLeft(view, el);
   const flush = !inColumns(el) || el.dataset.xFrom === 'column' && el.dataset.xShare === '0' && el.dataset.columnX == null;

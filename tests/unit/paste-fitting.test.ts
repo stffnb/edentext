@@ -3,10 +3,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Editor, generateHTML, getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
-import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, fitPastedSlice, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
+import { kitchenSinkDoc } from '../kitchenSink';
 
 const schema = getSchema(extensions);
 const para = (text: string) => schema.nodes.paragraph.create(null, schema.text(text));
@@ -526,4 +527,27 @@ describe('the editor’s own clipboard', () => {
     expect(pictures(PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(forged, 'text/html').body).content))
       .toEqual([{ original: null, object: null }]);
   });
+});
+
+it('a copied frame, field or formula comes back with the marks it had', () => {
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  const open = (content: object) => new Editor({ element: document.createElement('div'), extensions, content });
+  const from = open(kitchenSinkDoc()), changed = new Set<string>();
+  const marks = (n: PMNode) => n.marks.map((m) => m.type.name).sort().join();
+  let copied = 0;
+  from.state.doc.descendants((node, pos) => {
+    if (!node.isInline || node.isText || !NodeSelection.isSelectable(node)) return;
+    copied++;
+    const { dom } = from.view.serializeForClipboard(NodeSelection.create(from.state.doc, pos).content());
+    const to = open({ type: 'doc', content: [{ type: 'paragraph' }] });
+    to.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+    to.state.doc.descendants((n) => {
+      if (n.type.name !== node.type.name) return true;
+      if (marks(n) !== marks(node)) changed.add(node.type.name);
+      return false;
+    });
+    to.destroy();
+  });
+  expect(copied).toBeGreaterThan(20);
+  expect([...changed]).toEqual([]);
 });

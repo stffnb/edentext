@@ -58,7 +58,8 @@ Nested groups flatten into one level (both word processors keep them; the gain i
 - **View.** The picture's `ImageView` over a clear picture of the box, with a
   `contentDOM` (`.frame-members`) holding the members' own views over it. `placeInColumn`
   and `pagePlace` leave a member alone, so its run-through margins count from the group's
-  corner; the group isolates its members' stacking. Layout sees one picture: wrap, bands,
+  corner, a mark's element between it and the group or not (`memberOf`); the group isolates
+  its members' stacking. Layout sees one picture: wrap, bands,
   the page anchor and pagination need nothing else. A group is never resized or turned
   (no handles); its members can be, one by one.
 - **Picking.** A press on a member picks the group, unless the group or one of its members

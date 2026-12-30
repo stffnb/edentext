@@ -982,7 +982,7 @@
   inset: 0;
   pointer-events: none;
 }
-.paper .tiptap .frame-members > :is(.image-node, .textbox-node) {
+.paper .tiptap .frame-members :is(.image-node, .textbox-node):not(.textbox-node *) {
   pointer-events: auto;
   left: 0 !important;
   top: 0 !important;

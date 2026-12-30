@@ -246,7 +246,8 @@ export const extensions = [
   TextStyle.extend({
     parseHTML() {
       return [{ tag: 'span', consuming: false, getAttrs: (el: HTMLElement) => {
-        if (!el.hasAttribute('style') && !runFormatAttrs(el).length) return false;
+        // A copied box's or group's span carries the frame's own style, not a run's.
+        if (el.matches('[data-tbx], .frame-group') || (!el.hasAttribute('style') && !runFormatAttrs(el).length)) return false;
         inheritRunFormat(el);
         return null;
       } }];

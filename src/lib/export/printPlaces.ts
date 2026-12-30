@@ -4,7 +4,7 @@
 // have worked every place out as the wrapper's own styles, relative to the anchor's line, so
 // the static copy takes those over and holds them where the engine breaks pages elsewhere.
 
-import { readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { memberOf, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
 
@@ -283,7 +283,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     const group = isGroup(el) ? el : inMembers(el) ? el.parentElement!.closest<El>('.frame-group')! : null;
     let drawn: string | null;
     if (group) {
-      if (el !== group && !el.parentElement!.classList.contains('frame-members')) return;
+      if (el !== group && !memberOf(el)) return;
       if (!groups.has(group)) {
         groups.set(group, wrapperOf(group, null));
         spot.before(groups.get(group)!);

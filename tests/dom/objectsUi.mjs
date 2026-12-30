@@ -155,9 +155,9 @@ export async function objectsUi(page, check, MOD) {
   }, async () => (await nodes('textBox')).length === 1);
 
   // Shift+click adds a frame to the selection; Align and Group act on both, and Ungroup
-  // takes the group apart.
+  // takes the group apart. One frame has a mark, whose element stands between it and the group.
   const pic = (alt, x, y) => ({ type: 'image', attrs: { src: PNG, width: 80, height: 60, alt, wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y } });
-  await load({ type: 'doc', content: [{ type: 'paragraph', content: [pic('a', 1, 0.5), pic('b', 6, 2), { type: 'text', text: 'Frames '.repeat(20) }] }, text] });
+  await load({ type: 'doc', content: [{ type: 'paragraph', content: [pic('a', 1, 0.5), { ...pic('b', 6, 2), marks: [{ type: 'underline' }] }, { type: 'text', text: 'Frames '.repeat(20) }] }, text] });
   const frames = page.locator('.tiptap img[alt="a"], .tiptap img[alt="b"]');
   await frames.nth(0).click();
   await frames.nth(1).click({ modifiers: ['Shift'] });
@@ -173,10 +173,12 @@ export async function objectsUi(page, check, MOD) {
   });
   await frames.nth(0).click();
   await frames.nth(1).click({ modifiers: ['Shift'] });
+  const places = () => frames.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y].map(Math.round).join(); }).join(' '));
+  const apart = await places();
   await oneStep('Layout ▸ Group', async () => {
     await page.locator('button[data-cmd="groupObjects"]').click();
     await page.locator('button[data-cmd="groupObjects-group"]').click();
-  }, async () => (await nodes('frameGroup')).length === 1);
+  }, async () => (await nodes('frameGroup')).length === 1 && (await places()) === apart);
   const [group] = await nodes('frameGroup');
   if (group) {
     await ed('ed.commands.setNodeSelection(a)', group.pos);

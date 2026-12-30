@@ -101,7 +101,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
-  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
+  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, memberOf, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
@@ -1022,7 +1022,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // lands inside is kept, otherwise the caret moves.
     let frame = target.closest('.textbox-content') ? null : target.closest<HTMLElement>('.image-node, .textbox-node');
     // A group's member is reached only inside a selected group, as a click does (deferToGroup).
-    const group = frame?.parentElement?.classList.contains('frame-members') ? frame.parentElement.parentElement : null;
+    const group = (frame && memberOf(frame)?.closest<HTMLElement>('.frame-group')) ?? null;
     const groupPos = group ? nodePosOf(view, group) : null;
     if (group && groupPos != null && !(sel.from > groupPos && sel.to < groupPos + view.state.doc.nodeAt(groupPos)!.nodeSize)) frame = group;
     const objectPos = frame ? nodePosOf(view, frame) : coords && coords.inside >= 0 && MENU_OBJECTS.has(view.state.doc.nodeAt(coords.inside)?.type.name ?? '') ? coords.inside : null;
