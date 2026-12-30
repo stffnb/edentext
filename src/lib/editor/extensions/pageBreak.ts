@@ -11,10 +11,11 @@ import { changedRanges } from '../changedRanges';
 import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
-import { blockStyleOf, breaksBefore } from './paragraphStyle';
+import { blockStyleName, blockStyleOf, breaksBefore } from './paragraphStyle';
 import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { emptyMarkRun, markRunAsBlock, type MarkJson } from '../../utils/markRun';
+import { applyMarkChange, emptyMarkOf, setEmptyMark } from '../emptyMark';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -73,7 +74,7 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
   const sel = props.tr.selection;
   const block = sel.$from.parent;
   const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
-  const mark = markSplit(props.tr);
+  const mark = markSplit(props);
   if (props.dispatch && sel instanceof TextSelection && !sel.empty) {
     props.tr.delete(sel.from, sel.to);
     props.tr.setSelection(TextSelection.near(props.tr.doc.resolve(sel.from)));
@@ -88,7 +89,7 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
 function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>[0], attrs: Parameters<typeof core.splitListItem>[1], props: SplitProps): boolean {
   const sel = props.tr.selection;
   const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
-  const mark = markSplit(props.tr);
+  const mark = markSplit(props);
   const { $from } = sel, list = $from.depth > 2 ? $from.node(-2) : null, start = list && $from.start(-2);
   const split = core.splitListItem(typeOrName, attrs)(props);
   if (split && props.dispatch) {
@@ -101,21 +102,35 @@ function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>
 
 // The block below a split ends in the old paragraph mark and keeps it; the one above gets a
 // new mark in the block's own font, or the old one's where nothing followed the cut (Word's
-// caret format). A block left without text takes its mark as its font attrs.
-function markSplit(tr: Transaction): ((atEnd: boolean) => void) | null {
-  const { $from } = tr.selection;
-  if (!$from.parent.attrs.markRun || $from.depth < 1) return null;
-  const run = $from.parent.attrs.markRun as MarkJson[];
-  const start = tr.steps.length, blockPos = $from.before();
+// caret format). A block left without text takes its mark as its font attrs, with what was
+// set or switched off at the caret; a block opened in a next style of its own starts in that.
+function markSplit({ tr, state, editor }: SplitProps): ((atEnd: boolean) => void) | null {
+  const { $from, empty } = tr.selection;
+  const run = $from.parent.attrs.markRun as MarkJson[] | null;
+  const set = empty && $from.parentOffset ? state.storedMarks : null;
+  if (!(run || set) || $from.depth < 1) return null;
+  const start = tr.steps.length, blockPos = $from.before(), before = $from.marks();
   return (atEnd) => {
     const $at = tr.selection.$from;
     if (!$at.parent.isTextblock || $at.depth < 1) return;
     const lowerPos = $at.before(), upperPos = tr.mapping.slice(start).map(blockPos, -1);
     if (upperPos === lowerPos) return;
+    const typing = tr.storedMarks;
     const upper = tr.doc.nodeAt(upperPos), lower = $at.parent;
-    if (upper?.isTextblock && !atEnd) tr.setNodeMarkup(upperPos, undefined, { ...upper.attrs, markRun: null });
-    const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: emptyMarkRun(run) };
-    tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
+    if (run && upper?.isTextblock && !atEnd) tr.setNodeMarkup(upperPos, undefined, { ...upper.attrs, markRun: null });
+    if (upper && !lower.content.size && blockStyleName(upper) !== blockStyleName(lower)) {
+      if (lower.attrs.markRun) tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, markRun: null });
+      return;
+    }
+    if (run) {
+      const own = lower.content.size ? { markRun: run } : { ...markRunAsBlock(run, lower.attrs), markRun: emptyMarkRun(run) };
+      tr.setNodeMarkup(lowerPos, undefined, { ...lower.attrs, ...own });
+    }
+    // An empty block's caret takes its mark anyway (emptyMarkTransaction).
+    if (lower.content.size) { if (typing) tr.setStoredMarks(typing); return; }
+    if (!set) return;
+    const kept = set.filter((m) => editor.extensionManager.splittableMarks.includes(m.type.name));
+    setEmptyMark(tr, lowerPos, applyMarkChange(emptyMarkOf(tr.doc.nodeAt(lowerPos)!), before, kept));
   };
 }
 

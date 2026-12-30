@@ -395,6 +395,61 @@ describe('the paragraph mark of a block without text', () => {
     editor.destroy();
   });
 
+  // What is set or switched off at the caret holds in the next paragraph, typed on or after
+  // the caret left it and came back, whatever the block's mark took on while it was empty.
+  type Step = (e: Editor) => unknown;
+  const type = (text: string): Step => (e) => e.view.dispatch(e.state.tr.insertText(text));
+  const bold: Step = (e) => e.commands.toggleBold(), italic: Step = (e) => e.commands.toggleItalic(), under: Step = (e) => e.commands.toggleUnderline();
+  const size = (v: string): Step => (e) => e.commands.setFontSize(v), color = (v: string): Step => (e) => e.commands.setColor(v), font = (v: string): Step => (e) => e.commands.setFontFamily(v);
+  const enter: Step = (e) => e.commands.first(({ commands }) => [() => commands.splitListItem('listItem'), () => commands.splitBlock()]);
+  const select: Step = (e) => { const { $from } = e.state.selection; e.commands.setTextSelection({ from: $from.start(), to: $from.end() }); };
+  const end: Step = (e) => e.commands.setTextSelection(e.state.selection.$to.end());
+  const back = (n: number): Step => (e) => e.commands.setTextSelection(e.state.selection.from - n);
+  const heading = () => ({ type: 'heading', attrs: { level: 1 } });
+  const P = (...marks: string[]) => marks;
+  it.each<[string, N, Step[], string[]]>([
+    ['bold off, Enter', empty(), [bold, type('a'), bold, enter], P()],
+    ['bold off, two Enters', empty(), [bold, type('a'), bold, enter, enter], P()],
+    ['bold off, text, Enter', empty(), [bold, type('a'), bold, type('b'), enter], P()],
+    ['bold kept', empty(), [bold, type('a'), enter], P('bold')],
+    ['bold off and on', empty(), [bold, type('a'), bold, bold, enter], P('bold')],
+    ['bold on at the end', empty(), [type('a'), bold, enter], P('bold')],
+    ['one of three off', empty(), [bold, italic, under, type('a'), italic, enter], P('bold', 'underline')],
+    ['another on beside a mark', empty(), [italic, type('a'), bold, enter], P('bold', 'italic')],
+    ['the whole text made plain, Enter', empty(), [bold, type('a'), select, bold, end, enter], P()],
+    ['a size', empty(), [size('24pt'), type('a'), size('12pt'), enter], P('fontSize 12pt')],
+    ['a size, text', empty(), [size('24pt'), type('a'), size('12pt'), type('b'), enter], P('fontSize 12pt')],
+    ['a colour', empty(), [color('#ff0000'), type('a'), color('#0000ff'), type('b'), enter], P('color #0000FF')],
+    ['a colour taken off', empty(), [color('#ff0000'), type('a'), (e) => e.commands.unsetColor(), enter], P()],
+    ['a font', empty(), [font('Arial'), type('a'), font('Georgia'), enter], P('fontFamily Georgia')],
+    ['a list item', { type: 'bulletList', content: [{ type: 'listItem', content: [empty()] }] }, [bold, type('a'), bold, enter], P()],
+    ['a table cell', table(1, 1), [bold, type('a'), bold, enter], P()],
+    ['a heading\'s own bold off', heading(), [bold, type('a'), enter], P()],
+    ['a style bold by itself, its bold off', { type: 'paragraph', attrs: { styleName: 'Loud' } }, [bold, type('a'), enter], P('fontWeight normal')],
+    ['a cut in the middle', empty(), [bold, type('ab'), back(1), bold, enter], P()],
+  ])('%s: the next paragraph types so', async (_, block, steps, want) => {
+    const { setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const sheet = styleSheet();
+    setStyleSheet({ ...sheet, paragraph: { ...sheet.paragraph, Loud: { name: 'Loud', parent: 'Standard', next: null, builtin: false, para: {}, text: { bold: true } } } });
+    for (const leave of [false, true]) {
+      const editor = make([block, { type: 'paragraph', content: [{ type: 'text', text: 'Elsewhere' }] }]);
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.isTextblock && !at) at = pos + 1; });
+      editor.commands.setTextSelection(at);
+      for (const step of steps) step(editor);
+      if (leave && !editor.state.selection.$from.parent.content.size) { at = editor.state.selection.from; away(editor); editor.commands.setTextSelection(at); }
+      type('X')(editor);
+      let marks: string[] = [];
+      editor.state.doc.descendants((n) => {
+        if (n.isText && n.text!.includes('X')) marks = n.marks.flatMap((m) => (m.type.name === 'textStyle'
+          ? Object.entries(m.attrs).filter(([, v]) => v != null).map(([k, v]) => `${k} ${v}`) : [m.type.name]));
+      });
+      expect(marks.sort(), leave ? 'after coming back' : 'typed on').toEqual([...want].sort());
+      editor.destroy();
+    }
+    setStyleSheet(sheet);
+  });
+
   it('formats every empty cell of a table selected whole, and a mixed selection\'s empty blocks', async () => {
     const editor = make([table(2, 2), { type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }, empty()]);
     const { CellSelection } = await import('@tiptap/pm/tables');

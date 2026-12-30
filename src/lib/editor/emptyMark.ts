@@ -2,7 +2,7 @@
 
 import { Mark, type MarkType, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
-import { emptyMarkRun, MARK_FONT_KEYS, type MarkJson } from '../utils/markRun';
+import { emptyMarkRun, inMarkOrder, MARK_FONT_KEYS, type MarkJson } from '../utils/markRun';
 
 // The paragraph mark of a block without text is all the block holds, so formatting set
 // there stays on the block as both word processors keep it: the font pair and size as the
@@ -50,6 +50,22 @@ export function setEmptyMark(tr: Transaction, pos: number, marks: readonly Mark[
   return !!attrs;
 }
 
+// The mark of a block with text follows a format changed right before it or over the whole
+// text, so Enter does not bring back what was switched off there. A block whose mark is its
+// text's holds none (markRun null) and gets one only for a font its own font attrs differ from.
+function changeOwnMark(tr: Transaction, pos: number, next: (marks: readonly Mark[]) => readonly Mark[]): void {
+  const node = tr.doc.nodeAt(pos)!, run = node.attrs.markRun as MarkJson[] | null;
+  if (!run && !MARK_FONT_KEYS.some((k) => node.attrs[k])) return;
+  const own = inMarkOrder(next(marksOf(node, run)).flatMap((m): MarkJson[] => {
+    if (m.type.name !== 'textStyle') return run ? [m.toJSON() as MarkJson] : [];
+    const attrs = Object.fromEntries(Object.entries(m.attrs).filter(([k, v]) => v != null
+      && ((MARK_FONT_KEYS as readonly string[]).includes(k) ? v !== node.attrs[k] && (run || node.attrs[k]) : run)));
+    return Object.keys(attrs).length ? [{ type: 'textStyle', attrs }] : [];
+  }));
+  const markRun = own.length ? own : null;
+  if (JSON.stringify(markRun) !== JSON.stringify(run)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, markRun });
+}
+
 export type EmptyPiece = { pos: number; node: PMNode; $pos: ResolvedPos };
 
 /** The empty blocks a range selection holds, the one it starts or ends in among them. */
@@ -70,10 +86,19 @@ export function emptyPieces(state: EditorState | Transaction | { doc: PMNode; se
   return out;
 }
 
-/** Each empty block of a range selection gets `next` of its mark. */
+/** Each empty block of a range selection gets `next` of its mark, and each block whose text
+ *  the range holds whole, where it has a mark of its own. */
 export function markEmptyPieces(tr: Transaction, next: (marks: readonly Mark[], $pos: ResolvedPos) => readonly Mark[]): number {
   const list = emptyPieces(tr);
   for (const p of list) setEmptyMark(tr, tr.mapping.map(p.pos), next(emptyMarkOf(p.node), p.$pos));
+  const { doc, selection } = tr;
+  if (!selection.empty) for (const r of selection.ranges) doc.nodesBetween(r.$from.pos, r.$to.pos, (node, pos) => {
+    if (!node.isTextblock) return true;
+    if (MARKED.has(node.type.name) && node.content.size && node.attrs.markRun && r.$from.pos <= pos + 1 && pos + 1 + node.content.size <= r.$to.pos) {
+      changeOwnMark(tr, pos, (marks) => next(marks, doc.resolve(pos + 1)));
+    }
+    return false;
+  });
   return list.length;
 }
 
@@ -103,12 +128,24 @@ export function applyMarkChange(base: readonly Mark[], before: readonly Mark[], 
   return out;
 }
 
+// Text typed right before the paragraph mark in a format set at the caret.
+function typedBeforeMark(trs: readonly Transaction[], old: EditorState, state: EditorState, $c: ResolvedPos): Transaction | null {
+  const $old = (old.selection as { $cursor?: ResolvedPos | null }).$cursor, size = $c.parent.content.size;
+  if (!old.storedMarks || !$old || !trs.some((t) => t.docChanged) || !MARKED.has($c.parent.type.name)) return null;
+  if ($old.parentOffset !== $old.parent.content.size || !$old.parentOffset || $c.parentOffset !== size || size <= $old.parentOffset) return null;
+  if (trs.reduce((p, t) => t.mapping.map(p, -1), $old.start()) !== $c.start()) return null;
+  const tr = state.tr;
+  changeOwnMark(tr, $c.before(), (marks) => applyMarkChange(marks, $old.marks(), old.storedMarks!));
+  return tr.docChanged ? tr.setStoredMarks(state.storedMarks) : null;
+}
+
 /** A transaction batch that changed the stored marks at a caret staying in an empty block
  *  writes the change into the block's mark (any format command's caret branch); one that
  *  brought the caret into such a block gives it the mark's marks to type with. */
 export function emptyMarkTransaction(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   const sel = state.selection, $c = (sel as { $cursor?: ResolvedPos | null }).$cursor;
-  if (!$c || !isEmptyMarkBlock($c.parent) || $c.depth < 1) return null;
+  if (!$c || $c.depth < 1) return null;
+  if (!isEmptyMarkBlock($c.parent)) return typedBeforeMark(trs, old, state, $c);
   const setMarks = trs.some((t) => t.storedMarksSet);
   const oldC = (old.selection as { $cursor?: ResolvedPos | null }).$cursor;
   let mapped = oldC?.pos ?? -1;
