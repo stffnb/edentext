@@ -524,6 +524,7 @@ export async function checkVectorSpans({ page: tab, check }) {
     'two side by side, one of them turned, below a repeated header': [20, () => [...rows(1, () => [one(), one(), one()]), ...rows(60, (r) => [...(r ? [] : [span(60, 5), span(60, 1, { textFlow: 'btLr' })]), one()])], { repeatHeader: 1 }, 2],
     'over three pages in the last column, with more text than a page': [20, () => rows(95, (r) => [one(), ...(r ? [] : [span(95, 90)])])],
     'between other columns and rows, with footnotes': [40, () => rows(60, (r) => [one(r % 9 === 4 && `r${r}`), ...(r === 3 ? [span(56, 2, { colspan: 2, verticalAlign: 'middle' })] : r > 3 && r < 59 ? [] : [one(), one()]), one()], null)],
+    'as long as a page only without the footnotes beside it': [46, () => rows(60, (r) => [one(r % 9 === 4 && `r${r}`), ...(r === 3 ? [span(50, 2, { colspan: 2 })] : r > 3 && r < 53 ? [] : [one(), one()]), one()], null)],
     'turned, with a single row on its first page': [51, () => rows(60, (r) => [...(r ? [] : [span(60, 1, { textFlow: 'btLr' })]), one()])],
     'cut in a row beside it': [20, () => [20, 40, 40].map((lines, r) => ({ type: 'tableRow', content: [...(r ? [] : [span(3, 70)]), cell({}, ...list(lines, () => p()))] }))],
     'a row set higher than a page': [20, () => tall(1500, span(1, 1), one()), {}, 2],
