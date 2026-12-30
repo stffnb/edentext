@@ -2,6 +2,7 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { DOMSerializer } from '@tiptap/pm/model';
 import * as Y from 'yjs';
 import { unzipSync } from 'fflate';
 import { extensions } from '../../src/lib/editor/extensions';
@@ -85,6 +86,31 @@ function shape(ed: Editor) {
   });
   return { rows, sections, notes, refs };
 }
+
+// What a row draws from its cells (tableRow.ts) follows a change of theirs here, undone and at the other person's.
+describe('the look a table row takes from its cells', () => {
+  const look = (dom: Element) => (dom as HTMLElement).style.cssText;
+  const drawn = (ed: Editor) => Array.from(ed.view.dom.querySelectorAll('tr'), look);
+  const due = (ed: Editor) => {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => { if (n.type.name === 'tableRow') out.push(look(DOMSerializer.fromSchema(ed.schema).serializeNode(n) as Element)); });
+    return out;
+  };
+  for (const [name, value] of [['borderTop', '6pt solid #000000'], ['cellPadding', '0.5 0.2 0.5 0.2']]) {
+    it(name, async () => {
+      const row = { type: 'tableRow', attrs: { rowHeight: 40 }, content: [cell('a1'), cell('b1')] };
+      const cs = clients(2, { type: 'doc', content: [P('Alpha'), { type: 'table', content: [row] }, P('Omega')] });
+      const plain = drawn(cs[0].ed);
+      cs[0].ed.chain().setTextSelection(posOf(cs[0].ed, 'a1')).setCellAttribute(name, value).run();
+      await relay(cs, () => 0.5);
+      for (const { ed } of cs) expect(drawn(ed)).toEqual(due(ed));
+      expect(drawn(cs[1].ed)).not.toEqual(plain);
+      cs[0].undo.undoManager.undo();
+      await relay(cs, () => 0.5);
+      for (const { ed } of cs) expect(drawn(ed)).toEqual(plain);
+    });
+  }
+});
 
 // Every anchor behind a new note is renumbered with it; each keeps its block and its text.
 describe('notes put into a shared doc by both, then undone', () => {

@@ -179,9 +179,8 @@ export async function checkSpanLines({ page: tab, check }) {
   };
   const got = {};
   for (const [name, [content, attrs = {}, height = 0]] of Object.entries(cases)) {
-    // An empty document first: a row keeps the look of the one its place had before.
-    await tab.evaluate((docs) => docs.forEach((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content })),
-      [[{ type: 'paragraph' }], [...list(20, (i) => p(`P${i}`)), { type: 'table', attrs, content }, p('After')]]);
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }),
+      [...list(20, (i) => p(`P${i}`)), { type: 'table', attrs, content }, p('After')]);
     await settle(tab, true, 60_000, 1000);
     const g = got[name] = await tab.evaluate(() => {
       const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange();
@@ -203,6 +202,27 @@ export async function checkSpanLines({ page: tab, check }) {
     g.ok = g.breaks > 0 && g.two && g.across && !g.covered && g.above < 0.8 && (!height || (Math.abs(g.row - height) < 0.12 && g.foot < 40));
   }
   check(Object.values(got).every((g) => g.ok), `the lines at a page cut beside cells spanning rows (${JSON.stringify(got)})`);
+}
+
+// A row's height follows its cells' margins, lines and spanning text at once, as if the document had just been loaded.
+export async function checkRowLook({ page: tab, check }) {
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const p = (text) => ({ type: 'paragraph', attrs: { lineHeight: 1, spaceBefore: 0, spaceAfter: 0 }, content: [{ type: 'text', text }] });
+  const thick = Object.fromEntries(['Top', 'Bottom', 'Left', 'Right'].map((side) => [`border${side}`, '3pt solid #000000'])), wide = { cellPadding: '0.5 0.2 0.5 0.2' };
+  const doc = (attrs, spanned = 1) => ({ type: 'doc', content: [{ type: 'table', content: list(3, (r) => ({ type: 'tableRow', attrs: { rowHeight: 40 }, content: [...(r ? [] : [{ type: 'tableCell', attrs: { ...attrs, rowspan: 3 }, content: list(spanned, (i) => p(`s${i}`)) }]), { type: 'tableCell', attrs, content: [p('x')] }] })) }, p('After')] });
+  const load = async (content, anew = true) => {
+    await tab.evaluate(([content, anew]) => { const ed = document.querySelector('.tiptap').editor; if (anew) ed.commands.setContent({ type: 'doc', content: [{ type: 'paragraph' }] }); ed.commands.setContent(content); }, [content, anew]);
+    await settle(tab, true, 60_000, 500);
+    return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10));
+  };
+  const looks = { plain: doc({}), 'thick lines': doc(thick), 'wide margins': doc(wide), 'long spanning text': doc({}, 20) }, fresh = {}, off = [];
+  for (const [name, content] of Object.entries(looks)) fresh[name] = await load(content);
+  for (const name of ['thick lines', 'wide margins', 'long spanning text']) for (const [from, to] of [['plain', name], [name, 'plain']]) {
+    await load(looks[from]);
+    const got = await load(looks[to], false);
+    if (got.some((h, i) => Math.abs(h - fresh[to][i]) > 0.2)) off.push([from, to, got]);
+  }
+  check(new Set(Object.values(fresh).map(String)).size === 4 && !off.length, `a row's height follows its cells (${JSON.stringify({ fresh, off })})`);
 }
 
 // Per table row in a section: its column fragments, and whether it is taller than a column.

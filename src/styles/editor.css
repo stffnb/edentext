@@ -2425,6 +2425,11 @@ html:is(.shape-drawing, .table-drawing) .editor {
   --row-border-last: calc((var(--row-border-b, 0px) - var(--row-border-t, 0px)) / 2);
 }
 
+/* A row grown by a cell spanning into it (tableRow.ts), over its own height. */
+tr[data-grown] {
+  height: var(--row-grown) !important;
+}
+
 /* A nested table measures its cell margins from its own attr or the default, never
    from the cell around it: the custom properties would otherwise inherit. */
 .paper .tiptap table {

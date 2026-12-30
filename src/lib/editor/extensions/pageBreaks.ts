@@ -16,6 +16,7 @@ import { markHiddenText } from './boxOverflow';
 import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
+import { heightSet } from './tableRow';
 import { headerRowCount } from '../../utils/headerRows';
 import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
@@ -2816,7 +2817,7 @@ export const PageBreaks = Extension.create({
               // header itself or in a cell's own table moves whole.
               const repeats = headerRows && realRow >= headerRows ? wrapperEl : undefined;
               const mayBreak = !inTableCell && !leader && tr.dataset.cantSplit !== 'true'
-                && !tr.style.height && realRow >= headerRows;
+                && !heightSet(tr) && realRow >= headerRows;
               const rowTop = naturalTopOf(tr);
               rowAbove.set(tr, [cumulativeSpacerHeight, cumulativeDropped]);
               for (const t of turnedCells) if (t.rows[0] === tr) t.top = naturalTopOf(t.cell);
@@ -2824,7 +2825,7 @@ export const PageBreaks = Extension.create({
               // broke, whose cells hold spacers only their own walk takes back out.
               const [start, above] = [leaves.length, cumulativeSpacerHeight];
               // One that may not break fits a page only with its notes, which stay on the row's page.
-              const room = contentHeight - (tr.dataset.cantSplit === 'true' && !tr.style.height && !inTableCell && !leader ? noteRoom([tr]) : 0);
+              const room = contentHeight - (tr.dataset.cantSplit === 'true' && !heightSet(tr) && !inTableCell && !leader ? noteRoom([tr]) : 0);
               // One grown by a cell spanning into it (tableRow.ts) ends beside that cell's text, which goes on over the page.
               const flows = !inTableCell && !leader && tr.dataset.grown !== undefined && tr.dataset.cantSplit !== 'true';
               if (rowHeight > room || flows || ownCells(tr).some((c) => c.querySelector('[data-page-break-spacer]'))) flowCells(tr, repeats, spanCells);
@@ -4296,7 +4297,7 @@ export const PageBreaks = Extension.create({
               let part: CellPart & { above?: number; rest?: number } = { lead: 0, height: room - chrome - 1 };
               const placed = rows.flatMap((r) => {
                 const at = rowsAt.get(r);
-                return at ? [{ ...at, bottom: r.style.height ? Math.max(at.bottom, at.top + r.offsetHeight) : at.bottom }] : [];
+                return at ? [{ ...at, bottom: heightSet(r) ? Math.max(at.bottom, at.top + r.offsetHeight) : at.bottom }] : [];
               });
               if (placed.length) {
                 const top = naturalTop + placed[0].shift, bottom = Math.max(...placed.map((r) => r.bottom));

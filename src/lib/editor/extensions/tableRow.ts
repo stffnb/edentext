@@ -2,7 +2,7 @@
 
 import { TableRow } from '@tiptap/extension-table';
 import { mergeAttributes } from '@tiptap/core';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { DOMSerializer, type Node as PMNode } from '@tiptap/pm/model';
 import { parseCellPadding } from './tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, parseBorderAttr } from './tableCellBorders';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -17,7 +17,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 // LibreOffice gives every cell of a row the row's largest top and bottom margin (probed
 // in both formats: one cell's 0.35cm top margin lowers its neighbours' text as well).
-function rowPadStyle(row: PMNode): string | null {
+function rowPads(row: PMNode): [string, string][] {
   const own: number[][] = [];
   let inherits = false;
   row.forEach((cell) => {
@@ -25,20 +25,22 @@ function rowPadStyle(row: PMNode): string | null {
     if (p) own.push(p);
     else inherits = true;
   });
-  if (!own.length) return null;
-  const side = (i: number, v: string) =>
-    `--row-pad-${v}:max(${[...own.map((p) => `${p[i]}cm`), ...(inherits ? [`var(--cell-pad-${v}, 0px)`] : [])].join(',')})`;
-  return `${side(0, 't')};${side(2, 'b')}`;
+  if (!own.length) return [];
+  const side = (i: number, v: string): [string, string] =>
+    [`--row-pad-${v}`, `max(${[...own.map((p) => `${p[i]}cm`), ...(inherits ? [`var(--cell-pad-${v}, 0px)`] : [])].join(',')})`];
+  return [side(0, 't'), side(2, 'b')];
 }
 
 // A minimum row also adds its top border, an exact one none (probed: 0.5pt adds 0.18mm, 3pt
 // 1.06mm a row) — LibreOffice's MinRowHeightInclBorder, which every Word import sets. The
 // bottom border counts for the last row only (editor.css, `--row-border-last`).
-function rowBorderStyle(row: PMNode): string | null {
-  if (!row.attrs.rowHeight || row.attrs.fixedHeight) return null;
+function rowBorders(row: PMNode): [string, string][] {
+  if (!row.attrs.rowHeight || row.attrs.fixedHeight) return [];
   const t = rowTopBorderPt(row), b = rowBorderPt(row, 'borderBottom');
-  return [t && `--row-border-t:${t}pt`, b && `--row-border-b:${b}pt`].filter(Boolean).join(';') || null;
+  return [...(t ? [['--row-border-t', `${t}pt`] as [string, string]] : []), ...(b ? [['--row-border-b', `${b}pt`] as [string, string]] : [])];
 }
+// All of a row's look that its cells decide.
+const cellsLook = (row: PMNode) => [...rowPads(row), ...rowBorders(row)];
 // What such a row's `height` comes to (px), every part of its calc() below: a table's own cell
 // margins count where its cells name none.
 function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
@@ -68,6 +70,9 @@ function rowBorderPt(row: PMNode, side: 'borderTop' | 'borderBottom'): number {
 // keeps the row's height and its first line where a top-aligned cell has it). A CSS cell
 // grows instead, so each overflowing cell's excess is measured and taken off its ::after.
 const exactKey = new PluginKey<DecorationSet>('exactRowClip');
+
+// Whether a drawn row has a height besides its cells': one of its own, or a span's growth.
+export const heightSet = (tr: HTMLElement): boolean => !!tr.style.height || tr.dataset.grown !== undefined;
 
 const FIXED_ROWS = 'tr[data-fixed-height]';
 const styledHeight = (tr: HTMLElement) => parseFloat(/([\d.]+)px/.exec(tr.style.height)?.[1] ?? '');
@@ -114,6 +119,7 @@ function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration
 
 // A cell spanning rows whose text needs more than those rows grows the last of them, as
 // LibreOffice, Word and WebKit do; Chromium and Firefox share the excess out over the rows.
+// Through a property of its own (editor.css): taking `height` away again took the row's own too.
 // From the cells' contents, never the rows' drawn heights, so the growth cannot feed itself.
 // A turned cell's lines run as long as its rows are high (`--row-text`, probed in LibreOffice):
 // all it spans, each as its height or its other cells' content has it.
@@ -187,7 +193,7 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
       }
       decos.push(cellStyle(view, cell, `--row-text: ${Math.max(0, Math.round(length * 100) / 100)}px`));
     }
-    for (const [k, px] of grow) decos.push(Decoration.node(rows[k]!.pos, rows[k]!.pos + rows[k]!.node.nodeSize, { style: `height: ${px}px`, 'data-grown': '' }));
+    for (const [k, px] of grow) decos.push(Decoration.node(rows[k]!.pos, rows[k]!.pos + rows[k]!.node.nodeSize, { style: `--row-grown: ${px}px`, 'data-grown': '' }));
   }
   return decos;
 }
@@ -282,8 +288,33 @@ export const ResizableTableRow = TableRow.extend({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const style = [rowPadStyle(node), rowBorderStyle(node)].filter(Boolean).join(';');
+    const style = cellsLook(node).map(([name, value]) => `${name}:${value}`).join(';');
     return ['tr', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, style ? { style } : {}), 0];
+  },
+
+  // ProseMirror draws a row anew only when its own attributes change; what its cells decide is
+  // written again here. Style by style, as a decoration's share the element.
+  addNodeView() {
+    return ({ node }) => {
+      const { dom, contentDOM } = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node));
+      const { style } = dom as HTMLElement;
+      let shown = node;
+      return {
+        dom, contentDOM,
+        update: (next) => {
+          if (!next.sameMarkup(shown)) return false;
+          if (next.content !== shown.content) {
+            const look = cellsLook(shown), now = cellsLook(next);
+            if (String(now) !== String(look)) {
+              for (const [name] of look) style.removeProperty(name);
+              for (const [name, value] of now) style.setProperty(name, value);
+            }
+          }
+          shown = next;
+          return true;
+        },
+      };
+    };
   },
 
   addAttributes() {

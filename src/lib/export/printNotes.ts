@@ -5,6 +5,7 @@
 // or a little above where the print page runs longer.
 
 import { leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { heightSet } from '../editor/extensions/tableRow';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { textLines } from '../utils/textLines';
 import { drawnZoom } from '../utils/zoom';
@@ -346,7 +347,7 @@ function partRow({ row, cells }: RowSpot): Spot {
     const rest = later.appendChild(partCell(cell, cells.get(cell)));
     for (const el of [cell, rest]) el.style.height = '';
   }
-  for (const el of [row, later]) el.style.height = '';
+  for (const el of [row, later]) { el.style.height = ''; delete el.dataset.grown; }
   later.style.breakBefore = '';
   partBox(row, later);
   row.after(later);
@@ -396,7 +397,7 @@ function rowAbove(root: El, limit: number): RowSpot | null {
     const { top, bottom } = r.getBoundingClientRect();
     return top < limit && bottom > limit;
   });
-  if (!row || row.dataset.cantSplit === 'true' || row.style.height || !parts(row)) return null;
+  if (!row || row.dataset.cantSplit === 'true' || heightSet(row) || !parts(row)) return null;
   const cells = new Map<El, Spot>(), { top } = row.getBoundingClientRect();
   let stays = false;
   for (const cell of Array.from(row.cells)) {
