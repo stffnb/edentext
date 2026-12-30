@@ -3,9 +3,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Editor, generateHTML, getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { EditorState } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
-import { dropRemoteImages, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
+import { dropRemoteImages, fitPastedSlice, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
 
 const schema = getSchema(extensions);
 const para = (text: string) => schema.nodes.paragraph.create(null, schema.text(text));
@@ -24,6 +25,20 @@ describe('unwrapPastedBoxes', () => {
   it('keeps a box that carries a size, which every real one does', () => {
     const pasted = slice(box({ width: 280, height: 120 }));
     expect(unwrapPastedBoxes(pasted)).toBe(pasted);
+  });
+});
+
+describe('fitPastedSlice', () => {
+  it('gives the caret\'s font to pasted runs of any format, the document still valid', () => {
+    const { textStyle } = schema.marks;
+    const state = EditorState.create({ schema, doc: schema.node('doc', null, [para('x')]) });
+    const caret = state.apply(state.tr.setStoredMarks([textStyle.create({ fontFamily: 'Arial' })]));
+    for (const name of ['bold', 'superscript', 'underline']) {
+      const run = schema.text('run', [schema.marks[name].create()]);
+      const text = fitPastedSlice(slice(schema.nodes.paragraph.create(null, run)), caret).content.firstChild!;
+      expect(() => text.check(), name).not.toThrow();
+      expect(text.firstChild!.marks.map((m) => m.attrs.fontFamily).filter(Boolean)).toEqual(['Arial']);
+    }
   });
 });
 

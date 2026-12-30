@@ -826,7 +826,7 @@ function applyFontToFragment(frag: Fragment, textStyleType: MarkType, fonts: Rec
       } else {
         const newAttrs = { ...(existingTS?.attrs ?? {}), ...Object.fromEntries(missing) };
         const otherMarks = node.marks.filter(m => m.type !== textStyleType);
-        nodes.push(node.mark([...otherMarks, textStyleType.create(newAttrs)]));
+        nodes.push(node.mark(textStyleType.create(newAttrs).addToSet(otherMarks)));
       }
     } else {
       nodes.push(node.copy(applyFontToFragment(node.content, textStyleType, fonts)));
