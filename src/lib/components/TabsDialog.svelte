@@ -18,6 +18,7 @@
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
+  let list = $state<TabStopList | null>(null);
   $effect(() => {
     const el = dialogEl;
     if (!el) return;
@@ -41,7 +42,7 @@
   <div class="body">
     <h2>{t().tabsDialog.title}</h2>
 
-    <TabStopList {stops} onchange={write} />
+    {#key open}<TabStopList bind:this={list} {stops} onchange={write} />{/key}
 
     <label class="row">
       <span>{t().tabsDialog.defaultInterval}</span>
@@ -60,7 +61,8 @@
     <div class="actions">
       <button class="secondary" disabled={stops.length === 0} onclick={() => write([])}>{t().tabsDialog.clearAll}</button>
       <span class="spacer"></span>
-      <button class="primary" onclick={() => (open = false)}>{t().common.close}</button>
+      <!-- A stop typed but not added counts too. -->
+      <button class="primary" onclick={() => { list?.add(); open = false; }}>{t().common.close}</button>
     </div>
   </div>
 </dialog>

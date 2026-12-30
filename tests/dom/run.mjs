@@ -4203,6 +4203,18 @@ try {
         .filter((n) => (n.content ?? []).some((c) => c.type === 'sequenceField') && n.content.at(-1).text?.endsWith('The hello')).length);
       const stillOpen = await cp.locator('dialog[open]').count();
       check(captions === 1 && stillOpen === 0, `the caption dialog takes the text at once, Enter inserts one caption and closes it (${captions} captions, ${stillOpen} dialogs open)`);
+      // A tab stop typed but not added is set by Close all the same; Escape leaves it out.
+      const stops = [];
+      for (const [typed, leave] of [['5', 'Escape'], ['', 'button'], ['5', 'button']]) {
+        await cp.evaluate(() => window.dispatchEvent(new CustomEvent('odf-open-tabs-dialog')));
+        const tabs = cp.locator('dialog[open]');
+        if (typed) await tabs.locator('.new input').fill(typed);
+        await tabs.locator('.new select').first().selectOption('right');
+        await (leave === 'button' ? tabs.locator('button.primary').click() : cp.keyboard.press(leave));
+        await cp.waitForTimeout(300);
+        stops.push(await cp.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.state.selection.$from.parent.attrs.tabStops ?? null));
+      }
+      check(stops.join() === ',,5r', `Close in the tabs dialog sets the stop typed, Escape does not (${JSON.stringify(stops)})`);
       await cp.close();
     }
 

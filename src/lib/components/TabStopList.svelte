@@ -17,7 +17,8 @@
 
   const write = (next: TabStop[]) => onchange([...next].sort((a, b) => a.pos - b.pos));
 
-  function add() {
+  /** Adds the typed stop, if the field holds a position. */
+  export function add() {
     const pos = Math.round(parseLength(newPos) * 1000) / 1000;
     if (isNaN(pos) || pos <= 0) return;
     write([...stops.filter((s) => s.pos !== pos), { pos, align: newAlign, leader: newLeader || null }]);
