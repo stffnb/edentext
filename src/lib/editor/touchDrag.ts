@@ -47,8 +47,9 @@ function grabAt(e: PointerEvent): Grab | null {
       const g = mid(handle.getBoundingClientRect()), c = mid(box);
       return { el: handle, at: g, back: { x: c.x + (g.x - c.x) * 50, y: c.y + (g.y - c.y) * 50 } };
     }
-    if (frame?.matches('.image-selected')) return { el: frame.querySelector('img') ?? frame, at, follow: !frame.matches('[data-wrap="through"], [data-anchor-page]') };
-    if (frame && !el.closest('.textbox-content')) return { el, at };
+    const follow = !!frame && !frame.matches('[data-wrap="through"], [data-anchor-page]');
+    if (frame?.matches('.image-selected')) return { el: frame.querySelector('img') ?? frame, at, follow };
+    if (frame && !el.closest('.textbox-content')) return { el, at, follow };
   }
   return null;
 }

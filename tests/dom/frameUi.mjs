@@ -33,6 +33,42 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(alone.every((h) => h === alone[0]) && oneLine, `a paragraph of side-wrapped frames alone is a line high (${alone.join(' ')}), and behind text they add none (${bare.join(' ')} | ${beside.map((h) => h.join(' ')).join(' | ')})`);
   }
 
+  // A frame the text wraps round lands where its outline was dropped, whichever part was grabbed:
+  // across the column, a little down, in no cell its middle is not in, over a right-to-left line; one undo.
+  for (const type of ['image', 'textBox']) {
+    const frame = (attrs) => ({ type, attrs: { ...(type === 'image' ? { src: PNG } : { strokeColor: '#000000', strokeWidth: 1 }), width: 160, height: 120, wrap: 'right', ...attrs }, ...(type === 'image' ? {} : { content: [para('Box')] }) });
+    const text = (dir) => ({ ...para('Lorem ipsum dolor sit amet '.repeat(16)), attrs: { dir } });
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('cell '.repeat(90)), cell('d')] }] };
+    const doc = (attrs, dir = null, ...after) => [text(dir), { type: 'paragraph', attrs: { dir }, content: [frame(attrs), { type: 'text', text: 'Beside the frame '.repeat(14) }] }, ...after, text(dir), text(dir), text(dir)];
+    const outline = () => page.locator(`.tiptap-host .${type === 'image' ? 'image' : 'textbox'}-rotor`).first().boundingBox();
+    const off = [], where = () => ed(`let at; ed.state.doc.descendants((n, p) => { if (n.type.name === '${type}') at = ed.state.doc.resolve(p); }); return at.depth > 1 ? at.node(-1).type.name : '';`);
+    for (const [name, content, dx, dy, inCell] of [
+      ['to the other side', doc({ wrapOffsetY: 1.5 }), -420, 0],
+      ['down a line', doc({ wrapOffsetY: 1.5 }), 0, 30],
+      ['up and in', doc({}), -60, -50],
+      ['over a table', doc({}, null, table), 0, 40],
+      ['into a cell', doc({ width: 60, height: 40 }, null, table), -520, 120, true],
+      ['a band', doc({ wrap: 'topBottom', wrapOffset: 4 }), 90, 150],
+      ['right to left', doc({ wrap: 'left', wrapOffsetY: 1.5 }, 'rtl'), 300, 60],
+    ]) {
+      await load({ type: 'doc', content });
+      const was = await json(), b = await outline();
+      // A picture near its foot, a box on its upper edge.
+      const x = b.x + b.width / 2, y = type === 'image' ? b.y + b.height - 6 : b.y + 1;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 10 });
+      await page.mouse.up();
+      await quiet(400);
+      const now = await outline(), home = await where();
+      await undoAll(1);
+      const undone = (await json()) === was;
+      if (Math.abs(now.x - b.x - dx) > 3 || Math.abs(now.y - b.y - dy) > 3 || !undone || (home === 'tableCell') !== !!inCell) off.push(`${name}: ${Math.round(now.x - b.x)}/${Math.round(now.y - b.y)} for ${dx}/${dy} ${home} undo ${undone}`);
+    }
+    check(!off.length, `a wrapped ${type} lands where its outline is dropped, one undo back (${off.join('; ') || 'all'})`);
+  }
+
   // A picture dragged away and back by the mouse stays under the box lying over it.
   {
     await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)), { type: 'paragraph', content: [

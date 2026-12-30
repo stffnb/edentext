@@ -15,6 +15,7 @@ import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/stat
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
+import { startWrappedDrag } from './frameDrop';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
@@ -803,15 +804,6 @@ export const TextBox = Node.create({
         // processors do.
         appendTransaction: (trs, _old, state) => {
           const sel = state.selection;
-          // A box dropped at a line stands there, as a dragged picture does: a place counted
-          // from the page would hold it where it was.
-          if (sel instanceof NodeSelection && sel.node.type.name === 'textBox' && trs.some((tr) => tr.getMeta('uiEvent') === 'drop')) {
-            const a = sel.node.attrs;
-            if (['left', 'right', 'topBottom'].includes(a.wrap) && (a.wrapFromPage || a.wrapFromBody)) {
-              const tr = state.tr.setNodeMarkup(sel.from, null, { ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false });
-              return tr.setSelection(NodeSelection.create(tr.doc, sel.from));
-            }
-          }
           if (!(sel instanceof TextSelection) || sel.empty) return null;
           const { $from, $to } = sel;
           const df = boxDepthAt($from);
@@ -1615,6 +1607,11 @@ class TextBoxView {
       // Out of the flow the box moves by its own offsets, so its press is ours alone.
       const free = this.attrs().wrap === 'through' || this.inZone();
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+      if (!free && this.attrs().wrap !== 'inline') {
+        takeFocus(view);
+        startWrappedDrag(e, view, pos, dragCopies(e));
+        return;
+      }
       if (!already && free) e.preventDefault();
       else if (!already) keepPicked(view, () => this.getPos());
       takeFocus(view);

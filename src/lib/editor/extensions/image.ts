@@ -24,7 +24,7 @@ import { changedRanges, type Range } from '../changedRanges';
 import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
-import { coordsAt } from './overlay';
+import { startWrappedDrag } from './frameDrop';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
@@ -789,28 +789,6 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
   return sized && i === offsets.length ? out : json;
 }
 
-// Where a float lands whose middle a drag of `dx` by `dy` screen px left at screen x `mid`,
-// set once on the release: a side float takes the side of its middle (its gaps swap with it)
-// and its left edge in the column as wrapOffset, flush within 4px; a band moves along its band.
-function floatAcross(view: EditorView, pos: number, node: PMNode, mid: number, dx: number, dy: number): Record<string, unknown> | null {
-  const { wrap, width: w, wrapDist: d } = node.attrs, el = view.nodeDOM(pos);
-  if (!(el instanceof HTMLElement) || typeof w !== 'number' || node.attrs.wrapAlign) return null;
-  if (wrap !== 'left' && wrap !== 'right' && wrap !== 'topBottom') return null;
-  const box = (el.closest('td,th,.textbox-content') ?? el.closest('.tiptap')) as HTMLElement | null;
-  if (!box || el.closest('[style*="column-count"], .hf-zone')) return null;
-  const b = box.getBoundingClientRect(), s = b.width / box.offsetWidth || 1, cs = getComputedStyle(box);
-  // Sideways on purpose only: a drag down the page wavers by more than 4px.
-  if (Math.abs(dx / s) < Math.max(4, Math.abs(dy / s) / 2)) return null;
-  const room = Math.max(0, shownRoomPx(el) - w);
-  if (!room && el.closest('.paper[data-phone-flow]')) return null;
-  const left = clamp((mid - b.left) / s - parseFloat(cs.borderLeftWidth) - parseFloat(cs.paddingLeft) - w / 2, 0, room);
-  const cm = Math.round((left * 2.54 * 1000) / 96) / 1000;
-  if (wrap === 'topBottom') return { wrapOffset: Math.abs(left - room / 2) < 4 ? null : cm };
-  const side = left < room / 2 ? 'left' : 'right';
-  const gap = side !== wrap && d && typeof d === 'object' ? { wrapDist: { ...d, left: d.right, right: d.left } } : null;
-  return { wrap: side, wrapOffset: (side === 'left' ? left : room - left) < 4 ? null : cm, ...gap };
-}
-
 // The page text height in px, capping how tall an image can be stretched. Read live
 // from the :root vars the editor maintains (orientation/margins change them). A frame in
 // a header or footer may reach over the whole page.
@@ -829,7 +807,7 @@ export function pageContentHeightPx(frame?: Element): number {
 export const frameRoomPx = (el: Element | null): number => shownRoomPx(el) + pageRoomExtra(el);
 
 // The same as it shows.
-function shownRoomPx(el: Element | null): number {
+export function shownRoomPx(el: Element | null): number {
   const box = (el?.closest('td,th,.textbox-content') ?? el?.closest('.tiptap')) as HTMLElement | null | undefined;
   if (!box) return 10000;
   const cs = getComputedStyle(box);
@@ -1801,9 +1779,8 @@ export class ImageView {
     sinkFrame(this.view, this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
   }
 
-  // Drag an image to re-anchor it live to the text position under the cursor (text
-  // reflows in real time, throttled): a float re-anchors on a line change, an inline
-  // image to the exact character. Every move is recorded, grouped into one undo step: a
+  // Drag an image: one the text wraps round by its outline (frameDrop.ts), one in the line live
+  // to the character under the cursor. Every move is recorded, grouped into one undo step: a
   // move left out of the history was rebased under the first, and undo kept both copies.
   // The press selects the image, as it does a shape, so its frame shows while it moves.
   private startReposition(event: MouseEvent): void {
@@ -1823,6 +1800,7 @@ export class ImageView {
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
     takeFocus(this.view);
     if (this.isFree()) { this.startFreeDrag(event); return; }
+    if (this.attrWrap() !== 'inline') { if (typeof pos === 'number') startWrappedDrag(event, this.view, pos, dragCopies(event)); return; }
     event.preventDefault();
     event.stopPropagation();
     const view = this.view;
@@ -1838,16 +1816,7 @@ export class ImageView {
     let raf = 0;
     let lastX = event.clientX;
     let lastY = event.clientY;
-    // Its middle at the press: the drop is counted from here, wherever it is re-anchored.
-    const rotor = this.dom.querySelector('.image-rotor')?.getBoundingClientRect();
-
-    const lineTop = (pos: number): number | null => {
-      try { return coordsAt(view, pos).top; } catch { return null; }
-    };
-
-    // Re-anchor the image at the exact text position under the cursor (so it follows
-    // line by line, not paragraph by paragraph), but only when the cursor's line differs
-    // from the image's current line — a float won't move within a line, so skip churn.
+    // Re-anchor the image at the exact text position under the cursor.
     const step = (): void => {
       raf = 0;
       const found = view.posAtCoords({ left: lastX, top: lastY });
@@ -1856,23 +1825,13 @@ export class ImageView {
       if (target === curPos || target === curPos + 1) return;
       const $t = view.state.doc.resolve(target);
       if (!$t.parent.isTextblock) return;
-      // A float can't move within a line — skip re-anchoring until the cursor's line
-      // changes; an inline image follows the cursor to the exact position.
-      if (this.attrWrap() !== 'inline') {
-        const curY = lineTop(curPos);
-        const tgtY = lineTop(target);
-        if (curY != null && tgtY != null && Math.abs(curY - tgtY) < 6) return;
-      }
       const node = view.state.doc.nodeAt(curPos);
       if (!node || node.type !== this.node.type) return;
       try {
         const tr = view.state.tr;
         if (!copy) tr.delete(curPos, curPos + node.nodeSize);
         const ip = tr.mapping.map(target);
-        // A float goes to the line it is dropped on: an offset from its old paragraph's
-        // top would hold it there, and one counted from the page says nothing without it.
-        const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
-        tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false }, node.content, node.marks) : node);
+        tr.insert(ip, node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group).setMeta(FRAME_PLACED, true);
         if (firstMove) closeGroup(tr);
@@ -1892,15 +1851,6 @@ export class ImageView {
     // A release before the pending frame still drops the image where the pointer was last.
     const finish = (): void => {
       if (raf) { win.cancelAnimationFrame(raf); step(); }
-      // Its place across the column follows the pointer too, set once on the release.
-      const node = view.state.doc.nodeAt(curPos);
-      const dx = lastX - event.clientX;
-      const across = node?.type.name === 'image' && rotor ? floatAcross(view, curPos, node, rotor.left + rotor.width / 2 + dx, dx, lastY - event.clientY) : null;
-      if (across) {
-        const tr = atomAttrTr(view.state, curPos, { ...node!.attrs, ...across }).setMeta('composition', group);
-        if (firstMove) closeGroup(tr);
-        view.dispatch(tr);
-      }
       win.removeEventListener('mousemove', move);
       win.removeEventListener('mouseup', finish);
     };
