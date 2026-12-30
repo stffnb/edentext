@@ -45,6 +45,16 @@ down, the 20 lines within 1px of LibreOffice's place (WebKit fits a row more, it
 taller), the 80 aligned in the room below their 36th line. Chromium draws a 0.5pt line 1px
 wide, so its one-line rows are 0.3px taller than LibreOffice's and that room is 15px, not 4.
 
+## Footnotes
+
+A page holds its notes at the foot, so what moves as one fits a page only with the notes anchored
+in it (`noteRoom`): a span group, a table kept whole or with the next block, a row that may not
+break. Without them, 50 one-line rows with six notes stayed together and lay over the notes.
+A spanning cell's text is placed after its rows, too late for them to end above the notes in it:
+such a note counts beside those rows in the next placement (`RowNote`, `beside`), as one in a later
+cell of a broken row does (`docs/architecture/notes.md`). `checkNotesBelowRows` in
+`tests/dom/columnFill.mjs` checks both.
+
 ## Turned text
 
 A cell of turned text (`data-text-flow`) is no flow of lines down the page, so no walk enters it

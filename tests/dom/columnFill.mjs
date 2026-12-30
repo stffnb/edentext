@@ -122,6 +122,41 @@ export async function checkSpanAcrossPages({ page: tab, check }) {
   }
 }
 
+// Rows that move as one count their footnotes: a span, a table kept whole and a row that may not break
+// fit a page only with the notes anchored in them, and the rows beside a spanning cell end above its notes.
+export async function checkNotesBelowRows({ page: tab, check }) {
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const p = (text, note) => ({ type: 'paragraph', attrs: { lineHeight: 1, spaceBefore: 0, spaceAfter: 0 }, content: [{ type: 'text', text }, ...(note ? [{ type: 'noteRef', attrs: { id: note, kind: 'footnote' } }] : [])] });
+  const cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content }), row = (attrs, ...content) => ({ type: 'tableRow', attrs, content });
+  const spans = (rowspan, every, own, total = 60) => list(total, (r) => row({}, cell({}, p(`a${r}`, r % every === 4 && `r${r}`)),
+    ...(r === 3 ? [cell({ rowspan, colspan: 2 }, ...own)] : r > 3 && r < 3 + rowspan ? [] : [cell({}, p('b')), cell({}, p('c'))]), cell({}, p('d'))));
+  const lines = (n, name) => list(n, (i) => p(`${name}${i}`, i % 8 === 7 && `${name}${i}`));
+  const cases = {
+    'a span': [spans(50, 9, [p('S')])],
+    'a spanning cell with notes of its own': [spans(56, 9, lines(50, 's'))],
+    'a table kept whole': [spans(4, 9, [p('S')], 49), { keepRows: true }],
+    'a row kept whole': [[row({ cantSplit: true }, cell({}, ...lines(48, 'l')), cell({}, p('d')))]],
+  };
+  const got = {};
+  for (const [name, [content, attrs = {}]] of Object.entries(cases)) {
+    const body = [...list(40, (i) => p(`P${i}`)), { type: 'table', attrs, content }, p('After')];
+    const ids = [...JSON.stringify(body).matchAll(/"id":"(\w+)"/g)].map((m) => m[1]);
+    body.push({ type: 'noteSection', content: ids.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [{ type: 'text', text: 'Note' }] })) });
+    await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: body });
+    await settle(tab, true, 60_000, 1000);
+    got[name] = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth;
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: (r.top - o.top) / z, bottom: (r.bottom - o.top) / z }; }, page = (b) => Math.floor(b.top / 1143);
+      const notes = [...root.querySelectorAll('.note-section .note')], at = new Map(notes.map((n) => [n.dataset.noteId, box(n)]));
+      const text = [...root.querySelectorAll('td p')].filter((p) => !p.closest('[data-page-break-spacer]')).map(box);
+      return { notes: notes.length, pages: new Set([...at.values()].map(page)).size,
+        covered: text.filter((t) => [...at.values()].some((n) => page(n) === page(t) && t.bottom > n.top + 1)).length,
+        astray: [...root.querySelectorAll('td .note-ref')].filter((r) => page(box(r)) !== page(at.get(r.dataset.noteRef))).length };
+    });
+  }
+  check(Object.values(got).every((g) => g.notes > 4 && g.pages > 1 && !g.covered && !g.astray), `table rows end above the footnotes of their page (${JSON.stringify(got)})`);
+}
+
 // Per table row in a section: its column fragments, and whether it is taller than a column.
 export async function tableRowColumns(tab) {
   return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')].map((sec) => {

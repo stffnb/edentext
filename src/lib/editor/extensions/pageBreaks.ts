@@ -345,8 +345,10 @@ export function bandAt(vm: VMargins, y: number): { start: number; end: number; h
 // leader; a group too tall for a page cannot be kept whole and leads itself. The
 // `headerRows` a table repeats go with the row after them, as LibreOffice never leaves
 // them alone at a page foot — their copy would open the next page above the same row.
+// `notes`: the room at the page foot that the footnotes anchored in rows i to j take.
 export function rowSpanGroups(
   rows: { spans: number[]; top: number; height: number }[], contentHeight: number, headerRows = 0,
+  notes: (i: number, j: number) => number = () => 0,
 ): number[] {
   const leader = rows.map((_, i) => i);
   for (let i = 0; i < rows.length; ) {
@@ -356,7 +358,8 @@ export function rowSpanGroups(
         if (span > 1) end = Math.min(rows.length - 1, Math.max(end, j + span - 1));
       }
     }
-    if (end > i && rows[end].top + rows[end].height - rows[i].top <= contentHeight) {
+    const height = rows[end].top + rows[end].height - rows[i].top;
+    if (end > i && height <= contentHeight && height + notes(i, end) <= contentHeight) {
       for (let j = i; j <= end; j++) leader[j] = i;
     }
     i = end + 1;
@@ -627,7 +630,7 @@ function exactLeft(view: EditorView, el: HTMLElement): number {
 }
 // Whole layout units (1/64 px), so a pass measuring the same place writes the same value.
 // A footnote anchored in a later cell of a row that breaks, and the page it landed on.
-interface RowNote { id: string; row: HTMLElement; cell: number; page: number }
+interface RowNote { id: string; rows: HTMLElement[]; cell: number; page: number }
 
 // Where a leaf's text ends, spacers taken out.
 const footOf = (leaf: Leaf): number => leaf.naturalTop + leaf.naturalHeight;
@@ -2592,7 +2595,7 @@ export const PageBreaks = Extension.create({
         // page's room there and whether a repeated header stands above its later parts.
         let turnedCells: { cell: HTMLElement; rows: HTMLElement[]; wrapperEl: HTMLElement; top: number; room: number; repeats: boolean }[] = [];
 
-        function collectLeaves(textHeight: (section: number) => number, scaleFactor: number): Leaf[] {
+        function collectLeaves(textHeight: (section: number) => number, scaleFactor: number, noteHeights: Map<string, number>, sepSpace: number): Leaf[] {
           let section = 0;
           let contentHeight = textHeight(0);
           turnedCells = [];
@@ -2670,6 +2673,14 @@ export const PageBreaks = Extension.create({
             });
           }
 
+          // The room at a page's foot that the footnotes anchored in these elements take.
+          function noteRoom(els: HTMLElement[]): number {
+            if (!noteHeights.size) return 0;
+            const sum = els.reduce((n, el) => Array.from(el.querySelectorAll<HTMLElement>('.note-ref[data-note-kind="footnote"]'))
+              .reduce((m, ref) => m + (noteHeights.get(ref.dataset.noteRef ?? '') ?? 0), n), 0);
+            return sum && sum + sepSpace;
+          }
+
           // Emit one atomic leaf per table row so the table breaks between rows across
           // pages (a whole table is usually taller than a page). TipTap renders tables as
           // <div class="tableWrapper"><table><colgroup><tbody>…, so walk the tbody rows.
@@ -2704,7 +2715,7 @@ export const PageBreaks = Extension.create({
             // moves one rather than split it (probed).
             const keepNext = tableEl?.dataset?.keepNext === 'true';
             const keepRows = (tableEl?.dataset?.keepRows === 'true' || keepNext)
-              && wrapperEl.offsetHeight - spacerHeight <= contentHeight;
+              && wrapperEl.offsetHeight - spacerHeight + noteRoom([wrapperEl]) <= contentHeight;
             // The table's space above is its first leaf's, measured from the wrapper's top
             // with what a page top took off added back, as a paragraph's is.
             const wcs = inTableCell ? null : getComputedStyle(wrapperEl);
@@ -2740,7 +2751,7 @@ export const PageBreaks = Extension.create({
                 .map((c) => Number(c.dataset.rowspan) || (c as HTMLTableCellElement).rowSpan || 1),
               top: naturalTopOf(r),
               height: r.offsetHeight,
-            })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader));
+            })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader), (i, j) => noteRoom(realRows.slice(i, j + 1)));
             // A kept table taller than a page starts on a fresh one and then breaks between rows, in a
             // Word document only (LibreOffice's TableRowKeep; ODF splits it); so does, in Word, a
             // header too tall for a page, alone or with a next row that may not break.
@@ -2810,9 +2821,11 @@ export const PageBreaks = Extension.create({
               // A row taller than a page breaks in its cells; so did one the last pass
               // broke, whose cells hold spacers only their own walk takes back out.
               const [start, above] = [leaves.length, cumulativeSpacerHeight];
-              if (rowHeight > contentHeight || ownCells(tr).some((c) => c.querySelector('[data-page-break-spacer]'))) flowCells(tr, repeats, spanCells);
+              // One that may not break fits a page only with its notes, which stay on the row's page.
+              const room = contentHeight - (tr.dataset.cantSplit === 'true' && !tr.style.height && !inTableCell && !leader ? noteRoom([tr]) : 0);
+              if (rowHeight > room || ownCells(tr).some((c) => c.querySelector('[data-page-break-spacer]'))) flowCells(tr, repeats, spanCells);
               const inCells = cumulativeSpacerHeight - above;
-              if (rowHeight - inCells <= contentHeight) {
+              if (rowHeight - inCells <= room) {
                 // Row fits on a page → atomic leaf; the table breaks between rows.
                 leaves.length = start;
                 const rowLeaf: Leaf = {
@@ -3300,7 +3313,8 @@ export const PageBreaks = Extension.create({
           };
 
           const scale = getScaleFactor();
-          const collected = collectLeaves(textHeight, scale);
+          const { footnotes, heights: noteHeights, sepSpace } = measureFootnotes(dom);
+          const collected = collectLeaves(textHeight, scale, noteHeights, sepSpace);
           // A section on other paper than the one before begins a page, however it was
           // inserted: no page holds two sizes, and both word processors break there.
           const paperW = csRoot.getPropertyValue('--pb-section-page-w').split(',').map(Number);
@@ -3320,12 +3334,12 @@ export const PageBreaks = Extension.create({
             const leaves = collected.slice();
             // Note heights each page's anchors have claimed so far, in flow order.
             const claimed = new Map<number, number>();
-            // The notes anchored past a broken row's first cell, and what `beside` — those of the
-            // run before — take on a page from the cells laid out ahead of theirs.
+            // The notes anchored past a broken row's first cell or in a cell spanning rows, and what
+            // `beside` — those of the run before — take on a page from what is laid out ahead of theirs.
             const rowNotes: RowNote[] = [];
             let rowCell = 0;
             const besideOn = (row: HTMLElement | undefined, pg: number) => (row
-              ? beside.reduce((sum, n) => sum + (n.row === row && n.cell > rowCell && n.page === pg ? noteHeights.get(n.id) ?? 0 : 0), 0) : 0);
+              ? beside.reduce((sum, n) => sum + (n.rows.includes(row) && n.cell > rowCell && n.page === pg ? noteHeights.get(n.id) ?? 0 : 0), 0) : 0);
             let cumulativeShift = 0;
             // Per-cell flow bracketing for a too-tall row (see Leaf flow markers): each
             // cell restarts from the shift inherited at the row top; the row then
@@ -3342,7 +3356,7 @@ export const PageBreaks = Extension.create({
             // Where each table row landed: the shift at its top and its drawn extent. A cell
             // spanning rows flows from its first row's shift and breaks where those rows do.
             const rowsAt = new Map<HTMLElement, { shift: number; top: number; bottom: number }>();
-            let span: { resume: number; cuts: Map<number, number>; end: number } | null = null;
+            let span: { rows: HTMLElement[]; resume: number; cuts: Map<number, number>; end: number } | null = null;
             // Page each footnote anchor lands on, which is the page its note goes to.
             const anchorPages = new Map<string, number>();
             // Lowest rendered content bottom across all leaves (incl. parallel cells),
@@ -3572,7 +3586,7 @@ export const PageBreaks = Extension.create({
                 alignLead = 0;
               }
               if (leaf.spanStart) {
-                span = { resume: cumulativeShift, ...spanCuts(leaf.spanStart.cell, leaf.spanStart.rows, rowsAt, grid) };
+                span = { rows: leaf.spanStart.rows, resume: cumulativeShift, ...spanCuts(leaf.spanStart.cell, leaf.spanStart.rows, rowsAt, grid) };
                 cumulativeShift = rowsAt.get(leaf.spanStart.rows[0])?.shift ?? cumulativeShift;
               }
               let effectiveTop = leaf.naturalTop + cumulativeShift;
@@ -3645,7 +3659,7 @@ export const PageBreaks = Extension.create({
               const endOn = (pg: number, from: number, shift: number): number => {
                 const start = pageContentStart(pg, topAt(pg), grid);
                 let end = grid.contentBottomOf(pg);
-                let taken = (claimed.get(pg) ?? 0) + besideOn(leaf.ofRow, pg);
+                let taken = (claimed.get(pg) ?? 0) + besideOn(leaf.ofRow ?? (leaf.tableRow && leaf.el), pg);
                 if (taken) end -= Math.min(taken + sepSpace, roomOf(pg) - 1);
                 if (span?.cuts.has(pg)) end = Math.min(end, span.cuts.get(pg)!);
                 for (const anchor of leaf.refs ?? []) {
@@ -4194,7 +4208,8 @@ export const PageBreaks = Extension.create({
                 for (const br of applied) if (br.at <= dy + 0.5) shift += br.height;
                 const landed = grid.pageAt(leaf.naturalTop + dy + shift);
                 anchorPages.set(anchor.id, landed);
-                if (leaf.ofRow && rowCell) rowNotes.push({ id: anchor.id, row: leaf.ofRow, cell: rowCell, page: landed });
+                if (leaf.ofRow && rowCell) rowNotes.push({ id: anchor.id, rows: [leaf.ofRow], cell: rowCell, page: landed });
+                else if (span) rowNotes.push({ id: anchor.id, rows: span.rows, cell: Infinity, page: landed });
                 const h = noteHeights.get(anchor.id);
                 if (h !== undefined) claimed.set(landed, (claimed.get(landed) ?? 0) + h);
               }
@@ -4331,8 +4346,6 @@ export const PageBreaks = Extension.create({
               pageTopBlocks, topCells, turnedParts, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
             };
           }
-
-          const { footnotes, heights: noteHeights, sepSpace } = measureFootnotes(dom);
 
           // The room each page's own notes take out of its content area.
           function reservationFor(anchorPages: Map<string, number>, grid: PageGrid): Map<number, number> {
