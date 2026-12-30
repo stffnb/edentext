@@ -611,13 +611,13 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   const word = (fromPage || fromBody) && !inCell && !heights?.zone && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && holdsOnlyTable(el)
     ? odfWord('v', vpos === 'top' ? undefined : vpos, rel) : null;
   if (word) attrs[fromPage ? 'wrapFromPage' : 'wrapFromBody'] = true;
-  // A band set to the top of its paragraph stands its own top margin below it (probed).
-  const bandTop = vpos === 'top' && attrs.wrap === 'topBottom' && (!rel || rel.startsWith('paragraph'))
+  // A side or band frame set to the top of its paragraph stands its own top margin below it (probed).
+  const gapTop = vpos === 'top' && /^(left|right|topBottom)$/.test(String(attrs.wrap)) && (!rel || rel.startsWith('paragraph'))
     ? lengthToCm(gp['fo:margin-top'] ?? gp['fo:margin']) ?? null : null;
   if (rel === 'paragraph-content') fromContentTop.add(attrs);
   if (rel === 'line' || rel === 'char') fromLine.add(attrs);
   const y = word ? null : vpos === 'from-top' && (!rel || rel.startsWith('paragraph') || rel === 'line' || fromPage || fromBody)
-    ? placedAt(el, 'y') : vpos === 'top' && (fromPage || fromBody) ? 0 : bandTop
+    ? placedAt(el, 'y') : vpos === 'top' && (fromPage || fromBody) ? 0 : gapTop
       ?? (room != null && (fromPage || fromBody) && (vpos === 'middle' || vpos === 'bottom') ? (vpos === 'middle' ? room / 2 : room) : null);
   // Run-through from the anchor character and its line: it counts from the in-line frame
   // after it, LibreOffice's line y upwards (probed), as the export writes an in-line group's member.

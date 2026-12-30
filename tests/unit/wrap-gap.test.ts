@@ -45,6 +45,13 @@ describe('wrap gap', () => {
       expect(wrapGap(back.attrs.wrapDist)).toMatchObject({ top: 0.25, bottom: 0.4 });
     });
 
+    it(`leaves a frame with a gap above at its paragraph's top (${name})`, async () => {
+      for (const frame of [image, box]) for (const wrap of ['left', 'right', 'topBottom']) {
+        const { type, attrs } = frame({ wrap, wrapDist: GAP });
+        expect(find(await read(doc({ ...frame({}), attrs })), type).attrs.wrapOffsetY ?? 0, `${type} ${wrap}`).toBe(0);
+      }
+    });
+
     it(`reads a side gap alone back as the plain number (${name})`, async () => {
       const back = find(await read(doc(image({ wrap: 'right', wrapDist: 0.32 }))), 'image');
       expect(back.attrs.wrapDist).toBe(0.32);
@@ -60,6 +67,18 @@ describe('wrap gap', () => {
       if (frame.type === 'formula') expect(back.drop).toBeCloseTo(0.3, 3);
     });
   }
+
+  it.each(['left', 'right', 'none'])('sets an ODT frame at the top of its paragraph its upper margin lower (wrap %s)', (wrap) => {
+    const content = `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+      xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+      xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+      xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"><office:automatic-styles><style:style style:name="f" style:family="graphic">
+      <style:graphic-properties style:wrap="${wrap}" fo:margin-top="0.5cm" style:vertical-pos="top" style:vertical-rel="paragraph"
+      style:horizontal-pos="${wrap === 'left' ? 'right' : 'left'}" style:horizontal-rel="paragraph"/></style:style></office:automatic-styles>
+      <office:body><office:text><text:p><draw:frame draw:style-name="f" text:anchor-type="paragraph" svg:width="3cm" svg:height="1cm"><draw:text-box>
+      <text:p>box</text:p></draw:text-box></draw:frame>beside</text:p></office:text></office:body></office:document-content>`;
+    expect(find(importOdt(zipSync({ 'content.xml': strToU8(content) })).content as N, 'textBox').attrs.wrapOffsetY).toBe(0.5);
+  });
 
   it('gives an ODT text box in the line without a style LibreOffice\'s Frame margins and padding', () => {
     const content = `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"

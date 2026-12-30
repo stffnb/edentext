@@ -670,6 +670,11 @@ function replaceSectionBreaks(doc: TiptapNode): TiptapNode {
 // bytes is ArrayBuffer-backed to match fflate's zip entry map. rotationDeg is CW;
 // wrap floats the frame at its anchor paragraph (left/right/top-bottom/run-through).
 type WrapMode = 'inline' | 'left' | 'right' | 'topBottom' | 'through';
+// A side or band frame "at the top" of its paragraph stands its upper gap below it (probed),
+// so one with a gap and no offset names its place.
+const heldAtTop = (a?: Record<string, unknown> | null): number | null =>
+  (/^(left|right|topBottom)$/.test(String(a?.wrap)) && wrapGap(a?.wrapDist).top ? 0 : null);
+
 type ImageExport = { linked: string | null; inCell?: boolean; contour: ReturnType<typeof contourOf>; words: OdfWords; path: string; bytes: Uint8Array<ArrayBuffer>; mimeType: string; widthCm: number; heightCm: number; alt: string; href: string | null; rotationDeg: number; wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapDist: WrapGap | null; wrapSide: WrapSide | null; wrapAlign: string | null; anchorPage: number | null; vAlign: string | null; inFront: boolean; zIndex: number; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier: boolean; clip: string | null; colorMode: ColorMode | null; mirror: string | null; look: string; object: EmbeddedObject | null; objectDir?: string };
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -724,7 +729,7 @@ function imageDescriptor(node: TiptapNode, index: number, namePrefix = 'image'):
     rotationDeg: typeof node.attrs?.rotation === 'number' ? node.attrs.rotation : 0,
     wrap,
     wrapOffsetCm: typeof node.attrs?.wrapOffset === 'number' ? round3(node.attrs.wrapOffset) : null,
-    wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : null,
+    wrapOffsetYCm: typeof node.attrs?.wrapOffsetY === 'number' ? round3(node.attrs.wrapOffsetY) : heldAtTop(node.attrs),
     wrapDist: wrapGapAttr(wrapGap(node.attrs?.wrapDist)),
     wrapSide: asWrapSide(node.attrs?.wrapSide),
     contour: contourOf('image', node.attrs),
@@ -1799,7 +1804,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrap: wrapAttr === 'left' || wrapAttr === 'right' || wrapAttr === 'topBottom' || wrapAttr === 'through' ? wrapAttr : 'inline',
     wrapOffsetCm: typeof a.wrapOffset === 'number' ? round3(a.wrapOffset) : null,
     wrapOffsetYCm: strokeCm ? round3((typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) + strokeCm)
-      : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : null,
+      : typeof a.wrapOffsetY === 'number' ? round3(a.wrapOffsetY) : heldAtTop(a),
     wrapDist: wrapGapAttr(wrapGap(a.wrapDist)),
     wrapSide: asWrapSide(a.wrapSide),
     contour: contourOf('textBox', a),
