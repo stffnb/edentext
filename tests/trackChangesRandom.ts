@@ -210,7 +210,7 @@ export async function check(start: string, ops: Op[]): Promise<string | null> {
       if (JSON.stringify(all) !== JSON.stringify(one)) res = `${accept ? 'accept' : 'reject'} one by one: ${JSON.stringify(one)} for ${JSON.stringify(all)}`;
     }
   } catch (err) { res = `threw ${String((err as Error).stack).replace(/\(?file:\S*\/(node_modules|track-random)\//g, '').slice(0, 300)}`; }
-  setRecordChanges(false); lost.mockRestore(); closeEditors();
+  setRecordChanges(false); lost.mockRestore(); await closeEditors();
   return res;
 }
 
@@ -247,7 +247,7 @@ export async function checkFile(start: string, ops: Op[], file: ToFile): Promise
   for (const o of ops) { let done: unknown; await edit(e, [(x) => { done = run(x, o, true); }]); await done; }
   setRecordChanges(false);
   const out = await checkSaved(e, file);
-  closeEditors();
+  await closeEditors();
   return out;
 }
 

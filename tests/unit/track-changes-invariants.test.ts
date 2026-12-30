@@ -33,7 +33,7 @@ const TABLE = '<table><tbody><tr><td><p>a1</p></td><td><p>b1</p></td></tr><tr><t
 const GRID = '<table><tbody><tr><td><p>a</p></td><td><p>b</p></td><td><p>c</p></td></tr><tr><td><p>d</p></td><td><p>e</p></td><td><p>f</p></td></tr></tbody></table><p>tail</p>';
 type Act = (e: Editor) => unknown;
 
-afterEach(() => { setRecordChanges(false); closeEditors(); });
+afterEach(() => { setRecordChanges(false); return closeEditors(); });
 
 describe('a comment being written', () => {
   // "one two three", with "two" selected.
