@@ -292,6 +292,22 @@ describe('typed lists and emphasis', () => {
     ed.destroy();
   });
 
+  it('counts on from the list above a picture or text between them, a step added there too', () => {
+    for (const [marker, next, want] of [['1.', '3.', '1. A|2. new|3. B|4. C|5. D'], ['(1)', '(3)', '(1) A|(2) new|(3) B|(4) C|(5) D']]) {
+      const ed = typedAs([`${marker} A`, 'B', LEAVE, 'between', `${next} C`, 'D']);
+      let at = 0;
+      ed.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'A') at = pos + 1; });
+      ed.commands.setTextSelection(at);
+      ed.commands.splitListItem('listItem');
+      type(ed, 'new');
+      expect(shown(ed).replace('|between', '')).toBe(want);
+      ed.destroy();
+    }
+    const other = typedAs(['1. A', LEAVE, 'between', '5. C']);
+    expect(other.state.doc.lastChild!.attrs).toMatchObject({ start: 5, continueNumbering: false });
+    other.destroy();
+  });
+
   it('gives the typed marker back with one undo, whatever its form', () => {
     for (const marker of ['1.', '1)', '(1)', 'a)', '(a)', '-']) {
       const ed = typedAs([`${marker} Ab`]);

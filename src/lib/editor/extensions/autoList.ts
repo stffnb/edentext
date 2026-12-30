@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
-import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
+import type { MarkType, Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
@@ -57,11 +57,24 @@ function goesOn(state: EditorState, list: PMNode, end: number, typed: TypedNumbe
   return last >= 0 && listNumberAt(state.doc, last, sheet)?.shown === formatOrdinal(typed.value - 1, typed.format);
 }
 
+// The nearest numbered list before `$from`'s paragraph in the same parent, with its end:
+// the one a continued list counts on from.
+function listBefore($from: ResolvedPos): { list: PMNode; end: number } | null {
+  const parent = $from.node(-1);
+  let end = $from.before();
+  for (let i = $from.index(-1) - 1; i >= 0; i--) {
+    const list = parent.child(i);
+    if (list.type.name === 'orderedList') return { list, end };
+    end -= list.nodeSize;
+  }
+  return null;
+}
+
 /**
  * Enter in a paragraph opened by a list marker makes it the first item of a list, as
  * LibreOffice applies numbering: only once the paragraph is done, so "1. Januar" stays a
- * date until Enter. A list just before it with the same label and the number before goes on;
- * else a letter or a pair of brackets starts one at 1 or a alone, so "(2024) …" and "(i) …" stay text.
+ * date until Enter. A list before it with the same label and the number before goes on, past
+ * a picture or text between them too; else a letter or a pair of brackets starts one at 1 or a alone, so "(2024) …" and "(i) …" stay text.
  */
 export function autoListOnEnter(editor: Editor): boolean {
   const { state } = editor;
@@ -80,9 +93,11 @@ export function autoListOnEnter(editor: Editor): boolean {
   const listType = state.schema.nodes[typed ? 'orderedList' : 'bulletList'];
   if (!listType) return false;
   const before = state.doc.resolve($from.before()).nodeBefore;
-  const joins = before?.type === listType && (!typed || goesOn(state, before, $from.before(), typed));
-  if (typed && !joins && (typed.prefix || typed.format === 'a') && typed.value !== 1) return false;
-  const attrs = typed && {
+  const near = typed && listBefore($from);
+  const counted = near && goesOn(state, near.list, near.end, typed) ? near : null;
+  const joins = typed ? counted?.end === $from.before() : before?.type === listType;
+  if (typed && !counted && (typed.prefix || typed.format === 'a') && typed.value !== 1) return false;
+  const attrs = counted ? { ...counted.list.attrs, start: typed!.value, continueNumbering: true } : typed && {
     ...(typed.value !== 1 && { start: typed.value }),
     ...(typed.type !== 'decimal' && { listStyleType: typed.type }),
     ...(typed.prefix && { numPrefix: typed.prefix }),
