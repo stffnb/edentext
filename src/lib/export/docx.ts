@@ -5546,10 +5546,18 @@ export function collapsesInCell(content: { type: string; content?: unknown[] }[]
     && (last.type === 'paragraph' || last.type === 'heading') && !last.content?.length;
 }
 
+// Word puts the space above a cell's first block inside the cell, ODF's layout has none there:
+// a document laid out that way says so, or its rows grow in the saved file.
+function cellOpener(block: TiptapNode): TiptapNode {
+  if (exportWordLayout || (block.type !== 'paragraph' && block.type !== 'heading')) return block;
+  if (!(block.attrs?.spaceBefore ?? resolveStyle(exportSheet, styleOf(block)).para.spaceBefore)) return block;
+  return { ...block, attrs: { ...block.attrs, spaceBefore: 0 } };
+}
+
 function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Numbering, contentWidthCm: number, keepNext = false): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
-  for (const block of content) {
-    const child = keepNext ? keptBlock(block) : block;
+  for (const [i, block] of content.entries()) {
+    const kept = keepNext ? keptBlock(block) : block, child = i ? kept : cellOpener(kept);
     if (child.type === 'bulletList' || child.type === 'orderedList') {
       for (const part of splitOpening(child)) listEntryToDocx(part, num, out);
     } else if (child.type === 'table') {

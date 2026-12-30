@@ -95,6 +95,21 @@ describe('paragraph spacing model', () => {
       expect(next.content.content[0].content[0].content[0].content[0].attrs).toMatchObject({ spaceBefore: 0 });
     }
   });
+
+  // The editor draws no space above a cell's first block in ODF's layout; Word's does.
+  it('writes a cell\'s first block to DOCX without the space the page leaves out', async () => {
+    const block = (type: string, attrs: N = {}) => ({ type, attrs, content: [{ type: 'text', text: 'x' }] });
+    const cell = (...content: N[]) => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content });
+    const spaced = { spaceBefore: 6, spaceAfter: 8 };
+    const table = { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [
+      cell(block('paragraph', spaced), block('paragraph', spaced)), cell(block('heading', { level: 1 }), block('heading', { level: 1 })), cell(block('paragraph')),
+    ] }] }, block('paragraph', spaced)] };
+    const blocks = (n: N): N[] => (/^(paragraph|heading)$/.test(n.type) ? [n] : (n.content ?? []).flatMap(blocks));
+    const above = async (outside: boolean) => blocks(importDocx(await saved(table, 'add', undefined, [], outside)).content)
+      .map((n: N) => n.attrs?.spaceBefore ?? 0);
+    expect(await above(false)).toEqual([0, 6, 0, 12, 0, 6]);
+    expect(await above(true)).toEqual([6, 6, 12, 12, 0, 6]);
+  });
 });
 
 // LibreOffice's "add spacing at the beginning of pages" (ODF AddParaTableSpacingAtStart,
