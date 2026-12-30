@@ -387,6 +387,47 @@ async function checkVectorLooks({ page: tab, check }) {
   check(Math.abs(live.exact - printed.exact) <= 2, `the vector PDF keeps an exact row's height (${JSON.stringify([live.exact, printed.exact])})`);
 }
 
+// A turned cell's lines run as long as all rows it spans are high, exact, minimum or grown by
+// a neighbour, on the page and in the vector PDF; text level in such a cell keeps its place.
+export async function checkTurnedCells({ page: tab, check }) {
+  const p = (...content) => ({ type: 'paragraph', content }), t = (text, bold) => ({ type: 'text', text, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
+  const table = (first, span, attrs, lines = 1) => ({ type: 'table', content: [0, 1, 2, 3].map((r) => ({ type: 'tableRow', attrs, content: [
+    ...(r === 0 ? [{ ...first, attrs: { ...first.attrs, rowspan: span } }] : r >= span ? [{ type: 'tableCell', content: [p(t('z'))] }] : []),
+    { type: 'tableCell', content: Array.from({ length: r ? 1 : lines }, () => p(t('n'))) }] })) });
+  const turned = (textFlow, ...more) => ({ type: 'tableCell', attrs: { textFlow }, content: [p(t('Physics', true), { type: 'hardBreak' }, t('Room 13'), ...more)] });
+  const content = [];
+  for (const flow of ['btLr', 'tbRl']) for (const fixedHeight of [true, false]) for (const span of [1, 2, 3]) content.push(table(turned(flow), span, { rowHeight: span === 1 ? 72 : 42, fixedHeight }), p(t('-')));
+  content.push(table(turned('btLr'), 1, { rowHeight: 42 }, 5), p(t('-')));
+  content.push(table({ type: 'tableCell', attrs: { verticalAlign: 'bottom' }, content: ['one', 'two', 'three', 'four'].map((w) => p(t(w))) }, 2, { rowHeight: 42, fixedHeight: true }), p(t('-')));
+  await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content });
+  await settle(tab);
+  // Lines a run takes across the cell, and whether the cell holds them.
+  const read = (root) => [...root.querySelectorAll('[data-text-flow], td[rowspan="2"]:not([data-text-flow])')].map((td) => {
+    const doc = td.ownerDocument, walk = doc.createTreeWalker(td, 4), range = doc.createRange(), box = td.getBoundingClientRect(), out = [];
+    for (let n; (n = walk.nextNode());) {
+      range.selectNodeContents(n);
+      const rects = [...range.getClientRects()];
+      out.push(new Set(rects.map((r) => Math.round(r.left))).size, rects.every((r) => r.top >= box.top - 3 && r.bottom <= box.bottom + 3) ? 'in' : 'out');
+    }
+    return out.join(' ');
+  });
+  const live = await tab.evaluate(`(${read})(document.querySelector('.tiptap-host .tiptap'))`);
+  const html = await vectorHtml(tab);
+  await tab.evaluate(async (html) => {
+    const frame = document.createElement('iframe');
+    frame.id = 'turned-print';
+    frame.style.cssText = 'position:fixed;left:0;top:0;width:794px;height:1123px;border:0';
+    frame.srcdoc = html;
+    await new Promise((done) => { frame.onload = done; document.body.append(frame); });
+    await frame.contentDocument.fonts.ready;
+  }, html);
+  const printed = await tab.evaluate(`(${read})(document.getElementById('turned-print').contentDocument)`);
+  await tab.evaluate(() => document.getElementById('turned-print').remove());
+  const want = [...Array(13).fill('1 in 1 in'), '1 in 1 in 1 in 1 in'].join('|');
+  check(live.join('|') === want, `a cell's turned text runs on over all rows it spans (${live.join('|')})`);
+  check(printed.join('|') === want, `and in the vector PDF as on the page (${printed.join('|')})`);
+}
+
 // A frame out of the text line stands on the print page where the page shows it, measured
 // from its anchor paragraph: in the line (a turned picture too), wrapped at either side, across, free, and a group's members.
 export async function checkVectorFrames({ page: tab, check }) {

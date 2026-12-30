@@ -131,13 +131,16 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
-/** What an exact row's cells hold beyond its height, measured in the live view (tableRow.ts). */
-export function takeExactRows(host: HTMLElement): void {
-  const cells = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>('tr[data-fixed-height]:not([data-page-break-spacer], [data-col-spacer], [data-col-header]) > :is(td, th)') ?? []);
+/** What an exact row's cells hold beyond its height and how long a turned cell's lines run,
+    measured in the live view (tableRow.ts). */
+export function takeCellMeasures(host: HTMLElement): void {
+  const cells = (root: HTMLElement | null) => Array.from(root?.querySelectorAll<HTMLElement>('tr:not([data-page-break-spacer], [data-col-spacer], [data-col-header]) > :is([data-fixed-height] > *, [data-text-flow])') ?? []);
   const live = cells(livePage()), copies = cells(host);
   if (live.length !== copies.length) return;
   copies.forEach((td, i) => {
-    const over = live[i].style.getPropertyValue('--exact-over');
-    if (over) td.style.setProperty('--exact-over', over);
+    for (const name of ['--exact-over', '--row-text']) {
+      const value = live[i].style.getPropertyValue(name);
+      if (value) td.style.setProperty(name, value);
+    }
   });
 }

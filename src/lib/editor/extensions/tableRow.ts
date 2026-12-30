@@ -55,21 +55,33 @@ function rowBorderPt(row: PMNode, side: 'borderTop' | 'borderBottom'): number {
 const exactKey = new PluginKey<DecorationSet>('exactRowClip');
 
 const FIXED_ROWS = 'tr[data-fixed-height]';
+const styledHeight = (tr: HTMLElement) => parseFloat(/([\d.]+)px/.exec(tr.style.height)?.[1] ?? '');
+function cellStyle(view: EditorView, cell: HTMLElement, style: string): Decoration {
+  const $pos = view.state.doc.resolve(view.posAtDOM(cell, 0));
+  let d = $pos.depth;
+  while (d > 1 && !$pos.node(d).type.spec.tableRole?.toString().includes('cell')) d--;
+  return Decoration.node($pos.before(d), $pos.after(d), { style });
+}
 function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration[] {
   const decos: Decoration[] = [];
   // The zoom, from the editor's own box: a cell's whole-pixel offsetHeight skews it.
   const scale = view.dom.offsetWidth / (view.dom.getBoundingClientRect().width || 1) || 1;
   for (const tr of rows) {
-    const h = parseFloat(/([\d.]+)px/.exec(tr.style.height)?.[1] ?? '');
+    const h = styledHeight(tr);
     if (!Number.isFinite(h)) continue;
-    for (const td of Array.from(tr.children) as HTMLElement[]) {
+    for (const td of Array.from(tr.children) as HTMLTableCellElement[]) {
       const first = td.firstElementChild as HTMLElement | null;
       const last = td.lastElementChild as HTMLElement | null;
       if (!first || !last) continue;
       const cs = getComputedStyle(td);
       const top = first.getBoundingClientRect().top - (parseFloat(getComputedStyle(first).marginTop) || 0) / scale;
       const bottom = last.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(last).marginBottom) || 0) / scale;
-      const avail = h + (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+      // A cell spanning rows has the rows under its first as well.
+      let under = 0;
+      for (let k = 1, next = tr.nextElementSibling as HTMLElement | null; k < td.rowSpan && next; k++, next = next.nextElementSibling as HTMLElement | null) {
+        under += next.matches(FIXED_ROWS) && pmRow(next) ? styledHeight(next) + (parseFloat(cs.paddingBottom) || 0) : next.getBoundingClientRect().height * scale;
+      }
+      const avail = under + h + (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
       // The row's height holds the cell's borders too (probed: 0.5pt lines, 255tw rows
       // 4.5mm apart), and the ::after's own pull (less the excess it already takes) counts.
       const applied = parseFloat(td.style.getPropertyValue('--exact-over')) || 0;
@@ -79,13 +91,7 @@ function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration
       // measurement within a pixel of the applied excess keeps it: no endless re-measuring.
       const over = applied && Math.abs(measured - applied) <= 1.05 ? applied : measured;
       if (over <= 0.5) continue;
-      const $pos = view.state.doc.resolve(view.posAtDOM(td, 0));
-      for (let d = $pos.depth; d > 0; d--) {
-        if ($pos.node(d).type.spec.tableRole?.toString().includes('cell')) {
-          decos.push(Decoration.node($pos.before(d), $pos.after(d), { style: `--exact-over: ${over}px` }));
-          break;
-        }
-      }
+      decos.push(cellStyle(view, td, `--exact-over: ${over}px`));
     }
   }
   return decos;
@@ -94,7 +100,10 @@ function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration
 // A cell spanning rows whose text needs more than those rows grows the last of them, as
 // LibreOffice, Word and WebKit do; Chromium and Firefox share the excess out over the rows.
 // From the cells' contents, never the rows' drawn heights, so the growth cannot feed itself.
-const spansRows = (table: Element) => Array.from(table.querySelectorAll<HTMLTableCellElement>(':scope > tbody > tr > :is(td, th)')).some((c) => c.rowSpan > 1);
+// A turned cell's lines run as long as its rows are high (`--row-text`, probed in LibreOffice):
+// all it spans, each as its height or its other cells' content has it.
+const TURNED = '[data-text-flow]';
+const spansOrTurns = (table: Element) => Array.from(table.querySelectorAll<HTMLTableCellElement>(':scope > tbody > tr > :is(td, th)')).some((c) => c.rowSpan > 1 || c.matches(TURNED));
 const pmRow = (tr: Element) => !tr.matches('[data-page-break-spacer], [data-col-spacer], [data-col-header]');
 function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[] {
   const decos: Decoration[] = [];
@@ -114,7 +123,7 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
   // Firefox's flex rows in a columns section grow theirs by the cells' min-height (columnsFlow.ts).
   const grid = document.documentElement.hasAttribute('data-col-table-grid');
   for (const table of tables) {
-    if (grid && table.closest('.columns-node')) continue;
+    const sized = grid && !!table.closest('.columns-node');
     const trs = Array.from(table.querySelectorAll<HTMLTableRowElement>(':scope > tbody > tr'));
     const rows = trs.map((tr) => {
       if (!pmRow(tr)) return null;
@@ -126,26 +135,40 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
       if (!rows[k]) return tr.getBoundingClientRect().height / z;
       const own = Array.from(tr.cells).filter((c) => c.rowSpan <= 1);
       const min = Number(rows[k]!.node.attrs.rowHeight) || 0;
-      return Math.max(...own.map(need), min && own[0] ? min + chrome(own[0]) : min, 0);
+      return Math.max(...own.filter((c) => !min || !c.matches(TURNED)).map(need), min && own[0] ? min + chrome(own[0]) : min, 0);
     });
     const grow = new Map<number, number>();
+    const turned: { cell: HTMLTableCellElement; r: number; last: number }[] = [];
     trs.forEach((tr, r) => {
       for (const cell of Array.from(tr.cells)) {
         let last = Math.min(r + cell.rowSpan, trs.length) - 1;
-        if (last <= r) continue;
+        // In rows without a height its text makes the room it needs.
+        if (cell.matches(TURNED) && rows.slice(r, last + 1).some((row) => row?.node.attrs.rowHeight)) {
+          if (rows[r]) turned.push({ cell, r, last });
+          continue;
+        }
+        if (last <= r || sized) continue;
         let excess = need(cell);
         for (let k = r; k <= last; k++) excess -= natural[k];
         while (last > r && !rows[last]) last--;
         if (excess > 0.5 && rows[last] && !rows[last]!.node.attrs.fixedHeight) grow.set(last, Math.max(grow.get(last) ?? 0, Math.ceil((natural[last] + excess) * 100) / 100));
       }
     });
+    for (const { cell, r, last } of turned) {
+      let length = -chrome(cell);
+      for (let k = r; k <= last; k++) {
+        const a = rows[k]?.node.attrs;
+        if (a) length += a.fixedHeight && a.rowHeight ? Number(a.rowHeight) + (parseFloat(getComputedStyle(cell).paddingBottom) || 0) : grow.get(k) ?? natural[k];
+      }
+      decos.push(cellStyle(view, cell, `--row-text: ${Math.max(0, Math.round(length * 100) / 100)}px`));
+    }
     for (const [k, px] of grow) decos.push(Decoration.node(rows[k]!.pos, rows[k]!.pos + rows[k]!.node.nodeSize, { style: `height: ${px}px` }));
   }
   return decos;
 }
 const measureIn = (view: EditorView, root: Element) => [
   ...measureExact(view, root.querySelectorAll<HTMLElement>(FIXED_ROWS)),
-  ...measureSpans(view, Array.from(root.querySelectorAll('table')).filter(spansRows)),
+  ...measureSpans(view, Array.from(root.querySelectorAll('table')).filter(spansOrTurns)),
 ];
 
 // The set with the rows of these top-level blocks measured again and every other row's
@@ -202,7 +225,7 @@ export const ResizableTableRow = TableRow.extend({
               const all = whole, blocks = [...edited];
               whole = false;
               edited.clear();
-              const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, td[rowspan], th[rowspan]`);
+              const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, td[rowspan], th[rowspan], ${TURNED}`);
               rows.forEach((tr) => { if (!watched.has(tr)) { watched.add(tr); resized?.observe(tr); } });
               const cur = exactKey.getState(view.state) ?? DecorationSet.empty;
               if (!rows.length && cur === DecorationSet.empty) return;
