@@ -108,7 +108,8 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
 
     const got = new Map(readFileSync(`${DIR}/out.txt`, 'utf8').trim().split('\n').map((line) => {
       const [name, cmd, ...rest] = line.split(' ');
-      return [`${name} ${cmd}`, rest.join(' ').split('|').slice(1)] as const;
+      // It sets a U+200B of its own on either side of a frame a DOCX inserts beside the text.
+      return [`${name} ${cmd}`, rest.join(' ').replace(/\u200b/g, '').split('|').slice(1)] as const;
     }));
     // A column through a merged cell is text to LibreOffice, whose reject would take the whole
     // table (review.md): it leaves the column, empty, and so a row in which a merged cell starts.

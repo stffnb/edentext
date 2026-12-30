@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { __parseFromClipboard } from 'prosemirror-view';
+import History from '@tiptap/extension-history';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
@@ -39,7 +40,7 @@ function makeEditor(...content: N[]) {
   document.body.appendChild(el);
   return new Editor({
     element: el,
-    extensions: [Document, Paragraph, Text, Heading, BulletList, OrderedList, ListItem, TextBox,
+    extensions: [Document, History, Paragraph, Text, Heading, BulletList, OrderedList, ListItem, TextBox,
       Table, ResizableTableRow, TableHeader, TableCell,
       TextAlignInFrames.configure({ types: ['paragraph', 'heading'] })],
     content: { type: 'doc', content },
@@ -131,14 +132,33 @@ describe('a text box in the line', () => {
 });
 
 describe('inserting a text box', () => {
-  it('puts it at the caret, cursor inside', () => {
-    const ed = makeEditor({ type: 'paragraph', content: [{ type: 'text', text: 'abcd' }] });
-    ed.commands.setTextSelection(3);
+  const text = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+  it.each([
+    ['a paragraph', text('abcd')],
+    ['a list item', { type: 'bulletList', content: [{ type: 'listItem', content: [text('abcd')] }] }],
+    ['a table cell', { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [text('abcd')] }] }] }],
+  ])('sets it beside %s, its text whole, the caret inside, one undo step', (_, block) => {
+    const ed = makeEditor(block);
+    let at = 0;
+    ed.state.doc.descendants((n, p) => { if (n.isText) at = p; });
+    ed.commands.setTextSelection(at + 2);
+    const before = ed.state.doc;
     ed.commands.insertTextBox();
-    const para = ed.state.doc.child(0);
-    expect(para.content.child(1).type.name).toBe('textBox');
-    expect(ed.state.selection.$from.parent.type.name).toBe('paragraph');
+    const line = ed.state.doc.resolve(at).parent;
+    expect(line.child(0).type.name).toBe('textBox');
+    expect(line.child(0).attrs.wrap).toBe('right');
+    expect(line.child(1).text).toBe('abcd');
     expect(boxDepth(ed)).toBeGreaterThan(0);
+    ed.commands.undo();
+    expect(ed.state.doc.eq(before)).toBe(true);
+    ed.destroy();
+  });
+
+  it('leaves a box given its own look where the caret is, in the line', () => {
+    const ed = makeEditor(text('abcd'));
+    ed.commands.setTextSelection(3);
+    ed.commands.insertTextBox({ width: 100 });
+    expect(ed.state.doc.child(0).child(1).attrs.wrap).toBe('inline');
     ed.destroy();
   });
 
