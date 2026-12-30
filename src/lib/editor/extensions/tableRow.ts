@@ -39,6 +39,21 @@ function rowBorderStyle(row: PMNode): string | null {
   const t = rowTopBorderPt(row), b = rowBorderPt(row, 'borderBottom');
   return [t && `--row-border-t:${t}pt`, b && `--row-border-b:${b}pt`].filter(Boolean).join(';') || null;
 }
+// What such a row's `height` comes to (px), every part of its calc() below: a table's own cell
+// margins count where its cells name none.
+function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
+  const inherited = parseCellPadding(table.attrs.cellPadding);
+  let top = 0, bottom = 0;
+  row.forEach((cell) => {
+    const p = parseCellPadding(cell.attrs.cellPadding) ?? inherited;
+    top = Math.max(top, p?.[0] ?? 0);
+    bottom = Math.max(bottom, p?.[2] ?? 0);
+  });
+  const h = Number(row.attrs.rowHeight);
+  if (row.attrs.fixedHeight) return h + (bottom * 96) / 2.54;
+  const line = rowTopBorderPt(row);
+  return h + ((top + bottom) * 96) / 2.54 + ((last ? (line + rowBorderPt(row, 'borderBottom')) / 2 : line) * 96) / 72;
+}
 export const rowTopBorderPt = (row: PMNode): number => rowBorderPt(row, 'borderTop');
 function rowBorderPt(row: PMNode, side: 'borderTop' | 'borderBottom'): number {
   let pt = 0;
@@ -113,12 +128,21 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
     const cs = getComputedStyle(cell);
     return (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + ((parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)) / 2;
   };
+  // Its ::before and ::after pull the content in where no padding could take a line's excess (editor.css).
+  const pull = (cell: HTMLElement) => (parseFloat(getComputedStyle(cell, '::after').marginTop) || 0) - (parseFloat(cell.style.getPropertyValue('--edge-over-t')) || 0);
   const need = (cell: HTMLElement) => {
     const kids = Array.from(cell.children).filter((k) => getComputedStyle(k).position !== 'absolute');
     if (!kids.length) return chrome(cell);
     const top = kids[0].getBoundingClientRect().top / z - (parseFloat(getComputedStyle(kids[0]).marginTop) || 0);
     const end = kids[kids.length - 1];
-    return end.getBoundingClientRect().bottom / z + (parseFloat(getComputedStyle(end).marginBottom) || 0) - top + chrome(cell);
+    return end.getBoundingClientRect().bottom / z + (parseFloat(getComputedStyle(end).marginBottom) || 0) - top + chrome(cell) + pull(cell);
+  };
+  const lineAt = (row: Element | null, side: 'borderBottomWidth' | 'borderTopWidth') => (row?.firstElementChild ? parseFloat(getComputedStyle(row.firstElementChild)[side]) || 0 : 0);
+  const spacerPx = (tr: HTMLTableRowElement) => {
+    const h = parseFloat(tr.cells[0]?.style.height ?? '');
+    if (!h) return tr.getBoundingClientRect().height / z;
+    const [above, below] = [tr.previousElementSibling, tr.nextElementSibling];
+    return h + (lineAt(above, 'borderBottomWidth') + lineAt(below, 'borderTopWidth')) / 2;
   };
   // Firefox's flex rows in a columns section grow theirs by the cells' min-height (columnsFlow.ts).
   const grid = document.documentElement.hasAttribute('data-col-table-grid');
@@ -128,14 +152,15 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
     const rows = trs.map((tr) => {
       if (!pmRow(tr)) return null;
       const $pos = view.state.doc.resolve(view.posAtDOM(tr, 0));
-      for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'tableRow') return { pos: $pos.before(d), node: $pos.node(d) };
+      for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type.name === 'tableRow') return { pos: $pos.before(d), node: $pos.node(d), table: $pos.node(d - 1) };
       return null;
     });
     const natural = trs.map((tr, k) => {
-      if (!rows[k]) return tr.getBoundingClientRect().height / z;
-      const own = Array.from(tr.cells).filter((c) => c.rowSpan <= 1);
-      const min = Number(rows[k]!.node.attrs.rowHeight) || 0;
-      return Math.max(...own.filter((c) => !min || !c.matches(TURNED)).map(need), min && own[0] ? min + chrome(own[0]) : min, 0);
+      // A spacer row's drawn height may hold a share of what the last row still lacks.
+      if (!rows[k]) return spacerPx(tr);
+      const { node, table } = rows[k]!, min = Number(node.attrs.rowHeight) ? minRowPx(node, table, !tr.nextElementSibling) : 0;
+      if (min && node.attrs.fixedHeight) return min;
+      return Math.max(...Array.from(tr.cells).filter((c) => c.rowSpan <= 1 && (!min || !c.matches(TURNED))).map(need), min);
     });
     const grow = new Map<number, number>();
     const turned: { cell: HTMLTableCellElement; r: number; last: number }[] = [];
@@ -158,11 +183,11 @@ function measureSpans(view: EditorView, tables: Iterable<Element>): Decoration[]
       let length = -chrome(cell);
       for (let k = r; k <= last; k++) {
         const a = rows[k]?.node.attrs;
-        if (a) length += a.fixedHeight && a.rowHeight ? Number(a.rowHeight) + (parseFloat(getComputedStyle(cell).paddingBottom) || 0) : grow.get(k) ?? natural[k];
+        if (a) length += grow.get(k) ?? natural[k];
       }
       decos.push(cellStyle(view, cell, `--row-text: ${Math.max(0, Math.round(length * 100) / 100)}px`));
     }
-    for (const [k, px] of grow) decos.push(Decoration.node(rows[k]!.pos, rows[k]!.pos + rows[k]!.node.nodeSize, { style: `height: ${px}px` }));
+    for (const [k, px] of grow) decos.push(Decoration.node(rows[k]!.pos, rows[k]!.pos + rows[k]!.node.nodeSize, { style: `height: ${px}px`, 'data-grown': '' }));
   }
   return decos;
 }
@@ -225,7 +250,7 @@ export const ResizableTableRow = TableRow.extend({
               const all = whole, blocks = [...edited];
               whole = false;
               edited.clear();
-              const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, td[rowspan], th[rowspan], ${TURNED}`);
+              const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, tr[data-grown], td[rowspan], th[rowspan], ${TURNED}`);
               rows.forEach((tr) => { if (!watched.has(tr)) { watched.add(tr); resized?.observe(tr); } });
               const cur = exactKey.getState(view.state) ?? DecorationSet.empty;
               if (!rows.length && cur === DecorationSet.empty) return;
