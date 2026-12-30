@@ -867,6 +867,34 @@ try {
     }
   }
 
+  // A smaller paper moves a frame at the right edge once, in the page setup's own undo step.
+  const pageKey = async (key) => { await a.click('[data-tab="layout"]'); await a.click('[data-cmd="pageSize"]'); await a.click(`[data-cmd="pageSize-${key}"]`); await pause(); };
+  await pageKey('A4');
+  await pick(a, 'orientation', 'orientation-portrait');
+  await pause();
+  await a.evaluate((src) => {
+    const frame = (wrapOffset, wrapOffsetY) => ({ type: 'image', attrs: { src, alt: '', width: 100, height: 40, wrap: 'through', inFront: true, wrapOffset, wrapOffsetY } });
+    document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Framed' }, frame(13, 1), frame(1, 3)] }] });
+  }, PNG);
+  await pause();
+  const onPaper = () => Promise.all([a, b].map((page) => page.evaluate(() => {
+    const { doc } = document.querySelector('.tiptap-host .tiptap').editor.state, at = [];
+    doc.descendants((n) => { if (n.type.name === 'image') at.push([n.attrs.wrapOffset, n.attrs.wrapOffsetY]); });
+    return { at: JSON.stringify(at), doc: JSON.stringify(doc.toJSON()), width: Math.round(document.querySelector('.page, .pm-page, .paper').getBoundingClientRect().width) };
+  })));
+  const same = (v) => v[0].doc === v[1].doc && v[0].width === v[1].width;
+  const places = (v) => json(v.map((s) => [s.at, s.width]));
+  const [large] = await verify(onPaper, (v) => same(v) && v[0].at === '[[13,1],[1,3]]', (v) => `both hold the frames (${places(v)})`);
+  await pageKey('A5');
+  const [small] = await verify(onPaper, (v) => same(v) && v[0].width < large.width && /^\[\[(?!13)[\d.]+,1\],\[1,3\]\]$/.test(v[0].at), (v) => `a smaller paper moves the frame at the edge alone, alike for both (${places(v)})`);
+  await a.waitForTimeout(800);
+  await pause();
+  await verify(onPaper, (v) => same(v) && v[0].at === small.at, (v) => `and moves it once (${places(v)})`);
+  await undo(a);
+  await verify(onPaper, (v) => same(v) && v[0].doc === large.doc && v[0].width === large.width, (v) => `A's undo gives both the paper and the frames back (${places(v)})`);
+  await redo(a);
+  await verify(onPaper, (v) => same(v) && v[0].doc === small.doc && v[0].width === small.width, (v) => `A's redo moves them for both again (${places(v)})`);
+
   check(!pageErrors.length, `no uncaught page errors ${pageErrors.join(' | ')}`);
 } catch (e) {
   check(false, `collab undo run threw: ${e}`);
