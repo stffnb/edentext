@@ -131,9 +131,13 @@ function ruleLineOnEnter(editor: Editor): boolean {
   return editor.chain().command(({ tr }) => {
     // One undo gives the typed characters back.
     closeGroup(tr);
-    tr.delete($from.start(), $from.end()).setNodeMarkup($from.before(), undefined, { ...para.attrs, borderBottom });
+    tr.delete($from.start(), $from.end());
     return true;
-  }).splitBlock().run();
+  }).splitBlock().command(({ tr }) => {
+    // Drawn after the split, which would carry it on.
+    tr.setNodeAttribute($from.before(), 'borderBottom', borderBottom);
+    return true;
+  }).run();
 }
 
 function allInserted(doc: PMNode, from: number, to: number): boolean {

@@ -2,12 +2,12 @@
 
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { borderPads, borderValue, cssBorder, padOn, paintedRulePx, parseBorderAttr, rulePad, type BorderSpec } from './tableCellBorders';
 import { normalizeColor } from '../../utils/color';
-import { blockStyleOf } from './paragraphStyle';
+import { blockStyleName, blockStyleOf } from './paragraphStyle';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 
 // Paragraph/heading background ("colored field") + borders ("rule line"), as in
@@ -48,6 +48,16 @@ const styleFill = (node: PMNode): boolean => (normalizeColor(blockStyleOf(node).
 function shownRule(node: PMNode, side: Side): Exclude<ReturnType<typeof parseBorderAttr>, 'none'> {
   const b = parseBorderAttr((node.attrs[side] ?? blockStyleOf(node).para[side]) as string | null);
   return b === 'none' ? null : b;
+}
+
+const BOX_ATTRS = ['backgroundColor', ...BORDER_SIDES, 'borderPadding', 'borderJoin'] as const;
+
+/** Enter carries a block's lines and shading on, as both word processors do; a block opened
+ *  in another style (the text after a ruled heading) starts without them. */
+export function boxAfterSplit(tr: Transaction, before: PMNode): void {
+  const { $from } = tr.selection, { attrs } = $from.parent;
+  if (!$from.depth || blockStyleName($from.parent) === blockStyleName(before) || !BOX_ATTRS.some((k) => attrs[k] != null)) return;
+  tr.setNodeMarkup($from.before(), undefined, { ...attrs, ...Object.fromEntries(BOX_ATTRS.map((k) => [k, null])) });
 }
 
 export const HORIZONTAL_LINE = '0.5pt solid #000000';
@@ -94,8 +104,6 @@ export const ParagraphBox = Extension.create({
         attributes: {
           backgroundColor: {
             default: null,
-            // Decorative box shouldn't cascade onto the next paragraph on Enter.
-            keepOnSplit: false,
             parseHTML: (element: HTMLElement) => normalizeColor(element.getAttribute('data-bg')) ?? null,
             renderHTML: (attributes: Record<string, unknown>) => {
               const c = normalizeColor(attributes.backgroundColor);
@@ -108,7 +116,6 @@ export const ParagraphBox = Extension.create({
               side,
               {
                 default: null,
-                keepOnSplit: false,
                 parseHTML: (element: HTMLElement) => element.getAttribute(SIDE_META[side].data),
                 renderHTML: (attributes: Record<string, unknown>) => {
                   const v = attributes[side] as string | null;
@@ -127,7 +134,6 @@ export const ParagraphBox = Extension.create({
           // sides only; none is no gap, as in both file formats. borderPads reads the value.
           borderPadding: {
             default: null,
-            keepOnSplit: false,
             parseHTML: (element: HTMLElement) => {
               const v = element.getAttribute('data-pborder-pad') ?? '', pads = borderPads(v);
               if (!Number.isFinite(parseFloat(v))) return null;

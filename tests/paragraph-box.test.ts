@@ -13,6 +13,8 @@ import { extensions } from '../src/lib/editor/extensions';
 import { setStyleSheet } from '../src/lib/styles/sheet.svelte';
 import { rtfDocument } from '../src/lib/export/rtf';
 import { docxOf } from './docxFixture';
+import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
+import { setRecordChanges } from '../src/lib/storage/trackChanges.svelte';
 
 type N = { type: string; attrs?: any; content?: N[] };
 
@@ -253,4 +255,51 @@ describe('a paragraph keeps its own formatting wherever it stands', () => {
       expect(lost).toEqual([]);
     });
   }
+});
+
+describe('Enter in a paragraph with lines and shading', () => {
+  const BOX = { borderBottom: '1pt solid #000000', backgroundColor: '#FFFF00', borderPadding: 1 };
+  const enter = (e: Editor) => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    if (!e.view.someProp('handleKeyDown', (f) => f(e.view, event))) e.commands.splitBlock();
+  };
+  const text = (t: string) => (t ? { content: [{ type: 'text', text: t }] } : {});
+  const para = (t: string, attrs: N = BOX) => ({ type: 'paragraph', attrs, ...text(t) });
+  // Text and box of each block: 'x|' has a line, a fill and a gap, 'x' none of them.
+  const shown = (doc: N) => {
+    const out: string[] = [];
+    const walk = (n: N) => {
+      if (n.type !== 'paragraph' && n.type !== 'heading') { (n.content ?? []).forEach(walk); return; }
+      const kept = [/#000000/.test(n.attrs?.borderBottom), n.attrs?.backgroundColor === '#FFFF00', n.attrs?.borderPadding != null].filter(Boolean).length;
+      out.push(`${(n.content ?? []).map((c: N) => c.text).join('')}${['', '?', '?', '|'][kept]}`);
+    };
+    walk(doc);
+    return out;
+  };
+  it.each<[string, N, number, string[]]>([
+    ['an empty paragraph', para(''), 1, ['|', '|']],
+    ['the end of a paragraph', para('abcd'), 5, ['abcd|', '|']],
+    ['the middle of a paragraph', para('abcd'), 3, ['ab|', 'cd|']],
+    ['the start of a paragraph', para('abcd'), 1, ['|', 'abcd|']],
+    ['the end of a heading, body text after it', { type: 'heading', attrs: { level: 1, ...BOX }, ...text('Head') }, 5, ['Head|', '']],
+    ['the middle of a heading', { type: 'heading', attrs: { level: 1, ...BOX }, ...text('Head') }, 3, ['He|', 'ad|']],
+    ['a title', para('Title', { styleName: 'Title', ...BOX }), 6, ['Title|', '']],
+    ['a list item', { type: 'bulletList', content: [{ type: 'listItem', content: [para('abcd')] }] }, 7, ['abcd|', '|']],
+  ])('at %s', async (_name, block, at, want) => {
+    setStyleSheet(builtinStyleSheet());
+    for (const recording of [false, true]) {
+      const e = new Editor({ extensions, content: { type: 'doc', content: [block, para('end', {})] } }), before = e.getJSON();
+      e.commands.setTextSelection(at);
+      setRecordChanges(recording);
+      enter(e);
+      setRecordChanges(false);
+      expect(shown(e.getJSON())).toEqual([...want, 'end']);
+      if (!recording) for (const back of [importOdt(await buildOdt(e.getJSON() as any, DEFAULT_MARGINS, 'portrait')), importDocx(await buildDocx(e.getJSON() as any, DEFAULT_MARGINS, 'portrait'))]) {
+        expect(shown((back as any).content)).toEqual([...want, 'end']);
+      }
+      if (recording) e.commands.rejectRevisions(true); else e.commands.undo();
+      expect(e.getJSON()).toEqual(before);
+      e.destroy();
+    }
+  });
 });

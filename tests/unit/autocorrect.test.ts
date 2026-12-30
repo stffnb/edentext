@@ -351,6 +351,15 @@ describe('typed lists and emphasis', () => {
     inserted.destroy();
   });
 
+  it('leaves the paragraph after a drawn line the box it was typed in', () => {
+    const ed = make('<p data-bg="#FFFF00" data-pborder-left="1pt solid #FF0000"></p>');
+    type(ed, '---');
+    enter(ed);
+    const [line, after] = ed.state.doc.content.content.map((n) => n.attrs);
+    expect([line.borderBottom, after.borderBottom, after.borderLeft, after.backgroundColor]).toEqual(['0.5pt solid #000000', null, '1pt solid #FF0000', '#FFFF00']);
+    ed.destroy();
+  });
+
   it('keeps every character of a line to sign on', () => {
     for (const row of ['__________', '----------', '___ Name', '__________\t__________']) {
       const ed = make('<p></p>');
