@@ -1380,7 +1380,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // The tab's place in the pane's content. A finger's row grips stand at the object's start.
   function tabSpot(object: HTMLElement, container: HTMLElement): Spot {
     const c = container.getBoundingClientRect();
-    const at = besideObject(object.getBoundingClientRect(), coarse.current && getComputedStyle(object).direction !== 'rtl');
+    const at = besideObject(object.getBoundingClientRect(), coarse.current && getComputedStyle(object).direction !== 'rtl', coarse.current);
     return { left: at.left - c.left - container.clientLeft + container.scrollLeft, top: at.top - c.top + container.scrollTop };
   }
   function typedAt(e: KeyboardEvent): void {

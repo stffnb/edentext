@@ -151,9 +151,11 @@ function offCaret(node: HTMLElement, r: DOMRect, down: number, clear: Span[]): n
 export type Spot = { left: number; top: number };
 
 // Where the tab of an object's bar stands (client px): beside its top, left or `right`
-// of it, on the other side where text runs beside the object on that one alone.
-export function besideObject(r: DOMRect, right: boolean): Spot {
-  const size = 20 * zoomOf(document.querySelector('.ui-zoom') ?? document.body), top = r.top + 2;
+// of it, on the other side where text runs beside the object on that one alone. For a `finger`
+// clear of the handle at a low table's corner, which it takes from some way off.
+export function besideObject(r: DOMRect, right: boolean, finger: boolean): Spot {
+  const size = 20 * zoomOf(document.querySelector('.ui-zoom') ?? document.body);
+  const top = Math.min(r.top + 2, finger ? r.bottom - size - 22 : Infinity);
   const taken = (left: number) => document.elementsFromPoint(left + size / 2, top + size / 2).some((el) => {
     if (!el.matches('.tiptap :is(p, h1, h2, h3, h4, h5, h6, pre)')) return false;
     const text = document.createRange();
