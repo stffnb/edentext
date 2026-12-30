@@ -2478,9 +2478,14 @@ export const PageBreaks = Extension.create({
           // the next line's box top (and offsetHeight for the last line) as the boundary.
           const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
           const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal + above;
-          // Where a frame across the column begins, its gap included but for the lines in it.
-          const bandTop = (f: HTMLElement) => f.getBoundingClientRect().top
-            - Math.max(0, (parseFloat(f.style.marginTop) || 0) - (parseFloat(/inset\((-?[\d.]+)px/.exec(f.style.shapeOutside)?.[1] ?? '') || 0)) * scale;
+          // Where a frame across the column begins, its gap included but for the lines in it. The gap that
+          // sinks one to its place on the page is the last layout's: all of it goes where no line is in it.
+          const bandTop = (f: HTMLElement) => {
+            const { top } = f.getBoundingClientRect(), gap = (parseFloat(f.style.marginTop) || 0) * scale;
+            const held = (parseFloat(/inset\((-?[\d.]+)px/.exec(f.style.shapeOutside)?.[1] ?? '') || 0) * scale;
+            const empty = f.dataset.pageFloat != null && !lines.some((l) => l.top > top - gap - 1 && l.bottom <= top + 1);
+            return top - Math.max(0, empty ? gap : gap - held);
+          };
           const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
             .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }));
           function lineBoxBottomNatural(i: number): number {

@@ -390,7 +390,7 @@ async function bandsReopened(page, port, check) {
     return readFile(await file.path());
   };
   const calm = () => settle(page, true, 60_000, 800);
-  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add']]) {
+  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add']]) {
     await fresh(model);
     await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, place));
     await calm();
