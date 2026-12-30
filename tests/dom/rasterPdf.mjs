@@ -512,20 +512,25 @@ export async function checkTurnedAcrossPages({ page: tab, check }) {
 
 // A cell spanning rows goes on in a cell of its own on each page of the vector PDF its rows run over: every part
 // of the table has all its columns, with its shading and lines, and every word the page and the column it has on the page.
+// A row set higher than a page is parted there as well, each page full at most and the table as long as on the page.
 export async function checkVectorSpans({ page: tab, check }) {
   let n = 0;
   const text = () => ({ type: 'text', text: `k${++n}k` }), p = (note) => ({ type: 'paragraph', attrs: { lineHeight: 1, spaceBefore: 0, spaceAfter: 0 }, content: [text(), ...(note ? [{ type: 'noteRef', attrs: { id: note, kind: 'footnote' } }] : [])] });
   const list = (count, f) => Array.from({ length: count }, (_, i) => f(i)), cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
   const span = (rowspan, lines, attrs = {}) => cell({ rowspan, backgroundColor: '#ffe0b0', ...attrs }, ...list(lines, () => p()));
   const rows = (count, make, rowHeight = 22) => list(count, (r) => ({ type: 'tableRow', attrs: { rowHeight }, content: make(r) })), one = (note) => cell({}, p(note));
+  const turned = () => cell({ textFlow: 'btLr' }, p()), tall = (height, ...cells) => rows(1, () => cells, height);
   const cases = {
-    'two side by side, one of them turned, below a repeated header': [20, () => [...rows(1, () => [one(), one(), one()]), ...rows(60, (r) => [...(r ? [] : [span(60, 5), span(60, 1, { textFlow: 'btLr' })]), one()])], { repeatHeader: 1 }],
+    'two side by side, one of them turned, below a repeated header': [20, () => [...rows(1, () => [one(), one(), one()]), ...rows(60, (r) => [...(r ? [] : [span(60, 5), span(60, 1, { textFlow: 'btLr' })]), one()])], { repeatHeader: 1 }, 2],
     'over three pages in the last column, with more text than a page': [20, () => rows(95, (r) => [one(), ...(r ? [] : [span(95, 90)])])],
     'between other columns and rows, with footnotes': [40, () => rows(60, (r) => [one(r % 9 === 4 && `r${r}`), ...(r === 3 ? [span(56, 2, { colspan: 2, verticalAlign: 'middle' })] : r > 3 && r < 59 ? [] : [one(), one()]), one()], null)],
     'turned, with a single row on its first page': [51, () => rows(60, (r) => [...(r ? [] : [span(60, 1, { textFlow: 'btLr' })]), one()])],
     'cut in a row beside it': [20, () => [20, 40, 40].map((lines, r) => ({ type: 'tableRow', content: [...(r ? [] : [span(3, 70)]), cell({}, ...list(lines, () => p()))] }))],
+    'a row set higher than a page': [20, () => tall(1500, span(1, 1), one()), {}, 2],
+    'a row set higher than two pages, a footnote, turned text and text over the page end': [20, () => [...rows(9, () => [cell({ colspan: 2 }, p()), one()], null), ...tall(2300, span(1, 45), turned(), one('r1'))]],
+    'a row set higher than a page beside a cell spanning it': [20, () => [...rows(1, () => [span(3, 60), one()], null), ...tall(1500, one()), ...rows(1, () => [one()], null)], {}, 2],
   };
-  for (const [name, [lead, make, attrs = {}]] of Object.entries(cases)) {
+  for (const [name, [lead, make, attrs = {}, count = 3]] of Object.entries(cases)) {
     n = 0;
     const content = [...list(lead, () => p()), { type: 'table', attrs, content: make() }, p()], notes = JSON.stringify(content).match(/"id":"r\d+"/g) ?? [];
     if (notes.length) content.push({ type: 'noteSection', content: notes.map((id) => ({ type: 'note', attrs: { id: id.slice(6, -1), kind: 'footnote' }, content: [{ type: 'text', text: 'Note' }] })) });
@@ -544,6 +549,11 @@ export async function checkVectorSpans({ page: tab, check }) {
       return out;
     };
     const live = await tab.evaluate(`(${read})(document.querySelector('.tiptap-host .tiptap'), (t, y) => Math.floor(y / 1143) + 1)`);
+    // How long the table is on paper, without what lies between its parts.
+    const paper = await tab.evaluate(() => {
+      const tall = (el) => el.getBoundingClientRect().height, bands = [...document.querySelectorAll('.paper .table-break-band')], root = document.querySelector('.tiptap-host .tiptap');
+      return Math.round((tall(root.querySelector('table')) - bands.reduce((sum, b) => sum + tall(b), 0)) * root.offsetWidth / root.getBoundingClientRect().width);
+    });
     const html = await vectorHtml(tab);
     const drawn = async (html, read) => {
       const frame = document.createElement('iframe');
@@ -556,17 +566,19 @@ export async function checkVectorSpans({ page: tab, check }) {
       const parts = [...root.querySelectorAll('table')].map((t) => {
         const cells = [...t.querySelectorAll('td')], shaded = cells.filter((c) => c.style.backgroundColor);
         const lined = shaded.every((c) => ['Top', 'Right', 'Bottom', 'Left'].every((side) => parseFloat(frame.contentWindow.getComputedStyle(c)[`border${side}Width`]) > 0));
-        return { whole: cells.reduce((sum, c) => sum + c.colSpan * c.rowSpan, 0) === t.rows.length * t.querySelectorAll('col').length, spans: shaded.length, lined };
+        return { height: t.offsetHeight, whole: cells.reduce((sum, c) => sum + c.colSpan * c.rowSpan, 0) === t.rows.length * t.querySelectorAll('col').length, spans: shaded.length, lined };
       });
+      // How long each page is that a foot ends.
+      const longest = Math.max(...feet.map((f, i) => f.getBoundingClientRect().bottom - (i ? feet[i - 1].getBoundingClientRect().bottom : root.getBoundingClientRect().top)));
       frame.remove();
-      return { printed, parts };
+      return { printed, parts, longest };
     };
     // As one expression: the app's own policy allows no eval in the page.
-    const { printed, parts } = await tab.evaluate(`(${drawn})(${JSON.stringify(html)}, ${read})`);
+    const { printed, parts, longest } = await tab.evaluate(`(${drawn})(${JSON.stringify(html)}, ${read})`);
     const off = list(n, (i) => i + 1).filter((k) => !printed[k]?.some(([page, x]) => page === live[k][0][0] && Math.abs(x - live[k][0][1]) < 7));
-    const count = name.startsWith('two') ? 2 : 1, pages = Math.max(...Object.values(live).map(([[page]]) => page));
-    check(parts.length > 1 && parts.every((t) => t.whole && t.spans === count && t.lined) && !off.length && pages === (name.startsWith('two') ? 2 : 3),
-      `a cell spanning rows goes on over the pages of the vector PDF: ${name} (${JSON.stringify({ pages, parts, off: off.length, first: off.slice(0, 3).map((k) => [k, live[k], printed[k]]) })})`);
+    const spans = name.startsWith('two') ? 2 : 1, long = parts.reduce((sum, t) => sum + t.height, 0), fits = longest < 973 && (!name.startsWith('a row set') || Math.abs(long - paper) < 8), pages = Math.max(...Object.values(live).map(([[page]]) => page));
+    check(parts.length > 1 && parts.every((t) => t.whole && t.spans === spans && t.lined) && parts.length === count && !off.length && pages === count && fits,
+      `a cell spanning rows goes on over the pages of the vector PDF: ${name} (${JSON.stringify({ pages, parts, long, paper, longest, off: off.length, first: off.slice(0, 3).map((k) => [k, live[k], printed[k]]) })})`);
   }
 }
 

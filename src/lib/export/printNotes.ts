@@ -18,8 +18,10 @@ export type Sheet = { size: string; width: number; height: number; first: number
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
-// there, none in one whose text ends before.
-type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot>; between?: boolean };
+// there, none in one whose text ends before. `heights`: its parts' at either side, in a row set higher than a page.
+type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot>; between?: boolean; heights?: [number, number] };
+// A page's end in the editor: what stands there, the one it ends, where the next goes on and what else stands there in a row.
+type PageEnd = { spacer: El; page: number; open: number; beside: El[]; heights?: [number, number] };
 type Item = { copy: El; height: number; page: number };
 
 const SPACER = 'data-page-break-spacer';
@@ -67,19 +69,43 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
 // The rows of an index a page opens with, which their margin moves there (tableOfContents.ts).
 const INDEX_ROW = '.toc-entry[style*="margin-top"]';
 
+// A row set higher than a page, which the editor closes and opens at each page's end in it (pageBreaks.ts).
+const TALL_ROW = 'tr[style*="--row-gap"]';
+function tallParts(live: El, row: El): { top: number; bottom: number }[] {
+  const box = row.getBoundingClientRect(), parts = [{ top: box.top, bottom: box.bottom }];
+  const bands = Array.from(live.closest('.paper')!.querySelectorAll('.table-break-band'), (b) => b.getBoundingClientRect());
+  for (const band of bands.filter((b) => b.top > box.top && b.bottom < box.bottom).sort((a, b) => a.top - b.top)) {
+    parts[parts.length - 1].bottom = band.top;
+    parts.push({ top: band.bottom, bottom: box.bottom });
+  }
+  return parts;
+}
+
 // The spacers the editor's pages end at, each with the page it ends and, in a row, those in its other cells.
 // An index has none: the row its next page opens with stands for it. Beside a cell spanning rows it may be a row.
-function pageSpacers(live: El): { spacer: El; page: number; beside: El[] }[] {
-  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: { spacer: El; page: number; beside: El[] }[] = [];
+// A row set higher than a page stands for its own, which its cells' text need not reach.
+function pageSpacers(live: El): PageEnd[] {
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: PageEnd[] = [];
   let page = 1;
-  for (const spacer of Array.from(live.querySelectorAll<El>(`[${SPACER}], ${INDEX_ROW}`))) {
+  for (const spacer of Array.from(live.querySelectorAll<El>(`[${SPACER}], ${INDEX_ROW}, ${TALL_ROW}`))) {
     if (spacer.closest('.note-section, .textbox-node')) continue;
+    if (spacer.matches(TALL_ROW)) {
+      const parts = tallParts(live, spacer);
+      parts.slice(1).forEach(({ top, bottom }, i) => {
+        const open = (top - base.top) / k, next = grid.pageAt(open + 1), heights: PageEnd['heights'] = [(parts[i].bottom - parts[i].top) / k, (bottom - top) / k];
+        const there = out.find((o) => o.page === next - 1);
+        if (there) [there.heights, there.beside] = [heights, [...there.beside, spacer]];
+        else if (next > page) out.push({ spacer, page, open, beside: [], heights });
+        page = Math.max(page, next);
+      });
+      continue;
+    }
     const box = spacer.getBoundingClientRect(), next = grid.pageAt(((spacer.matches(INDEX_ROW) ? box.top : box.bottom) - base.top) / k + 1);
     if (next <= page) {
       if (spacer.closest('tr') && !spacer.dataset.cellLead) out.find((o) => o.page === next - 1)?.beside.push(spacer);
       continue;
     }
-    out.push({ spacer, page, beside: [] });
+    out.push({ spacer, page, open: (box.bottom - base.top) / k, beside: [] });
     page = next;
   }
   return out;
@@ -253,12 +279,12 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
     return el && !el.closest('thead') ? { before: el } : null;
   };
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live), range = document.createRange();
-  return pageSpacers(live).map(({ spacer, page, beside }) => {
+  return pageSpacers(live).map(({ spacer, page, beside, heights }) => {
     if (spacer.closest('.columns-node')) return null;
-    const all = [spacer, ...beside], between = all.find((s) => s.tagName === 'TR' && !outerCell(s));
-    if (!between && !outerCell(spacer)) return spotOf(spacer);
+    const all = [spacer, ...beside], own = all.filter((s) => s.tagName === 'TR' && !outerCell(s)), between = own.find((s) => s.hasAttribute(SPACER)), tall = heights && own.find((s) => s !== between);
+    if (!between && !tall && !outerCell(spacer)) return spotOf(spacer);
     const cells = new Map<El, Spot>();
-    let row = between ? spotOf(between)?.before : undefined;
+    let row = between ? spotOf(between)?.before : (tall && copyOf(tall)) ?? undefined;
     for (const at of all) {
       const cell = outerCell(at);
       if (!cell) continue;
@@ -278,7 +304,7 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
       const { top, bottom } = range.getBoundingClientRect();
       if (grid.pageAt(((top + bottom) / 2 - base) / k) === page + 1) cells.set(cell, { before: box });
     }
-    return between || cells.size ? { row, cells, between: !!between } : null;
+    return between || cells.size || tall ? { row, cells, between: !!between, heights } : null;
   });
 }
 
@@ -340,14 +366,14 @@ function partSpans({ row, cells }: RowSpot): Spot {
 }
 
 // Parts a row where a page of the editor ends in it, its later part becoming a row of its own.
-function partRow({ row, cells }: RowSpot): Spot {
+function partRow({ row, cells, heights }: RowSpot): Spot {
   const later = row.cloneNode(false) as HTMLTableRowElement, own = Array.from(row.cells).filter((c) => c.rowSpan === 1);
   for (const cell of [...spansInto(row), ...Array.from(row.cells)]) if (!own.includes(cell)) cell.rowSpan++;
   for (const cell of own) {
     const rest = later.appendChild(partCell(cell, cells.get(cell)));
     for (const el of [cell, rest]) el.style.height = '';
   }
-  for (const el of [row, later]) { el.style.height = ''; delete el.dataset.grown; }
+  [row, later].forEach((el, i) => { el.style.height = heights ? `${cut2(heights[i])}px` : ''; delete el.dataset.grown; });
   later.style.breakBefore = '';
   partBox(row, later);
   row.after(later);
@@ -441,13 +467,9 @@ function dropSpaceBelow(before: El, above: Element | null = withHoles(before).pr
 
 // How far below its page's text area a table goes on under a header's frame, which no float clears for rows.
 function rowGaps(live: El): number[] {
-  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live);
+  const { grid } = readVerticalMargins(live);
   const holes = document.documentElement.style.getPropertyValue('--pb-zone-holes') !== '';
-  return pageSpacers(live).map(({ spacer }) => {
-    if (!holes || !spacer.closest('tr')) return 0;
-    const top = (spacer.getBoundingClientRect().bottom - base) / k;
-    return top - grid.contentTopOf(grid.pageAt(top + 1));
-  });
+  return pageSpacers(live).map(({ spacer, open }) => (holes && spacer.closest('tr') ? open - grid.contentTopOf(grid.pageAt(open + 1)) : 0));
 }
 
 // `gap`: the room kept above the rows of a table that goes on.
@@ -669,6 +691,15 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       };
       const stop = stops.find((s) => at(s).start > begin + 1) ?? end, until = at(stop).start;
       const mine = own < 0 ? null : pages[own].spot;
+      // A part of a row set higher than a page fills its page, whatever the engine made of the lines above it.
+      const part = mine && !mine.text ? mine.before.previousElementSibling as El | null : null;
+      if (part?.matches('tr.print-cut') && part.style.height) {
+        const past = at(mine!).end - (begin + clear - roomOf(due(mine!)) - 1);
+        if (past > 0) {
+          for (const el of [part, ...Array.from(part.querySelectorAll<El>(':scope > * > .print-turned'))]) el.style.height = `${cut2(Math.max(0, px(el.style.height) - past))}px`;
+          [pages, reach] = [layPages(), heldTo()];
+        }
+      }
       let spot: Spot | null = mine && at(mine).start < until - 1 && fits(mine, full) ? mine : fits(stop, full) ? stop : null;
       // The editor's own place, unless the page before took part of that page's text already.
       if (!spot) spot = pages.filter((p) => p.from !== null && p.from >= begin - 1 && p.from < begin + height && p.spot && at(p.spot).start < until && fits(p.spot, Math.abs(p.from - begin) <= 1 ? full : bottom)).pop()?.spot ?? null;

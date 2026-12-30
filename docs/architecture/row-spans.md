@@ -77,8 +77,9 @@ part's height in a level cell.
 A height set is a length on paper: such a row (`boxTall`, `rowBox`) goes on over the page's end past its
 cells' text and grows by what it crosses between the pages (`--row-gap`, in the row's `height`), as a
 cell's own spacers lengthen it; LibreOffice puts what follows at the same place. The mask closes and opens
-it at each cut. `checkTallRow` in `tests/dom/columnFill.mjs`. The vector PDF still moves it whole to the
-next page (`rowAbove` parts no row with a height), and a repeated header is not drawn above an empty rest.
+it at each cut. `checkTallRow` in `tests/dom/columnFill.mjs`. The vector PDF parts it at the same places
+(`tallParts`, read from the mask), each part set to the height it has on the page and a page's last one cut
+to the room its lines leave (`checkVectorSpans`). A repeated header is not drawn above an empty rest.
 
 ## What the break draws
 
