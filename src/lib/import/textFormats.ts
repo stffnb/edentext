@@ -131,7 +131,7 @@ function blocks(lines: string[], quote: number): string {
     if (line.includes('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       const align = cells(lines[i + 1]).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : null));
       const row = (src: string, tag: string) => `<tr>${align.map((a, k) =>
-        `<${tag}><p${a ? ` style="text-align: ${a}"` : ''}>${inline(cells(src)[k] ?? '')}</p></${tag}>`).join('')}</tr>`;
+        `<${tag}${tag === 'th' ? ' data-plain' : ''}><p${a ? ` style="text-align: ${a}"` : ''}>${inline(cells(src)[k] ?? '')}</p></${tag}>`).join('')}</tr>`;
       const rows = [row(line, 'th')];
       for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) rows.push(row(lines[i], 'td'));
       out.push(`<table>${rows.join('')}</table>`);

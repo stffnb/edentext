@@ -373,9 +373,28 @@ td {padding-top:1px; color:black; font-size:11.0pt; border:none; white-space:now
       expect(heads(importOdt(await buildOdt(doc)).content), `${name}, ODT`).toEqual(want);
       expect(heads(importDocx(await buildDocx(doc)).content), `${name}, DOCX`).toEqual(want);
     }
-    const rtf = importRtf(new TextEncoder().encode(rtfDocument(parse(cases[0][1]), { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } }, { title: 'x' }))).content;
-    expect(heads(rtf)).toEqual([1]);
+    const rtf = importRtf(new TextEncoder().encode(rtfDocument(parse(cases[1][1]), { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } }, { title: 'x' }))).content;
+    expect(heads(rtf)).toEqual([2]);
     expect(JSON.stringify(rtf), 'a header cell bold only where its text is').not.toContain('"bold"');
+  });
+
+  it('its cells their alignment; header cells bold and centred, where nothing else is stated', () => {
+    const looks = (html: string, format: 'html' | 'markdown' = 'html') => {
+      const out: string[] = [];
+      schema.nodeFromJSON(textFileContent(new TextEncoder().encode(html), format, schema)).descendants((n) => {
+        if (n.isTextblock && n.textContent) out.push([n.textContent, n.attrs.textAlign ?? 'left', ...(n.firstChild!.marks.some((m) => m.type.name === 'bold') ? ['bold'] : [])].join(' '));
+      });
+      return out;
+    };
+    const table = (head: string, tr = '') => `<table><tr${tr}>${head}</tr><tr><td>x</td></tr></table>`;
+    expect(looks(table('<th>a</th><th><p>b</p></th><th style="text-align:left">c</th><th style="font-weight:normal" align="right">d</th><td>e</td>')))
+      .toEqual(['a center bold', 'b center bold', 'c left bold', 'd right', 'e left', 'x left']);
+    expect(looks(table('<th>a</th>', ' style="font-weight:400" align="right"')).slice(0, 1)).toEqual(['a right']);
+    expect(looks(`<style>table th, td { text-align: left }</style>${table('<th>a</th>')}`).slice(0, 1)).toEqual(['a left bold']);
+    // What a spreadsheet and a web page state on cells and rows, not over a paragraph's own.
+    expect(looks('<table style="text-align:center"><tr><td align=right>1</td><td><div>2</div></td><td><p style="text-align:left">3</p><p>4</p></td></tr><tr style="text-align:right"><td>5</td></tr></table>'))
+      .toEqual(['1 right', '2 center', '3 left', '4 center', '5 right']);
+    expect(looks('|a|b|c|\n|---|:-:|--:|\n|1|2|3|\n', 'markdown')).toEqual(['a left', 'b center', 'c right', '1 left', '2 center', '3 right']);
   });
 
   it('a paragraph its line spacing, a block its own colour', () => {

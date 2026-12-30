@@ -131,7 +131,48 @@ export function tableHeads(table: HTMLTableElement, grid = gridOf(table)): boole
   return true;
 }
 
-/** Each table's header rows, lines and widths as it states them; cells going into a table
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, pre, div, ul, ol, table, blockquote, hr';
+const alignOf = (el: HTMLElement): string => el.style.textAlign || (el.getAttribute('align') ?? '').toLowerCase();
+
+/** A cell's alignment goes to the text in it: its own, its row's or its table's. A `<th>` is
+ *  bold and centred as browsers and word processors show it, where neither the cell, those
+ *  around it nor the page's rules for `th` say another. True = any. */
+function cellLooks(table: HTMLTableElement, grid: HTMLTableCellElement[][]): boolean {
+  const css = Array.from(table.ownerDocument.querySelectorAll('style'), (s) => s.textContent ?? '').join('\n');
+  const rules = Array.from(css.matchAll(/([^{}]*)\{([^{}]*)\}/g)).filter(([, names]) => /(^|[\s,>])th\b/i.test(names)).map(([, , body]) => body).join(';');
+  let changed = false;
+  for (const cell of new Set(grid.flat())) {
+    const head = cell.tagName === 'TH' && !cell.hasAttribute('data-plain'), row = cell.parentElement as HTMLElement;
+    const bold = head && !cell.style.fontWeight && !row.style.fontWeight && !/\bfont(-weight)?\s*:/i.test(rules);
+    if (head && /^(normal|400)$/.test(cell.style.fontWeight)) cell.style.fontWeight = ''; // The text's own default.
+    const stated = [cell, row, row.parentElement as HTMLElement, table].map(alignOf).find(Boolean) ?? (head && !/\btext-align\s*:/i.test(rules) ? 'center' : '');
+    const align = stated === 'end' ? 'right' : /(center|right|justify)$/.exec(stated)?.[0];
+    if (!align && !bold) continue;
+    const inCell = (el: Element) => el.closest('td, th') === cell;
+    // Text straight in the cell or a box of it gets a paragraph to carry both.
+    for (const box of [cell, ...Array.from(cell.querySelectorAll<HTMLElement>('div, li')).filter(inCell)]) {
+      if (!box.textContent?.trim() || Array.from(box.children).some((c) => c.matches(BLOCKS))) continue;
+      const p = table.ownerDocument.createElement('p');
+      p.append(...Array.from(box.childNodes));
+      box.append(p);
+    }
+    for (const block of Array.from(cell.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6')).filter(inCell)) {
+      if (bold && block.textContent?.trim()) {
+        const strong = table.ownerDocument.createElement('strong');
+        strong.append(...Array.from(block.childNodes));
+        block.append(strong);
+        changed = true;
+      }
+      if (!align) continue;
+      let own = '';
+      for (let el: HTMLElement | null = block; el && el !== cell && !own; el = el.parentElement) own = alignOf(el);
+      if (!own) { block.style.textAlign = align; changed = true; }
+    }
+  }
+  return changed;
+}
+
+/** Each table's header rows and cells, lines and widths as it states them; cells going into a table
  *  (`inTable`) keep that one's lines. True = any. */
 export function pastedTables(doc: Document, room?: () => number, inTable = false): boolean {
   let changed = false;
@@ -140,6 +181,7 @@ export function pastedTables(doc: Document, room?: () => number, inTable = false
     if (!grid.length) continue;
     const nested = !!table.parentElement?.closest('table');
     changed = tableHeads(table, grid) || changed;
+    changed = cellLooks(table, grid) || changed;
     changed = (!inTable && tableLines(table, grid)) || changed;
     changed = tableWidths(table, grid, nested ? undefined : room?.()) || changed;
   }
