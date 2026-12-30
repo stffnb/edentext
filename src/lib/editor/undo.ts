@@ -48,3 +48,9 @@ export function setUndoBackend(b: UndoBackend): void { active = b; }
 
 export const isUndoRedo = (tr: Transaction): boolean => active.isUndoRedo(tr);
 export const closeGroup = (tr: Transaction): void => active.closeGroup(tr);
+
+/** Meta of an edit in several transactions that is one undo step. */
+export const ONE_STEP = 'oneStep';
+/** Puts transactions with the same `id` into one undo step: both histories keep what a
+ *  composition did together. */
+export const inStep = (tr: Transaction, id: number): Transaction => tr.setMeta('composition', id).setMeta(ONE_STEP, true);

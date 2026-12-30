@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { describe, it, expect } from 'vitest';
-import { orderedTypeDef, orderedTypesFor, orderedTypeFromFormat, DEFAULT_ORDERED_TYPE, defaultOrderedType, orderedTypeAttr, effectiveOrderedDef, formatOrdinal, cycleSlotOf, childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE } from '../../src/lib/utils/orderedListTypes';
+import { orderedTypeDef, orderedMenuRows, orderedTypesFor, orderedTypeFromFormat, shownNumbering, DEFAULT_ORDERED_TYPE, defaultOrderedType, orderedTypeAttr, effectiveOrderedDef, formatOrdinal, cycleSlotOf, childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE, type OrderedListType } from '../../src/lib/utils/orderedListTypes';
 
 describe('orderedTypeDef', () => {
   it('returns the matching definition for a known key', () => {
@@ -86,6 +86,30 @@ describe('cycle re-anchoring (nested default advances past its parent)', () => {
     expect(defaultOrderedTypeAt(twoDeep)).toBe('decimal-paren');
     // A bullet parent doesn't re-anchor; it still advances the depth, keeping the suffix.
     expect(childCycle({ slot: 1, suffix: ')' }, null, false)).toEqual({ slot: 2, suffix: ')' });
+  });
+});
+
+describe('the numbering menus', () => {
+  const rows = (...shown: Parameters<typeof shownNumbering> | []) =>
+    orderedMenuRows({ cjk: false, cyrillic: false }, shown.length ? shownNumbering(...shown) : null);
+
+  it('offer digits and small letters in brackets too', () => {
+    const labels = rows().map((r) => `${r.preview} ${r.label}`);
+    expect(labels).toEqual(expect.arrayContaining(['1) 1), 2), 3)', '(1) (1), (2), (3)', '(a) (a), (b), (c)']));
+    expect(labels).not.toContain('(i) (i), (ii), (iii)');
+    expect(rows().some((r) => r.active)).toBe(false);
+  });
+
+  it.each<[string, OrderedListType, Record<string, unknown>, string]>([
+    ['a plain type', 'decimal-paren', {}, '1)'],
+    ['a type in brackets', 'decimal-paren', { numPrefix: '(' }, '(1)'],
+    ['a text of the list\'s own that is brackets', 'lower-alpha', { numPrefix: '(', numSuffix: ')' }, '(a)'],
+    ['letters doubled past z', 'lower-alpha-sync-paren', { numPrefix: '(' }, '(aa)'],
+    ['a type the menu has without brackets', 'lower-roman-paren', { numPrefix: '(' }, '(i)'],
+    ['another text around the number', 'decimal', { numPrefix: '§ ' }, '1.'],
+    ['a chain', 'multilevel', { numPrefix: '(' }, '1.1.'],
+  ])('mark one row for %s', (_name, key, attrs, want) => {
+    expect(rows(key, attrs).filter((r) => r.active).map((r) => r.preview)).toEqual([want]);
   });
 });
 

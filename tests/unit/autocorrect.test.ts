@@ -11,6 +11,8 @@ import { DEFAULT_AUTOCORRECT, type AutoCorrectOptions } from '../../src/lib/stor
 import { setAutoCorrect } from '../../src/lib/storage/autoCorrect.svelte';
 import { setOverwrite, toggleOverwrite } from '../../src/lib/editor/overwrite.svelte';
 import { extensions } from '../../src/lib/editor/extensions';
+import { plainText } from '../../src/lib/export/textExport';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 
 // `before` is the block text up to and including the character just typed; the fix is
 // applied to it, so a case reads as "type this, get that".
@@ -234,6 +236,55 @@ describe('typed lists and emphasis', () => {
     expect(bullets.state.doc.firstChild!.type.name).toBe('bulletList');
     expect(bullets.state.doc.firstChild!.childCount).toBe(3);
     bullets.destroy();
+  });
+
+  // Each case is typed as whole paragraphs, Enter after each; the labels are what the page shows.
+  const typedAs = (lines: string[], html = '<p></p>') => {
+    const ed = make(html);
+    for (const line of lines) {
+      type(ed, line);
+      ed.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+    }
+    return ed;
+  };
+  const shown = (ed: Editor) => plainText(ed.state.doc.content, builtinStyleSheet()).split('\n').map((l) => l.replace('\t', ' ')).filter((l) => / \S/.test(l)).join('|');
+  const LEAVE = ''; // Enter in the empty item ends the list
+
+  it.each<[string, string[], string]>([
+    ['1.', ['1. Ab', 'Cd'], '1. Ab|2. Cd'],
+    ['1)', ['1) Ab', 'Cd'], '1) Ab|2) Cd'],
+    ['(1)', ['(1) Ab', 'Cd'], '(1) Ab|(2) Cd'],
+    ['a)', ['a) Ab', 'Cd'], 'a) Ab|b) Cd'],
+    ['(a)', ['(a) Ab', 'Cd'], '(a) Ab|(b) Cd'],
+    ['a full stop at any number', ['7. Ab', 'Cd'], '7. Ab|8. Cd'],
+    ['a bracket at any number', ['3) Ab', 'Cd'], '3) Ab|4) Cd'],
+    ['a year in brackets', ['(2024) Ab'], '(2024) Ab'],
+    ['a pair of brackets past 1', ['(3) Ab', 'Cd'], '(3) Ab'],
+    ['a letter past a', ['(i) Ab', 'b) Cd'], '(i) Ab|b) Cd'],
+    ['a letter with a full stop', ['a. Ab'], 'A. Ab'],
+    ['brackets that do not pair', ['(1. Ab', '(a Cd'], '(1. Ab|(a Cd'],
+    ['the next number after a list', ['(1) Ab', 'Cd', LEAVE, '(3) Ef', 'Gh'], '(1) Ab|(2) Cd|(3) Ef|(4) Gh'],
+    ['the next letter after a list', ['a) Ab', LEAVE, 'b) Cd'], 'a) Ab|b) Cd'],
+    ['a number after a list that is not the next', ['(1) Ab', LEAVE, '(3) Cd'], '(1) Ab|(3) Cd'],
+    ['a list with another label', ['(1) Ab', LEAVE, '2) Cd'], '(1) Ab|2) Cd'],
+    ['a full stop after a letter list', ['a) Ab', LEAVE, '2. Cd'], 'a) Ab|2. Cd'],
+    ['the first number again', ['(1) Ab', LEAVE, '(1) Cd'], '(1) Ab|(1) Cd'],
+  ])('makes a list with the label typed: %s', (_name, lines, want) => {
+    const ed = typedAs(lines);
+    expect(shown(ed)).toBe(want);
+    ed.destroy();
+  });
+
+  it('gives the typed marker back with one undo, whatever its form', () => {
+    for (const marker of ['1.', '1)', '(1)', 'a)', '(a)', '-']) {
+      const ed = typedAs([`${marker} Ab`]);
+      expect(ed.state.doc.firstChild!.type.name).toMatch(/List$/);
+      ed.commands.undo();
+      expect(shape(ed)).toEqual([`paragraph:${marker} Ab`]);
+      ed.commands.redo();
+      expect(ed.state.doc.firstChild!.childCount).toBe(2);
+      ed.destroy();
+    }
   });
 
   it('overwrites the text after the caret in overwrite mode, never past its paragraph', () => {

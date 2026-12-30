@@ -2,11 +2,14 @@
 
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
 import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
-import { closeHistory } from '@tiptap/pm/history';
-import { TextSelection } from '@tiptap/pm/state';
+import { TextSelection, type EditorState } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 import { recordChanges } from '../../storage/trackChanges.svelte';
+import { effectiveListLevel } from '../../styles/listStyles';
+import { formatOrdinal, numAffixes, orderedTypeDef, type OrderedListType } from '../../utils/orderedListTypes';
+import { closeGroup, inStep } from '../undo';
+import { isLabelless, listNumberAt, listStyleSheet } from './listStyle';
 import { HORIZONTAL_LINE } from './paragraphBox';
 
 // The two AutoCorrect options TipTap's own input rules would otherwise apply unasked:
@@ -26,14 +29,39 @@ export function emphasisRules(kind: 'bold' | 'italic', type: MarkType): InputRul
   });
 }
 
-// A typed list marker at a paragraph's start (`1.`, `1)`, `-`, `*`, `+`, `•`) and text after it.
-const LIST_MARKER = /^(?:(\d{1,4})[.)]|([-*+•]))[ \t]+(?=\S)/;
+// A typed list marker at a paragraph's start (`1.`, `1)`, `(1)`, `a)`, `(a)`, `-`, `*`, `+`, `•`)
+// and text after it.
+const LIST_MARKER = /^(?:(\d{1,4})\.|(\(?)(?:(\d{1,4})|([a-z]{1,2}))\)|[-*+•])[ \t]+(?=\S)/;
 const NO_LIST_IN = new Set(['listItem', 'note', 'textBox']);
+
+type TypedNumber = { type: OrderedListType; prefix: string; format: '1' | 'a'; value: number };
+
+function typedNumber(m: RegExpExecArray): TypedNumber | null {
+  const [, plain, prefix, digits, letters] = m;
+  if (plain != null) return { type: 'decimal', prefix: '', format: '1', value: Number(plain) };
+  if (digits != null) return { type: 'decimal-paren', prefix, format: '1', value: Number(digits) };
+  if (letters == null) return null;
+  return { type: 'lower-alpha-paren', prefix, format: 'a', value: [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 96, 0) };
+}
+
+// Whether the list ending at `end` shows this label around the number before this one.
+function goesOn(state: EditorState, list: PMNode, end: number, typed: TypedNumber): boolean {
+  const sheet = listStyleSheet(state);
+  const level = effectiveListLevel(list.attrs, true, sheet.list[list.attrs.listStyleName as string], 1);
+  const def = orderedTypeDef(level.chainTop ?? level.listStyleType);
+  const label = numAffixes(level, def);
+  if (level.kind !== 'number' || def.numFormat.replace('aa', 'a') !== typed.format) return false;
+  if (label.prefix.trim() !== typed.prefix || label.suffix.trim() !== orderedTypeDef(typed.type).numSuffix) return false;
+  let last = -1;
+  list.forEach((item, offset) => { if (!isLabelless(item)) last = end - list.nodeSize + 1 + offset + 1; });
+  return last >= 0 && listNumberAt(state.doc, last, sheet)?.shown === formatOrdinal(typed.value - 1, typed.format);
+}
 
 /**
  * Enter in a paragraph opened by a list marker makes it the first item of a list, as
  * LibreOffice applies numbering: only once the paragraph is done, so "1. Januar" stays a
- * date until Enter. A list just before it of the same kind (and the next number) goes on.
+ * date until Enter. A list just before it with the same label and the number before goes on;
+ * else a letter or a pair of brackets starts one at 1 or a alone, so "(2024) …" and "(i) …" stay text.
  */
 export function autoListOnEnter(editor: Editor): boolean {
   const { state } = editor;
@@ -48,19 +76,28 @@ export function autoListOnEnter(editor: Editor): boolean {
   // While recording, only a marker typed as new text: a list stands outside the review,
   // so rejecting would leave one round text that was there (as the input rules do).
   if (recordChanges() && !allInserted(state.doc, $from.start(), $from.start() + m[0].length)) return false;
-  const ordered = m[1] != null;
-  const start = ordered ? Number(m[1]) : 1;
-  const listType = state.schema.nodes[ordered ? 'orderedList' : 'bulletList'];
+  const typed = typedNumber(m);
+  const listType = state.schema.nodes[typed ? 'orderedList' : 'bulletList'];
   if (!listType) return false;
+  const before = state.doc.resolve($from.before()).nodeBefore;
+  const joins = before?.type === listType && (!typed || goesOn(state, before, $from.before(), typed));
+  if (typed && !joins && (typed.prefix || typed.format === 'a') && typed.value !== 1) return false;
+  const attrs = typed && {
+    ...(typed.value !== 1 && { start: typed.value }),
+    ...(typed.type !== 'decimal' && { listStyleType: typed.type }),
+    ...(typed.prefix && { numPrefix: typed.prefix }),
+  };
   const tr = state.tr.delete($from.start(), $from.start() + m[0].length);
-  const range = tr.doc.resolve(tr.mapping.map($from.start())).blockRange();
-  const wrapping = range && findWrapping(range, listType, ordered && start !== 1 ? { start } : null);
+  const range = tr.doc.resolve($from.start()).blockRange();
+  const wrapping = range && findWrapping(range, listType, attrs);
   if (!range || !wrapping) return false;
   tr.wrap(range, wrapping);
-  const before = tr.doc.resolve(range.start).nodeBefore;
-  if (before?.type === listType && (!ordered || Number(before.attrs.start ?? 1) + before.childCount === start)) tr.join(range.start);
-  editor.view.dispatch(tr);
-  editor.commands.splitListItem('listItem');
+  if (joins) tr.join(range.start);
+  // Two transactions, so that recording marks the new paragraph alone; one undo gives the
+  // typed marker back.
+  closeGroup(tr);
+  editor.view.dispatch(inStep(tr, tr.time));
+  editor.chain().command((props) => { inStep(props.tr, tr.time); return true; }).splitListItem('listItem').run();
   return true;
 }
 
@@ -78,7 +115,8 @@ function ruleLineOnEnter(editor: Editor): boolean {
   const borderBottom = typed[1] === '---' ? HORIZONTAL_LINE : '1.5pt solid #000000';
   return editor.chain().command(({ tr }) => {
     // One undo gives the typed characters back.
-    closeHistory(tr).delete($from.start(), $from.end()).setNodeMarkup($from.before(), undefined, { ...para.attrs, borderBottom });
+    closeGroup(tr);
+    tr.delete($from.start(), $from.end()).setNodeMarkup($from.before(), undefined, { ...para.attrs, borderBottom });
     return true;
   }).splitBlock().run();
 }

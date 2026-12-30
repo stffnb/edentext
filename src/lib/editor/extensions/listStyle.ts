@@ -520,7 +520,7 @@ export function keepingListBelow(props: CommandProps, toggle: () => boolean): bo
 }
 
 /** The sheet the list decorations of this state resolve against. */
-const sheetOf = (state: EditorState): StyleSheet =>
+export const listStyleSheet = (state: EditorState): StyleSheet =>
   (listStyleKey.get(state)?.spec as { sheet?: () => StyleSheet } | undefined)?.sheet?.() ?? EMPTY_SHEET;
 
 // A command's state shows what its transaction did so far once the transaction is read off it.
@@ -535,7 +535,7 @@ export function listLevelAt(state: EditorState): { node: ProseMirrorNode; pos: n
   while (top > 0 && at[top - 1] === at[top] - 2) top--;
   if (top < 0) return null;
   const node = $from.node(at.at(-1)!);
-  const style = sheetOf(state).list[$from.node(at[top]).attrs.listStyleName as string] ?? null;
+  const style = listStyleSheet(state).list[$from.node(at[top]).attrs.listStyleName as string] ?? null;
   const depth = at.length - top;
   return { node, pos: $from.before(at.at(-1)!), depth, style, shows: effectiveListLevel(node.attrs, node.type.name === 'orderedList', style, depth).kind };
 }

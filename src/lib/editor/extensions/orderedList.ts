@@ -4,7 +4,7 @@ import OrderedListBase from '@tiptap/extension-ordered-list';
 import { mergeAttributes } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
-import { childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { bareAffixes, childCycle, defaultOrderedTypeAt, NO_NUMBER, orderedTypeAttrAt, orderedTypeDef, ROOT_ORDERED_CYCLE, shownNumbering, type OrderedCycle, type OrderedListType, type ShownNumbering } from '../../utils/orderedListTypes';
 import { decimalOutline, DEFAULT_OUTLINE_LEVEL, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLevelAt, withOutlineList, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { inNote } from './notes';
 import { cssString, leaveListStyle, listStyleNameAt, matchShownKind, toggleShown } from './listStyle';
@@ -13,8 +13,9 @@ import { levelTabsOf } from '../../utils/docxLevel';
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     customOrderedList: {
-      /** Set the numbering style of the ordered list at the cursor (multilevel targets the outermost list). */
-      setOrderedListType: (key: OrderedListType) => ReturnType;
+      /** Set the numbering style of the ordered list at the cursor (multilevel targets the outermost
+       *  list), with `prefix` before the number ("(1)"). */
+      setOrderedListType: (key: OrderedListType, prefix?: string | null) => ReturnType;
     };
   }
 }
@@ -66,6 +67,12 @@ export function effectiveOrderedTypeAt(state: EditorState): OrderedListType | nu
     if (t && t !== NO_NUMBER) break; // a nearer explicit style cuts the chain
   }
   return defaultOrderedTypeAt(baseCycleAt($from, ctx.innermost));
+}
+
+/** What the numbering menus mark as the one in use. */
+export function shownNumberingAt(state: EditorState): ShownNumbering | null {
+  const key = effectiveOrderedTypeAt(state), ctx = orderedContext(state);
+  return key && ctx && shownNumbering(key, state.selection.$from.node(ctx.innermost).attrs);
 }
 
 // The chapter numbering the list commands switch on a heading, the sheet's (extensions.ts).
@@ -124,11 +131,11 @@ function toggleChapterNumbers(state: EditorState, tr: Transaction, numbering: He
 }
 
 // A numbering format picked on a heading numbers every level with it; multilevel is 1 / 1.1.
-function outlineFor(key: OrderedListType): OutlineNumbering {
+function outlineFor(key: OrderedListType, prefix: string | null): OutlineNumbering {
   if (key === 'multilevel') return decimalOutline();
   const def = orderedTypeDef(key);
   return Array.from({ length: MAX_OUTLINE_LEVELS }, () => ({
-    format: def.numFormat || 'none', prefix: '', suffix: `${def.numSuffix} `, displayLevels: 1, start: 1,
+    format: def.numFormat || 'none', prefix: prefix ?? '', suffix: `${def.numSuffix} `, displayLevels: 1, start: 1,
   }));
 }
 
@@ -145,15 +152,17 @@ const affixAttr = (name: string, data: string, prop: string) => ({
 });
 
 // What picking `key` makes of a chain's top list with levels below it, null where it is none.
-function chainTopPick(list: PMNode, key: OrderedListType): Record<string, unknown> | null {
-  const { listStyleType, chainTop, chainFormat, numSuffix } = list.attrs;
-  if (listStyleType !== 'multilevel' || key === 'multilevel' || key === (chainTop ?? 'decimal') || chainTop === NO_NUMBER) return null;
+function chainTopPick(list: PMNode, key: OrderedListType, prefix: string | null): Record<string, unknown> | null {
+  const { listStyleType, chainTop, chainFormat } = list.attrs;
+  const bare = !!prefix || bareAffixes(list.attrs), numSuffix = bare ? null : list.attrs.numSuffix;
+  if (listStyleType !== 'multilevel' || key === 'multilevel' || (key === (chainTop ?? 'decimal') && !!prefix === (list.attrs.numPrefix?.trim() === '(')) || chainTop === NO_NUMBER) return null;
   let below = false;
   list.descendants((n) => { below ||= n.type.name === 'orderedList' && !n.attrs.listStyleType; return !below; });
   if (!below) return null;
-  if (orderedTypeDef(key).numFormat === '1') return { chainTop: null, chainFormat: null, numSuffix: numSuffix ?? (key === 'decimal' ? null : orderedTypeDef(key).numSuffix) };
+  const affix = bare ? { numPrefix: prefix, numSuffix: null } : {};
+  if (orderedTypeDef(key).numFormat === '1') return { ...affix, chainTop: null, chainFormat: null, numSuffix: numSuffix ?? (key === 'decimal' ? null : orderedTypeDef(key).numSuffix) };
   // Labels asking for digits whatever this level counts in go on doing so.
-  return { chainTop: key, chainFormat: chainTop && !chainFormat ? null : key };
+  return { ...affix, chainTop: key, chainFormat: chainTop && !chainFormat ? null : key };
 }
 
 // OrderedList with a `listStyleType` attr (an ORDERED_LIST_TYPES key; null = the
@@ -246,12 +255,12 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
       // ancestor lists too). 'multilevel' is list-wide: it goes on the outermost
       // ordered list and clears explicit styles below so the whole chain renders.
       setOrderedListType:
-        (key) =>
+        (key, prefix = null) =>
         ({ state, tr, dispatch }) => {
           if (numbering && inChapterHeading(state)) {
             if (dispatch) {
               setNumbered(tr, chapterHeadings(state.doc, state.selection.from, state.selection.to), true, numbering);
-              numbering.set(withOutlineList(numbering.get(), outlineFor(key), numberingLevel(tr.doc.nodeAt(state.selection.$from.before())?.attrs)));
+              numbering.set(withOutlineList(numbering.get(), outlineFor(key, prefix), numberingLevel(tr.doc.nodeAt(state.selection.$from.before())?.attrs)));
             }
             return true;
           }
@@ -274,13 +283,13 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
           const fixed = node.attrs.listStyleType === NO_NUMBER || node.attrs.chainTop === NO_NUMBER;
           // Another format for the top of a chain ("1", "1.1") changes that level alone, its
           // number in the labels below too; the format it shows already leaves the chain.
-          const top = chainTopPick(node, key);
+          const top = chainTopPick(node, key, prefix);
           if (top) {
             if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...top, docxLevel: levelTabsOf(node.attrs.docxLevel) });
             return true;
           }
           if (dispatch) {
-            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: levelTabsOf(node.attrs.docxLevel), ...(key === 'multilevel' || fixed ? { numPrefix: null, numSuffix: null } : {}) });
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, listStyleType: value, chainTop: null, chainFormat: key !== 'multilevel' && node.attrs.chainFormat ? key : null, numChain: null, docxLevel: levelTabsOf(node.attrs.docxLevel), ...(key === 'multilevel' || fixed || prefix || bareAffixes(node.attrs) ? { numPrefix: prefix, numSuffix: null } : {}) });
             if (key === 'multilevel') {
               node.descendants((child, offset) => {
                 if (child.type.name === 'orderedList' && (child.attrs.listStyleType || child.attrs.numPrefix != null || child.attrs.numSuffix != null || child.attrs.numChain || child.attrs.chainFormat || child.attrs.docxLevel)) {

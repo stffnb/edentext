@@ -7,11 +7,11 @@
   import AlignButton from './AlignButton.svelte';
   import Icon from './ribbon/Icon.svelte';
   import { checklistActive } from '../editor/extensions/checklist';
-  import { orderedTypesFor, type OrderedListType } from '../utils/orderedListTypes';
+  import { orderedMenuRows, type OrderedMenuRow, type ShownNumbering } from '../utils/orderedListTypes';
   import { BULLET_TYPES } from '../utils/bulletListTypes';
   import CharGrid from './CharGrid.svelte';
   import { pickPictureBullet } from './pickPictureBullet';
-  import { chapterNumbered, effectiveOrderedTypeAt, inChapterHeading } from '../editor/extensions/orderedList';
+  import { chapterNumbered, inChapterHeading, shownNumberingAt } from '../editor/extensions/orderedList';
   import { listShows, listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
   import { sampleDir } from '../utils/orderedListTypes';
@@ -119,9 +119,9 @@
 
   // Effective numbering at the cursor's list level — explicit attr, inherited
   // multilevel chain, or the depth default (null when not in an ordered list).
-  let currentOrderedType = $derived.by<OrderedListType | null>(() => {
+  let currentOrderedType = $derived.by<ShownNumbering | null>(() => {
     if (tick < 0 || !editor || !editor.isActive('orderedList')) return null;
-    return effectiveOrderedTypeAt(editor.state);
+    return shownNumberingAt(editor.state);
   });
 
   let olMenuOpen = $derived(isMenuOpen('numbering'));
@@ -190,12 +190,12 @@
   }
 
   // Apply a numbering style; creates the list first if the selection isn't in one.
-  function applyOrderedType(key: OrderedListType) {
+  function applyOrderedType(row: OrderedMenuRow) {
     if (!editor) return;
     closeMenu();
     const chain = editor.chain().focus();
     if (!listShows(editor.state, 'number') && !inChapterHeading(editor.state)) chain.toggleOrderedList();
-    chain.setOrderedListType(key).run();
+    chain.setOrderedListType(row.key, row.prefix).run();
   }
 
   // Font colour lives on the textStyle mark, highlight on its own mark.
@@ -525,14 +525,14 @@
         {#if olMenuOpen}
           <div class="ol-dropdown" role="menu">
             <div class="ol-section-label">{t().toolbar.numbering}</div>
-            {#each orderedTypesFor(scripts, currentOrderedType) as o}
+            {#each orderedMenuRows(scripts, currentOrderedType) as o}
               <button
                 class="ol-option"
-                class:active={currentOrderedType === o.key}
-                onclick={() => applyOrderedType(o.key)}
+                class:active={o.active}
+                onclick={() => applyOrderedType(o)}
                 title={o.label}
                 role="menuitemradio"
-                aria-checked={currentOrderedType === o.key}
+                aria-checked={o.active}
               >
                 <span class="ol-option-preview" dir={sampleDir(o)}>{o.preview}</span>
                 <span class="ol-option-label" dir={sampleDir(o)}>{o.label}</span>

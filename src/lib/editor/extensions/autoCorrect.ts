@@ -5,6 +5,7 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import type { Mark, ResolvedPos } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
+import { ONE_STEP } from '../undo';
 import { RECORDING, typedText } from './trackChanges';
 import { changedRanges } from '../changedRanges';
 import { autoCorrect, autoCorrectEntries, autoCorrectLists } from '../../storage/autoCorrect.svelte';
@@ -287,7 +288,7 @@ export const AutoCorrect = Extension.create({
               const from = tr.mapping.map(composed.from, 1), to = tr.mapping.map(composed.to, -1);
               composed = from < to ? { from, to } : null;
             }
-            if (tr.getMeta('composition') == null || tr.getMeta(RECORDING)) continue;
+            if (tr.getMeta('composition') == null || tr.getMeta(ONE_STEP) || tr.getMeta(RECORDING)) continue;
             for (const { from, to } of changedRanges(tr)) composed = composed ? { from: Math.min(composed.from, from), to: Math.max(composed.to, to) } : { from, to };
           }
           return null;

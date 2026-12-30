@@ -28,8 +28,8 @@
   import { BULLET_TYPES } from '../../../utils/bulletListTypes';
   import CharGrid from '../../CharGrid.svelte';
   import { pickPictureBullet } from '../../pickPictureBullet';
-  import { orderedTypesFor, sampleDir, type OrderedListType } from '../../../utils/orderedListTypes';
-  import { chapterNumbered, effectiveOrderedTypeAt, inChapterHeading } from '../../../editor/extensions/orderedList';
+  import { orderedMenuRows, sampleDir, type OrderedMenuRow, type ShownNumbering } from '../../../utils/orderedListTypes';
+  import { chapterNumbered, inChapterHeading, shownNumberingAt } from '../../../editor/extensions/orderedList';
   import { listShows, listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
@@ -146,9 +146,9 @@
     return (editor.getAttributes('bulletList').bulletChar ?? null) as string | null;
   });
 
-  let currentOrderedType = $derived.by<OrderedListType | null>(() => {
+  let currentOrderedType = $derived.by<ShownNumbering | null>(() => {
     if (tick < 0 || !editor || !editor.isActive('orderedList')) return null;
-    return effectiveOrderedTypeAt(editor.state);
+    return shownNumberingAt(editor.state);
   });
 
   // Both markers create the list first when the selection isn't in one.
@@ -161,12 +161,12 @@
     chain.setBulletChar(char).run();
   }
 
-  function applyOrderedType(key: OrderedListType) {
+  function applyOrderedType(row: OrderedMenuRow) {
     closeMenu();
     if (!editor) return;
     const chain = editor.chain().focus();
     if (!listShows(editor.state, 'number') && !inChapterHeading(editor.state)) chain.toggleOrderedList();
-    chain.setOrderedListType(key).run();
+    chain.setOrderedListType(row.key, row.prefix).run();
   }
 
   function bulletName(char: string): string {
@@ -372,8 +372,8 @@
         {#if isMenuOpen('numbering')}
           <div class="ribbon-menu" use:anchored role="menu">
             <div class="rb-menu-label">{t().toolbar.numbering}</div>
-            {#each orderedTypesFor(scripts, currentOrderedType) as o}
-              <button class:selected={currentOrderedType === o.key} onclick={() => applyOrderedType(o.key)}>
+            {#each orderedMenuRows(scripts, currentOrderedType) as o}
+              <button class:selected={o.active} onclick={() => applyOrderedType(o)}>
                 <span class="marker" dir={sampleDir(o)}>{o.preview}</span><span dir={sampleDir(o)}>{o.label}</span>
               </button>
             {/each}

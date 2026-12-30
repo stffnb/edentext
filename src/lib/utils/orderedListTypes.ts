@@ -541,3 +541,32 @@ export function orderedTypesFor(show: { cjk: boolean; cyrillic: boolean; arabic?
   const twin = !rare && current?.includes('alpha-sync') ? current.replace('-sync', '') : null;
   return ORDERED_LIST_TYPES.filter(t => t.key === current || (t.key !== twin && (!t.script || show[t.script]) && (rare || !t.rare)));
 }
+
+/** A row of the numbering menus: a type, `prefix` where its number stands in brackets ("(1)"). */
+export type OrderedMenuRow = OrderedTypeDef & { prefix?: '(' };
+export type ShownNumbering = { key: OrderedListType; bracketed: boolean };
+const BRACKETED = new Set<OrderedListType>(['decimal-paren', 'lower-alpha-paren']);
+
+/** The menus' rows with the one the list shows marked: digits and small letters also in
+ *  brackets, as the list's own type always where it stands in them. */
+export function orderedMenuRows(show: Parameters<typeof orderedTypesFor>[0], shown: ShownNumbering | null): (OrderedMenuRow & { active: boolean })[] {
+  return orderedTypesFor(show, shown?.key).flatMap((t) => {
+    const own = t.key === shown?.key, row = { ...t, active: own && !shown!.bracketed };
+    if (!BRACKETED.has(t.key) && !(own && shown!.bracketed)) return [row];
+    return [row, { ...t, prefix: '(' as const, preview: `(${t.preview}`, label: t.label.replace(/[^\s,…]+\)/g, '($&'), active: own && shown!.bracketed }];
+  });
+}
+
+/** The type and brackets a label reads as, a text of the list's own around the number
+ *  included: "(#)" set on plain digits is the "(1)" of the menus. */
+export function shownNumbering(key: OrderedListType, attrs: Record<string, unknown>): ShownNumbering {
+  const def = orderedTypeDef(key), { prefix, suffix } = numAffixes(attrs, def);
+  if (def.multilevel || (prefix.trim() && prefix.trim() !== '(')) return { key, bracketed: false };
+  const type = ORDERED_LIST_TYPES.find((t) => !t.multilevel && t.numFormat === def.numFormat && t.numSuffix === suffix.trim()) ?? def;
+  return { key: type.key, bracketed: !!prefix.trim() && type.numSuffix === ')' };
+}
+
+/** Whether a list's own label text is only a type's brackets or stop, which picking a type
+ *  replaces; other text ("§ ", "Step ") stays around the new number. */
+export const bareAffixes = (attrs: Record<string, unknown>): boolean =>
+  ['', '('].includes(String(attrs.numPrefix ?? '').trim()) && ['.', ')'].includes(String(attrs.numSuffix ?? ')').trim());

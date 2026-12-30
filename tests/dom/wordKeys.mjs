@@ -43,6 +43,33 @@ export async function wordKeys(browser, port, check, pageErrors) {
   await fresh();
   await keys('1. A - b', '>Enter', 'c - d', '>Enter');
   await same('list', 'A – b / C – d / ');
+  // The page draws the label typed, and the numbering menu marks and changes it.
+  const drawn = () => page.evaluate((s) => [...document.querySelectorAll(`${s} ol > li > p`)].map((p) => {
+    const style = getComputedStyle(p, '::before');
+    return style.content + (p.closest('ol').dataset.listStyle ?? '');
+  }).join(), BODY);
+  const labels = {};
+  for (const m of ['1)', '(1)', 'a)', '(a)']) {
+    await fresh();
+    await keys(`${m} First`, '>Enter', 'second', '>Enter', 'third', '>Tab');
+    await same(m, 'First / Second / third');
+    labels[m] = await drawn();
+    await page.click('.ribbon-tab[data-tab="home"]');
+    await page.click('[data-cmd="numberingMenu"]');
+    const marked = () => page.locator('.ribbon-menu button.selected .marker').allTextContents();
+    await page.keyboard.press('Escape');
+    await page.evaluate((s) => document.querySelector(s).editor.chain().setTextSelection(4).focus().run(), BODY);
+    await page.click('[data-cmd="numberingMenu"]');
+    if ((await marked()).join() !== m) off.push(`menu on ${m}: ${await marked()}`);
+    await page.locator('.ribbon-menu button', { has: page.locator('.marker', { hasText: /^1\)$/ }) }).click();
+    await page.click('[data-cmd="numberingMenu"]');
+    if ((await marked()).join() !== '1)') off.push(`1) picked over ${m}: ${await marked()}`);
+    await page.keyboard.press('Escape');
+  }
+  if (process.env.SWEEP_LOG) console.log(labels);
+  await fresh();
+  await keys('(1) First', '>Enter', `>${MOD}+z`);
+  await same('undo of a list', '(1) First');
   await fresh('<table><tr><td><p></p></td><td><p>old - x</p></td></tr></table><p>y</p>', 4);
   await keys('A - b', '>Tab');
   await same('cell', 'A – b / old - x / y');

@@ -210,6 +210,10 @@ describe('the numbering commands on a heading', () => {
     editor.commands.setTextSelection(2);
     editor.commands.setOrderedListType('upper-alpha');
     expect(numbering()?.[1]).toMatchObject({ format: 'A', suffix: '. ', displayLevels: 1 });
+    editor.commands.setOrderedListType('decimal-paren', '(');
+    expect(numbering()?.[1]).toMatchObject({ format: '1', prefix: '(', suffix: ') ' });
+    editor.commands.setOrderedListType('decimal-paren');
+    expect(numbering()?.[1]).toMatchObject({ format: '1', prefix: '', suffix: ') ' });
   });
 
   it('still make a list of a paragraph', () => {
