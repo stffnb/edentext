@@ -14,10 +14,11 @@ import { isUndoRedo } from '../undo';
 // went says so (`moveRefs`); of any other the cells kept tell.
 
 const key = new PluginKey('tableRefs');
+export { key as tableRefsKey };
 
 type Table = { node: PMNode; map: TableMap; real: (off: number) => number };
 
-const hasRefs = (table: PMNode): boolean => {
+export const hasRefs = (table: PMNode): boolean => {
   let found = false;
   table.forEach((row) => row.forEach((cell) => { if (/\d/.test((cell.attrs.formula as string | null) ?? '')) found = true; }));
   return found;
@@ -40,10 +41,10 @@ function tablesOf(doc: PMNode, pick: (table: PMNode) => boolean): Table[] {
 
 const cellsOf = (map: TableMap): number[] => [...new Set(map.map)];
 
-type Place = { table: number; row: number; col: number; pos: number; width: number };
+export type Place = { table: number; row: number; col: number; pos: number; width: number };
 
 // Whether an edit went beyond one paragraph's text, which alone moves no cell.
-const mayMove = (tr: Transaction): boolean => tr.steps.some((step, i) => {
+export const mayMove = (tr: Transaction): boolean => tr.steps.some((step, i) => {
   let beyond = false;
   step.getMap().forEach((from, to) => {
     const $from = tr.docs[i].resolve(from);
@@ -51,6 +52,20 @@ const mayMove = (tr: Transaction): boolean => tr.steps.some((step, i) => {
   });
   return beyond;
 });
+
+// Where the rows and columns of a table went whose `kept` cells are in the table `table` now.
+export function movesOf(map: TableMap, kept: Map<number, Place>, table: number): RefMoves {
+  const rows = Array<number | null>(map.height).fill(null), cols = Array<number | null>(map.width).fill(null);
+  const right: (number | null)[] = [...cols];
+  for (const [off, place] of kept) {
+    if (place.table !== table) continue;
+    const rect = map.findCell(off), span = rect.right - rect.left;
+    rows[rect.top] ??= place.row;
+    cols[rect.left] ??= place.col;
+    if (span === place.width) for (let i = 1; i < span; i++) right[rect.left + i] ??= place.col + i;
+  }
+  return { rows, cols: cols.map((c, i) => c ?? right[i]) };
+}
 
 function followed(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   if (!trs.some(mayMove)) return null;
@@ -85,16 +100,7 @@ function followed(trs: readonly Transaction[], old: EditorState, state: EditorSt
     const movesIn = (table: number): RefMoves => {
       const known = moves.get(table);
       if (known) return known;
-      const rows = Array<number | null>(map.height).fill(null), cols = Array<number | null>(map.width).fill(null);
-      const right: (number | null)[] = [...cols];
-      for (const [off, place] of kept) {
-        if (place.table !== table) continue;
-        const rect = map.findCell(off), span = rect.right - rect.left;
-        rows[rect.top] ??= place.row;
-        cols[rect.left] ??= place.col;
-        if (span === place.width) for (let i = 1; i < span; i++) right[rect.left + i] ??= place.col + i;
-      }
-      const made = { rows, cols: cols.map((c, i) => c ?? right[i]) };
+      const made = movesOf(map, kept, table);
       moves.set(table, made);
       return made;
     };

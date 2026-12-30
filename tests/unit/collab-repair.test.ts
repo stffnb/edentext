@@ -762,4 +762,36 @@ describe('a table with formulas both change', () => {
       right(cs, { item3: '4', item4: '40', item5: '6' });
     }
   });
+
+  const PAIRS: [string, Edit, Edit][] = [
+    ['rows added at one place', add('item2'), add('item2')], ['rows added', add('item2'), add('item4')],
+    ['a row added, one deleted', add('item2'), drop('item4')], ['a row deleted, one added', drop('item2'), add('item4')],
+    ['rows deleted', drop('item2'), drop('item4')], ['a row moved, one deleted', down('item4'), drop('item2')],
+    ['a row moved, one added', down('item3'), add('item1')],
+  ];
+  it.each(PAIRS)('totals read the same cells, each undo its own: %s', async (_, one, other) => {
+    for (const apart of [true, false]) for (const [x, y] of [[0, 1], [1, 0]]) {
+      const cs = clients(2, COSTS);
+      one(cs[x].ed);
+      if (!apart) await relay(cs, () => 0.5);
+      other(cs[y].ed);
+      await relay(cs, () => 0.5);
+      right(cs);
+      for (const [c, run] of [[x, 'undo'], [x, 'redo'], [y, 'undo'], [x, 'undo']] as const) {
+        cs[c].undo.undoManager[run]();
+        await relay(cs, () => 0.5);
+        right(cs);
+      }
+      expect(rowsOf(cs[0].ed).map((r) => r[0])).toEqual([...names, 'Net', 'VAT', 'Gross']);
+    }
+  });
+
+  it("a range made longer stays so beside the other's new row", async () => {
+    const cs = clients(2, COSTS);
+    add('item2')(cs[0].ed);
+    await relay(cs, () => 0.5);
+    cs[1].ed.chain().setTextSelection(posOf(cs[1].ed, '1147')).setCellFormula('SUM(D2:D7)').run();
+    await relay(cs, () => 0.5);
+    for (const c of cs) expect(c.ed.state.doc.resolve(posOf(c.ed, '1125')).node(-1).attrs.formula).toBe('SUM(D2:D7)');
+  });
 });

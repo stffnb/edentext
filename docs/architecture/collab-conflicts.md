@@ -32,18 +32,11 @@ one side gone at its start or end. A block of nothing but the client's text goes
 the rebuilt block that held what stood beside it. No match, no move.
 **What the author knew** (`editor/yjsKnown.ts`): an update names every item its author deleted, a deleted block's text included. `applyRemote` reads that before Yjs merges it with what goes here along with the block, so text that went unnamed was still on its way when the author wrote: exactly that is rescued, however long the line was down, and a client's own text the author deleted on purpose is not. Nor is text left behind that the author knew: it stands where they put it, and whoever knew one letter of a client's write knew the whole write. Its place is beside the copy (`redone`, collab.md, Moves) of the character next to it, followed on over later updates; the match by text serves only where there is none. Text arriving in a block already gone counts as unread; a sync's `ANSWER` and `UPDATE` (`encodeState`) leave it unnamed, as its writer may hear of the block only there.
 
-Only the author of the text moves it, so nothing races. The move runs in a microtask, after
-the repairer's write of the same update's repairs (Yjs calls the observers that queue it
-before `afterTransaction`); elsewhere it is rebased past the overlay like any local edit.
-Not while an input method composes (it waits for `compositionend`). Each part of the run typed in one undo step goes in a
-transaction of its own outside the history, and only the items it wrote into the target
-text (or the block it made) join that step: undoing the newest step takes its part alone,
-and nothing else joins it. The left-behind run is then deleted, and a block an undo kept
-only for it (the deleted block still held another client's text) is dropped in a
-transaction of its own: y-tiptap writes a multi-block change as a rebuild of its
-neighbours. The caret moves along. Own text means this client id's: text typed before Yjs
-reassigned the id, or in an earlier session, is no longer rescued; another client's text
-that this client's undo or redo put back stays the other's (below).
+Only the author of the text moves it, so nothing races. The move runs in a microtask, after the repairer's write of the same update's repairs (Yjs calls the observers that queue it before `afterTransaction`); elsewhere it is rebased past the overlay like any local edit. Not while an input method composes (it waits for `compositionend`). Each part of the run typed in one undo step goes in a transaction of its own outside the history, and only the items it wrote into the target text (or the block it made) join that step: undoing the newest step takes its part alone, and nothing else joins it. The left-behind run is then deleted, and a block an undo kept only for it (the deleted block still held another client's text) is dropped in a transaction of its own: y-tiptap writes a multi-block change as a rebuild of its neighbours. The caret moves along. Own text means this client id's: text typed before Yjs reassigned the id, or in an earlier session, is no longer rescued; another client's text that this client's undo or redo put back stays the other's (below).
+
+### Formulas (`editor/yjsFormulas.ts`)
+
+A formula names cells by place, so the text one client writes holds only among the rows it saw. Each client keeps, per formula cell, the shared cells it was written among (`Frame`) and where the cell held each text before. After another's update the repairer alone writes a formula anew (`movedRefs`) where its own text won or the other's was written without having read it (the Yjs `origin` chain); a formula whose author had read the last one stays as written. After an undo or redo its own client does, each restored text read in the rows it last stood among. A row written anew is followed through `redone`, else by its text. Not covered: a range one client changes by hand in the same moment as the other moves rows keeps its old cells; a row both move at once ends twice, its copy with the other's formula.
 
 ### Repairs (`editor/yjsRepair.ts`)
 

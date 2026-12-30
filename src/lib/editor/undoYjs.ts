@@ -18,6 +18,7 @@ import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
 import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
+import { attachFormulas } from './yjsFormulas';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
@@ -715,7 +716,14 @@ export function attachYjsUndo(
   const repair = attachRepair(editor, ydoc, binding, paused, () => dropped());
   invalid = repair.pause;
   repair.setRepairer(repairs);
+  let mayRepair = repairs;
+  const formulas = attachFormulas(editor, ydoc, frag, () => mayRepair());
+  editor.registerPlugin(formulas.plugin, (p, ps) => [p, ...ps]);
   editor.registerPlugin(repair.plugin, (p, ps) => [p, ...ps]);
+  for (const run of ['undo', 'redo'] as const) {
+    const f = um[run];
+    um[run] = () => formulas.undo(f);
+  }
   editor.registerPlugin(sync);
   const detachRescue = attachRescue(editor, ydoc, binding, um, (it) => (authors.foreign(it) || Y.isDeleted(theyPutBack, it.id)) && !Y.isDeleted(putBack, it.id), movedOn);
   editor.registerPlugin(editorViewOnly(yUndoPlugin({ undoManager: um })));
@@ -729,7 +737,7 @@ export function attachYjsUndo(
 
   return {
     ydoc, undoManager: um,
-    setRepairer: repair.setRepairer,
+    setRepairer(fn) { mayRepair = fn; repair.setRepairer(fn); formulas.repair(); },
     onPause: (fn) => { heard = fn; },
     onDrop: (fn) => { dropped = fn; },
     applyState: () => apply([...side.keys()]),
@@ -741,6 +749,7 @@ export function attachYjsUndo(
     },
     detach() {
       repair.detach();
+      formulas.detach();
       detachRescue();
       side.unobserve(restore);
       ydoc.off('beforeObserverCalls', linkRemote);
@@ -750,7 +759,7 @@ export function attachYjsUndo(
       editor.off('transaction', mirror);
       editor.off('transaction', track);
       // Together: the undo plugin's view needs the sync plugin while the views rebuild.
-      editor.unregisterPlugin([yUndoPluginKey, ySyncPluginKey, repairKey]);
+      editor.unregisterPlugin([yUndoPluginKey, ySyncPluginKey, repairKey, formulas.key]);
       editor.registerPlugin(history({ depth: 100, newGroupDelay: 500 }));
       setUndoBackend(pmUndo);
       destroy();
