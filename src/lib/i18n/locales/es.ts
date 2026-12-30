@@ -2404,6 +2404,7 @@ const es: Messages = {
     },
     dropCap: {
       title: 'Letra capital',
+      boxLoss: 'DOCX no admite letras capitales en los cuadros de texto. El texto se guarda allí sin letra capital.',
       none: 'Ninguna',
       dropped: 'En texto',
       options: 'Opciones de letra capital…',

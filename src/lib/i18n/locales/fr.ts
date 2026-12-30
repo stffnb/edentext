@@ -2412,6 +2412,7 @@ const fr: Messages = {
     },
     dropCap: {
       title: 'Lettrine',
+      boxLoss: 'DOCX ne prend pas en charge les lettrines dans les zones de texte. Le texte y est enregistré sans lettrine.',
       none: 'Aucune',
       dropped: 'Dans le texte',
       options: 'Options de lettrine…',

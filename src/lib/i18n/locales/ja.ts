@@ -2405,6 +2405,7 @@ const ja: Messages = {
     },
     dropCap: {
       title: 'ドロップキャップ',
+      boxLoss: 'DOCX ではテキストボックス内のドロップキャップを使えません。その文字は通常の大きさで保存されます。',
       none: 'なし',
       dropped: '本文内に表示',
       options: 'ドロップキャップのオプション…',

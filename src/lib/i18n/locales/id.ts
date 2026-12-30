@@ -2400,6 +2400,7 @@ const id: Messages = {
     },
     dropCap: {
       title: 'Huruf Awal Besar',
+      boxLoss: 'DOCX tidak mendukung huruf awal besar di dalam kotak teks. Teks di sana disimpan tanpa huruf awal besar.',
       none: 'Tidak ada',
       dropped: 'Dalam teks',
       options: 'Opsi huruf awal besar…',

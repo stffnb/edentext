@@ -2424,6 +2424,7 @@ const pl: Messages = {
     },
     dropCap: {
       title: 'Inicjał',
+      boxLoss: 'DOCX nie obsługuje inicjałów w polach tekstowych. Tekst w nich jest zapisywany bez inicjału.',
       none: 'Brak',
       dropped: 'W tekście',
       options: 'Opcje inicjału…',

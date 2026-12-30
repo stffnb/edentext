@@ -2404,6 +2404,7 @@ const zhHant: Messages = {
     },
     dropCap: {
       title: '首字放大',
+      boxLoss: 'DOCX 不支援文字方塊中的首字放大。其中的文字儲存時不含首字放大。',
       none: '無',
       dropped: '繪入內文',
       options: '首字放大選項…',

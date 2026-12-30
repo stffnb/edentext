@@ -2405,6 +2405,7 @@ const ko: Messages = {
     },
     dropCap: {
       title: '단락 첫 문자 장식',
+      boxLoss: 'DOCX는 텍스트 상자 안의 단락 첫 문자 장식을 지원하지 않습니다. 해당 텍스트는 장식 없이 저장됩니다.',
       none: '없음',
       dropped: '본문',
       options: '단락 첫 문자 장식 옵션…',

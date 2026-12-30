@@ -2422,6 +2422,7 @@ const en = {
     },
     dropCap: {
       title: 'Drop Cap',
+      boxLoss: 'DOCX has no drop caps in text boxes. The text there is saved without its drop cap.',
       none: 'None',
       dropped: 'Dropped',
       options: 'Drop Cap Options…',

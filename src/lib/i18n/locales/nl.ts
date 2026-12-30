@@ -2420,6 +2420,7 @@ const nl: Messages = {
     },
     dropCap: {
       title: 'Initiaal',
+      boxLoss: 'DOCX kent geen initialen in tekstvakken. De tekst daar wordt zonder initiaal opgeslagen.',
       none: 'Geen',
       dropped: 'In tekst',
       options: 'Opties voor initiaal…',

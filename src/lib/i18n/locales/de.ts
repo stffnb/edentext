@@ -2409,6 +2409,7 @@ const de: Messages = {
     },
     dropCap: {
       title: 'Initiale',
+      boxLoss: 'DOCX kennt keine Initialen in Textfeldern. Der Text dort wird ohne Initiale gespeichert.',
       none: 'Ohne',
       dropped: 'Im Text',
       options: 'Initialoptionen…',

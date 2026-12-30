@@ -2401,6 +2401,7 @@ const it: Messages = {
     },
     dropCap: {
       title: 'Capolettera',
+      boxLoss: 'DOCX non supporta i capolettera nelle caselle di testo. Il testo viene salvato lì senza capolettera.',
       none: 'Nessuno',
       dropped: 'Nel testo',
       options: 'Opzioni capolettera…',

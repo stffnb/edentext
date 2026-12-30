@@ -2403,6 +2403,7 @@ const zhHans: Messages = {
     },
     dropCap: {
       title: '首字下沉',
+      boxLoss: 'DOCX 不支持文本框中的首字下沉。其中的文字保存时不带首字下沉。',
       none: '无',
       dropped: '下沉',
       options: '首字下沉选项…',

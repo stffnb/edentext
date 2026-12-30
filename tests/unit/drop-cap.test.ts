@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
+import { formatLosses } from '../../src/lib/export/formatLosses';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
@@ -54,6 +55,14 @@ describe('drop caps', () => {
     const back = importDocx(bytes);
     expect(caps(back.content.content)).toEqual(want);
     expect(back.styles!.character['Initial']).toBeTruthy();
+  });
+
+  it('names a cap DOCX drops: one in a text box, not one in the text or a table', async () => {
+    const boxed = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 100 }, content: [doc.content[0]] }] }] };
+    for (const [source, lost] of [[doc, false], [boxed, true]] as const) {
+      expect(JSON.stringify(importDocx(await buildDocx(source)).content).includes('"lines":')).toBe(!lost);
+      expect(formatLosses(source, 'docx')).toEqual(lost ? ['boxDropCaps'] : []);
+    }
   });
 
   it('floats the cap letters in the editor', () => {

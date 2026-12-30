@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { StyleSheet, TextProps } from '../styles/styleSheet';
+import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { asEmbeddedObject, keptSmartArt, oleObjectFor } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs';
+export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps';
 type Attrs = Record<string, unknown>;
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
@@ -19,6 +20,8 @@ const keptChart = (format: 'docx' | 'odt') => (n: Json) => {
 };
 // An embedded object goes back into its own format only, behind an uncropped picture.
 const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.kind === 'ole' && !oleObjectFor(n.attrs, format);
+
+const hasDropCap = (n: Json): boolean => !!normalizeDropCap(n.attrs?.dropCap) || !!n.content?.some(hasDropCap);
 
 const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
@@ -33,6 +36,8 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'fontFeatures', formats: ['docx', 'dotx'], text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
   // DOCX has no paragraph a condition hides (userFields.ts).
   { key: 'hiddenParagraphs', formats: ['docx', 'dotx'], node: (n) => n.type === 'hiddenParagraph' },
+  // Word's drop cap is a frame (w:framePr), which a text box cannot hold.
+  { key: 'boxDropCaps', formats: ['docx', 'dotx'], node: (n) => n.type === 'textBox' && hasDropCap(n) },
 ];
 
 /** The features of `doc` (and its styles) that a file of `format` drops, in rule order. */

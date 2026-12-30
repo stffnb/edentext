@@ -2402,6 +2402,7 @@ const pt: Messages = {
     },
     dropCap: {
       title: 'Capitular',
+      boxLoss: 'O DOCX não suporta capitulares em caixas de texto. O texto é aí guardado sem capitular.',
       none: 'Nenhuma',
       dropped: 'No texto',
       options: 'Opções de capitular…',
