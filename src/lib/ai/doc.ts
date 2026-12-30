@@ -611,7 +611,7 @@ export function htmlToSlice(html: string, state: EditorState, dropped: string[] 
   // A table of contents written as <nav> has no entries yet: null builds them on mount.
   const content: PMNode[] = [];
   parsed.content.forEach((n) => content.push(n.type.name === 'tableOfContents' && !n.attrs.entries?.length ? n.type.create({ ...n.attrs, entries: null }) : n));
-  return fitPastedSlice(new Slice(Fragment.from(content), parsed.openStart, parsed.openEnd), state);
+  return fitPastedSlice(new Slice(Fragment.from(content), parsed.openStart, parsed.openEnd), state, true);
 }
 
 /**

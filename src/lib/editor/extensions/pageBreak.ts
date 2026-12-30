@@ -186,8 +186,9 @@ function carryBreaks(trs: readonly Transaction[], state: EditorState): Transacti
       if (!held || !old || !carriesBreak(old) || step.to < held.pos + old.nodeSize || step.to - step.from === doc.content.size) return;
       if (filled ? step.to !== step.from + 2 || !old.isTextblock : tr.getMeta(RECORDING) || old.attrs.sectionBreak || carriers(state.doc) >= carriers(doc)) return;
       const next = breakHolder(out.doc, maps.slice(done).reduce((p, m) => m.map(p, -1), step.from));
-      if (!next || carriesBreak(next.node)) return;
-      out.setNodeMarkup(next.pos, undefined, { ...next.node.attrs, breakBefore: old.attrs.breakBefore, sectionBreak: old.attrs.sectionBreak });
+      // One with a page break of its own still opens the section that began there.
+      if (!next || (carriesBreak(next.node) && (!old.attrs.sectionBreak || next.node.attrs.sectionBreak))) return;
+      out.setNodeMarkup(next.pos, undefined, { ...next.node.attrs, breakBefore: old.attrs.breakBefore ?? next.node.attrs.breakBefore, sectionBreak: old.attrs.sectionBreak });
     });
   }
   return out.steps.length ? out : null;

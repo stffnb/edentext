@@ -16,7 +16,7 @@ import { insertableBlocks } from '../utils/insertDocument';
 import { bookmarkNamesOf } from './extensions/bookmark';
 import { newCommentId } from './extensions/comment';
 import { pastedSdt } from './extensions/docxSdt';
-import { flattenToInline, withoutPictureSquares } from './paste';
+import { flattenToInline, withoutSections, withoutPictureSquares } from './paste';
 
 /** An entry's content; `missing` counts the pictures of a shared session not here yet,
  *  without which it must not be saved. */
@@ -183,8 +183,9 @@ function withOwnIds(content: JSONContent[], doc: PMNode): JSONContent[] {
 /** An entry ready for `tr`'s selection, or null where it holds nothing this editor takes. */
 export function insertableAutoText(content: AutoTextContent, tr: Transaction, state: EditorState): JSONContent[] | null {
   const { schema } = state;
-  const nodes = fitAutoText(content, schema);
-  if (!nodes) return null;
+  const kept = fitAutoText(content, schema);
+  if (!kept) return null;
+  const nodes = withoutSections(Fragment.fromJSON(schema, kept)).toJSON() as JSONContent[];
   const { parent } = tr.selection.$from;
   // One paragraph goes into the line, as a paste of it does; into an empty one it goes whole.
   const only = nodes.length === 1 && schema.nodes[nodes[0].type!].isTextblock && parent.isTextblock && parent.content.size > 0;

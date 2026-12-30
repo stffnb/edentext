@@ -798,9 +798,19 @@ export function plainPastedSpaces(slice: Slice): Slice {
   return changed ? new Slice(content, slice.openStart, slice.openEnd) : slice;
 }
 
-/** Every fitting fix a slice from outside gets before it lands at `state`'s selection. */
-export function fitPastedSlice(raw: Slice, state: EditorState): Slice {
-  const pasted = plainPastedSpaces(raw);
+// Pasted or inserted text takes the page setup of the section it lands in, as in a word processor: a
+// section marker without its setup would hand every section after it another one's.
+// The page it began on is the section's too.
+export function withoutSections(frag: Fragment): Fragment {
+  return Fragment.fromArray(frag.content.map((node) =>
+    node.attrs.sectionBreak ? node.type.create({ ...node.attrs, sectionBreak: null, breakBefore: null }, node.content, node.marks)
+      : node.isTextblock || node.isLeaf ? node : node.copy(withoutSections(node.content))));
+}
+
+/** Every fitting fix a slice from outside gets before it lands at `state`'s selection.
+ *  `sections`: its section markers are meant (the assistant's HTML), not copied along. */
+export function fitPastedSlice(raw: Slice, state: EditorState, sections = false): Slice {
+  const pasted = plainPastedSpaces(new Slice(sections ? raw.content : withoutSections(raw.content), raw.openStart, raw.openEnd));
   const slice = inNote(state) ? flattenToInline(pasted, state.schema) : unwrapPastedBoxes(pasted);
   const localImages = dropRemoteImages(slice);
   const textStyleType = state.schema.marks.textStyle;

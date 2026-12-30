@@ -2,7 +2,7 @@
 
 import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { AllSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Mapping, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from '../undo';
@@ -40,6 +40,16 @@ function emptied(tr: Transaction, was: Section[]): Section[] {
   return gone.length && left.some((s) => s.to > s.from) && left.every((s) => !s.opener || after.has(tr.mapping.map(s.from, 1))) ? gone : [];
 }
 
+// Whether an edit deleted text, not just what stood between two sections. A document put in
+// place of the whole one brings its own setups, unlike what is typed over Select All.
+const cutsText = (tr: Transaction, old: EditorState) => !skipped(tr) && tr.steps.some((step, i) => {
+  if (!(step instanceof ReplaceStep)) return false;
+  if (step.to - step.from === tr.docs[i].content.size && (tr.getMeta('preventUpdate') !== undefined || !(old.selection instanceof AllSelection))) return false;
+  let found = false;
+  tr.docs[i].nodesBetween(step.from, step.to, (node) => { found ||= node.isInline || node.isAtom; return !found; });
+  return found;
+});
+
 // Puts a marker exactly where two neighbours' sections differ, each block in the section it
 // was in, and has the app bring the page setups into that order.
 function rearrange(trs: readonly Transaction[], state: EditorState, was: Section[], mover: Transaction | undefined, join: boolean, onMoved: Options['onMoved']): Transaction | null {
@@ -58,7 +68,9 @@ function rearrange(trs: readonly Transaction[], state: EditorState, was: Section
   state.doc.forEach((node, pos) => {
     if (node.type.name === 'noteSection') return;
     const moved = start >= 0 && pos >= start && pos < start + size;
-    const old = moved ? meta!.from + pos - start : back.map(pos, 1);
+    // A block put in place of others is in the section where what it replaced began.
+    const at = back.mapResult(pos, 1);
+    const old = moved ? meta!.from + pos - start : at.deletedAcross ? back.map(pos, -1) : at.pos;
     let section = sectionAt(old);
     if (moved && meta!.into != null && !inside(was[section])) section = sectionAt(meta!.into);
     // A block that can carry no marker stays with the one before it.
@@ -110,7 +122,7 @@ function rearrange(trs: readonly Transaction[], state: EditorState, was: Section
 }
 
 // The page setups are a list by section, so an edit that deletes a section break, takes a
-// section out or moves blocks across one has the app change that list. Its steps ride the
+// section out, deletes text across a break or moves blocks across one has the app change that list. Its steps ride the
 // edit as an appended transaction: one undo step brings back text, setup and zones.
 export const SectionMerge = Extension.create<Options>({
   name: 'sectionMerge',
@@ -124,7 +136,7 @@ export const SectionMerge = Extension.create<Options>({
   addProseMirrorPlugins() {
     const { onRemoved, onMoved } = this.options;
     return [new Plugin({
-      appendTransaction(trs, _old, state) {
+      appendTransaction(trs, old, state) {
         if (!trs.length) return null;
         const mover = trs.find((tr) => tr.getMeta(MOVED_BLOCKS) && !skipped(tr));
         const opensFirst = !!state.doc.firstChild && !!sectionOpenerIn(state.doc.firstChild, 0);
@@ -134,7 +146,8 @@ export const SectionMerge = Extension.create<Options>({
         const root = trs[0], was = sectionsOf(root.before);
         const gone = skipped(root) ? [] : emptied(root, was);
         // A settled move leaves what a move leaves.
-        if (gone.length) return rearrange(trs, state, was, undefined, gone.some((s) => !!s.opener && inMove(s.opener)), onMoved);
+        // Text deleted across a break: what is left on either side stays in its section.
+        if (gone.length || trs.some((tr) => cutsText(tr, old))) return rearrange(trs, state, was, undefined, gone.some((s) => !!s.opener && inMove(s.opener)), onMoved);
         const steps: Step[] = [];
         for (const tr of trs) {
           if (skipped(tr)) continue;

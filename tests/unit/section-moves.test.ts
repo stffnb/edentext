@@ -5,6 +5,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
+import { insertAutoTextEntry } from '../../src/lib/editor/autoTextContent';
+import { fitPastedSlice } from '../../src/lib/editor/paste';
 import { outline } from '../../src/lib/editor/extensions/outline';
 import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
 import { StateStep, watchState } from '../../src/lib/editor/extensions/stateHistory';
@@ -57,6 +59,7 @@ function open(content: N[], sections: HfSet[], head: Partial<FirstSection> = {})
         return { steps: land(out), joined: out.joined };
       },
     })],
+    editorProps: { transformPasted: (raw, view) => fitPastedSlice(raw, view.state) },
     content: { type: 'doc', content },
   });
   // The page setup as the app holds it: the zones apart, in steps of their own.
@@ -187,5 +190,51 @@ describe('blocks moved across section breaks', () => {
     for (const [text, setup] of Object.entries(setups())) expect(setup, text).toEqual(was[text]);
     editor.commands.undo();
     expect([editor.getJSON(), plain(store)]).toEqual([doc, store0]);
+  });
+});
+
+/** Selects from `a` characters into the block `from` to `b` into the block `to` (its end without). */
+function select(from: string, to: string, a = 0, b = to.length) {
+  const pos = (text: string) => { let p = -1; editor.state.doc.descendants((n, o) => { if (p < 0 && n.isTextblock && n.textContent === text) p = o + 1; }); return p; };
+  editor.commands.setTextSelection({ from: pos(from) + a, to: pos(to) + b });
+}
+const copied = () => editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML;
+const paste = (html: string) => editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
+const cut = () => { const html = copied(); editor.commands.deleteSelection(); return html; };
+const pasteAfter = (text: string, html: string) => { select(text, text, text.length); editor.commands.splitBlock(); paste(html); };
+const foreign = '<h1 data-section-break="true" data-break-before="page">Other</h1><p>Other text</p><h1 data-section-break="true">More</h1><p>More text</p>';
+
+// What is done, the blocks that take the page setup of another one, and the sections left.
+const EDITS: [string, () => unknown, Record<string, string>, number][] = [
+  ['the landscape chapter cut and pasted further down', () => { select('Bed', 'Bed text'); pasteAfter('Storage text', cut()); }, { Bed: 'Storage', 'Bed text': 'Storage' }, 3],
+  ['the landscape chapter cut and pasted further up', () => { select('Bed', 'Bed text'); pasteAfter('Soil text', cut()); }, { Bed: 'Soil', 'Bed text': 'Soil' }, 3],
+  ['the landscape chapter cut and pasted in place', () => { select('Bed', 'Bed text'); paste(cut()); }, {}, 3],
+  ['a chapter with a page break put in an emptied section', () => { select('Bed', 'Bed text'); cut(); paste('<h1 data-break-before="page">Bed</h1><p>Bed text</p>'); }, {}, 3],
+  ['a portrait chapter cut and pasted into the landscape one', () => { select('Water', 'Water text'); pasteAfter('Bed text', cut()); }, { Water: 'Bed', 'Water text': 'Bed' }, 3],
+  ['two sections copied to the end', () => { select('Bed', 'Harvest text'); const html = copied(); pasteAfter('Storage text', html); }, { Bed: 'Storage', 'Bed text': 'Storage' }, 3],
+  ['chapters with sections from another document', () => pasteAfter('Water text', foreign), { Other: 'Water', 'Other text': 'Water', More: 'Water', 'More text': 'Water' }, 3],
+  ['a saved text with a section', () => { select('Water text', 'Water text', 10); editor.commands.splitBlock(); insertAutoTextEntry(editor, { content: chapter('Kept', S) }); }, { Kept: 'Water', 'Kept text': 'Water' }, 3],
+  ['text deleted across a section break', () => { select('Water', 'Bed', 2, 1); cut(); }, { Waed: 'Water' }, 3],
+  ['text deleted across a whole section', () => { select('Water', 'Harvest', 2, 1); cut(); }, { Waarvest: 'Water' }, 2],
+  ['text typed over a section break', () => { select('Water', 'Bed', 2, 1); editor.view.dispatch(editor.state.tr.insertText('X')); }, { WaXed: 'Water' }, 3],
+  ['chapters pasted over a section break', () => { select('Water', 'Bed', 2, 1); paste('<p>one</p><p>two</p><p>three</p>'); }, { Waone: 'Water', two: 'Water', threeed: 'Water' }, 3],
+  ['a recorded deletion across a section break, accepted', async () => { setRecordChanges(true); select('Water', 'Bed', 2, 1); cut(); await Promise.resolve(); setRecordChanges(false); editor.commands.acceptRevisions(true); }, { Waed: 'Water' }, 3],
+  ['everything deleted', () => { editor.commands.selectAll(); editor.commands.deleteSelection(); }, { '': 'Soil' }, 1],
+];
+
+describe('text cut, pasted or deleted across section breaks', () => {
+  it.each(EDITS)('%s: every other block keeps its page setup', async (_name, edit, takes, sections) => {
+    open(garden(), [bed, back]);
+    const was = { doc: editor.getJSON(), store: plain(store), setups: setups() };
+    await edit();
+    for (const [text, setup] of Object.entries(setups())) if (text || takes['']) expect(setup, text).toEqual(was.setups[takes[text] ?? text]);
+    expect(Object.keys(setups())).toEqual(expect.arrayContaining(Object.keys(takes)));
+    expect([sectionTotal(), store.sections.length]).toEqual([sections, sections - 1]);
+    const now = { doc: editor.getJSON(), store: plain(store) };
+    let steps = 0;
+    while (steps < 9 && JSON.stringify(editor.getJSON()) !== JSON.stringify(was.doc)) { editor.commands.undo(); steps++; }
+    expect({ doc: editor.getJSON(), store: plain(store) }).toEqual({ doc: was.doc, store: was.store });
+    while (steps--) editor.commands.redo();
+    expect({ doc: editor.getJSON(), store: plain(store) }).toEqual(now);
   });
 });
