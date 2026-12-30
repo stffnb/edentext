@@ -443,7 +443,7 @@ async function checkVectorLooks({ page: tab, check }) {
 // A turned cell's lines run as long as all rows it spans are high, exact, minimum or grown by
 // a neighbour, on the page and in the vector PDF; text level in such a cell keeps its place.
 export async function checkTurnedCells({ page: tab, check }) {
-  const p = (...content) => ({ type: 'paragraph', content }), t = (text, bold) => ({ type: 'text', text, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
+  const p = (...content) => ({ type: 'paragraph', attrs: { lineHeight: 1, spaceBefore: 0, spaceAfter: 0 }, content }), t = (text, bold) => ({ type: 'text', text, ...(bold ? { marks: [{ type: 'bold' }] } : {}) });
   const table = (first, span, attrs, lines = 1) => ({ type: 'table', content: [0, 1, 2, 3].map((r) => ({ type: 'tableRow', attrs, content: [
     ...(r === 0 ? [{ ...first, attrs: { ...first.attrs, rowspan: span } }] : r >= span ? [{ type: 'tableCell', content: [p(t('z'))] }] : []),
     { type: 'tableCell', content: Array.from({ length: r ? 1 : lines }, () => p(t('n'))) }] })) });
@@ -484,11 +484,12 @@ export async function checkTurnedCells({ page: tab, check }) {
 // Turned text in a cell a page cuts, by its rows, by its neighbour's lines or in one tall row,
 // stands whole in the cell's part on the first page, or on the next where that is too short.
 export async function checkTurnedAcrossPages({ page: tab, check }) {
-  const p = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }), cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
+  // The turned text is spaced: its line's shift (editor.css --line-shift) goes across the line.
+  const p = (text, lineHeight = 1) => ({ type: 'paragraph', attrs: { lineHeight, spaceBefore: 0, spaceAfter: 0 }, content: [{ type: 'text', text }] }), cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
   const row = (rowHeight, ...content) => ({ type: 'tableRow', attrs: { rowHeight }, content });
   const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
-  const span = (textFlow, verticalAlign) => list(60, (r) => row(22, ...(r ? [] : [cell({ textFlow, verticalAlign, rowspan: 60 }, p('Turned text'))]), cell({}, p(`r${r}`))));
-  const beside = (textFlow, h, lines) => [row(h, cell({ textFlow }, p('Turned text')), cell({}, ...list(lines, (i) => p(`l${i}`))))];
+  const span = (textFlow, verticalAlign) => list(60, (r) => row(22, ...(r ? [] : [cell({ textFlow, verticalAlign, rowspan: 60 }, p('Turned text', 1.5))]), cell({}, p(`r${r}`))));
+  const beside = (textFlow, h, lines) => [row(h, cell({ textFlow }, p('Turned text', 1.5)), cell({}, ...list(lines, (i) => p(`l${i}`))))];
   const cases = { up: [20, span('btLr')], down: [20, span('tbRl', 'middle')], header: [20, [row(null, cell({}, p('Head')), cell({}, p('B'))), ...span('btLr', 'bottom')], 1],
     low: [51, span('btLr')], lines: [20, beside('tbRl', null, 60)], tall: [20, beside('btLr', 1500, 1)] };
   const got = {};
