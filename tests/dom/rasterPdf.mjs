@@ -817,6 +817,10 @@ export async function checkVectorRows({ page: tab, check }) {
     'none, sections of other heights opening with a space above within a page': { 'edentext-spacing-model': 'max',
       'edentext-hf-sections': Array.from({ length: 30 }, (_, i) => ({ margins: { top: 2, bottom: 2 + (i % 2) * 0.1, left: 2, right: 2 } })), 'edentext-margins': { top: 2, bottom: 2, left: 2, right: 2 },
       make: () => Array.from({ length: 31 }, (_, i) => [para(6, { spaceBefore: 24, ...(i ? { sectionBreak: true } : {}) }), ...Array.from({ length: 6 + (i % 5) }, () => para(30)), para(4, { spaceAfter: 24 })]).flat() },
+    'none, full pages of footnotes before a section of another width opening with a space above': { 'edentext-spacing-model': 'max',
+      'edentext-hf-sections': Array.from({ length: 24 }, (_, i) => ({ orientation: i % 2 ? 'portrait' : 'landscape' })),
+      make: () => [...Array.from({ length: 25 }, (_, i) => [para(4, { spaceBefore: 24, ...(i ? { sectionBreak: true, breakBefore: 'page' } : {}) }, `r${i}`), ...Array.from({ length: (i % 2 ? 22 : 39) + (i >> 1) }, () => para(4)), para(4, { spaceAfter: (i % 3) * 12 })]).flat(),
+        { type: 'noteSection', content: Array.from({ length: 25 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(4)] })) }] },
     'none, repeated text beside a hidden deletion': { 'edentext-markup-mode': 'none', make: () => [...Array.from({ length: 40 }, (_, i) => {
       const [first, ...rest] = para(20 + (i * 5) % 9, {}, `r${i}`).content, gone = { type: 'text', text: 'gone away ', marks: [{ type: 'deletion', attrs: { id: `d${i}`, author: 'A', date: '2026-01-01T00:00:00Z' } }] };
       return { type: 'paragraph', content: [gone, ...rest, { type: 'text', text: first.text.replaceAll(' ', ' la la la la la la la la la la la la la la la la ') }] };
