@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
@@ -82,6 +82,17 @@ describe('a comment being written', () => {
     e.commands.undo();
     expect(e.getJSON()).toEqual(before);
     expect(e.can().undo()).toBe(false);
+  });
+});
+
+describe('one\'s own new blocks deleted again', () => {
+  it.each(OWN_BLOCK_CASES)('%s', async (_name, html, steps) => {
+    const e = open(html), before = e.getJSON();
+    setRecordChanges(true);
+    await edit(e, steps);
+    setRecordChanges(false);
+    expect(e.getJSON()).toEqual(before);
+    expect(revisions(e.state.doc)).toEqual([]);
   });
 });
 

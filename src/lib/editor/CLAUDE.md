@@ -25,6 +25,8 @@ A picture is in the document only as data (`data:`, a session's `idb:`); `image.
 
 `formatPainter.svelte.ts` is the format painter's one brush for the app (picked format, kept on or not, Escape, the page's brush cursor); `utils/formatPainter.ts` picks and paints, `extensions/formatPainter.ts` paints on mouse-up in the body and a zone (`docs/architecture/formatting.md`, Format painter).
 
+`deleteRange.ts` keeps a deletion from one block's start to another's inside the cell, item or frame holding both; the library's replaces that container by a copy.
+
 `blockDecorations.ts` builds node decorations per top-level block, cached per block node, so an edit walks only the blocks it replaced (`paragraphBox.ts`, `tableCellBorders.ts`). `decorationLookup.ts`, imported first by `extensions.ts`, answers `DecorationSet.forChild` by bisection for a set without inline decorations of its own, where ProseMirror scans the whole child table per block; any other set keeps the stock method (`docs/architecture/perf.md`).
 
 `styleToggle.ts` is every format toggle's one rule (bold, italic, underline, strike, super-/subscript, caps): on text a style draws it, it switches the run's off instead of adding a mark, and `formatActive` gives the buttons what the text shows; `shownFormat.ts` does the same for the Character dialog's and the menus' fields (`docs/architecture/style-runs.md`, Toggles).

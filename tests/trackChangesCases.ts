@@ -286,7 +286,24 @@ const LINKED = '<p>one <a href="https://a.example/">two <strong>three</strong></
 const STYLED_LINK = '<p>one <a data-plain href="https://a.example/"><span data-char-style="Hyperlink">two <strong>three</strong></span></a> four</p>';
 const linkOn = (from: number, to: number, href: string): Act[] => [(e) => select(e, from, to), (e) => e.commands.setLink({ href })];
 
+// Blocks just made at the start of what holds them, deleted again up to the text behind.
+const HOLDERS: [string, string][] = [
+  ['the text', '<p>word</p><p>tail</p>'], ['a cell', grid(['word', 'b'], ['c', 'd'])], ['a second cell', grid(['a', 'word'], ['c', 'd'])],
+  ['a list item', '<ul><li><p>word</p></li><li><p>two</p></li></ul><p>tail</p>'], ['a list in a cell', grid(['a', '</p><ul><li><p>word</p></li></ul><p>'], ['c', 'd'])],
+  ['a text box', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'word' }] }] }] }, { type: 'paragraph' }] })],
+  ['columns', JSON.stringify({ type: 'doc', content: [{ type: 'columns', attrs: { count: 2 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'word' }] }] }, { type: 'paragraph' }] })],
+];
 const BOXED = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', content: ['one', 'two', 'six'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }] }, { type: 'paragraph' }] });
+const wordAt = (e: Editor): number => {
+  let at = -1;
+  e.state.doc.descendants((n, pos) => { if (n.isText && n.text!.startsWith('word')) at = pos; });
+  return at;
+};
+export const OWN_BLOCK_CASES: [string, string, Act[]][] = HOLDERS.flatMap(([held, html]) => ([['one new line', 1], ['two new lines', 2]] as const).map(([lines, n]): [string, string, Act[]] => {
+  let from = -1;
+  return [`${lines} at the start of ${held}, deleted again`, html, [(e) => select(e, from = wordAt(e)), ...Array.from({ length: n }, (): Act => (e) => e.commands.splitBlock()),
+    (e) => select(e, from, wordAt(e)), (e) => e.commands.deleteSelection()]];
+}));
 
 export const CASES: [string, string, Act[]][] = [
   ['Enter in a text box', BOXED, enter(4)],

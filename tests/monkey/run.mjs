@@ -506,7 +506,7 @@ try {
   }
 
   for (let run = 0; run < RUNS && PASS !== 'edit'; run++) {
-    const seed = SEED + 100 + run, doc = ['02-blocks.odt', '08-lists.odt', '04-table.odt', '15-chapters.odt', '16-hf-variants.odt'][run % 5], r = mulberry32(seed);
+    const seed = SEED + 100 + run, doc = process.env.MONKEY_DOC ?? ['02-blocks.odt', '08-lists.odt', '04-table.odt', '15-chapters.odt', '16-hf-variants.odt'][run % 5], r = mulberry32(seed);
     const before = await docJson();
     await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, 'tests/corpus', doc));
     await page.waitForFunction((b) => JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()) !== b, before, { timeout: 30_000 });
