@@ -60,39 +60,48 @@ export function wrapIcon(choice: WrapChoice): (typeof WRAP_KEY)[keyof typeof WRA
   return WRAP_KEY[choice as keyof typeof WRAP_KEY] ?? 'wrapTopBottom';
 }
 
-/** Picks a wrap mode. A frame out of the line stays where it shows, or as near as the text it
- *  then wraps leaves room; one on the other side of a picked side goes to that one's edge. */
+/** Picks a wrap mode for the selected frame. */
 export function setFrameWrap(editor: Editor | null, kind: FrameKind, choice: WrapChoice, current: WrapMode): void {
-  const mode: WrapMode = choice === 'behind' || choice === 'front' ? 'through' : choice;
-  const view = editor?.view, sel = editor?.state.selection;
+  const sel = editor?.state.selection;
   const pos = !editor ? null : kind === 'picture' ? (sel instanceof NodeSelection ? sel.from : null) : findTextBox(editor.state)?.pos ?? null;
-  const a = pos == null ? null : view!.state.doc.nodeAt(pos)!.attrs, free = !!a && (a.wrap === 'through' || typeof a.anchorPage === 'number');
-  const shown = view && pos != null && (free || a!.wrap !== mode) ? frameOffsets(view, pos) : null;
-  const group = {}; // history merges transactions sharing a composition value
+  const mode = wrapMode(choice), group = {}; // history merges transactions sharing a composition value
   const set = (place: Record<string, unknown> = {}) => {
     const chain = editor?.chain().focus().setMeta('composition', group).command(({ tr }) => { closeGroup(tr); return true; });
     if (kind === 'picture') chain?.setImageWrap(mode, choice === 'front', place).run();
     else chain?.setTextBoxAttrs({ wrap: mode, ...droppedFrameAttrs(mode, choice === 'front', current), ...place }).run();
   };
+  if (pos == null) set(); else wrapInPlace(editor!.view, pos, choice, set, { group });
+}
+
+const wrapMode = (choice: WrapChoice): WrapMode => (choice === 'behind' || choice === 'front' ? 'through' : choice);
+
+/** Has `set` give the frame at `pos` the wrap `choice` and its place: out of the line it stays where
+ *  it shows, or as near as its text leaves room; one on the other side of a picked side goes to that
+ *  edge. `atOnce`: no change a frame later. Its new position. */
+export function wrapInPlace(view: EditorView, pos: number, choice: WrapChoice, set: (place?: Record<string, unknown>) => void, { group, atOnce = false }: { group?: object; atOnce?: boolean } = {}): number {
+  const mode = wrapMode(choice), a = view.state.doc.nodeAt(pos)?.attrs, free = !!a && (a.wrap === 'through' || typeof a.anchorPage === 'number');
+  const shown = a && (free || a.wrap !== mode) ? frameOffsets(view, pos) : null;
   // Of a header's or footer's own frames a side only names the edge it stands at.
-  const zone = !!(view?.dom as HTMLElement | undefined)?.closest('.hf-zone');
-  if (!shown || mode === 'inline' || (mode === 'through' ? a!.wrap === 'through' : zone)) { set(); return; }
-  const el = view!.nodeDOM(pos!) as HTMLElement;
+  const zone = !!(view.dom as HTMLElement).closest('.hf-zone');
+  if (!shown || mode === 'inline' || (mode === 'through' ? a!.wrap === 'through' : zone)) { set(); return pos; }
+  const el = view.nodeDOM(pos) as HTMLElement;
   if (mode === 'through') {
-    keepInPlace(view!, pos!, () => set({ wrapOffset: shown.x, wrapOffsetY: free ? shown.y : shownFloatY(view!, el, 'paragraph') }), group);
+    keepInPlace(view, pos, () => set({ wrapOffset: shown.x, wrapOffsetY: free ? shown.y : shownFloatY(view, el, 'paragraph') }), group, atOnce);
   } else if (!free) {
     const { wrapOffsetY, wrapFromPage, wrapFromBody } = a!, x = shown.x, half = (x < shown.room / 2) === (mode === 'left');
     set({ wrapOffset: mode === 'topBottom' || (half && x > 0 && x < shown.room) ? x : null, wrapOffsetY, wrapFromPage, wrapFromBody });
   } else if (recordChanges()) {
     // Recorded, the frame keeps its anchor: one change to track, no move.
-    const r = outlineOf(el).getBoundingClientRect(), land = landingAt(view!, pos!, r, true, { picked: mode, here: true });
+    const r = outlineOf(el).getBoundingClientRect(), land = landingAt(view, pos, r, true, { picked: mode, here: true });
     set(land ? { wrapOffset: land.attrs.wrapOffset, wrapOffsetY: land.attrs.wrapOffsetY } : {});
   } else {
-    const to = shownAt(view!, el)!;
+    const to = shownAt(view, el)!;
     set();
-    // The paragraph of its own a page-placed picture has took no room (setFrameAnchor).
-    landWrapped(view!, pos!, to, group, typeof a!.anchorPage === 'number');
+    // The paragraph of its own a page-placed picture has took no room (setFrameAnchor); a tool's
+    // paragraph numbers need it.
+    return landWrapped(view, pos, to, group, !atOnce && typeof a!.anchorPage === 'number');
   }
+  return pos;
 }
 
 // Over or under the other free frames; only those overlap, so a frame in the flow has none.
@@ -428,15 +437,15 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
 
 // Re-anchors a frame placed by its offsets where it stands: the new origin is read off the frame
 // once placed (a page-placed one a frame later), and the offsets take the difference back, which
-// the history merges into the same undo step.
-function keepInPlace(view: EditorView, pos: number, apply: () => void, group?: object): void {
+// the history merges into the same undo step; `atOnce` does it now.
+function keepInPlace(view: EditorView, pos: number, apply: () => void, group?: object, atOnce = false): void {
   // Against the editor, not the window: applying it may scroll the view in between.
   const at = () => shownAt(view, view.nodeDOM(pos));
   const was = at();
   apply();
   const frame = view.state.doc.nodeAt(pos);
   if (!was || isPageless(view)) return;
-  requestAnimationFrame(() => {
+  const settle = (): void => {
     const now = at(), a = view.state.doc.nodeAt(pos)?.attrs;
     if (!now || !a || view.state.doc.nodeAt(pos) !== frame) return;
     const cm = (v: unknown, px: number) => Math.round(((typeof v === 'number' ? v : 0) + (px * 2.54) / 96) * 1000) / 1000;
@@ -448,7 +457,8 @@ function keepInPlace(view: EditorView, pos: number, apply: () => void, group?: o
     const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: x, wrapOffsetY: cm(a.wrapOffsetY, dy) });
     if (group) tr.setMeta('composition', group);
     view.dispatch(picked ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr);
-  });
+  };
+  if (atOnce) settle(); else requestAnimationFrame(settle);
 }
 
 // The top left corner of a drawn frame's outline in the editor, in its unscaled px (a

@@ -45,7 +45,7 @@ import { framesInARow, paragraphFrames } from './paragraphFrames.mjs';
 import { paragraphMark } from './paragraphMark.mjs';
 import { zoneHoles } from './zoneHoles.mjs';
 import { zoneTabs } from './zoneTabs.mjs';
-import { frameTools } from './frameTools.mjs';
+import { frameTools, toolWrap } from './frameTools.mjs';
 import { fontPair } from './fontPair.mjs';
 import { paragraphFields } from './paragraphFields.mjs';
 import { languageMenu } from './languageMenu.mjs';
@@ -4749,6 +4749,8 @@ try {
     await paragraphFields(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `paragraph fields threw: ${err.message ?? err}`));
     // The dialogs whose changes wait for OK or Apply (draftDialogs.mjs).
     await draftDialogs(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `draft dialogs threw: ${err.message ?? err}`));
+    // The assistant's tool wraps a frame where it shows (frameTools.mjs).
+    await toolWrap(browser, PORT + 1, check, pageErrors).catch((err) => check(false, `tool wrap threw: ${err.message ?? err}`));
     if (modules) process.kill(-modules.pid);
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));

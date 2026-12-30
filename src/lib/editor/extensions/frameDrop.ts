@@ -159,8 +159,8 @@ function lineAt(view: EditorView, pos: number, to: Point): Landing | null {
 const sameAttrs = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(b).every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
 // Gives the frame at `pos` the landing's anchor and attributes; its new position. With `whole`
-// a paragraph holding it alone goes with it.
-function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: object, first: boolean, copy = false, whole = false): number {
+// a paragraph holding it alone goes with it, with `select` the selection too.
+function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: object | undefined, first: boolean, copy = false, whole = false, select = true): number {
   const node = view.state.doc.nodeAt(pos)!, made = node.type.create(attrs, node.content, node.marks);
   let tr = view.state.tr;
   if (at === pos && !copy) tr = atomAttrTr(view.state, pos, attrs, node.marks);
@@ -169,10 +169,12 @@ function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: 
     if (alone) tr.delete($pos.before(), $pos.after());
     else if (!copy) tr.delete(pos, pos + node.nodeSize);
     pos = tr.mapping.map(at);
-    tr.insert(pos, made).setSelection(NodeSelection.create(tr.doc, pos));
+    tr.insert(pos, made);
+    if (select) tr.setSelection(NodeSelection.create(tr.doc, pos));
   }
   if (first) closeGroup(tr);
-  view.dispatch(tr.setMeta('composition', group).setMeta(FRAME_PLACED, true));
+  if (group) tr.setMeta('composition', group);
+  view.dispatch(tr.setMeta(FRAME_PLACED, true));
   // A recorded move keeps the original in the text, which puts the frame elsewhere.
   const { doc } = view.state;
   if (doc.nodeAt(pos)?.attrs !== made.attrs) doc.descendants((n, p) => { if (n.attrs === made.attrs) pos = p; });
@@ -180,16 +182,18 @@ function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: 
 }
 
 /** Lands the frame at `pos`, now wrapped by a picked mode, near `to` (px in the editor), where it
- *  showed before; `group` is the history's, `whole` as putFrame's. */
-export function landWrapped(view: EditorView, pos: number, to: Point, group: object, whole: boolean): void {
+ *  showed before; `group` is the history's, `whole` as putFrame's. A selection elsewhere stays. Its new position. */
+export function landWrapped(view: EditorView, pos: number, to: Point, group: object | undefined, whole: boolean): number {
+  const { from, to: end } = view.state.selection, select = from >= pos && end <= pos + (view.state.doc.nodeAt(pos)?.nodeSize ?? 0);
   for (let i = 0; i < 4; i++) {
     const h = view.dom.getBoundingClientRect(), zoom = drawnZoom(view.dom), node = view.state.doc.nodeAt(pos);
-    if (!node) return;
+    if (!node) return pos;
     const at = { left: h.left + to.left * zoom, top: h.top + to.top * zoom };
     const land = inColumns(view, at, pos) ? lineAt(view, pos, at) : landingAt(view, pos, at, true, { picked: node.attrs.wrap });
-    if (!land || (land.at === pos && sameAttrs(node.attrs, land.attrs))) return;
-    pos = putFrame(view, pos, land, group, false, false, whole && !i);
+    if (!land || (land.at === pos && sameAttrs(node.attrs, land.attrs))) return pos;
+    pos = putFrame(view, pos, land, group, false, false, whole && !i, select);
   }
+  return pos;
 }
 
 /** Drags the wrapped frame at `pos` by the mouse: the text makes room as it goes, the frame

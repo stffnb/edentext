@@ -140,3 +140,40 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   process.exit(failures.length ? 1 : 0);
 }
+
+/** The assistant's tool gives a frame another wrap where it shows, as the menu does, in one undo
+ *  step and with the caret left where it is. `port`: a dev server's, for the app's modules. */
+export async function toolWrap(browser, port, check, pageErrors) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US' });
+  collectErrors(page, pageErrors, 'tool wrap: ');
+  await answerUnsaved(page);
+  await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+  await page.waitForSelector('.tiptap-host .tiptap');
+  await page.waitForTimeout(1000);
+  const off = [];
+  for (const frame of [pic, box]) {
+    for (const [attrs, wrap] of [[{ wrap: 'right', wrapOffsetY: 1 }, 'in_front'], [{ wrap: 'topBottom', wrapOffset: 4, wrapOffsetY: 1 }, 'behind'],
+      [{ wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 7 }, 'left'], [{ wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: 7 }, 'top_bottom']]) {
+      const seen = await page.evaluate(async ([doc, wrap]) => {
+        const [{ runTool }, { blockTexts }] = await Promise.all([import('/src/lib/ai/tools.ts'), import('/src/lib/ai/doc.ts')]);
+        const ed = document.querySelector('.tiptap-host .tiptap').editor, wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+        ed.chain().setMeta('addToHistory', false).setContent(doc).setTextSelection(3).run();
+        await wait(500);
+        const at = () => { const h = ed.view.dom.getBoundingClientRect(), r = ed.view.dom.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect(); return [r.left - h.left, r.top - h.top]; };
+        const was = at(), before = JSON.stringify(ed.getJSON());
+        const { mapping } = ed.state.tr, track = ({ transaction: t, appendedTransactions: more = [] }) => [t, ...more].forEach((x) => mapping.appendMapping(x.mapping));
+        ed.on('transaction', track);
+        const { result } = runTool({ editor: ed, blocks: blockTexts(ed.state.doc), mapping, author: 'AI' }, { id: '1', name: 'frame', args: JSON.stringify({ paragraph: 2, wrap }) });
+        ed.off('transaction', track);
+        const caret = ed.state.selection.from;
+        await wait(400);
+        const now = at();
+        ed.commands.undo();
+        return { result, caret, dx: Math.round(now[0] - was[0]), dy: Math.round(now[1] - was[1]), undone: JSON.stringify(ed.getJSON()) === before };
+      }, [{ type: 'doc', content: [text('Lorem ipsum dolor sit amet '.repeat(16)), { type: 'paragraph', content: [frame(attrs), { type: 'text', text: 'Beside the frame '.repeat(20) }] }, ...Array(3).fill(text('Lorem ipsum dolor sit amet '.repeat(16)))] }, wrap]);
+      if (!seen.result.startsWith('ok') || seen.caret !== 3 || Math.abs(seen.dx) > 3 || Math.abs(seen.dy) > 3 || !seen.undone) off.push(`${frame().type} ${attrs.wrap} to ${wrap}: ${JSON.stringify(seen)}`);
+    }
+  }
+  check(!off.length, `the assistant's tool wraps a frame where it shows, one undo back (${off.join('; ') || 'all'})`);
+  await page.close();
+}

@@ -24,6 +24,8 @@ import { decimalOutline, romanOutline, withOutlineList } from '../styles/outline
 import { DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH_PT, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { normalizeColor } from '../utils/color';
 import { parseSize } from '../utils/fontSize';
+import { closeGroup } from '../editor/undo';
+import { wrapInPlace, type WrapChoice } from '../components/frameCommands';
 import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, droppedFrameAttrs, wrapGap, wrapGapAttr, type WrapMode } from '../editor/extensions/image';
 import { restackFrame } from '../editor/frameOrder';
 import { CAPTION_STYLE } from '../editor/extensions/caption';
@@ -1064,12 +1066,14 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         return { result: 'ok', summary: m.frameSet(Number(a.paragraph)) };
       }
       const attrs: Record<string, unknown> = { ...node.attrs };
+      let wrapTo: WrapChoice | null = null;
       if (a.wrap != null && a.wrap !== '') {
         const w = String(a.wrap).toLowerCase().replace(/[^a-z]/g, '');
         const free = w.startsWith('infront') || w.startsWith('front') || w.startsWith('behind') || w === 'through';
         const mode: WrapMode = w === 'left' || w === 'right' || w === 'inline' ? w : w.startsWith('top') ? 'topBottom' : free ? 'through'
           : (() => { throw new ToolError('wrap is left, right, top_bottom, inline, in_front or behind'); })();
-        Object.assign(attrs, { wrap: mode }, droppedFrameAttrs(mode, w.includes('front'), node.attrs.wrap));
+        wrapTo = mode !== 'through' ? mode : w.includes('front') ? 'front' : 'behind';
+        Object.assign(attrs, { wrap: mode }, droppedFrameAttrs(mode, wrapTo === 'front', node.attrs.wrap));
         // A frame that starts to wrap without a gap of its own takes a new frame's.
         if (mode !== 'inline' && mode !== 'through' && attrs.wrapDist == null) attrs.wrapDist = node.type.name === 'image' ? PICTURE_WRAP_GAP : BOX_WRAP_GAP;
       }
@@ -1096,16 +1100,25 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       const to = a.stack == null || a.stack === '' ? null : String(a.stack).toLowerCase() as 'front' | 'back' | 'forward' | 'backward';
       if (to && !['front', 'back', 'forward', 'backward'].includes(to)) throw new ToolError('stack is front, back, forward or backward');
       if (to && attrs.wrap !== 'through') throw new ToolError('only a frame in front of or behind the text has a stacking order; set wrap to in_front or behind');
-      dispatch(ctx, (tr) => tr.setNodeMarkup(pos, undefined, attrs));
+      const given = (v: unknown) => v != null && v !== '';
+      let at = pos;
+      // Without a height of its own a new wrap keeps the frame where it shows, as one picked in the menu.
+      if (wrapTo && attrs.wrap !== node.attrs.wrap && y == null && !given(a.y_from) && !given(a.move_to)) {
+        const was = Object.fromEntries(['wrap', ...Object.keys(droppedFrameAttrs('left', false, null))].map((k) => [k, node.attrs[k]]));
+        const group = {}; // history merges transactions sharing a composition value
+        const set = (where: number, to: Record<string, unknown>) => dispatch(ctx, (tr) => tr.setNodeMarkup(where, undefined, to).setMeta('composition', group));
+        dispatch(ctx, (tr) => closeGroup(tr.setNodeMarkup(pos, undefined, { ...attrs, ...was }).setMeta('composition', group)));
+        at = wrapInPlace(ctx.editor.view, pos, wrapTo, (place) => set(pos, { ...attrs, ...place }), { group, atOnce: true });
+        if (x != null) set(at, { ...ctx.editor.state.doc.nodeAt(at)!.attrs, wrapOffset: attrs.wrapOffset });
+      } else dispatch(ctx, (tr) => tr.setNodeMarkup(pos, undefined, attrs));
       if (to) {
         const { state } = ctx.editor;
-        restackFrame(state.apply(state.tr.setSelection(NodeSelection.create(state.doc, pos))), (tr) => ctx.editor.view.dispatch(tr), to);
+        restackFrame(state.apply(state.tr.setSelection(NodeSelection.create(state.doc, at))), (tr) => ctx.editor.view.dispatch(tr), to);
       }
-      let at = pos;
       const caption = String(a.caption ?? '').trim();
       if (caption) {
         if (node.type.name !== 'image') throw new ToolError('only a picture takes a caption; a text box takes it as one of its paragraphs');
-        at = captionFrame(ctx, pos, caption);
+        at = captionFrame(ctx, at, caption);
       }
       if (a.move_to != null && a.move_to !== '') {
         const target = current(ctx, a.move_to);
@@ -1115,7 +1128,9 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
           tr.insert(tr.mapping.map(target.pos + 1), moved);
         });
       }
-      return { result: 'ok', summary: m.frameSet(Number(a.paragraph)) };
+      // A wrap may hang it from the paragraph beside it: later calls name that one.
+      const now = ctx.blocks.findIndex((b) => { const start = ctx.mapping.map(b.from - 1, 1), p = ctx.editor.state.doc.nodeAt(start); return !!p?.isTextblock && at > start && at < start + p.nodeSize; }) + 1;
+      return { result: wrapTo && now && !given(a.move_to) && now !== Number(a.paragraph) ? `ok, now anchored in paragraph ${now}` : 'ok', summary: m.frameSet(Number(a.paragraph)) };
     }
     case 'set_header_footer': {
       if (!ctx.host) throw new ToolError('headers and footers cannot be changed here');
