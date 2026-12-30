@@ -118,11 +118,11 @@ export function normalize(node: N): N {
           .filter(([k, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length) && MARK_DEFAULTS[k] !== v)
           .map(([k, v]) => [k, typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : v]));
         // ODF keeps the authored (naive local) comment/revision date, DOCX re-serializes
-        // the same instant as UTC — compare the instant.
+        // the same instant as UTC — compare the instant, to the second, as files keep it.
         if ((m.type === 'comment' || m.type === 'insertion' || m.type === 'deletion')
             && typeof attrs.date === 'string') {
           const t = Date.parse(attrs.date);
-          if (!Number.isNaN(t)) attrs.date = t;
+          if (!Number.isNaN(t)) attrs.date = Math.floor(t / 1000);
         }
         if (Object.keys(attrs).length) mm.attrs = attrs;
         return mm;
