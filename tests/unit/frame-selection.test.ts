@@ -101,6 +101,13 @@ describe('pasting over selected frames', () => {
     expect(places()).toEqual(three.slice(0, 2));
   }));
 
+  it.each(['wrapFromPage', 'wrapFromBody'])('shifts one placed %s pasted into another paragraph', (from) => run({ ...picture, attrs: { ...picture.attrs, [from]: true } }, (editor, places, paste) => {
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'Next' }] });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 2);
+    paste();
+    expect(places()).toEqual(three.slice(0, 2));
+  }));
+
   it('lets text replace the frame', () => run(picture, (editor, places, paste) => {
     paste('<p>new</p>');
     expect(places()).toEqual([]);

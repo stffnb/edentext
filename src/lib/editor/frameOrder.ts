@@ -8,6 +8,8 @@ import { Mapping } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { FrameSelection } from './frameSelection';
 import { closeGroup } from './undo';
+import { drawnZoom } from '../utils/zoom';
+import { readVerticalMargins } from './extensions/pageBreaks';
 
 /** The highest rank with a z-index of its own in front of the text (stackZ). */
 export const TOP_RANK = 19;
@@ -108,12 +110,16 @@ function pasteBeside(view: EditorView, slice: Slice): boolean {
 const PASTE_STEP_CM = 0.5;
 // Pasted frames that would lie exactly on one there already stand a little below and beside
 // it, all by the same distance. Side floats and bands without an x make room by themselves.
-function shiftPasted(tr: Transaction, added: readonly number[]): void {
+// `pageAt`: the page a position stands on, for frames counted from it whatever their paragraph.
+function shiftPasted(tr: Transaction, added: readonly number[], pageAt: (pos: number) => number): void {
   const place = (pos: number) => {
     const n = tr.doc.nodeAt(pos)!, { wrap, anchorPage, wrapFromPage, wrapFromBody, wrapOffset: x, wrapOffsetY: y } = n.attrs;
     const paged = typeof anchorPage === 'number';
     if (!layerOf(n) || (wrap !== 'through' && !paged && typeof x !== 'number')) return null;
-    return { on: paged ? `page ${anchorPage}` : `${tr.doc.resolve(pos).start()} ${wrap === 'through'} ${!!wrapFromPage} ${!!wrapFromBody}`, x: Number(x ?? 0), y: Number(y ?? 0) };
+    const $at = tr.doc.resolve(pos);
+    // In a cell or a box "page" is that cell or box, so there it counts from its block.
+    const ofPage = (wrapFromPage || wrapFromBody) && $at.depth === 1;
+    return { on: ofPage ? `on ${pageAt(pos)} ${wrap === 'through'} ${!!wrapFromPage}` : paged ? `page ${anchorPage}` : `${$at.start()} ${wrap === 'through'} ${!!wrapFromPage} ${!!wrapFromBody}`, x: Number(x ?? 0), y: Number(y ?? 0) };
   };
   const there: NonNullable<ReturnType<typeof place>>[] = [], mine: typeof there = [];
   tr.doc.descendants((n, pos) => {
@@ -134,7 +140,9 @@ function shiftPasted(tr: Transaction, added: readonly number[]): void {
 // ties go by document order; a pasted, copied or new one lies over the others, as in both
 // word processors.
 export function frameOrderPlugin(): Plugin {
+  let shown: EditorView | null = null;
   return new Plugin({
+    view(view) { shown = view; return { destroy() { shown = null; } }; },
     props: { handlePaste: (view, _event, slice) => pasteBeside(view, slice) },
     appendTransaction(trs, old, state) {
       if (!trs.some((t) => t.docChanged && (t.getMeta(FRAME_PLACED) || ['drop', 'paste'].includes(t.getMeta('uiEvent') as string)))) return null;
@@ -162,7 +170,16 @@ export function frameOrderPlugin(): Plugin {
           const order = paintOrder(state.doc, added[0]);
           setPaintOrder(tr, [...order.filter((p) => !added.includes(p)), ...order.filter((p) => added.includes(p))]);
         }
-        if (trs.some((t) => t.getMeta('uiEvent') === 'paste')) shiftPasted(tr, [...fresh.values()].flat());
+        if (trs.some((t) => t.getMeta('uiEvent') === 'paste')) {
+          // The view still draws the document before the paste.
+          const back = mapping.invert(), view = shown;
+          shiftPasted(tr, [...fresh.values()].flat(), (pos) => {
+            try {
+              const dom = view!.dom as HTMLElement;
+              return readVerticalMargins(dom).grid.pageAt((view!.coordsAtPos(back.map(pos)).top - dom.getBoundingClientRect().top) / drawnZoom(dom));
+            } catch { return 1; }
+          });
+        }
       }
       return tr.docChanged ? tr : null;
     },
