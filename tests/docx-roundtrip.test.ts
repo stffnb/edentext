@@ -893,6 +893,55 @@ describe('paragraph rules: w:between groups', () => {
     for (const back of [importDocx(await buildDocx(doc.content as N, undefined, undefined, undefined, undefined, 'A4', doc.styles)),
       importOdt(await buildOdt(doc.content as N, undefined, undefined, undefined, undefined, 'A4', doc.styles))]) expect(joins(back.styles!)).toEqual([false, undefined]);
   });
+
+  // Answer lines: a line under (or over) every paragraph, not only at the group's end.
+  const K = '1pt solid #000000', R = '1pt solid #FF0000';
+  const rulesOf = (p: N) => [p.attrs?.borderTop ?? null, p.attrs?.borderBottom ?? null, p.attrs?.borderJoin ?? null];
+  const documentOf = async (doc: any, styles?: any) => strFromU8(unzipSync(await buildDocx(doc, undefined, undefined, undefined, undefined, 'A4', styles))['word/document.xml']);
+  // The lines a reader draws under and between like neighbours, per w:pBdr of the part.
+  const sidesIn = (xml: string) => [...xml.matchAll(/<w:pBdr>(.*?)<\/w:pBdr>/g)].map((m) => Object.fromEntries([...m[1].matchAll(/<w:(\w+)\b[^>]*w:color="(\w+)"/g)].map((x) => [x[1], x[2]])));
+  it.each([['bottom', 'borderBottom'], ['top', 'borderTop']])('keeps a %s line on every unjoined paragraph, set on the block or by its style', async (name, attr) => {
+    const rules = { [attr]: K, borderJoin: false, borderPadding: 1 };
+    const box = { type: 'textBox', attrs: { width: 300 }, content: [para('box', rules), para('box', rules)] };
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para('cell', rules), para('cell', rules)] }] }] };
+    const doc = { type: 'doc', content: [...[0, 6, 0].map((spaceBefore) => ({ type: 'paragraph', attrs: { ...rules, spaceBefore } })), para('plain'), table, para([box])] };
+    const written = sidesIn(await documentOf(doc));
+    expect(written.length).toBeGreaterThanOrEqual(7);
+    for (const s of written) expect(s).toEqual({ [name]: '000000', between: '000000' });
+    for (const back of [importDocx(await buildDocx(doc as any)), importOdt(await buildOdt(doc as any))]) {
+      const ruled = walk(back.content as N, 'paragraph').filter((p) => p.attrs?.borderTop || p.attrs?.borderBottom);
+      expect(ruled.map(rulesOf)).toEqual(Array(7).fill(name === 'top' ? [K, null, false] : [null, K, false]));
+      expect(ruled.some((p) => /between/.test(p.attrs?.docxParaRaw ?? ''))).toBe(false);
+    }
+
+    const styles = builtinStyleSheet();
+    styles.paragraph.Answer = { name: 'Answer', family: 'paragraph', parent: 'Standard', text: {}, para: { ...rules } } as any;
+    const styled = { type: 'doc', content: [para('a', { styleName: 'Answer' }), para('b', { styleName: 'Answer' }), para('off', { styleName: 'Answer', [attr]: 'none' })] };
+    const bytes = await buildDocx(styled as any, undefined, undefined, undefined, undefined, 'A4', styles);
+    expect(sidesIn(strFromU8(unzipSync(bytes)['word/styles.xml']))).toContainEqual({ [name]: '000000', between: '000000' });
+    // Switched off on the block, the style's line is not drawn between two of them either.
+    expect(sidesIn(strFromU8(unzipSync(bytes)['word/document.xml']))).toEqual([{ [name]: 'auto', between: 'auto' }]);
+    for (const back of [importDocx(bytes), importOdt(await buildOdt(styled as any, undefined, undefined, undefined, undefined, 'A4', styles))]) {
+      expect(back.styles!.paragraph.Answer.para).toMatchObject({ [attr]: K, borderJoin: false });
+      expect(back.styles!.paragraph.Answer.para.docxParaRaw).toBeUndefined();
+    }
+  });
+
+  it('keeps a between rule unlike the bottom one, set directly or by a style', async () => {
+    const pBdr = (between: string) => `<w:pBdr>${side('bottom', '000000')}${side('between', between)}</w:pBdr>`;
+    const row = (t: string) => `<w:p><w:pPr>${pBdr('FF0000')}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+    const styled = `<w:p><w:pPr><w:pStyle w:val="Lines"/></w:pPr><w:r><w:t>s</w:t></w:r></w:p>`;
+    const stylesXml = `<?xml version="1.0"?><w:styles ${W}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+      <w:style w:type="paragraph" w:styleId="Lines"><w:name w:val="Lines"/><w:pPr>${pBdr('FF0000')}</w:pPr></w:style></w:styles>`;
+    const read = importDocx(zipSync({ 'word/styles.xml': strToU8(stylesXml), 'word/document.xml': strToU8(`<?xml version="1.0"?><w:document ${W}><w:body>${row('a')}${row('b')}${row('c')}${styled}${styled}<w:sectPr/></w:body></w:document>`) }));
+    const group = [[null, null, false], [R, null, false], [R, K, false]];
+    expect((read.content as N).content!.slice(0, 3).map(rulesOf)).toEqual(group);
+    const bytes = await buildDocx(read.content as any, undefined, undefined, undefined, undefined, 'A4', read.styles);
+    expect((importDocx(bytes).content as N).content!.slice(0, 3).map(rulesOf)).toEqual(group);
+    const inStyle = /w:styleId="Lines".*?<\/w:style>/s.exec(strFromU8(unzipSync(bytes)['word/styles.xml']))![0];
+    expect(inStyle.match(/<w:between\b/g)).toHaveLength(1);
+    expect(sidesIn(inStyle)).toEqual([{ bottom: '000000', between: 'FF0000' }]);
+  });
 });
 
 describe('list levels LibreOffice reads literally', () => {

@@ -79,7 +79,7 @@ import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableS
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { docxLinkAttrs } from '../utils/linkDetails';
 import { hasTabs, heldAlignmentTabs, tabPieces } from '../utils/docxPtab';
-import { paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw } from '../editor/extensions/docxParaRaw';
+import { paraRawHas, paraRawIndents, paraRawPayload, paraRawTabs, placeParaRaw, withoutParaRaw } from '../editor/extensions/docxParaRaw';
 import { emphasisToWord, isEmphasis, normalizeTextScale, runKerns, type TextEffectAttrs, type W14El } from '../editor/extensions/textEffects';
 import { isBidiEmbed } from '../utils/bidiEmbed';
 import { eastAsianForDocx, eastAsianToDocx, textCombineIdOf, textCombineOf, type EastAsianProps } from '../utils/eastAsianLayout';
@@ -131,7 +131,7 @@ const DOCX_PAGE_NUM_FORMAT = {
   a: NumberFormat.LOWER_LETTER, A: NumberFormat.UPPER_LETTER, aa: NumberFormat.LOWER_LETTER, AA: NumberFormat.UPPER_LETTER,
   '01, 02, 03, ...': NumberFormat.DECIMAL_ZERO, '-1-': NumberFormat.NUMBER_IN_DASH,
 } as const;
-import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resolveStyle, styleLine, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resolveStyle, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
@@ -4772,7 +4772,9 @@ function framePrXml(payload: string): string {
 // A block's carried properties, and for a style with character indents the zeros that let the
 // block's own indents count, as a count wins over a length.
 function blockRawPayload(attrs: TiptapNode['attrs']): string {
-  return paraRawPayload(attrs?.docxParaRaw, attrs ?? {});
+  // A top rule set on the block is its between line as well.
+  const topped = (attrs?.borderTop ?? 'none') !== 'none';
+  return paraRawPayload(topped ? withoutParaRaw(attrs?.docxParaRaw as string | null, ['pBdr/between']) : attrs?.docxParaRaw, attrs ?? {});
 }
 // The earlier w:pPr has no marker of its own for the block's grid and hyphenation switches.
 function oldRawPayload(attrs: TiptapNode['attrs']): string {
@@ -5036,7 +5038,8 @@ function runBorderOf(attrs: TiptapNode['attrs']): (IBorderOptions & { space: num
   return { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.round(Number(attrs?.textBorderPadding) || 0) };
 }
 
-function paraBordersOf(attrs: TiptapNode['attrs']) {
+// `above`: what the block's or style's own style gives it.
+function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
   const out: { top?: IBorderOptions; left?: IBorderOptions; bottom?: IBorderOptions; right?: IBorderOptions; between?: IBorderOptions } = {};
   for (const [attr, side] of [['borderTop', 'top'], ['borderLeft', 'left'], ['borderBottom', 'bottom'], ['borderRight', 'right']] as const) {
     const b = parseBorderAttr(attrs?.[attr] as string | null);
@@ -5044,9 +5047,15 @@ function paraBordersOf(attrs: TiptapNode['attrs']) {
     if (b === 'none') out[side] = { style: BorderStyle.NONE, size: 0, color: 'auto', space: 0 };
     else if (b) out[side] = { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.min(31, Math.round(padOn(attrs?.borderPadding, attr))) };
   }
-  // An unmerged block's top rule is its w:between too: a like neighbour then still draws
-  // it between the two instead of merging them into one box.
-  if (attrs?.borderJoin === false && out.top && attrs.borderTop !== 'none') out.between = out.top;
+  // An unmerged block's top rule, else its bottom one, is its w:between too: like neighbours
+  // then draw it between them instead of merging into one box.
+  const drawn = (attr: 'borderTop' | 'borderBottom', p = attrs) => p?.[attr] != null && p[attr] !== 'none';
+  if (attrs?.borderJoin === false) {
+    const line = drawn('borderTop') ? out.top : drawn('borderBottom') ? out.bottom : undefined;
+    if (line) out.between = line;
+  } else if ((out.top || out.bottom) && above?.borderJoin === false && !paraRawHas(above.docxParaRaw, 'pBdr/between')
+    // The style's rules switched off take the between line it is written with along.
+    && (['borderTop', 'borderBottom'] as const).every((a) => !drawn(a) && (attrs?.[a] === 'none' || !drawn(a, above)))) out.between = { style: BorderStyle.NONE, size: 0, color: 'auto', space: 0 };
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -5109,7 +5118,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     tabStops: docxTabStops(attrs.tabStops, resolveStyle(exportSheet, styleOf(node)).para.tabStops),
     numbering: opts.numbering ?? outlineItemOf(node, opts),
     shading: paraShadingOf(attrs),
-    border: paraBordersOf(attrs),
+    border: paraBordersOf(attrs, resolveStyle(exportSheet, styleOf(node)).para),
   };
 }
 
@@ -6474,7 +6483,7 @@ function paragraphStyleOf(style: Style, sheet: StyleSheet): IParagraphStyleOptio
   // The style's own colored field and rule lines.
   const shading = paraShadingOf(p);
   if (shading) paragraph.shading = shading;
-  const border = paraBordersOf(p);
+  const border = paraBordersOf(p, style.parent ? resolveStyle(sheet, style.parent).para : undefined);
   if (border) paragraph.border = border;
   return {
     id: docxStyleId(style.name),
@@ -6664,7 +6673,10 @@ function applyRawStylesDocx(bytes: Uint8Array, snippets: string[], own: Set<stri
   let stylesXml = dropDoubledStyles(strFromU8(files['word/styles.xml']), own);
   for (const [id, flags] of flow) stylesXml = withStyleFlow(stylesXml, id, flags);
   for (const st of Object.values(exportSheet.paragraph)) {
-    const raw = paraRawPayload(st.para.docxParaRaw, st.para, resolveStyle(exportSheet, st.name).para);
+    const shown = resolveStyle(exportSheet, st.name).para;
+    // A between line does not outlast the rules it came with.
+    const bare = shown.borderJoin === false && [shown.borderTop, shown.borderBottom, shown.borderLeft, shown.borderRight].every((b) => (b ?? 'none') === 'none');
+    const raw = paraRawPayload(bare ? withoutParaRaw(st.para.docxParaRaw ?? null, ['pBdr/between']) : st.para.docxParaRaw, st.para, shown);
     if (raw) stylesXml = withStyleRaw(stylesXml, docxStyleId(st.name), raw);
   }
   const refs = Object.entries(files).filter(([path]) => /^word\/[^/]+\.xml$/.test(path))

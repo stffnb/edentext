@@ -138,6 +138,7 @@ interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
   pagebb: boolean; keepn: boolean; keep: boolean; widow: boolean | null; hyph: boolean; rtl: boolean; cbpat: number; intbl: boolean;
   bd: Partial<Record<BorderSide, Border>>;
+  between: Border | null;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
   frame: FramePr | null; context: boolean; offGrid: boolean;
 }
@@ -151,7 +152,7 @@ const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike
   lang: 0, langfe: 0, fa: -1, kern: null, em: null, twoin: -1, vert90: -1, anim: 0, box: null, fit: 0 });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
-  cbpat: 0, intbl: false, bd: {}, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
+  cbpat: 0, intbl: false, bd: {}, between: null, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
 });
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
@@ -512,6 +513,7 @@ class Reader {
       // A paragraph's rules: a side opens a border the words after it describe, a cell's and a row's too.
       case 'brdrt': case 'brdrl': case 'brdrb': case 'brdrr':
         this.border = p.bd[RTF_SIDE[name]] = { line: null, w: 0, cf: 0 }; return;
+      case 'brdrbtw': this.border = p.between = { line: null, w: 0, cf: 0 }; return;
       case 'box':
         this.border = { line: null, w: 0, cf: 0 };
         for (const side of Object.values(RTF_SIDE)) p.bd[side] = this.border;
@@ -1454,6 +1456,9 @@ class Reader {
     }
     const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => attrs[side]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
     if (pad) attrs.borderPadding = pad;
+    // A single rule that is the between line too stands at every paragraph of a group.
+    const rules = [p.bd.borderTop, p.bd.borderBottom].filter((b) => b?.line && b.w > 0);
+    if (p.between?.line && rules.length === 1 && (['line', 'w', 'cf'] as const).every((k) => rules[0]![k] === p.between![k])) attrs.borderJoin = false;
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };

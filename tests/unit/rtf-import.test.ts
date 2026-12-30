@@ -166,6 +166,18 @@ describe('reading RTF', () => {
     expect(ruled.child(1).attrs).toMatchObject({ borderTop: '0.75pt dashed #000000', borderRight: '0.75pt dashed #000000', borderPadding: null });
   });
 
+  it('keeps the line of every unjoined paragraph through its between rule, and no other one as its own', () => {
+    const K = '1pt solid #000000';
+    for (const side of ['borderTop', 'borderBottom']) {
+      const line = { type: 'paragraph', attrs: { [side]: K, borderJoin: false } };
+      const rtf = rtfDocument(schema.nodeFromJSON({ type: 'doc', content: [line, line, { type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }), { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
+      const back = schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtf)).content);
+      expect([0, 1, 2].map((i) => [back.child(i).attrs[side], back.child(i).attrs.borderJoin])).toEqual([[K, false], [K, false], [null, null]]);
+    }
+    const other = read('\\pard\\brdrb\\brdrs\\brdrw20\\brdrbtw\\brdrdb\\brdrw10 a\\par b\\par').doc;
+    expect(other.child(0).attrs).toMatchObject({ borderBottom: K, borderJoin: null });
+  });
+
   it('reads unicode with its fallback skipped, and each code page', () => {
     const { doc } = read('\\pard \\uc1\\u8364?\\uc2\\u-3913xx end\\par\\pard caf\\\'e9 {\\f2 \\\'93\\\'fa}\\par');
     expect(doc.child(0).textContent).toBe('€ end');

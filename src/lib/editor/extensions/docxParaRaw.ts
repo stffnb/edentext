@@ -146,6 +146,9 @@ function live(raw: unknown, own: Block, shown: Block): Props {
 /** A block's or style's carried properties, as placeParaRaw takes them. */
 export const paraRawPayload = (raw: unknown, own: Block, shown: Block = own): string => format(live(raw, own, shown)) ?? '';
 
+/** Whether the text carries the property. */
+export const paraRawHas = (raw: unknown, name: string): boolean => !!parse(raw)[name];
+
 /** The alignment tabs a block was read with. */
 export const paraRawTabs = (raw: unknown): Record<string, string> | undefined => parse(raw).ptab;
 
@@ -157,7 +160,8 @@ const PPR_ORDER = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'frameP
   'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle'];
 
 /** A payload's elements put into the content of a w:pPr where CT_PPr has them. One already
- *  there is the editor's own and stays; a pattern, a border and an indent join theirs. */
+ *  there is the editor's own and stays, but for a between line, which the export only derives;
+ *  a pattern, a border and an indent join theirs. */
 export function placeParaRaw(inner: string, payload: string): string {
   const cut = inner.search(/<w:(?:rPr|sectPr|pPrChange)\b/);
   const tail = cut < 0 ? '' : inner.slice(cut);
@@ -169,6 +173,7 @@ export function placeParaRaw(inner: string, payload: string): string {
     if (side) {
       const line = `<w:${side}${list}/>`;
       if (at < 0) els.splice(placeOf(els, n), 0, { n, xml: `<w:pBdr>${line}</w:pBdr>` });
+      else if (side === 'between' && els[at].xml.includes('<w:between')) els[at].xml = els[at].xml.replace(/<w:between\b[^>]*\/>/, line);
       else if (!els[at].xml.includes(`<w:${side}`)) els[at].xml = els[at].xml.endsWith('/>') ? `<w:pBdr>${line}</w:pBdr>` : els[at].xml.replace(side === 'between' ? /(?=<w:bar\b|<\/w:pBdr>)/ : /(?=<\/w:pBdr>)/, line);
     } else if (at < 0) els.splice(placeOf(els, n), 0, { n, xml: `<w:${n}${list}/>` });
     else if (n === 'shd') els[at].xml = `<w:shd${list}/>`;

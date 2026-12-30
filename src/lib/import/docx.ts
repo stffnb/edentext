@@ -2477,9 +2477,11 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
     // inherit it through the parent chain.
     const frame = ctx.styles.paragraphOwnFramePr(id);
     if (frame) style.para.framePr = frame;
-    // Properties nobody draws go along (docxParaRaw.ts); a between line the export draws from
-    // the top one does not.
-    const raw = withoutParaRaw(ctx.styles.paragraphOwnRaw(id), stylePara(ctx, id).borderJoin === false && style.para.borderTop ? ['pBdr/between'] : []);
+    // Properties nobody draws go along (docxParaRaw.ts); a between line the export derives from
+    // the style's own top or bottom one does not.
+    const line = [style.para.borderTop, style.para.borderBottom].find((b) => b && b !== 'none');
+    const derived = style.para.borderJoin === false && !!line && paraBorderAttr(ctx.styles.paragraphBorders(id).map((b) => fc(b, 'between')).find(Boolean) ?? null) === line;
+    const raw = withoutParaRaw(ctx.styles.paragraphOwnRaw(id), derived ? ['pBdr/between'] : []);
     if (raw) style.para.docxParaRaw = raw;
     const contextual = ctx.styles.paragraphContextualSpacing(id);
     if (contextual !== ctx.styles.paragraphContextualSpacing(parentId)) style.para.contextualSpacing = contextual;
@@ -2618,6 +2620,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const attrs = blockAttrs(ppr, kind, level, mathJc ?? jcBeyondStyle(physJc),
     baked || kind === 'list' ? ctx.styles.paragraphSpacing(styleId) : {},
     rtl, kind === 'zone' ? null : physStyleJc);
+  // Paragraph background ("colored field", w:shd) + per-side borders ("rule line", w:pBdr).
+  Object.assign(attrs, readParaBox(ppr, ctx));
   const stated = { spaceBefore: attrs.spaceBefore, spaceAfter: attrs.spaceAfter };
   const dropsSpace = applyContextualSpacing(el, ppr, ctx, styleId, attrs, kind);
   const auto = applyAutoSpacing(el, ppr, ctx, styleId, attrs);
@@ -2664,7 +2668,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     && (intAttr(ind, W, 'hanging') ?? intAttr(ind, W, 'firstLine')) != null) attrs.indentFirst = 0;
   // A side switched off takes away the rule of the style the block renders by.
   const ownRules = fc(ppr, 'pBdr');
-  if (ownRules && !betweenGroup(ownRules)) {
+  if (ownRules && (betweenGroup(ownRules, ctx)?.lines ?? true)) {
     const under = baked || kind === 'list' ? stylePara({ ...ctx, styles: ctx.styles.base }, unnamedStyleOf(ctx, styleId ?? '', level)) : stylePara(ctx, styleId);
     for (const [wSide, attr] of PARA_BORDER_SIDES) {
       const side = fc(ownRules, wSide);
@@ -2955,9 +2959,9 @@ function hideSideRules(p: Element, ppr: Element | null, ctx: Ctx, styleId: strin
 // it has no style name, less what the default style it is written in gives. The character
 // indents, the grid and the hyphenation of its own are attributes; a style's stay in the style.
 function paragraphRawOf(ppr: Element | null, ctx: Ctx, kind: BlockKind, named: string | null, styleId: string | null, attrs: Record<string, unknown>): string | null {
-  const pBdr = fc(ppr, 'pBdr'), group = pBdr && betweenGroup(pBdr);
+  const pBdr = fc(ppr, 'pBdr'), group = pBdr && betweenGroup(pBdr, ctx);
   const direct = withoutParaRaw(readParaRaw(ppr), ['ind', 'suppressAutoHyphens', ...(attrs.snapToGrid === false ? ['snapToGrid'] : []),
-    ...(group?.first && !paraBorderAttr(fc(pBdr, 'top')) ? [] : ['pBdr/between'])]);
+    ...(group?.first && !group.lines && !paraBorderAttr(fc(pBdr, 'top')) ? [] : ['pBdr/between'])]);
   const above = ctx.styles.paragraphRaw(named ?? styleId);
   if (named) return withoutUsualParaRaw(direct, above);
   const base = ctx.styles.base.paragraphRaw(ctx.styles.base.defaultParagraphStyle());
@@ -3268,8 +3272,6 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
     if (pb && onOff(pb)) attrs.breakBefore = 'page';
   }
 
-  // Paragraph background ("colored field", w:shd) + per-side borders ("rule line", w:pBdr).
-  Object.assign(attrs, readParaBox(ppr));
   return attrs;
 }
 
@@ -3278,7 +3280,7 @@ function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number |
 // Paragraph background + per-side border attrs (paragraphBox.ts) from direct w:pPr.
 // Shading: w:shd/@w:fill; borders: w:pBdr/w:{top,right,bottom,left} (w:sz in eighths of a
 // point). Sides with w:val none/nil are skipped. Matches the ODF paraBoxAttrs shape.
-function readParaBox(ppr: Element | null): Record<string, string | number | boolean> {
+function readParaBox(ppr: Element | null, ctx: Ctx): Record<string, string | number | boolean> {
   const out: Record<string, string | number | boolean> = {};
   if (!ppr) return out;
   const fill = shadingFill(fc(ppr, 'shd'));
@@ -3287,10 +3289,10 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
   const pBdr = fc(ppr, 'pBdr');
   if (pBdr) {
     const pads: Partial<Record<RuleSide, number>> = {};
-    const group = betweenGroup(pBdr);
+    const group = betweenGroup(pBdr, ctx);
     for (const [wSide, attr] of PARA_BORDER_SIDES) {
-      const side = group && wSide === 'top' && !group.first ? fc(pBdr, 'between')
-        : group && wSide === 'bottom' && !group.last ? null : fc(pBdr, wSide);
+      const side = group && !group.lines && wSide === 'top' && !group.first ? fc(pBdr, 'between')
+        : group && !group.lines && wSide === 'bottom' && !group.last ? null : fc(pBdr, wSide);
       const v = paraBorderAttr(side);
       if (v) {
         out[attr] = v;
@@ -3307,8 +3309,12 @@ function readParaBox(ppr: Element | null): Record<string, string | number | bool
 // Paragraphs in a row whose w:pBdr is the same and draws w:between are one bordered group:
 // LibreOffice gives every paragraph after the first the between line as its top, only the
 // last the bottom line, and merges none of them (probed); the import does the same.
-function betweenGroup(pBdr: Element): { first: boolean; last: boolean } | null {
-  if (!paraBorderAttr(fc(pBdr, 'between'))) return null;
+// `lines`: no top rule and a between line like the bottom one, a line under every paragraph.
+function betweenGroup(pBdr: Element, ctx: Ctx): { first: boolean; last: boolean; lines: boolean } | null {
+  const between = paraBorderAttr(fc(pBdr, 'between'));
+  if (!between) return null;
+  const styleId = fc(pBdr.parentElement, 'pStyle')?.getAttributeNS(W, 'val') ?? ctx.styles.defaultParagraphStyle();
+  const top = fc(pBdr, 'top') ?? ctx.styles.paragraphBorders(styleId).map((b) => fc(b, 'top')).find(Boolean) ?? null;
   const flat = (el: Element) => el.outerHTML.replace(/\s+/g, '');
   const like = (p: Element | null) => {
     const other = p?.localName === 'p' ? fc(fc(p, 'pPr'), 'pBdr') : null;
@@ -3321,7 +3327,8 @@ function betweenGroup(pBdr: Element): { first: boolean; last: boolean } | null {
     return n;
   };
   const p = pBdr.parentElement?.parentElement ?? null;
-  return { first: !like(step(p, 'previousElementSibling')), last: !like(step(p, 'nextElementSibling')) };
+  return { first: !like(step(p, 'previousElementSibling')), last: !like(step(p, 'nextElementSibling')),
+    lines: !paraBorderAttr(top) && between === paraBorderAttr(fc(pBdr, 'bottom')) };
 }
 
 const PARA_BORDER_SIDES = [

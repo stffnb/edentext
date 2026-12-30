@@ -867,6 +867,9 @@ class RtfWriter {
       const pad = round(padOn(a.borderPadding, side) * 20);
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
+    // Unmerged like neighbours draw their top rule, else the bottom one, between them, as in DOCX.
+    const between = a.borderJoin === false && (this.border(a.borderTop) || this.border(a.borderBottom));
+    if (between) out += `\\brdrbtw${between}`;
     // The block's own font and size render its unmarked text: they open its runs.
     if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
     out += this.asianFont(a.fontFamilyAsian) + languages(a);
