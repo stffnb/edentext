@@ -5672,10 +5672,7 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       ...(kept ? {} : { deletion }),
       height: typeof rh === 'number' && rh > 0 ? { value: pxToTwip(rh), rule: row.attrs?.fixedHeight === true ? HeightRule.EXACT : HeightRule.ATLEAST } : undefined,
       ...(row.attrs?.cantSplit === true ? { cantSplit: true } : {}),
-      // The flag marks a header row, whether the table asked for the repeat or only the
-      // row's own cells say they head it — ODF spells both with one element.
-      ...(rowIndex < headerRows || (row.content ?? []).some((c) => c.type === 'tableHeader')
-        ? { tableHeader: true } : {}),
+      ...(rowIndex < headerRows ? { tableHeader: true } : {}),
       children: cells,
     });
   });

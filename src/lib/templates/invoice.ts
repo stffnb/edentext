@@ -52,7 +52,7 @@ function buildInvoice(): TemplateData {
         P(null),
         P(null, T(I.intro)),
         P(null),
-        TBL({ tableStyle: 'Simple Grid' },
+        TBL({ tableStyle: 'Simple Grid', repeatHeader: true },
           ROW(
             THC({ colwidth: [COLS[0]] }, P(null, T(I.colPos))),
             THC({ colwidth: [COLS[1]] }, P(null, T(I.colDescription))),

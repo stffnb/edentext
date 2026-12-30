@@ -12,6 +12,7 @@ import type { EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
 import { fitPastedSlice } from '../editor/paste';
+import { tableHeads } from '../editor/tablePaste';
 import { controlText, type ContentControlAttrs } from '../editor/extensions/contentControl';
 import { zoneExtensions } from '../editor/extensions';
 import { comments } from '../editor/extensions/comment';
@@ -591,6 +592,7 @@ function dialectBody(html: string, dropped: string[], notes: NoteText[] = []): {
   });
   dropped.push(...dialect.dropped);
   notes.push(...dialect.notes);
+  for (const table of body.querySelectorAll('table')) tableHeads(table);
   return { body, tabs: dialect.tabs };
 }
 

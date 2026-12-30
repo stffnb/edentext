@@ -7,6 +7,14 @@ import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, fitPastedSlice, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
+import { textFileContent } from '../../src/lib/import/textFormats';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importOdt } from '../../src/lib/import/odt';
+import { buildDocx } from '../../src/lib/export/docx';
+import { importDocx } from '../../src/lib/import/docx';
+import { rtfDocument } from '../../src/lib/export/rtf';
+import { importRtf } from '../../src/lib/import/rtf';
+import { htmlToSlice } from '../../src/lib/ai/doc';
 import { kitchenSinkDoc } from '../kitchenSink';
 
 const schema = getSchema(extensions);
@@ -335,6 +343,39 @@ td {padding-top:1px; color:black; font-size:11.0pt; border:none; white-space:now
     expect(table(word(0, 'padding:0cm 5.4pt 0cm 5.4pt')).cells.map((c) => [c.lines, c.width])).toEqual([['-|-|-|-', 100], ['-|-|-|-', 300]]);
     // A table that says nothing of lines keeps the editor's.
     expect(table('<table><tr><td>a</td></tr></table>').cells[0].lines).toBe('?|?|?|?');
+  });
+
+  // What repeats on the page is the table's own attr; every file says the same, and no more.
+  it('its header rows, in each way of bringing HTML in and through each format', async () => {
+    const td = (n: number, tag = 'td') => `<tr>${`<${tag}>x</${tag}>`.repeat(n)}</tr>`;
+    const body = td(2).repeat(3);
+    const cases: [string, string, (number | null)[]][] = [
+      ['a thead', `<table><thead>${td(2, 'th')}</thead><tbody>${body}</tbody></table>`, [1]],
+      ['a thead of plain cells', `<table><thead>${td(2)}${td(2)}</thead><tbody>${body}</tbody></table>`, [2]],
+      ['rows of th', `<table><tbody>${td(2, 'th')}${td(2, 'th')}${body}</tbody></table>`, [2]],
+      ['a merged header', `<table><tr><th rowspan="2">x</th><th>x</th></tr><tr><td>x</td></tr>${body}</table>`, [2]],
+      ['a th beside each row', `<table>${'<tr><th>x</th><td>x</td></tr>'.repeat(3)}</table>`, [null]],
+      ['a header column under a header', `<table>${td(2, 'th')}${'<tr><th>x</th><td>x</td></tr>'.repeat(3)}</table>`, [1]],
+      ['nothing but th', `<table>${td(2, 'th').repeat(3)}</table>`, [null]],
+      ['a table in a header cell', `<table><thead><tr><th><table>${body}</table></th></tr></thead><tbody>${td(1)}</tbody></table>`, [1, null]],
+    ];
+    const heads = (content: unknown) => {
+      const out: (number | null)[] = [];
+      schema.nodeFromJSON(content).descendants((n) => { if (n.type.name === 'table') out.push(n.attrs.repeatHeader == null ? null : Number(n.attrs.repeatHeader)); });
+      return out;
+    };
+    for (const [name, html, want] of cases) {
+      const doc = parse(html).toJSON();
+      expect(heads(doc), name).toEqual(want);
+      expect(heads(textFileContent(new TextEncoder().encode(html), 'html', schema)), `${name}, a file`).toEqual(want);
+      const slice = htmlToSlice(html, EditorState.create({ schema }));
+      expect(heads({ type: 'doc', content: slice.content.toJSON() }), `${name}, the assistant`).toEqual(want);
+      expect(heads(importOdt(await buildOdt(doc)).content), `${name}, ODT`).toEqual(want);
+      expect(heads(importDocx(await buildDocx(doc)).content), `${name}, DOCX`).toEqual(want);
+    }
+    const rtf = importRtf(new TextEncoder().encode(rtfDocument(parse(cases[0][1]), { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } }, { title: 'x' }))).content;
+    expect(heads(rtf)).toEqual([1]);
+    expect(JSON.stringify(rtf), 'a header cell bold only where its text is').not.toContain('"bold"');
   });
 
   it('a paragraph its line spacing, a block its own colour', () => {

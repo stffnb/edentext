@@ -2140,12 +2140,13 @@ describe('the look a document carries', () => {
     expect(back.content![0].attrs.repeatHeader).toBe(true);
   });
 
-  it('marks a header row even where the table asks for no repeat', async () => {
+  it('repeats no row the table itself does not, whatever its cells are', async () => {
     const doc = { type: 'doc', content: [{ type: 'table', content: [
       { type: 'tableRow', content: [headerCell('H')] },
       { type: 'tableRow', content: [cell('b')] },
     ] }] } as any;
-    expect((importDocx(await buildDocx(doc)).content as N).content![0].attrs.repeatHeader).toBe(true);
+    expect((importDocx(await buildDocx(doc)).content as N).content![0].attrs?.repeatHeader ?? null).toBe(null);
+    expect((importOdt(await buildOdt(doc)).content as N).content![0].attrs?.repeatHeader ?? null).toBe(null);
   });
 
   it("keeps a text box's own padding and where it sits behind the text", async () => {

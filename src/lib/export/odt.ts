@@ -6416,12 +6416,8 @@ function tablePropsOf(node: TiptapNode, contentWidthCm: number): TableProps | nu
   const mb = Math.max(0, Number(node.attrs?.marginBottom) || 0);
   const keepRows = node.attrs?.keepRows === true;
   const keepNext = node.attrs?.keepNext === true;
-  // A header row is one whether the table asked for the repeat or only the row's own
-  // cells say they head it — ODF spells both with the one element (docx.ts does the same).
-  const firstRow = (node.content ?? []).find(r => r.type === 'tableRow');
   const rowCount = (node.content ?? []).filter(r => r.type === 'tableRow').length;
-  const repeatHeader = Math.max(headerRowCount(node.attrs?.repeatHeader, rowCount),
-    (firstRow?.content ?? []).some(c => c.type === 'tableHeader') ? 1 : 0);
+  const repeatHeader = headerRowCount(node.attrs?.repeatHeader, rowCount);
   const breakBefore = node.attrs?.breakBefore === 'page';
   const si = Number(node.attrs?.sectionIndex);
   const sectionIndex = Number.isInteger(si) && si > 0 ? si : null;

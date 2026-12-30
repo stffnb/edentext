@@ -120,14 +120,26 @@ function tableWidths(table: HTMLTableElement, grid: HTMLTableCellElement[][], ro
   return true;
 }
 
-/** Each table's lines and widths as it states them; cells going into a table (`inTable`)
- *  keep that one's lines. True = any. */
+/** The leading rows a foreign table heads itself with, in a `<thead>` or all of `<th>` and
+ *  with the rows a spanning one of them covers, repeat as in any other. True = some. */
+export function tableHeads(table: HTMLTableElement, grid = gridOf(table)): boolean {
+  const heads = (r: number) => table.rows[r].parentElement?.tagName === 'THEAD' || (grid[r].length > 0 && grid[r].every((cell) => cell.tagName === 'TH'));
+  let n = 0;
+  while (n < grid.length && (heads(n) || (n > 0 && grid[n].some((cell) => grid[n - 1].includes(cell))))) n++;
+  if (!n || n >= grid.length || table.hasAttribute('data-repeat-header')) return false;
+  table.setAttribute('data-repeat-header', String(n));
+  return true;
+}
+
+/** Each table's header rows, lines and widths as it states them; cells going into a table
+ *  (`inTable`) keep that one's lines. True = any. */
 export function pastedTables(doc: Document, room?: () => number, inTable = false): boolean {
   let changed = false;
   for (const table of Array.from(doc.querySelectorAll('table'))) {
     const grid = gridOf(table);
     if (!grid.length) continue;
     const nested = !!table.parentElement?.closest('table');
+    changed = tableHeads(table, grid) || changed;
     changed = (!inTable && tableLines(table, grid)) || changed;
     changed = tableWidths(table, grid, nested ? undefined : room?.()) || changed;
   }

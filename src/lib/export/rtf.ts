@@ -1252,7 +1252,7 @@ class RtfWriter {
         const from = col ? edges[col - 1] : left;
         const outer = this.cellWidth;
         this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - (inset?.[3] ?? pl) - (inset?.[1] ?? pr));
-        const paras = this.blocks(cell.content, cell.type.name === 'tableHeader' ? `${inCell}\\b` : inCell);
+        const paras = this.blocks(cell.content, inCell);
         this.cellWidth = outer;
         cells += this.cellBody(paras, inCell, `${cellEnd}\n`);
         col += span;
