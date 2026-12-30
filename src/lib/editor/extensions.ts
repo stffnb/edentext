@@ -156,7 +156,7 @@ import { modeInForce } from '../storage/editRestriction.svelte';
 import { EditRestriction } from './extensions/editRestriction';
 import { markupFilterKey, markupView, revisionShown } from '../storage/markup.svelte';
 import { authorName } from '../storage/userName.svelte';
-import { Insertion, Deletion, FormatChange, REBUILDING, TrackChanges } from './extensions/trackChanges';
+import { DELETED_ROWS, Insertion, Deletion, FormatChange, REBUILDING, TrackChanges } from './extensions/trackChanges';
 import { ClipboardHistory } from './clipboardHistory.svelte';
 import { editorModule } from '../modules';
 
@@ -486,6 +486,7 @@ export const extensions = [
       // Deleting every row or column of a table deletes the table, as in both word processors.
       const orTable = (command: 'deleteRow' | 'deleteColumn') => () => (props: CommandProps) => {
         const rect = isInTable(props.state) ? selectedRect(props.state) : null;
+        if (rect && command === 'deleteRow') props.tr.setMeta(DELETED_ROWS, { table: rect.table, at: rect.tableStart - 1, top: rect.top, bottom: rect.bottom });
         if (parent[command]!()(props)) {
           if (rect && props.dispatch) resetOuterLines(props.tr, rect.table, rect.tableStart - 1, command === 'deleteRow' ? 'row' : 'column');
           return true;

@@ -99,6 +99,8 @@ export const RECORDING = new PluginKey<boolean>('trackChangesRecording');
 const MOVED = 'trackChangesMoved';
 /** Set on a command that regroups what is there (columns, a split cell): nothing to record. */
 export const REBUILDING = 'trackChangesRebuilding';
+/** On deleted rows: the table with its position, the first row and the one after the last. */
+export const DELETED_ROWS = 'trackChangesDeletedRows';
 /** Set on a command that is no recorded change, its formats neither. */
 export const UNRECORDED = 'trackChangesUnrecorded';
 /** Set on an edit that takes content from one place to another, as a drop does. */
@@ -1160,7 +1162,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           // Taking back one's own pending text goes as it is (appendTransaction marks what
           // replaces it): a replay a microtask later would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
-          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? editCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
+          const marked = markJoin(tr, state, author) ?? strikeRows(tr, state, author) ?? pasteCells(tr, state, author) ?? editCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
             ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author) ?? (tr.getMeta('uiEvent') === 'paste' ? strikeSelection(tr, state, author) : null);
           // What passes and removes content only moves or rebuilds it (a sort, merged
           // cells): its output is no insertion either. A paste may reopen the block it goes into.
@@ -1895,8 +1897,17 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
   // Columns as they stand when the cells go in: a row's own cells may start behind a spanning one.
   const $table = tr.docs[first].resolve((tr.steps[first] as ReplaceStep).from), grid = TableMap.get($table.node(-1));
   const column = (pos: number) => grid.findCell(pos - $table.start(-1)).left, left = column($table.pos);
+  // What stood where a pasted cell goes, a merged one taking the place of several.
+  const under = (row: number, col: number, cell: PMNode): Fragment | null => {
+    if (row >= grid.height || col >= grid.width) return null;
+    const rect = { top: row, left: col, bottom: Math.min(grid.height, row + (cell.attrs.rowspan ?? 1)), right: Math.min(grid.width, col + span(cell)) };
+    const held = grid.cellsInRect(rect).map((pos) => $table.node(-1).nodeAt(pos)!).filter((n) => n.childCount > 1 || !n.firstChild!.isTextblock || n.firstChild!.childCount);
+    return held.length > 1 ? held.reduce((all, n) => all.append(n.content), Fragment.empty) : held[0]?.content ?? null;
+  };
   const marked = state.tr, attrs = revisionAttrs(author), { insertion, deletion } = state.schema.marks;
   const span = (n: PMNode) => Number(n.attrs.colspan ?? 1) || 1;
+  // Grid slots a pasted cell from a row above reaches down into.
+  const reached = new Set<string>();
   // From the document before tr's next step to the marked one as it stands.
   let toMarked = new Mapping();
   for (const [i, step] of tr.steps.entries()) {
@@ -1905,12 +1916,19 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
     if (isRow(step, tr.docs[i])) {
       const old = new Map<number, PMNode>();
       if (i >= first) tr.docs[i].slice(step.from, step.to).content.forEach((n, off) => old.set(column(mapBack(tr.mapping, first, i, step.from + off)), n));
-      const cells: [number, PMNode | undefined][] = [];
+      const cells: [number, PMNode | undefined, Fragment | null][] = [];
+      const row = i >= first ? tr.docs[first].resolve(mapBack(tr.mapping, first, i, step.from)).index(-1) : grid.height;
       let pos = (mapped as ReplaceStep).from;
       let col = left;
-      step.slice.content.forEach((n) => { cells.push([pos, old.get(col)]); pos += n.nodeSize; col += span(n); });
+      step.slice.content.forEach((n) => {
+        while (reached.has(`${row} ${col}`)) col++;
+        for (let r = 1; r < (n.attrs.rowspan ?? 1); r++) for (let c = 0; c < span(n); c++) reached.add(`${row + r} ${col + c}`);
+        cells.push([pos, old.get(col), under(row, col, n)]);
+        pos += n.nodeSize;
+        col += span(n);
+      });
       // Back to front, so each cell's position holds while the ones after it change.
-      for (const [at, gone] of cells.reverse()) {
+      for (const [at, gone, held] of cells.reverse()) {
         const end = at + marked.doc.nodeAt(at)!.nodeSize - 1;
         marked.removeMark(at + 1, end, deletion).removeMark(at + 1, end, insertion).addMark(at + 1, end, insertion.create(attrs));
         // The cell still stands in an inserted or struck column.
@@ -1918,7 +1936,7 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
         if (!gone) continue;
         // The struck text runs on into the pasted paragraph, as typing over it would.
         const pasted = marked.doc.nodeAt(at)!.content;
-        marked.replaceWith(at + 1, at + 1 + pasted.size, gone.content);
+        marked.replaceWith(at + 1, at + 1 + pasted.size, held ?? gone.content);
         editCell(marked, at, pasted, attrs, attrs);
         recordFormerCell(marked, at, gone, attrs.id);
       }
@@ -1934,6 +1952,28 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
   recordPastedCells(marked, state, attrs);
   marked.setSelection(TextSelection.near(marked.doc.resolve(toMarked.map(tr.selection.to, -1)), -1));
   return marked;
+}
+
+// A merged cell starting in a deleted row and reaching below it moves down with its text, so the
+// edit puts a cell in: the rows are struck instead, all but that cell's text.
+function strikeRows(tr: Transaction, state: EditorState, author: string): Transaction | null {
+  const rows = tr.getMeta(DELETED_ROWS) as { table: PMNode; at: number; top: number; bottom: number } | undefined;
+  if (!rows || state.doc.nodeAt(rows.at) !== rows.table) return null;
+  const { table, at, top, bottom } = rows;
+  const map = TableMap.get(table), stays = new Set(map.map.filter((pos) => { const r = map.findCell(pos); return r.top >= top && r.bottom > bottom; }));
+  const own = (row: PMNode) => ownRecord((row.attrs.revMark as RevMark | null)?.insertion, author);
+  if (!stays.size || table.children.slice(top, bottom).some(own)) return null;
+  const marked = state.tr, attrs = revisionAttrs(author);
+  const gone: [PMNode, number][] = [];
+  table.forEach((row, offset, i) => { if (i >= top && i < bottom) gone.push([row, offset]); });
+  for (const [row, offset] of gone.reverse()) {
+    const cells: [number, number][] = [];
+    row.forEach((cell, inner) => { if (!stays.has(offset + 1 + inner)) cells.push([at + 3 + offset + inner, at + 1 + offset + inner + cell.nodeSize]); });
+    for (const [from, to] of cells.reverse()) if (to > from) markDeleted(marked, from, to, attrs);
+    const pos = at + 1 + offset, rev = marked.doc.nodeAt(pos)!.attrs.revMark as RevMark | null;
+    if (!rev?.deletion) marked.setNodeAttribute(pos, 'revMark', { ...rev, deletion: attrs });
+  }
+  return marked.setSelection(TextSelection.near(marked.doc.resolve(marked.mapping.map(state.selection.from))));
 }
 
 // Cells pasted past a table's edge grow it on the right and at the bottom: the rows and

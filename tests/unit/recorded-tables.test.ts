@@ -27,6 +27,7 @@ const grid = (...rows: string[][]) => `<p>top</p><table><tbody>${rows.map((row) 
 const PLAIN = grid(['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']);
 const TITLE = grid(['abc'], ['d', 'e', 'f']);
 const LOW = grid(['a', 'b', 'c'], ['d', 'e', 'f'], ['gh', 'i']);
+const DOWN = PLAIN.replace('<td><p>d', '<td rowspan="2"><p>d').replace('<td><p>g</p></td>', '');
 // Thick around, thin inside.
 let nth = 0;
 const FRAMED = PLAIN.replace(/<td>/g, () => {
@@ -79,12 +80,22 @@ describe('recorded edits of a table', () => {
     ['cells pasted over a new column', grid(['a', 'b'], ['d', 'e']), [at('a', (e) => e.commands.addColumnAfter()), at('a', paste(CELLS))], 'topPQbRSezum'],
     ['a list item pasted at the start of a cell', PLAIN, [at('e', paste('<ul><li><p>new</p></li></ul>'))], 'topabcdnewefghizum'],
     ['a table pasted over a selection out of the table', LOW, [at('i', paste(`${CELLS}<p>new</p>`), 'um')], 'topabcdefghPQRSnewum'],
+    ['a row a merged cell starts in', DOWN, [at('e', deleteRow)], 'topabcdhizum'],
+    ['two rows, the lower with such a cell', DOWN, [over(0, 4, deleteRow)], 'topdhizum'],
     ['rows and columns at the edges of a framed table', FRAMED, [at('i', (e) => e.commands.addRowAfter()), at('i', (e) => e.commands.addColumnAfter()), at('a', deleteRow), at('d', deleteColumn)], 'topefhizum'],
   ])('%s', async (_name, html, steps, accepted) => {
     const run = await record(html, steps);
     expect(run.errors).toEqual([]);
     expect(run.rejected).toEqual(run.before);
     expect(run.accepted).toBe(accepted);
+  });
+
+  // It stays merged when rejected: merging passes unrecorded.
+  it('a cell merged over several keeps the text of all of them, struck, when pasted', async () => {
+    const run = await record(PLAIN, [at('e', paste('<table><tbody><tr><td rowspan="2"><p>P</p></td><td><p>Q</p></td></tr><tr><td><p>R</p></td></tr></tbody></table>'))]);
+    expect(run.errors).toEqual([]);
+    expect(run.accepted).toBe('topabcdPQgRzum');
+    expect(JSON.stringify(run.rejected).match(/"text":"[a-z]+"/g)!.map((t) => t.slice(8, -1)).join('')).toBe('topabcdehfgizum');
   });
 
   const MERGED = '<p>top</p><table><tbody><tr><td colspan="2"><p>ab</p></td><td><p>c</p></td></tr><tr><td rowspan="2"><p>dg</p></td><td><p>e</p></td><td><p>f</p></td></tr><tr><td><p>h</p></td><td><p>i</p></td></tr></tbody></table><p>zum</p>';
