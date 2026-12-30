@@ -42,6 +42,8 @@ export async function mailMergeUi(page, check, MOD) {
   await dialog.locator('input').nth(2).fill('Hello ');
   await column('A');
   await dialog.locator('button.primary').click();
+  // The field put in takes the keys a moment later, which would end in the page.
+  await page.waitForTimeout(300);
   const outcomes = [];
   for (const n of ['1', '2']) {
     await box.fill(n);
