@@ -16,6 +16,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { setStyleSheet } from '../../src/lib/styles/sheet.svelte';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { docxOf, firstBlock } from '../docxFixture';
 import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
 
@@ -180,6 +181,56 @@ describe('editing a paragraph with a mark of its own', () => {
     expect(editor.state.doc.firstChild!.attrs.fontSize).toBe('14pt');
     expect(editor.state.doc.firstChild!.attrs.markRun).toBeNull();
     editor.destroy();
+  });
+});
+
+// A line is as high as its text, not as the block's own font: what formats all of a block's text
+// sets the block's font too, as a file read back has it, and what takes that off frees it.
+describe('a block whose text is formatted takes that font as its own', () => {
+  const text = (n: number, marks?: N[]) => ({ type: 'paragraph', content: [{ type: 'text', text: `Paragraph ${n} with text`, ...(marks ? { marks } : {}) }] });
+  const heading = { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Heading' }] };
+  const fonts = (doc: N): N[] => {
+    const out: N[] = [];
+    const visit = (n: N) => { if (/^(paragraph|heading)$/.test(n.type)) out.push([n.attrs?.fontSize ?? null, n.attrs?.fontFamily ?? null]); else (n.content ?? []).forEach(visit); };
+    visit(doc);
+    return out;
+  };
+  const start = (content: N[] = [heading, text(1), { type: 'bulletList', content: [{ type: 'listItem', content: [text(2)] }] }, text(3)]) => {
+    const e = new Editor({ extensions, content: { type: 'doc', content } });
+    return { e, at: (part: string) => { let pos = -1; e.state.doc.descendants((n, p) => { if (pos < 0 && n.isText && n.text!.includes(part)) pos = p + n.text!.indexOf(part); }); return pos; } };
+  };
+  const SMALL = ['10pt', null], PLAIN = [null, null];
+
+  it.each<[string, (s: ReturnType<typeof start>) => void, N[]]>([
+    ['everything selected', ({ e }) => { e.chain().selectAll().setFontSize('10pt').setFontFamily('Georgia').run(); }, Array(4).fill(['10pt', 'Georgia'])],
+    ['some blocks of several', ({ e, at }) => { e.chain().setTextSelection({ from: at('Paragraph 1'), to: at('2 with') + 11 }).setFontSize('10pt').run(); }, [PLAIN, SMALL, SMALL, PLAIN]],
+    ['a block formatted in two goes', ({ e, at }) => { const p = at('Paragraph 1'); e.chain().setTextSelection({ from: p, to: p + 9 }).setFontSize('10pt').run(); e.chain().setTextSelection({ from: p + 9, to: p + 21 }).setFontSize('14pt').run(); }, [PLAIN, SMALL, PLAIN, PLAIN]],
+    ['a paste that names its font', ({ e, at }) => { e.chain().setTextSelection(at('text')).insertContentAt(e.state.doc.content.size, '<p><span style="font-size: 10pt; font-family: Georgia">Pasted</span></p>').run(); }, [PLAIN, PLAIN, PLAIN, PLAIN, ['10pt', 'Georgia']]],
+  ])('%s', async (_name, edit, want) => {
+    const s = start();
+    edit(s);
+    const json = s.e.getJSON() as N, sheet = builtinStyleSheet();
+    expect(fonts(json)).toEqual(want);
+    expect(fonts(importDocx(await save(json, sheet)).content)).toEqual(want);
+    expect(fonts(importOdt(await buildOdt(json, MARGINS, 'portrait', undefined, null, 'A4', sheet)).content)).toEqual(want);
+    while (s.e.can().undo()) s.e.commands.undo();
+    expect(fonts(s.e.getJSON())).toEqual([PLAIN, PLAIN, PLAIN, PLAIN]);
+    s.e.destroy();
+  });
+
+  it('frees the block when its text loses the font, a recorded change rejected too', () => {
+    const { e } = start();
+    e.chain().selectAll().setFontSize('10pt').setFontFamily('Georgia').run();
+    e.chain().selectAll().unsetFontSize().unsetFontFamily().run();
+    expect(fonts(e.getJSON())).toEqual([PLAIN, PLAIN, PLAIN, PLAIN]);
+    setRecordChanges(true);
+    try {
+      e.chain().selectAll().setFontSize('10pt').run();
+      expect(fonts(e.getJSON())).toEqual([SMALL, SMALL, SMALL, SMALL]);
+    } finally { setRecordChanges(false); }
+    e.commands.rejectRevisions(true);
+    expect(fonts(e.getJSON())).toEqual([PLAIN, PLAIN, PLAIN, PLAIN]);
+    e.destroy();
   });
 });
 

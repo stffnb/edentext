@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Extension, commands as core, getMarkType } from '@tiptap/core';
-import { fontPairDeclarations, naturalLineDeclarations } from '../../styles/styleSheet';
+import { fontPairDeclarations, naturalLineDeclarations, resolveStyle } from '../../styles/styleSheet';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { ReplaceStep } from '@tiptap/pm/transform';
+import { Mapping, ReplaceStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { changedRanges } from '../changedRanges';
 import { isUndoRedo } from '../undo';
@@ -13,7 +13,8 @@ import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun'
 import { emptiedBlocks, emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
 import { blockFontSize } from '../../utils/fontSize';
 import { ASIAN_SCRIPT_RE } from '../../utils/script';
-import { charStyleText } from './paragraphStyle';
+import { blockStyleName, charStyleText } from './paragraphStyle';
+import { styleSheet } from '../../styles/sheet.svelte';
 
 const markLineKey = new PluginKey<DecorationSet>('markLine');
 
@@ -92,6 +93,64 @@ function fontAsMarkRun(own: Record<string, unknown>, block: Record<string, unkno
   const attrs: Record<string, unknown> = {};
   for (const k of ['fontSize', 'fontFamily', 'fontFamilyAsian']) if (own[k] != null && own[k] !== block[k]) attrs[k] = own[k];
   return Object.keys(attrs).length ? [{ type: 'textStyle', attrs }] : null;
+}
+
+// Both word processors set a line by its own runs, so a block whose text all names its size
+// or font takes the smallest size, or the one font, as its strut (the importers' rule:
+// `smallestRunStrut`, `applyUniformRunFont`); text that then loses the name frees the block.
+type Strut = { fontSize: string | null; fontFamily: string | null; text: boolean };
+function strutOf(block: PMNode): Strut {
+  const type = block.type.schema.marks.textStyle;
+  let size: string | null | undefined, family: string | null | undefined, text = false;
+  block.forEach((node) => {
+    if (NO_TEXT.has(node.type.name)) return;
+    const own = type.isInSet(node.marks)?.attrs, font = (own?.fontFamily as string | null) ?? null;
+    family = family === undefined || family === font ? font : null;
+    // A note's anchor wears its note class's look and carries no mark of its own.
+    if (node.type.name === 'noteRef') return;
+    const pt = (own?.fontSize as string | null) ?? null;
+    size = size === null || !pt ? null : size === undefined || parseFloat(pt) < parseFloat(size) ? pt : size;
+    text ||= node.isText;
+  });
+  return { fontSize: size ?? null, fontFamily: family ?? null, text };
+}
+
+function followRuns(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  if (!trs.some((t) => t.docChanged) || trs.some((t) => t.getMeta(ySyncPluginKey) || isUndoRedo(t) || t.getMeta('addToHistory') === false)) return null;
+  let from = Infinity, to = -Infinity;
+  for (const t of trs) {
+    if (from <= to) { from = t.mapping.map(from, -1); to = t.mapping.map(to, 1); }
+    for (const r of changedRanges(t)) { from = Math.min(from, r.from); to = Math.max(to, r.to); }
+  }
+  if (from > to) return null;
+  const tr = state.tr, back = new Mapping(trs.flatMap((t) => t.mapping.maps)).invert();
+  state.doc.nodesBetween(Math.max(0, from), Math.min(to, state.doc.content.size), (node, pos) => {
+    if (!node.isTextblock || !('fontSize' in node.attrs)) return true;
+    const now = strutOf(node);
+    // A closing line break's line is the mark's, which the block's size may stand for.
+    if (!now.text || node.lastChild?.type.name === 'hardBreak') return true;
+    const before = old.doc.resolve(Math.min(back.map(pos + 1), old.doc.content.size)).parent;
+    const was = before.isTextblock && before.textContent === node.textContent ? strutOf(before) : null;
+    const attrs: Attrs = { ...node.attrs };
+    if (now.fontSize) {
+      if (parseFloat(now.fontSize) !== parseFloat(blockFontSize(node))) attrs.fontSize = now.fontSize;
+    } else if (was?.fontSize && was.fontSize === node.attrs.fontSize) attrs.fontSize = null;
+    if (now.fontFamily) {
+      if (now.fontFamily !== (node.attrs.fontFamily ?? resolveStyle(styleSheet(), blockStyleName(node)).text.fontFamily)) attrs.fontFamily = now.fontFamily;
+    } else if (was?.fontFamily && was.fontFamily === node.attrs.fontFamily && hasPlainFont(node)) attrs.fontFamily = null;
+    if (attrs.fontSize !== node.attrs.fontSize || attrs.fontFamily !== node.attrs.fontFamily) tr.setNodeMarkup(pos, undefined, attrs);
+    return true;
+  });
+  if (!tr.docChanged) return null;
+  return state.storedMarks ? tr.setStoredMarks(state.storedMarks) : tr;
+}
+
+// Text that shows the block's font, since it names none.
+function hasPlainFont(block: PMNode): boolean {
+  const type = block.type.schema.marks.textStyle;
+  let found = false;
+  block.forEach((node) => { found ||= node.isText && !type.isInSet(node.marks)?.attrs.fontFamily; });
+  return found;
 }
 
 // Font of the paragraph mark (Word's w:pPr/w:rPr, ODF the paragraph's own text
@@ -250,6 +309,8 @@ export const BlockFontSize = Extension.create({
       // Its own plugin, so a join appended above does not hide the caret's move from it.
       // It answers a shared doc's redraw too, which drops the caret's stored marks.
       appendTransaction: (trs, old, state) => emptyMarkTransaction(trs, old, state),
+    }), new Plugin({
+      appendTransaction: (trs, old, state) => followRuns(trs, old, state),
     })];
   },
 

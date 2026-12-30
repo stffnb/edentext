@@ -14,7 +14,7 @@ const TARGET = '<p><u><span style="color: #ff0000">target</span></u> text</p><p>
 // Source paragraphs, each painted onto TARGET, which follows it in the document.
 const SOURCES: [string, string][] = [
   ['bold italic', '<p><strong><em>source</em></strong></p>'],
-  ['font, size and colour', '<p><span style="font-family: Arial; font-size: 18pt; color: #0000ff">source</span></p>'],
+  ['font, size and colour', '<p data-block-font-size="18pt" data-block-font-family="Arial"><span style="font-family: Arial; font-size: 18pt; color: #0000ff">source</span></p>'],
   ['highlight and superscript', '<p><mark data-color="#ffff00" style="background-color: #ffff00"><sup>source</sup></mark></p>'],
   ['plain text', '<p>source</p>'],
   ['a centred paragraph with spacing', '<p style="text-align: center; line-height: 1.5"><s>source</s></p>'],
