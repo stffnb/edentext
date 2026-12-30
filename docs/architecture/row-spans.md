@@ -79,7 +79,10 @@ cells' text and grows by what it crosses between the pages (`--row-gap`, in the 
 cell's own spacers lengthen it; LibreOffice puts what follows at the same place. The mask closes and opens
 it at each cut. `checkTallRow` in `tests/dom/columnFill.mjs`. The vector PDF parts it at the same places
 (`tallParts`, read from the mask), each part set to the height it has on the page and a page's last one cut
-to the room its lines leave (`checkVectorSpans`). A repeated header is not drawn above an empty rest.
+to the room its lines leave (`checkVectorSpans`). A repeated header
+stands above every part, over the row, which grows by its height; where no cell's text goes on, a widget
+of no height in one of the row's cells draws it (`restHeads`, `data-rest-head`). The raster PDF takes the
+page as it is, turned text in a later part included (`turnedText.ts`, `checkRasterTurned`).
 
 ## What the break draws
 

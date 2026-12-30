@@ -1516,6 +1516,7 @@ function spanReach(tr: HTMLElement, columns: number): { columns: number[]; left:
 // spacer, moved out to the table's left edge and as wide as the table.
 function headerCopy(h: { html: string; left: number; width: number }): HTMLElement {
   const el = document.createElement('div');
+  el.dataset.headerCopy = 'true';
   // Opaque, so a selected cell's tint under it stays with that cell.
   el.style.cssText = `position:absolute;left:${h.left}px;width:${h.width}px;bottom:0;pointer-events:none;z-index:1;background:var(--color-page-bg)`;
   el.innerHTML = h.html;
@@ -3404,6 +3405,8 @@ export const PageBreaks = Extension.create({
             const rowsAt = new Map<HTMLElement, { shift: number; top: number; bottom: number; whole?: boolean }>();
             // What each row set higher than a page grows by for the pages it ends on (`--row-gap`).
             const rowGaps: { from: number; to: number; px: number }[] = [];
+            // The headers repeated above a part of such a row where no cell's text goes on, in one of its cells.
+            const restHeads: { docPos: number; top: number; header: { html: string; left: number; width: number } }[] = [];
             let span: { rows: HTMLElement[]; resume: number; cuts: Map<number, number>; end: number } | null = null;
             // Page each footnote anchor lands on, which is the page its note goes to.
             const anchorPages = new Map<string, number>();
@@ -4337,6 +4340,18 @@ export const PageBreaks = Extension.create({
                     px += y - foot;
                     const key = Math.round(y), edge = leftInEditor(editorView, table);
                     if (!tableBands.has(key)) tableBands.set(key, { openY: y, rowBreak: false, lines: tableDrawsBorders(table), left: edge, right: edge + table.offsetWidth });
+                    const wrapper = leaf.repeatWrapper, head = wrapper && headerOn(wrapper, pg + 1, () => 0);
+                    if (!wrapper || !head) continue;
+                    y += head;
+                    px += head;
+                    const drawn = headersDrawn.get(wrapper) ?? new Set<number>(), cells = Array.from(leaf.ofRow?.children ?? []) as HTMLElement[];
+                    headersDrawn.set(wrapper, drawn);
+                    const cell = cells.find((c) => !c.matches(TURNED_CELL)) ?? cells[0], at = cell && docPosBeforeElement(cell);
+                    if (drawn.has(key) || at == null) continue;
+                    drawn.add(key);
+                    const [t, c] = [table.getBoundingClientRect(), cell.getBoundingClientRect()];
+                    const header = { html: headerOf(wrapper)!.html, left: Math.round((t.left - c.left) / scale - cell.clientLeft), width: Math.round(t.width / scale) };
+                    restHeads.push({ docPos: at + editorView.state.doc.nodeAt(at)!.nodeSize - 1, top: Math.round(y - start - cell.clientTop), header });
                   }
                   px = Math.round(px);
                   if (px) rowGaps.push({ from, to, px });
@@ -4409,7 +4424,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, turnedParts, rowGaps, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
+              pageTopBlocks, topCells, turnedParts, rowGaps, restHeads, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
             };
           }
 
@@ -4446,7 +4461,7 @@ export const PageBreaks = Extension.create({
           noteAnchorPages.set(editorView, placed.anchorPages);
           const {
             maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-            pageTopBlocks, topCells, turnedParts, rowGaps, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
+            pageTopBlocks, topCells, turnedParts, rowGaps, restHeads, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
           } = placed;
 
           // Stack each page's notes up from its content end, in anchor order. The top
@@ -4553,6 +4568,7 @@ export const PageBreaks = Extension.create({
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
             topCells.map((c) => `|a${c.from}`).join('') +
             rowGaps.map((g) => `|g${g.from}:${g.px}`).join('') +
+            restHeads.map((h) => `|h${h.docPos}:${h.top}:${h.header.left}:${h.header.width}:${h.header.html}`).join('') +
             turnedParts.map((t) => `|r${t.from}:${t.height}:${t.lead}:${t.above}:${t.rest}`).join('') +
             Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}:${s.mirror}`).join('') +
             sectionTops.map((t) => `|o${t.from}:${t.px}`).join('') +
@@ -4691,6 +4707,14 @@ export const PageBreaks = Extension.create({
               decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end, inline: `${attrs.style}${s.end ? '|end' : ''}` }) : blockDeco(s.from, s.to, attrs));
             }
             for (const c of topCells) decoArray.push(blockDeco(c.from, c.to, { class: 'pb-cell-top' }));
+            for (const h of restHeads) decoArray.push(spacerDeco(h.docPos, () => {
+              const el = document.createElement('div');
+              el.dataset.pageBreakSpacer = el.dataset.restHead = 'true';
+              el.setAttribute('contenteditable', 'false');
+              el.style.cssText = `position:absolute;left:0;top:${h.top}px !important;height:0;margin:0 !important;overflow:visible;writing-mode:horizontal-tb;pointer-events:none;user-select:none`;
+              el.appendChild(headerCopy(h.header));
+              return el;
+            }, `rest-head|${h.top}|${h.header.left}:${h.header.width}:${h.header.html}`));
             for (const g of rowGaps) decoArray.push(blockDeco(g.from, g.to, { style: `--row-gap: ${g.px}px` }));
             for (const t of turnedParts) {
               decoArray.push(blockDeco(t.from, t.to, t.above === undefined

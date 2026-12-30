@@ -236,24 +236,29 @@ export async function checkTallRow({ page: tab, check }) {
     'a turned cell': [1500, cell({ textFlow: 'btLr' }, p('a')), cell({}, p('b'))],
     'text over the cut beside a cell set down': [1500, cell({}, ...list(70, (i) => p(`l${i}`))), cell({ verticalAlign: 'bottom' }, p('b'))],
     'over three pages': [2300, cell({}, p('a')), cell({}, p('b'))],
+    'below a repeated header': [2300, cell({ textFlow: 'btLr' }, p('a')), cell({}, ...list(45, (i) => p(`l${i}`)))],
   };
   const got = {};
   for (const [name, [rowHeight, ...cells]] of Object.entries(cases)) {
-    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), [...list(20, (i) => p(`P${i}`)), { type: 'table', content: [{ type: 'tableRow', attrs: { rowHeight }, content: cells }] }, p('After')]);
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), [...list(20, (i) => p(`P${i}`)), { type: 'table', attrs: { repeatHeader: name.includes('header') ? 1 : 0 }, content: [...(name.includes('header') ? [{ type: 'tableRow', content: [cell({}, p('Head')), cell({}, p('Head'))] }] : []), { type: 'tableRow', attrs: { rowHeight }, content: cells }] }, p('After')]);
     await settle(tab, true, 60_000, 1000);
     const read = () => tab.evaluate(() => {
       const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth;
       const y = (el) => { const r = el.getBoundingClientRect(); return [(r.top - o.top) / z, (r.bottom - o.top) / z]; };
-      const [top, bottom] = y(root.querySelector('tr')), bands = [...document.querySelectorAll('.table-break-band')].map(y);
+      const row = [...root.querySelectorAll('.tableWrapper > table > tbody > tr')].pop(), [top, bottom] = y(row), bands = [...document.querySelectorAll('.table-break-band')].map(y);
       const cuts = bands.map(([a, b]) => [Math.round(a % 1143), Math.round(b % 1143)].join());
-      return { cuts, paper: Math.round(bottom - top - bands.reduce((sum, [a, b]) => sum + b - a, 0)), below: Math.round(y([...root.children].findLast((e) => e.textContent === 'After'))[0] - bottom) };
+      // Each repeated header stands at its page's top, over the row and as wide as the table.
+      const table = root.querySelector('.tableWrapper > table').getBoundingClientRect(), copies = [...root.querySelectorAll('[data-header-copy]')], tall = (el) => el.getBoundingClientRect().height / z;
+      const heads = copies.map((h) => { const r = h.getBoundingClientRect(); return [Math.round(y(h)[0] % 1143), Math.abs(r.left - table.left) < 2 && Math.abs(r.right - table.right) < 2, h.textContent].join(); });
+      return { cuts, heads, paper: Math.round(bottom - top - bands.reduce((sum, [a, b]) => sum + b - a, 0) - copies.reduce((sum, h) => sum + tall(h), 0)), below: Math.round(y([...root.children].findLast((e) => e.textContent === 'After'))[0] - bottom) };
     });
     const tall = await read();
     await tab.evaluate(() => { const ed = document.querySelector('.tiptap').editor; let at; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'tableRow') at = pos; }); ed.view.dispatch(ed.state.tr.setNodeAttribute(at, 'rowHeight', 200)); });
     await settle(tab, true, 60_000, 1000);
     const { paper: low } = await read();
     const same = new Set(tall.cuts).size === 1 && tall.cuts[0] === '1047,76';
-    got[name] = { ...tall, low, ok: same && tall.cuts.length === (rowHeight > 2000 ? 2 : 1) && Math.abs(tall.paper - rowHeight) < 4 && Math.abs(tall.below) < 2 && (cells[0].content.length > 1 || cells[0].attrs.textFlow || Math.abs(low - 200) < 3) };
+    const headed = name.includes('header') ? tall.heads.length === 2 && tall.heads.every((h) => /^7[4-7],true,HeadHead$/.test(h)) : !tall.heads.length;
+    got[name] = { ...tall, low, ok: same && headed && tall.cuts.length === (rowHeight > 2000 ? 2 : 1) && Math.abs(tall.paper - rowHeight) < 4 && Math.abs(tall.below) < 2 && (cells[0].content.length > 1 || cells[0].attrs.textFlow || Math.abs(low - 200) < 3) };
   }
   check(Object.values(got).every((g) => g.ok), `a row set higher than a page is closed and opened at each cut (${JSON.stringify(got)})`);
 }

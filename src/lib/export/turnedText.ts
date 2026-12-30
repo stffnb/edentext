@@ -123,6 +123,9 @@ export function levelTurned(root: HTMLElement): () => void {
       const up = el.parentElement!;
       return !vertical(getComputedStyle(up).writingMode) || el.matches('.textbox-content');
     });
+    // A header repeated over a cell's empty rest is level already and stays out of its text.
+    const heads = all.flatMap((el) => Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-rest-head]'), (head) => ({ el, head })));
+    for (const { head } of heads) head.remove();
     // Everything is measured before the first box changes.
     const blocks = all.map((el) => {
       const cs = getComputedStyle(el), box = el.getBoundingClientRect(), px = (p: string) => parseFloat(cs.getPropertyValue(p)) || 0;
@@ -157,6 +160,8 @@ export function levelTurned(root: HTMLElement): () => void {
         turns.push(() => { hold.style.transform = `rotate(${-turn}deg)`; });
       }
       el.removeAttribute('data-text-flow');
+      // Its place in the part a page shows it in is in the measured lines now, not a margin of the box.
+      el.removeAttribute('data-row-part');
       put(el, [['writing-mode', 'horizontal-tb'], ['text-orientation', 'mixed'], ...(cell ? [['vertical-align', 'top'], ['overflow', 'hidden']] as Css
         : [['box-sizing', 'border-box'], ['width', `${box.width}px`], ['height', `${box.height}px`], ['min-height', '0']] as Css)]);
       const place = document.createElement('div'), level = document.createElement('div');
@@ -171,6 +176,7 @@ export function levelTurned(root: HTMLElement): () => void {
         level.style.transform = turn > 0 ? `translate(${w}px, 0) rotate(90deg)` : `translate(0, ${h}px) rotate(-90deg)`;
       });
     }
+    for (const { el, head } of heads) { el.style.overflow = 'visible'; el.append(head); }
     const after = blocks.map(({ el }) => lineBreaks(el, 0));
     blocks.forEach(({ el, breaks, mixed }, i) => {
       for (const [block, at] of breaks) if (!sameBreaks(at, after[i].get(block))) pinBreaks(block, at);

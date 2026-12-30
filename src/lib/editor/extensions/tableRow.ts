@@ -93,7 +93,7 @@ function measureExact(view: EditorView, rows: Iterable<HTMLElement>): Decoration
     if (!Number.isFinite(h)) continue;
     for (const td of Array.from(tr.children) as HTMLTableCellElement[]) {
       const first = td.firstElementChild as HTMLElement | null;
-      const last = td.lastElementChild as HTMLElement | null;
+      const last = Array.from(td.children).findLast((el) => !el.matches('[data-rest-head]')) as HTMLElement | undefined;
       if (!first || !last) continue;
       const cs = getComputedStyle(td);
       const top = first.getBoundingClientRect().top - (parseFloat(getComputedStyle(first).marginTop) || 0) / scale;

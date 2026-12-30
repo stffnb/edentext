@@ -74,9 +74,12 @@ const TALL_ROW = 'tr[style*="--row-gap"]';
 function tallParts(live: El, row: El): { top: number; bottom: number }[] {
   const box = row.getBoundingClientRect(), parts = [{ top: box.top, bottom: box.bottom }];
   const bands = Array.from(live.closest('.paper')!.querySelectorAll('.table-break-band'), (b) => b.getBoundingClientRect());
+  const heads = Array.from(row.closest('table')!.querySelectorAll('[data-header-copy]'), (h) => h.getBoundingClientRect());
   for (const band of bands.filter((b) => b.top > box.top && b.bottom < box.bottom).sort((a, b) => a.top - b.top)) {
     parts[parts.length - 1].bottom = band.top;
-    parts.push({ top: band.bottom, bottom: box.bottom });
+    // A header repeated there has a place of its own.
+    const head = heads.find((h) => Math.abs(h.top - band.bottom) < 3);
+    parts.push({ top: head?.bottom ?? band.bottom, bottom: box.bottom });
   }
   return parts;
 }

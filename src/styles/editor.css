@@ -282,6 +282,9 @@
   overflow: hidden;
 }
 
+/* A header repeated above the empty rest of a row, placed from the row's top. */
+.paper .tiptap :is(td, th):has(> [data-rest-head]) { position: relative; }
+
 /* Between blocks it starts below a float reaching down the page before it, in every engine
    also where that float sank after the spacer was laid out. */
 .paper .tiptap > div[data-page-break-spacer] {

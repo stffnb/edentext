@@ -212,31 +212,50 @@ export async function checkRasterTurned({ page: tab, check }) {
       return { text: el.textContent, box: rel(el.getBoundingClientRect()), ink: rel({ left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)) }), list: !!el.querySelector('li') };
     });
   });
-  await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
-  await tab.click('.ribbon-tab-file');
-  await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
-  await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
-  await tab.click('dialog[open] [data-pdf-export-go]');
-  await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
-  const drawn = await tab.evaluate(async (blocks) => {
-    const text = Array.from(window.__pdfBytes, (b) => String.fromCharCode(b)).join(''), at = text.indexOf('stream', text.indexOf('/DCTDecode')) + 6;
-    const img = await createImageBitmap(new Blob([window.__pdfBytes.slice(at + (text[at] === '\r' ? 2 : 1), text.indexOf('endstream', at))], { type: 'image/jpeg' }));
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width; canvas.height = img.height;
-    const ctx = canvas.getContext('2d'), z = img.width / 794;
-    ctx.drawImage(img, 0, 0);
-    delete window.__edentextPdfSink; delete window.__pdfBytes;
-    return blocks.map(({ box: [l, t, r, b] }) => {
-      // Inside the cell's own lines.
-      const x0 = Math.round((l + 2.5) * z), y0 = Math.round((t + 2.5) * z), w = Math.round((r - l - 5) * z), h = Math.round((b - t - 5) * z);
-      const { data } = ctx.getImageData(x0, y0, w, h), out = [Infinity, Infinity, -Infinity, -Infinity];
-      for (let i = 0; i < w * h; i++) if (data[i * 4 + 1] < 110) { const x = x0 + (i % w), y = y0 + Math.floor(i / w); out[0] = Math.min(out[0], x); out[1] = Math.min(out[1], y); out[2] = Math.max(out[2], x + 1); out[3] = Math.max(out[3], y + 1); }
-      return out.map((v) => v / z);
-    });
-  }, live);
+  // The ink the raster PDF has in each block's box on its nth page.
+  const draw = async (live, page = 0) => {
+    await tab.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
+    await tab.click('.ribbon-tab-file');
+    await tab.click('[data-cmd="export"]'); await tab.click('dialog[open] [data-format="pdf"]'); await tab.click('dialog[open] [data-export]');
+    await tab.check('dialog[open] input[name="pdf-kind"][value="raster"]');
+    await tab.click('dialog[open] [data-pdf-export-go]');
+    await tab.waitForFunction(() => window.__pdfBytes, null, { timeout: 60_000 });
+    return tab.evaluate(async ([blocks, page]) => {
+      const text = Array.from(window.__pdfBytes, (b) => String.fromCharCode(b)).join(''), at = text.indexOf('stream', [...text.matchAll(/\/DCTDecode/g)][page].index) + 6;
+      const img = await createImageBitmap(new Blob([window.__pdfBytes.slice(at + (text[at] === '\r' ? 2 : 1), text.indexOf('endstream', at))], { type: 'image/jpeg' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width; canvas.height = img.height;
+      const ctx = canvas.getContext('2d'), z = img.width / 794;
+      ctx.drawImage(img, 0, 0);
+      delete window.__edentextPdfSink; delete window.__pdfBytes;
+      return blocks.map(({ box: [l, t, r, b] }) => {
+        // Inside the cell's own lines.
+        const x0 = Math.round((l + 2.5) * z), y0 = Math.round((t + 2.5) * z), w = Math.round((r - l - 5) * z), h = Math.round((b - t - 5) * z);
+        const { data } = ctx.getImageData(x0, y0, w, h), out = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < w * h; i++) if (data[i * 4 + 1] < 110) { const x = x0 + (i % w), y = y0 + Math.floor(i / w); out[0] = Math.min(out[0], x); out[1] = Math.min(out[1], y); out[2] = Math.max(out[2], x + 1); out[3] = Math.max(out[3], y + 1); }
+        return out.map((v) => v / z);
+      });
+    }, [live, page]);
+  };
+  const drawn = await draw(live);
   // Letters keep a few px inside their line's box; a list's label stands before its text.
   const off = live.flatMap(({ text, ink, list }, i) => (drawn[i].every((v, k) => { const d = k < 2 ? v - ink[k] : ink[k] - v; return d > -3 && d < 13 || (list && d < 0 && d > -30); }) ? [] : [`${text}: ${ink.map(Math.round)} / ${drawn[i].map(Math.round)}`]));
   check(live.length === 15 && !off.length, `the raster PDF draws turned text where the page has it (${live.length} blocks; ${off.join('; ') || 'ok'})`);
+  // On a row's later page the text stands in the row's part there, the rows as high as on the page and the repeated header above.
+  const head = { type: 'tableRow', content: [cell({}, p(t('Head'))), cell({}, p(t('B')))] };
+  await tab.evaluate((doc) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(doc), { type: 'doc', content: [...Array.from({ length: 35 }, () => p(t('-'))),
+    { type: 'table', attrs: { repeatHeader: 1 }, content: [head, { type: 'tableRow', attrs: { rowHeight: 1000 }, content: [cell({ textFlow: 'btLr' }, p(t('Long '.repeat(15)))), cell({ textFlow: 'tbRl' }, p(t('b')))] }] }, p(t('After'))] });
+  await settle(tab, true, 60_000, 1000);
+  const second = await tab.evaluate(() => {
+    const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange();
+    return [root.querySelector('[data-header-copy] p'), root.querySelector('[data-text-flow] > p'), [...root.children].findLast((el) => el.textContent === 'After')].map((el) => {
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect(), ink = [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top].map((v, k) => v / z - (k % 2) * 1143);
+      return { text: el.textContent.slice(0, 5), ink, box: ink.map((v, k) => v + (k < 2 ? -2.5 : 2.5)) };
+    });
+  });
+  const shown = await draw(second, 1), astray = second.filter(({ ink }, i) => !shown[i].every((v, k) => Math.abs(v - ink[k]) < 13));
+  check(second.every(({ ink }) => ink[1] > 70 && ink[3] < 1050) && !astray.length, `the raster PDF draws a row's later part as the page has it (${second.map(({ text, ink }, i) => `${text}: ${ink.map(Math.round)} / ${shown[i].map(Math.round)}`).join('; ')})`);
 }
 
 // The vector PDF's print page, as the export dialog hands it to the engine.
@@ -529,6 +548,7 @@ export async function checkVectorSpans({ page: tab, check }) {
     'cut in a row beside it': [20, () => [20, 40, 40].map((lines, r) => ({ type: 'tableRow', content: [...(r ? [] : [span(3, 70)]), cell({}, ...list(lines, () => p()))] }))],
     'a row set higher than a page': [20, () => tall(1500, span(1, 1), one()), {}, 2],
     'a row set higher than two pages, a footnote, turned text and text over the page end': [20, () => [...rows(9, () => [cell({ colspan: 2 }, p()), one()], null), ...tall(2300, span(1, 45), turned(), one('r1'))]],
+    'a row set higher than two pages below a repeated header, over an empty rest': [20, () => [...rows(1, () => [one(), one()], null), ...tall(2300, turned(), span(1, 45))], { repeatHeader: 1 }],
     'a row set higher than a page beside a cell spanning it': [20, () => [...rows(1, () => [span(3, 60), one()], null), ...tall(1500, one()), ...rows(1, () => [one()], null)], {}, 2],
   };
   for (const [name, [lead, make, attrs = {}, count = 3]] of Object.entries(cases)) {
