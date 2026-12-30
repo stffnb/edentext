@@ -56,9 +56,11 @@ describe('number recognition', () => {
   });
 
   it('reads the languages that leave four digits ungrouped, and the straight Swiss apostrophe', () => {
-    for (const [text, lang] of [['12,50', 'es'], ['1.234.012,50', 'es'], ['1 012,50', 'pl'], ["1'012.50", 'de-CH']] as const) {
+    for (const [text, lang] of [['12,50', 'es'], ['1.234.012,50', 'es'], ['1 012,50', 'pl'], ["1'012.50", 'de-CH'],
+      ['1.012,50', 'de-AT'], ['1 012,50', 'de-AT']] as const) {
       expect(parseCellNumber(text, numberLocale(lang))! % 1000, `${text} ${lang}`).toBe(12.5);
     }
+    expect(parseCellNumber('1.850', numberLocale('de-AT'))).toBe(1850);
   });
 
   it('writes it back in the general number format', () => {

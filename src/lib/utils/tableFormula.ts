@@ -6,13 +6,16 @@
 
 export type NumberLocale = { decimal: string; group: string };
 
-// The separators the document's language uses, from Intl rather than a table. Seven digits:
-// Spanish, Polish and European Portuguese leave four ungrouped.
+// The separators the document's language uses, from Intl. Seven digits: Spanish leaves four
+// ungrouped. Austria groups amounts with a point, other numbers with a space, which reading a
+// number skips anyway.
 export function numberLocale(lang: string): NumberLocale {
-  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234567.5);
+  const parts = (['decimal', 'currency'] as const)
+    .flatMap((style) => new Intl.NumberFormat(lang || 'en', { style, currency: 'EUR' }).formatToParts(1234567.5));
+  const groups = parts.filter((p) => p.type === 'group').map((p) => p.value);
   return {
     decimal: parts.find((p) => p.type === 'decimal')?.value ?? '.',
-    group: parts.find((p) => p.type === 'group')?.value ?? ',',
+    group: groups.find((g) => g.trim()) ?? groups[0] ?? ',',
   };
 }
 
