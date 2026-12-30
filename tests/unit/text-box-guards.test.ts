@@ -154,6 +154,14 @@ describe('inserting a text box', () => {
     ed.destroy();
   });
 
+  it('takes a fresh box turned into a line out of the text', () => {
+    const ed = makeEditor(text('abcd'));
+    ed.commands.insertTextBox();
+    ed.commands.setTextBoxAttrs({ shapeKind: 'lineArrow' });
+    expect(ed.state.doc.child(0).child(0).attrs).toMatchObject({ shapeKind: 'lineArrow', wrap: 'through', inFront: true });
+    ed.destroy();
+  });
+
   it('leaves a box given its own look where the caret is, in the line', () => {
     const ed = makeEditor(text('abcd'));
     ed.commands.setTextSelection(3);

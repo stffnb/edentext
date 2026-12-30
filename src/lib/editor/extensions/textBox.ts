@@ -697,10 +697,13 @@ export const TextBox = Node.create({
           if (dispatch) {
             const was = found.node.attrs as TextBoxAttrs;
             // A box turned into a line leaves the text, in front of it: as LibreOffice
-            // draws a new line, and so that both its ends can be dragged anywhere.
-            const freed = attrs.shapeKind && isLineKind(attrs.shapeKind) && !isLineKind(was.shapeKind)
-              && was.wrap === 'inline' && !attrs.wrap
-              ? { wrap: 'through' as const, ...droppedFrameAttrs('through', true, was.wrap) } : {};
+            // draws a new line, and so that both its ends can be dragged anywhere. One the text
+            // wrapped round stays where it shows.
+            const frees = attrs.shapeKind && isLineKind(attrs.shapeKind) && !isLineKind(was.shapeKind)
+              && was.wrap !== 'through' && !attrs.wrap;
+            const shown = frees ? frameOffsets(view, found.pos) : null;
+            const freed = frees ? { wrap: 'through' as const, ...droppedFrameAttrs('through', true, was.wrap),
+              ...(shown ? { wrapOffset: shown.x, wrapOffsetY: shown.y } : {}) } : {};
             // A box that starts to wrap without a gap of its own takes a new frame's.
             const gap = attrs.wrap && attrs.wrap !== 'inline' && attrs.wrap !== 'through' && was.wrapDist == null && attrs.wrapDist === undefined
               ? { wrapDist: BOX_WRAP_GAP } : {};
