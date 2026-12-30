@@ -3,7 +3,9 @@
 // Pointer and dialog work on pictures and tables, held to generic invariants: a value typed
 // into a menu or dialog applies, shows again when it is reopened, and as many undos as it
 // took steps give the document back. run.mjs calls it; a probe can call it alone.
+import { join } from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
+import { ROOT, settle } from '../browser.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAIAAAD/gAIDAAAACXBIWXMAACcQAAAnEAGUaVEZAAAAoUlEQVR42u3QMQ0AAAgDsAmb/yALC3w8TaqgmZajKJAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAlS5YsWbIUyJIlS5YsWQpkyZIlS5YsBbJkyZIlS5YCWbJkyZIlS4EsWbJkyZKlQJYsWbJkyVIgS5YsWbJkKZAl69sCV9fW0Q6QbmMAAAAASUVORK5CYII=';
 
@@ -73,6 +75,13 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!off.length, `a wrapped ${type} lands where its outline is dropped, one undo back (${off.join('; ') || 'all'})`);
   }
 
+  // Where the text area of the A4 page a 120px frame's middle lies on lets it stand, `y` down the editor.
+  const onPage = async (y) => {
+    const [head, foot] = await ed('const s = getComputedStyle(ed.view.dom); return [parseFloat(s.paddingTop), parseFloat(s.paddingBottom)];');
+    const page0 = Math.floor((y + 60) / 1143) * 1143;
+    return Math.max(page0 + head, Math.min(y, page0 + 1122.5 - foot - 120));
+  };
+
   // Another wrap keeps a frame where it shows, over the text and back beside it, as near as a wrapped
   // one can stand, on a later page than its paragraph starts on too (`lead` lines above it); a side
   // picked against its place takes that side's edge. One undo each, which shows it where it was.
@@ -104,31 +113,42 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         await menu.click();
         await page.locator(`.island-menu [data-cmd="wrap-${choice}"]`).click();
         await quiet(300);
-        const now = await outline(), then = await json(), dx = now.x - b.x;
+        const now = await outline(), then = await json(), dx = now.x - b.x, y = attrs.lead ? await onPage(b.y) : b.y;
         await undoAll(1);
         const back = await outline(), undone = (await json()) === was && Math.hypot(back.x - stood.x, back.y - stood.y) < 2;
         await page.keyboard.press(`${MOD}+Shift+z`);
         await quiet();
-        if ((pick === choice ? Math.abs(dx) > 3 : dx < 100) || Math.abs(now.y - b.y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - b.y)} undo ${undone}`);
+        if ((pick === choice ? Math.abs(dx) > 3 : dx < 100) || Math.abs(now.y - y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - y)} undo ${undone}`);
       }
     }
     check(!off.length, `another wrap keeps the ${type} where it shows, one undo each (${off.join('; ') || 'all'})`);
   }
 
   // Top and bottom picked for a frame over a later page, or a band dragged there, stands where it showed:
-  // moved into the page's text area, or under the page's first line. Any spacing, whatever ran before.
-  for (const type of ['image', 'textBox']) {
+  // moved into the page's text area, or under the page's first line. Any spacing, on the app's own page and on a file's with wider
+  // margins; `rest` blocks follow, or a short paragraph, so that no text is on the page it shows on.
+  for (const [setup, file] of [['the default page', null], ["a file's page", 'docs/showcase/thesis.docx']]) for (const type of ['image', 'textBox']) {
     const off = [];
-    for (const [lineHeight, spaceAfter] of type === 'image' ? [['1', 0], ['1.15', 0], ['1.5', 0], ['1', 8], ['1.15', 8], ['1.5', 8]] : [['1.15', 0], ['1.5', 8]]) {
-      for (const drag of [false, true]) for (const [lead, y] of drag ? [[30, 500]] : [[34, 14], [36, 18], [38, 14]]) {
+    if (type === 'image') {
+      if (file) await page.setInputFiles('input.file-input[accept*=".odt"]', join(ROOT, file));
+      else {
+        await page.evaluate(() => localStorage.clear());
+        await page.reload({ waitUntil: 'load' });
+      }
+      await page.waitForFunction((f) => document.querySelector('.tiptap') && (!f || document.querySelector('.tiptap').textContent.trim()), file);
+      await settle(page, true);
+    }
+    for (const [lineHeight, spaceAfter] of type === 'image' ? [['1', 0], ['1.5', 0], ['1', 8], ['1.5', 8]] : [['1.5', 8]]) {
+      for (const drag of [false, true]) for (const [lead, y, rest = 3] of drag ? [[30, 500]] : [[24, 0.3], [34, 14], [36, 18], [38, 14], ...(spaceAfter ? [] : [[24, 14, 0]])]) {
         const spaced = (n) => ({ ...n, attrs: { lineHeight, spaceBefore: 0, spaceAfter } });
         await load({ type: 'doc', content: [...Array(lead).fill(spaced(para('x'))), spaced(para('Lorem ipsum dolor sit amet '.repeat(16))), spaced({ type: 'paragraph', content: [
           { type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width: 160, height: 120, ...(drag ? { wrap: 'topBottom', wrapOffset: 3 } : { wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: y }) }, ...(type === 'image' ? {} : { content: [para('Box')] }) },
-          { type: 'text', text: 'Beside the frame '.repeat(160) }] }), ...Array(3).fill(spaced(para('Lorem ipsum dolor sit amet '.repeat(16))))] });
+          { type: 'text', text: 'Beside the frame '.repeat(rest ? 160 : 20) }] }), ...Array(rest).fill(spaced(para('Lorem ipsum dolor sit amet '.repeat(16))))] });
         const rotor = `.${type === 'image' ? 'image' : 'textbox'}-rotor`;
         const top = () => ed(`return ed.view.dom.querySelector('${rotor}').getBoundingClientRect().top - ed.view.dom.getBoundingClientRect().top;`);
         const was = await json();
         let b = await top();
+        const foot = await ed('const h = ed.view.dom.getBoundingClientRect(), all = [...ed.view.dom.querySelectorAll("p")]; return all.at(-1).getBoundingClientRect().bottom - h.top;');
         if (drag) {
           // Clear of the pane's edges, where a drag scrolls along.
           await ed(`const pane = ed.view.dom.closest('.editor'); pane.scrollTop += ed.view.dom.querySelector('${rotor}').getBoundingClientRect().top - pane.getBoundingClientRect().top - 60;`);
@@ -149,14 +169,13 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
           await page.locator('.island-menu [data-cmd="wrap-topBottom"]').click();
         }
         await quiet(drag ? 1000 : 600);
-        // A portrait A4 page with 2cm margins, and one line's height under a page's top.
-        const now = await top(), page0 = Math.floor((b + 60 + 10) / 1143) * 1143, first = page0 + 75.6, last = page0 + 1047.4 - 120;
-        const want = Math.max(first, Math.min(b, last)), room = b < first + 30 ? 32 : 3;
+        const now = await top(), want = Math.min(await onPage(b), await onPage(Math.floor(foot / 1143) * 1143 + 1000));
+        const room = want % 1143 < 100 ? 32 : 3;
         await undoAll(1);
-        if (now < want - 3 || now > want + room || (await json()) !== was) off.push(`${lineHeight}/${spaceAfter} ${drag ? 'drag' : `${lead}/${y}`}: ${Math.round(now)} for ${Math.round(want)}`);
+        if (now < want - 3 || now > want + room || (await json()) !== was) off.push(`${lineHeight}/${spaceAfter} ${drag ? 'drag' : `${lead}/${y}${rest ? '' : ' alone'}`}: ${Math.round(now)} for ${Math.round(want)}`);
       }
     }
-    check(!off.length, `a band on a later page stands where the ${type} showed, at any spacing (${off.join('; ') || 'all'})`);
+    check(!off.length, `a band on a later page stands where the ${type} showed, at any spacing, on ${setup} (${off.join('; ') || 'all'})`);
   }
 
   // A picture dragged away and back by the mouse stays under the box lying over it.

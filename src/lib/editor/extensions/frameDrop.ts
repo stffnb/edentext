@@ -43,6 +43,8 @@ function homeAt(view: EditorView, node: PMNode, el: HTMLElement, r: DOMRect): HT
   return home;
 }
 
+const lineOf = (block: HTMLElement): number => parseFloat(getComputedStyle(block).lineHeight) || 20;
+
 // The document position a drawn block starts at, null for one the editor only draws.
 function startOf(view: EditorView, block: HTMLElement): number | null {
   try {
@@ -62,20 +64,20 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   const inBody = home === dom && !isPageless(view), grid = inBody ? readVerticalMargins(dom).grid : null;
   const origin = topInEditor(view, dom.firstElementChild as HTMLElement) - dom.firstElementChild!.getBoundingClientRect().top / zoom;
   const pageOf = (y: number) => (grid ? grid.pageAt(y / zoom + origin) : 0);
-  // On its page's text area: a wrapped frame reaches no margin above its paragraph, and none may hang into the next page.
-  let top = to.top;
-  if (grid) {
-    const page = pageOf(top + now.height / 2);
-    const first = (grid.contentTopOf(page) - origin) * zoom, last = (grid.contentBottomOf(page) - origin) * zoom - now.height;
-    top = Math.max(first, Math.min(top, last));
-  }
-
   let blocks: { el: HTMLElement; top: number; bottom: number }[] = [];
   for (const b of home.querySelectorAll<HTMLElement>(BLOCKS)) {
     const r = b.getBoundingClientRect();
     if (r.height && !el.contains(b) && (b.parentElement!.closest(HOMES) ?? dom) === home) blocks.push({ el: b, top: r.top, bottom: r.bottom });
   }
   blocks = blocks.sort((p, q) => p.top - q.top);
+  // On its page's text area: a wrapped frame reaches no margin above its paragraph,
+  // and none may hang into the next page or go where no text is.
+  let top = to.top;
+  if (grid) {
+    const page = Math.min(pageOf(top + now.height / 2), pageOf(blocks.reduce((end, b) => Math.max(end, b.bottom), 0) - 1));
+    const first = (grid.contentTopOf(page) - origin) * zoom, last = (grid.contentBottomOf(page) - origin) * zoom - now.height - 1;
+    top = Math.max(first, Math.min(top, last));
+  }
   const isTable = (i: number) => blocks[i].el.tagName === 'TABLE';
   const seek = (i: number, step: 1 | -1): number => {
     while (i >= 0 && i < blocks.length && (isTable(i) || startOf(view, blocks[i].el) == null)) i += step;
@@ -88,11 +90,14 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   let k = i < 0 || over ? -1 : seek(i, -1);
   const away = (n: number) => top > blocks[n].bottom && pageOf(blocks[n].bottom) !== pageOf(top + 1);
   if (k < 0 || away(k)) { const next = seek(Math.max(0, i + 1), 1); k = next >= 0 ? next : k >= 0 ? k : seek(i, -1); }
-  // Under its paragraph's first line at the page's foot that line, left alone, would take the band
-  // to the next page: it hangs from the text before, reaching past its end.
-  if (!here && grid && k >= 0 && a.wrap === 'topBottom') {
-    const b = blocks[k], line = (parseFloat(getComputedStyle(b.el).lineHeight) || 0) * zoom, foot = (grid.contentBottomOf(pageOf(top + 1)) - origin) * zoom;
-    const before = top >= b.top + line && top < b.top + 2 * line && b.bottom - b.top > 1.5 * line && foot - top - now.height < line ? seek(k - 1, -1) : -1;
+  // Where so few of its paragraph's lines fit above and below the band that the paragraph goes to
+  // the next page, the band would go along: it hangs from the text before, reaching past its end.
+  if (!here && grid && k >= 0 && a.wrap === 'topBottom' && pageOf(blocks[k].top + 1) === pageOf(top + 1)) {
+    const b = blocks[k], line = lineOf(b.el) * zoom, foot = (grid.contentBottomOf(pageOf(top + 1)) - origin) * zoom;
+    const own = getComputedStyle(b.el), above = parseFloat(own.paddingTop) * zoom, below = parseFloat(own.paddingBottom) * zoom;
+    const least = b.el.getAttribute('data-widow-control') === 'false' ? 1 : 2, count = Math.round((b.bottom - b.top - above - below) / line);
+    const fit = Math.max(0, Math.floor((top - b.top - above) / line + 0.01)) + Math.max(0, Math.floor((foot - top - now.height) / line + 0.01));
+    const before = fit < count && Math.min(fit, count - least) < least ? seek(k - 1, -1) : -1;
     if (before >= 0 && pageOf(blocks[before].bottom - 1) === pageOf(top + 1)) k = before;
   }
   if (here) k = blocks.findIndex((b) => b.el === el.closest(BLOCKS));

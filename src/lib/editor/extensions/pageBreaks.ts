@@ -2418,7 +2418,8 @@ export const PageBreaks = Extension.create({
 
         // `below`: the natural top of the split before, which this one has to lie under.
         // `opens`: the block opens a page, so its first line stays there, however tall.
-        // `room`: a page's text height. A float over the page end takes its anchor's line along.
+        // `room`: a page's text height. A float over the page end takes its anchor's line along. 'fits'
+        // where all of the block has room but its spacing.
         function findLineSplit(
           el: HTMLElement,
           overflowDistance: number,
@@ -2429,7 +2430,7 @@ export const PageBreaks = Extension.create({
           hang = 0,
           below = -Infinity,
           opens = false,
-        ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean; under: boolean } | null {
+        ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean; under: boolean } | 'fits' | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
           const elRect = el.getBoundingClientRect();
@@ -2468,9 +2469,18 @@ export const PageBreaks = Extension.create({
           // the next line's box top (and offsetHeight for the last line) as the boundary.
           const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
           const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal + above;
+          // Where a frame across the column begins, its gap to there included.
+          const bandTop = (f: HTMLElement) => f.getBoundingClientRect().top - (parseFloat(f.style.marginTop) || 0) * scale;
+          const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
+            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom }));
           function lineBoxBottomNatural(i: number): number {
-            if (i + 1 < lines.length) return toNatural(lines[i + 1].top) - (lines[i + 1].atom ? 0 : lift);
-            return leafNaturalHeight;
+            const next = lines[i + 1], mid = (lines[i].top + lines[i].bottom) / 2;
+            const end = next ? toNatural(next.top) - (next.atom ? 0 : lift) : leafNaturalHeight;
+            if (next) return end;
+            // One below the last line is no part of it, unless it misses the page.
+            const between = bands.filter((b) => b.top > mid);
+            if (between.some((b) => toNatural(b.foot) - lift > overflowDistance + LINE_FIT_SLACK_PX)) return end;
+            return Math.min(end, ...between.map((b) => toNatural(b.top)));
           }
 
           let startPos: number;
@@ -2517,6 +2527,8 @@ export const PageBreaks = Extension.create({
             const at = lines.findLastIndex((l) => l.top <= top + 1);
             if (at > floor && (k < 0 || at < k)) k = at;
           }
+          // Below a band at the page's foot only the block's own spacing reaches past its end.
+          if (k < 0 && bands.length && below === -Infinity) return 'fits';
           if (k < 0 || (k === 0 && !under)) return null;
           // Widow: too few lines would carry over, so take one more down with them.
           if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
@@ -3590,7 +3602,7 @@ export const PageBreaks = Extension.create({
                 if (top + c.naturalHeight - (c.hang ?? 0) <= end) foot = top + c.naturalHeight;
                 else {
                   const split = top < end && c.kind !== 'atomic' ? findLineSplit(c.el, end - top, scale, 1, textHeight(sectionIndex), c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0) : null;
-                  if (split) foot = top + split.naturalLineTop;
+                  if (split) foot = split === 'fits' ? end : top + split.naturalLineTop;
                   break;
                 }
                 if (c.spanEnd) break;
@@ -3789,7 +3801,7 @@ export const PageBreaks = Extension.create({
                   if (top + c.naturalHeight - (c.hang ?? 0) <= contentEnd) partEnd = Math.max(partEnd, top + c.naturalHeight);
                   else if (top < contentEnd && c.kind !== 'atomic') {
                     const split = findLineSplit(c.el, contentEnd - top, scale, 1, textHeight(sectionIndex), c.naturalHeight > textHeight(sectionIndex), c.hang ?? 0);
-                    if (split) partEnd = Math.max(partEnd, top + split.naturalLineTop);
+                    if (split) partEnd = Math.max(partEnd, split === 'fits' ? contentEnd : top + split.naturalLineTop);
                   }
                 }
                 // A spanning cell's text running on past its part is aligned by what fits there.
@@ -3900,6 +3912,7 @@ export const PageBreaks = Extension.create({
                   if (boundary + hang + LINE_FIT_SLACK_PX >= height) break;
                   let split = findLineSplit(leaf.el, boundary, scale, minLines, textHeight(sectionIndex), tall, hang, below, opens);
                   if (!split && opens && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
+                  if (split === 'fits') break;
                   const next = pg + 1;
                   const target = pageContentStart(next, topAt(next), grid);
                   if (!split) {
