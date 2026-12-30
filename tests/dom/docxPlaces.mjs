@@ -3,6 +3,7 @@
 // Where a DOCX puts its text, measured against Word's own PDF of the same constructs: each case
 // is a small file, its words are found on the page in mm from the sheet's corner.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/docxPlaces.mjs [part of a name]`.
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { zipSync, strToU8 } from 'fflate';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -342,6 +343,70 @@ const places = ([words, starts]) => {
   return { at, second };
 };
 
+// A frame with text above and below it near a page's foot, hung from its paragraph under a space
+// above or placed on the page its paragraph goes on to: no line in a margin, the next page begun
+// at its top, and all of it in the same place saved and opened again, twice, in either format.
+const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const bandDoc = (type, onPage) => {
+  const attrs = { lineHeight: '1.5', spaceBefore: 8, spaceAfter: 0 }, text = (t, n) => ({ type: 'text', text: t.repeat(n) });
+  const p = (...content) => ({ type: 'paragraph', attrs, content });
+  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: 120, wrap: 'topBottom', wrapOffset: 3, wrapOffsetY: onPage ? 22 : 3.6, wrapFromBody: onPage },
+    ...(type === 'image' ? {} : { content: [{ type: 'paragraph', content: [text('Box', 1)] }] }) };
+  return { type: 'doc', content: onPage
+    ? [...Array(19).fill(p(text('x', 1))), p(text('Beside the frame ', 100), band, text('Beside the frame ', 300)), p(text('Lorem ipsum dolor sit amet ', 16))]
+    : [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 160)), p(band, text('Lorem ipsum dolor sit amet ', 16)), p(text('Lorem ipsum dolor sit amet ', 16))] };
+};
+const bandLayout = () => {
+  const host = document.querySelector('.tiptap-host .tiptap'), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const cs = getComputedStyle(host), head = parseFloat(cs.paddingTop), foot = sheets[0].height - parseFloat(cs.paddingBottom);
+  const of = (r) => { const i = sheets.findIndex((s) => r.top >= s.top - 1 && r.top < s.bottom + 20); return [i + 1, r.left - sheets[i].left, r.top - sheets[i].top, r.bottom - sheets[i].top]; };
+  const lines = [], walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.parentElement.closest('.textbox-node')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) if (r.width > 1) lines.push(of(r));
+  }
+  const starts = sheets.map((_, i) => Math.min(...lines.filter((l) => l[0] === i + 1).map((l) => l[2])));
+  return { places: [of(host.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect()), ...lines], pages: sheets.length,
+    out: lines.filter((l) => l[2] < head - 3 || l[3] > foot + 5).length + starts.slice(2).filter((y) => y > head + 5).length };
+};
+async function bandsReopened(page, port, check) {
+  const fresh = async (model) => {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await page.evaluate((m) => { localStorage.clear(); if (m) localStorage.setItem('edentext-spacing-model', m); }, model);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap-host .tiptap');
+    await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  };
+  const save = async (format) => {
+    await page.click('.ribbon-tab-file');
+    await page.click('.ribbon-menu [data-cmd="saveAs"]');
+    await page.click(`dialog[open] [data-format="${format}"]`);
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.click('dialog[open] [data-save]')]);
+    return readFile(await file.path());
+  };
+  const calm = () => settle(page, true, 60_000, 800);
+  for (const [type, onPage, model] of [['image', false, 'max'], ['image', true, 'max'], ['textBox', true, 'add']]) {
+    await fresh(model);
+    await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, onPage));
+    await calm();
+    const was = await page.evaluate(bandLayout), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
+    if (was.out || was.places[0][0] !== 2) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}`);
+    for (const format of ['docx', 'odt']) for (const round of [1, 2]) {
+      await fresh();
+      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `band.${format}`, mimeType: 'application/octet-stream', buffer: files[format] });
+      await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Lorem'));
+      await calm();
+      const now = await page.evaluate(bandLayout);
+      const at = now.places.length === was.places.length ? was.places.findIndex((a, i) => a.some((v, k) => Math.abs(v - now.places[i][k]) > 1)) : 0;
+      if (at >= 0 || now.out) off.push(`${format} ${round}: ${at ? `line ${at}` : 'the frame'} ${now.places[at]?.map(Math.round)} for ${was.places[at]?.map(Math.round)}`);
+      if (round === 1) files[format] = await save(format);
+    }
+    check(!off.length, `a band at a page's foot (${type}, ${onPage ? 'placed on the page' : 'hung from its paragraph'}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
+  }
+}
+
 export async function docxPlaces(browser, port, check, pageErrors, only = null) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   collectErrors(page, pageErrors);
@@ -364,6 +429,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
     check(!off.length, `DOCX places: ${name}${off.length ? ` (${off.join('; ')})` : ''}`);
     await c.then?.(page, check);
   }
+  if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
   await page.close();
 }
 

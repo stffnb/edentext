@@ -2336,6 +2336,7 @@ export const PageBreaks = Extension.create({
 
         // How far down in its box a block's text begins that finds no room beside a float of a
         // block before it (px): the leaf starts there, where a break before the block stands too.
+        // Below zero where the leaf starts higher up, at a band risen into its space above.
         let leadBelow = new WeakMap<HTMLElement, number>();
         // The floats that count for it, measured once per collection: a document holds thousands
         // of blocks and hundreds of floats.
@@ -2364,9 +2365,10 @@ export const PageBreaks = Extension.create({
             .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
         }
         // Whether a frame of the block's own stands whole above `line`, and below the line
-        // `before` it: the line can open the next page, where the frame fills the one it ends.
+        // `before` it: the line can open the next page, where the frame fills the one it ends. One
+        // placed on the page counts where it stands below its anchor's line, else it goes along with it.
         const underFrame = (el: HTMLElement, line: LineRect, before?: LineRect) => readFloats().some((f) => {
-          if (!el.contains(f) || insideBox(f, el) || f.dataset.pageFloat != null || !f.offsetHeight) return false;
+          if (!el.contains(f) || insideBox(f, el) || (f.dataset.pageFloat != null && !(before && parseFloat(f.style.marginTop) > 0)) || !f.offsetHeight) return false;
           const r = f.getBoundingClientRect();
           return r.bottom <= (line.top + line.bottom) / 2 && (!before || r.top >= (before.top + before.bottom) / 2);
         });
@@ -2475,8 +2477,9 @@ export const PageBreaks = Extension.create({
           // the next line's box top (and offsetHeight for the last line) as the boundary.
           const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
           const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal + above;
-          // Where a frame across the column begins, its gap to there included.
-          const bandTop = (f: HTMLElement) => f.getBoundingClientRect().top - (parseFloat(f.style.marginTop) || 0) * scale;
+          // Where a frame across the column begins, its gap included but for the lines in it.
+          const bandTop = (f: HTMLElement) => f.getBoundingClientRect().top
+            - Math.max(0, (parseFloat(f.style.marginTop) || 0) - (parseFloat(/inset\((-?[\d.]+)px/.exec(f.style.shapeOutside)?.[1] ?? '') || 0)) * scale;
           const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
             .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }));
           function lineBoxBottomNatural(i: number): number {
@@ -3151,6 +3154,7 @@ export const PageBreaks = Extension.create({
                 // zero, the margin it rose by (`rise`) included, as a padded one is.
                 const band = inTableCell ? undefined : floats.find((f) => f.parentElement === child && f.dataset.bandLift != null);
                 const rise = marginModel && band ? parseFloat(band.dataset.bandLift!) || 0 : 0;
+                if (rise) leadBelow.set(child, lead - rise);
                 const bandBelow = band ? (band.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / scaleFactor
                   + (parseFloat(band.style.marginBottom) || 0) + rise : 0;
                 const ownSpace = parseFloat(cs.getPropertyValue('--space-before')) || 0;
