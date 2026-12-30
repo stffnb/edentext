@@ -74,6 +74,7 @@ const ROW = '<w:spacing w:line="283" w:lineRule="exact"/>';
 const TWO = '<w:cols w:num="2" w:space="567"/>';
 const sideBox = (id, t, high) => placedBox(id, t, 'square', 'column', 0).replace(/<wp:posOffset>252000</, '<wp:posOffset>0<').replace('cy="360000"', `cy="${high * 36000}"`);
 const SPACED = '<w:spacing w:after="200" w:line="283" w:lineRule="exact"/>';
+const freeBox = (id, t, fromX, x, fromY, y) => placedBox(id, t, 'none', fromX, x).replace(/<wp:positionV.*?<\/wp:positionV>/, `<wp:positionV relativeFrom="${fromY}"><wp:posOffset>${y * 36000}</wp:posOffset></wp:positionV>`);
 const COLUMN_BREAK = '<w:r><w:br w:type="column"/></w:r>';
 
 // `at`: word → [page, x, y], null where it is not held.
@@ -92,6 +93,11 @@ export const CASES = {
     docx: { body: p(run('Start')) + section('continuous') + [1, 2, 3].map((n) => p(run(`a${n}`), SPACED)).join('') + p(COLUMN_BREAK + run('a4'), SPACED) + section('continuous', TWO) + p(run('Mid')) + section('continuous')
       + [1, 2, 3].map((n) => p(run(`b${n}`), SPACED)).join('') + section('continuous', TWO) + p(run('End')) },
     at: { a1: [1, 25, null], a4: [1, 110, null], Mid: [1, 25, 55.2], b3: [1, 110, null], End: [1, 25, 76.9] },
+  },
+  'a frame off the text stands where its file puts it, below its column or above it': {
+    docx: { body: p(run('Start')) + [...Array(4)].map(() => p(run('x'), ROW)).join('') + section('continuous') + p(freeBox(1, 'Low', 'page', 150, 'page', 240) + freeBox(2, 'Under', 'column', 10, 'paragraph', 60) + run('one'), ROW)
+      + p(COLUMN_BREAK + freeBox(3, 'High', 'page', 150, 'page', 10) + freeBox(4, 'Over', 'column', 10, 'paragraph', -10) + run('two'), ROW) + p(run('three'), ROW) + section('continuous', TWO) + p(run('End')) },
+    at: { one: [1, 25, null], two: [1, 110, null], Low: [1, 150, 240.3], Under: [1, 35, 109.7], High: [1, 150, 10.3], Over: [1, 120, 39.7], End: [1, 25, null] },
   },
   'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'

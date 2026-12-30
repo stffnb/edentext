@@ -1414,6 +1414,10 @@ html:is(.shape-drawing, .table-drawing) .editor {
   margin-block: auto;
   translate: 0 50%;
 }
+/* One WebKit would draw in another column stands on the editor (moveFrame, pageBreaks.ts). */
+.paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has([data-off-column]) {
+  position: static;
+}
 /* A frame may stand past its section's edges too, whose clip (columnsFlow.ts) would cut it. */
 .paper .tiptap .columns-node[data-col-plan]:has([data-wrap]) {
   overflow: visible !important;

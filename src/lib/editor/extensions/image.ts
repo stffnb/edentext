@@ -22,7 +22,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { bandInColumn, drawnColumn, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
+import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { coordsAt } from './overlay';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
@@ -392,6 +392,8 @@ export function markX(d: HTMLElement, a: Record<string, unknown>, dragged: boole
 }
 
 export function clearPagePlace(el: HTMLElement): void {
+  setDown(el);
+  el.style.transform = '';
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
   delete el.dataset.pageFloat;
