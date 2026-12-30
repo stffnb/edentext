@@ -1982,8 +1982,8 @@ function imageRun(node: TiptapNode): ImageRun | null {
   if (typeof src !== 'string' || !src.startsWith('data:')) return null;
   const decoded = decodeDataUri(src);
   if (!decoded) return null;
-  const width = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? Math.round(node.attrs.width) : 200;
-  const height = typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? Math.round(node.attrs.height) : 150;
+  const width = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200;
+  const height = typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150;
   const rotation = typeof node.attrs?.rotation === 'number' ? node.attrs.rotation : 0;
   const wrap = String(node.attrs?.wrap ?? 'inline');
   const offsetCm = typeof node.attrs?.wrapOffset === 'number' ? node.attrs.wrapOffset : null;

@@ -44,6 +44,10 @@ describe('a DOCX saved twice', () => {
     const { one, two } = await saves(p('<w:rPr><w:sz w:val="16"/></w:rPr>', picture));
     for (const x of [one, two]) expect(x).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:sz w:val="16"\/>/s);
   });
+  it("keeps a picture's size to the EMU", async () => {
+    const { one, two } = await saves(p('', picture.replace('cx="360000" cy="360000"', 'cx="819150" cy="273050"')));
+    for (const x of [one, two]) expect(x.match(/<wp:extent [^>]*>/)?.[0]).toMatch(/cx="81915\d" cy="2730\d\d"/);
+  });
   it('keeps the paragraph style under a character style in a cell', async () => {
     const { one, two } = await saves('<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>'
       + `${p('<w:pStyle w:val="Loud"/>', run('A') + run('M', '<w:rStyle w:val="Mark"/>'))}</w:tc></w:tr></w:tbl>`);
