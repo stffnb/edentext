@@ -43,17 +43,21 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const doc = (attrs, dir = null, ...after) => [text(dir), { type: 'paragraph', attrs: { dir }, content: [frame(attrs), { type: 'text', text: 'Beside the frame '.repeat(14) }] }, ...after, text(dir), text(dir), text(dir)];
     const outline = () => page.locator(`.tiptap-host .${type === 'image' ? 'image' : 'textbox'}-rotor`).first().boundingBox();
     const off = [], where = () => ed(`let at; ed.state.doc.descendants((n, p) => { if (n.type.name === '${type}') at = ed.state.doc.resolve(p); }); return at.depth > 1 ? at.node(-1).type.name : '';`);
-    for (const [name, content, dx, dy, inCell] of [
+    for (let [name, content, dx, dy, inCell] of [
       ['to the other side', doc({ wrapOffsetY: 1.5 }), -420, 0],
       ['down a line', doc({ wrapOffsetY: 1.5 }), 0, 30],
       ['up and in', doc({}), -60, -50],
       ['over a table', doc({}, null, table), 0, 40],
-      ['into a cell', doc({ width: 60, height: 40 }, null, table), -520, 120, true],
+      ['into a cell', doc({ width: 60, height: 40 }, null, table), null, null, true],
       ['a band', doc({ wrap: 'topBottom', wrapOffset: 4 }), 90, 150],
       ['right to left', doc({ wrap: 'left', wrapOffsetY: 1.5 }, 'rtl'), 300, 60],
     ]) {
       await load({ type: 'doc', content });
       const was = await json(), b = await outline();
+      if (inCell) {
+        const c = await page.locator('.tiptap-host td').first().boundingBox();
+        dx = Math.round(c.x + c.width / 2 - b.x - b.width / 2); dy = Math.round(c.y + c.height / 2 - b.y - b.height / 2);
+      }
       // A picture near its foot, a box on its upper edge.
       const x = b.x + b.width / 2, y = type === 'image' ? b.y + b.height - 6 : b.y + 1;
       await page.mouse.move(x, y);
