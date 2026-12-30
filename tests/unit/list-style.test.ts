@@ -544,6 +544,11 @@ describe('a table inserted in a list', () => {
   const empty = { type: 'listItem', content: [{ type: 'paragraph' }] };
   const ul = (...items: object[]) => ({ type: 'bulletList', content: items });
   const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell')] }] }] };
+  const posOfEmpty = (ed: Editor) => {
+    let at = -1;
+    ed.state.doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && !n.content.size && at < 0) at = pos + 1; });
+    return at;
+  };
   it.each<[string, object[], string, Record<string, string>]>([
     ['the last item', [ol(li(p('one')), empty)], 'ol[one] table ol[·]', { '·': '2' }],
     ['an item between two', [ol(li(p('one')), empty, li(p('three')))], 'ol[one] table ol[·,three]', { '·': '2', three: '3' }],
@@ -558,9 +563,7 @@ describe('a table inserted in a list', () => {
       const ed = open(content);
       const before = ed.getJSON();
       setRecordChanges(recording);
-      let at = -1;
-      ed.state.doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && !n.content.size && at < 0) at = pos + 1; });
-      ed.commands.setTextSelection(at);
+      ed.commands.setTextSelection(posOfEmpty(ed));
       expect(ed.commands.insertTable({ rows: 1, cols: 1, withHeaderRow: false })).toBe(true);
       expect(ed.isActive('table')).toBe(true);
       const shape = (doc: PmNode) => doc.content.content.filter((n) => n.type.name !== 'paragraph').map((n) => {
@@ -584,6 +587,13 @@ describe('a table inserted in a list', () => {
       setRecordChanges(false);
       ed.destroy();
     }
+  });
+
+  it('an index in an empty item leaves it below too', () => {
+    const ed = open([ol(li(p('one')), empty, li(p('three')))]);
+    ed.commands.setTextSelection(posOfEmpty(ed));
+    expect(ed.commands.setTableOfContents('toc')).toBe(true);
+    expect(ed.state.doc.content.content.slice(0, 3).map((n) => `${n.type.name} ${n.childCount}`)).toEqual(['orderedList 1', 'tableOfContents 0', 'orderedList 2']);
   });
 
   // An index is block-only content too: it cuts a list as a table does, and goes after the
