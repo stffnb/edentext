@@ -150,29 +150,61 @@ export function bandsIn(el: Element): HTMLElement[] {
 }
 /** The room a band takes from the text, its distances with it, in document px. */
 export function bandPx(f: HTMLElement): number {
+  return Math.max(0, bandRoom(f));
+}
+function bandRoom(f: HTMLElement): number {
   const cs = getComputedStyle(f);
-  return Math.max(0, (parseFloat(cs.marginTop) || 0) + f.offsetHeight + (parseFloat(cs.marginBottom) || 0));
+  return (parseFloat(cs.marginTop) || 0) + f.offsetHeight + (parseFloat(cs.marginBottom) || 0);
+}
+/** How far a frame leading a block rises above its box: the block's space above, less what
+ *  collapses with the space `below` the block before. As padding that space is in the box. */
+export function spaceRise(p: Element, below?: number): number {
+  if (p.closest('.paper')?.getAttribute('data-spacing-model') !== 'max') return 0;
+  let prev = p.previousElementSibling;
+  while (prev?.hasAttribute('data-col-spacer')) prev = prev.previousElementSibling;
+  below ??= prev && !prev.hasAttribute('data-page-break-spacer') ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
+  return Math.max(0, (parseFloat(getComputedStyle(p).marginTop) || 0) - below);
+}
+/** The frame leading a block and what its rise is worth, wherever the block is drawn now: `flow`
+ *  to add for its place in the flow, `top` on top of that where the block opens a column. */
+export function leadLift(el: Element, below?: number): { frame: HTMLElement; flow: number; top: number } | null {
+  const p = firstText(el);
+  const frame = Array.from(p.children).find((c) => !c.classList.contains('ProseMirror-separator'));
+  if (!(frame instanceof HTMLElement) || !frame.matches('[data-band-lift], [data-sink-y]')) return null;
+  for (let t = frame.previousSibling; t; t = t.previousSibling) if (t instanceof Text && t.data) return null;
+  const rise = spaceRise(p, p === el ? below : undefined);
+  if (frame.dataset.bandLift != null) {
+    const whole = bandRoom(frame) + (Number(frame.dataset.bandLift) || 0);
+    const flow = Math.max(0, whole - rise);
+    return { frame, flow: flow - bandPx(frame), top: Math.max(0, whole) - flow };
+  }
+  const cs = getComputedStyle(p);
+  const y = Number(frame.dataset.sinkY) - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.borderTopWidth) || 0);
+  const flow = Math.round(y - rise);
+  return { frame, flow: flow - (Number(frame.dataset.sinkGap) || 0), top: Math.round(y) - flow };
 }
 function headBandPx(el: Element): number {
   if (el.tagName !== 'P') return 0;
+  const lead = leadLift(el);
   let px = 0, line = 0;
   for (const f of bandsIn(el)) {
     const lines = lineRects(el, f);
     if (lines.length > MIN_TAIL_LINES) continue;
     const first = lineRects(el)[0];
     line = Math.max(line, first ? Math.max(1, lines.length) * first.height / drawnZoom(el) : 0);
-    px += bandPx(f);
+    px += bandPx(f) + (lead?.frame === f ? lead.flow + lead.top : 0);
   }
   return px + line;
 }
 function headSidePx(el: Element): number {
   if (el.tagName !== 'P') return 0;
+  const lead = leadLift(el);
   const reaches = Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node'))
     .filter((f) => /^(left|right)$/.test(f.dataset.wrap ?? '') && !!f.style.float && !f.parentElement?.closest('.textbox-node'))
     .filter((f) => lineRects(el, f).length <= MIN_TAIL_LINES)
     .map((f) => {
       const cs = getComputedStyle(f);
-      return (parseFloat(cs.marginTop) || 0) + f.offsetHeight + Math.min(0, parseFloat(cs.marginBottom) || 0);
+      return (parseFloat(cs.marginTop) || 0) + f.offsetHeight + Math.min(0, parseFloat(cs.marginBottom) || 0) + (lead?.frame === f ? lead.flow + lead.top : 0);
     });
   return Math.max(0, ...reaches);
 }

@@ -33,6 +33,7 @@ import { isPlaceholderImage, keptPictureFor } from '../../import/imageFormats';
 import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
+import { spaceRise } from './columns';
 import { frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
@@ -681,7 +682,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
     const box = p.getBoundingClientRect();
     const scale = box.width / p.offsetWidth || 1;
     // Only a band has to clear the line before it; any other frame may stand at its anchor's.
-    gap = clamp(Math.round(cmToPx(y) - bandRise(p) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
+    gap = clamp(Math.round(cmToPx(y) - spaceRise(p) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
   }
   d.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in

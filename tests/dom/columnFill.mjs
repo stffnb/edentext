@@ -513,12 +513,13 @@ export async function checkColumnPictures({ page: tab, check }) {
 }
 
 // A picture or box with text above and below it only, near a column's end: whole, in the text area,
-// in the column of its line, no text on it, and in the same places after words typed and undone.
+// in the column of its line, no text on it, and in the same places after words typed and undone. In
+// the DOCX model a frame leading its paragraph rises into its space above, which no column's top has.
 const BAND_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAwAAX+7vSkAAAAASUVORK5CYII=';
-export const banded = (before, at, { type = 'image', attrs = {}, lead = 12, after = 30 } = {}) => {
+export const banded = (before, at, { type = 'image', attrs = {}, wrap = 'topBottom', offset = null, lead = 12, after = 30 } = {}) => {
   const words = (n) => ({ type: 'text', text: 'word '.repeat(n) });
   const p = (...content) => ({ type: 'paragraph', content });
-  const frame = { type, attrs: { ...(type === 'image' ? { src: BAND_PNG } : {}), width: 160, height: 110, wrap: 'topBottom' }, ...(type === 'textBox' && { content: [p({ type: 'text', text: 'boxed' })] }) };
+  const frame = { type, attrs: { ...(type === 'image' ? { src: BAND_PNG } : {}), width: 160, height: 110, wrap, wrapOffsetY: offset }, ...(type === 'textBox' && { content: [p({ type: 'text', text: 'boxed' })] }) };
   const lines = (n, name) => Array.from({ length: n }, (_, i) => p({ type: 'text', text: `${name} ${i}` }));
   return [...lines(lead, 'lead'), { type: 'columns', attrs: { count: 2 }, content: [...lines(before, 'line'),
     { ...p(...(at ? [words(at)] : []), frame, ...(at < 30 ? [words(30 - at)] : [])), attrs }, ...lines(after, 'next')] }, p(words(1))];
@@ -529,6 +530,7 @@ const BANDED = {
   'opening its paragraph': banded(18, 0, filled),
   'opening a paragraph with space above': banded(18, 0, { ...filled, attrs: { spaceBefore: 12, spaceAfter: 6 } }),
   'opening a paragraph with a little space above': banded(18, 0, { ...filled, attrs: { spaceBefore: 1 } }),
+  'beside a paragraph with space above': banded(18, 0, { ...filled, wrap: 'left', offset: 0, attrs: { spaceBefore: 12 } }),
   'inside its paragraph': banded(17, 14, filled),
   'ending its paragraph': banded(17, 30, filled),
   'a box': banded(18, 0, { ...filled, type: 'textBox' }),
@@ -544,6 +546,7 @@ const bandPlaces = () => {
   const parts = [...frame.getClientRects()].filter((r) => r.height > 0.5), box = parts[0], wrong = [], places = [];
   if (parts.length !== 1) wrong.push(`the frame in ${parts.length} parts`);
   if (on(box) < 0 || box.bottom > sheets[on(box)].bottom - foot + 2) wrong.push('the frame past the text area');
+  if (box.top < frame.closest('.columns-node').getBoundingClientRect().top - 1) wrong.push('the frame above its column');
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange(), own = [];
   while (walk.nextNode()) {
     if (frame.contains(walk.currentNode) || !walk.currentNode.textContent.trim()) continue;
@@ -556,27 +559,34 @@ const bandPlaces = () => {
     }
   }
   // The line it is anchored in stands right above it or right below it.
-  if (!own.some((r) => r.left < box.right && r.right > box.left && Math.min(Math.abs(r.top - box.bottom), Math.abs(r.bottom - box.top)) < 12 * zoom)) wrong.push('the frame away from its line');
+  if (frame.dataset.wrap === 'topBottom' && !own.some((r) => r.left < box.right && r.right > box.left && Math.min(Math.abs(r.top - box.bottom), Math.abs(r.bottom - box.top)) < 12 * zoom)) wrong.push('the frame away from its line');
   return { wrong: [...new Set(wrong)], places: [...places, `${on(box)} ${Math.round(box.left - sheets[0].left)} ${Math.round(box.top - sheets[on(box)]?.top)}`].join('|') };
 };
 export async function checkColumnBands({ page: tab, check, docs = BANDED }) {
-  for (const [name, content] of Object.entries(docs)) {
-    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
-    await settle(tab, true, 60_000, 800);
-    const opened = await tab.evaluate(bandPlaces);
-    await tab.evaluate(() => {
-      const { editor } = document.querySelector('.tiptap');
-      let at = 0;
-      editor.state.doc.descendants((n, pos) => { if (!at && n.type.name === 'columns') at = pos + 2; });
-      editor.commands.insertContentAt(at, 'typed into the first column '.repeat(4));
-    });
-    await settle(tab, true, 60_000, 800);
-    const typed = await tab.evaluate(bandPlaces);
-    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
-    await settle(tab, true, 60_000, 2200);
-    const undone = await tab.evaluate(bandPlaces);
-    check(!opened.wrong.length && !typed.wrong.length && undone.places === opened.places,
-      `columns: a frame above and below the text only, ${name}: whole beside its line, the same after words typed and undone (${opened.wrong.join(', ') || 'opened well'}; ${typed.wrong.join(', ') || 'typed well'}; ${undone.places === opened.places ? 'as opened' : 'moved'})`);
+  // The model stays with the open document, so each is set here, the DOCX one last.
+  for (const model of ['add', 'max']) {
+    await tab.evaluate((m) => localStorage.setItem('edentext-spacing-model', m), model);
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+    const cases = Object.entries(docs).filter(([name]) => model === 'max' || /space above/.test(name));
+    for (const [name, content] of cases) {
+      await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
+      await settle(tab, true, 60_000, 800);
+      const opened = await tab.evaluate(bandPlaces);
+      await tab.evaluate(() => {
+        const { editor } = document.querySelector('.tiptap');
+        let at = 0;
+        editor.state.doc.descendants((n, pos) => { if (!at && n.type.name === 'columns') at = pos + 2; });
+        editor.commands.insertContentAt(at, 'typed into the first column '.repeat(4));
+      });
+      await settle(tab, true, 60_000, 800);
+      const typed = await tab.evaluate(bandPlaces);
+      await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+      await settle(tab, true, 60_000, 2200);
+      const undone = await tab.evaluate(bandPlaces);
+      check(!opened.wrong.length && !typed.wrong.length && undone.places === opened.places,
+        `columns: a frame above and below the text only, ${name}, ${model === 'max' ? 'spaces overlapping' : 'spaces added'}: whole beside its line, the same after words typed and undone (${opened.wrong.join(', ') || 'opened well'}; ${typed.wrong.join(', ') || 'typed well'}; ${undone.places === opened.places ? 'as opened' : 'moved'})`);
+    }
   }
 }
 

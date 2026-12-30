@@ -83,14 +83,14 @@ export function getColumnsFlowDebug(view: EditorView): ColumnsFlowDebug | null {
 // A block's flowed height in document px: the sum of its rects per column, less the column
 // spacers in it. A text block broken between columns fills the first to its foot: blank room
 // there beyond the cut's own headroom (a line's) is no text, so its lines count instead.
-function blockHeightPx(el: Element, scale: number, bands: HTMLElement[]): number {
+function blockHeightPx(el: Element, scale: number, bands: HTMLElement[], above = 0): number {
   let h = 0;
   for (const r of Array.from(el.getClientRects())) h += r.height;
   for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) {
     for (const r of Array.from(s.getClientRects())) h -= r.height;
   }
-  const lines = brokenTextPx(el, scale, bands);
-  h = h / scale + bandShift(el, bands, scale);
+  const lines = brokenTextPx(el, scale, bands, above);
+  h = h / scale + bandShift(el, bands, scale, above);
   return lines !== null && h - lines > SAFETY_PX ? lines : h;
 }
 
@@ -201,7 +201,7 @@ function flowSpans(children: Element[], scale: number, columnPx = 0): { start: n
     if (i > 0) sum += Math.max(prevMb, mt);
     if (i > 0 && columnPx > 0 && isColumnBreak(children[i])) sum = nextColumnTop(sum, columnPx);
     start.push(sum);
-    sum += blockHeightPx(children[i], scale, bands);
+    sum += blockHeightPx(children[i], scale, bands, prevMb);
     end.push(sum);
     prevMb = mb;
   }

@@ -6,7 +6,8 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, opensPage, startsSection } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, opensPage, spaceRise, startsSection } from './columns';
+import { columnParts } from './columnFill';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { holeElement, holeKey, holesFor, readZoneHoles, type HoleFloat, type ZoneHole } from './zoneHoles';
 import { PX_PER_CM } from '../../storage/pageMargins';
@@ -1118,12 +1119,14 @@ export function hideLineSpacers(root: HTMLElement): () => void {
 
 // A band's offset counts from its block's top, the space above included. As padding that
 // is the block's box; a margin lies above it, less what collapses with the space below
-// the block before, so it is measured.
+// the block before, so it is measured. A block opening a column has none: engines drop it there.
 export function bandRise(p: Element): number {
-  if (p.closest('.paper')?.getAttribute('data-spacing-model') !== 'max') return 0;
-  const prev = p.previousElementSibling;
-  const below = prev && !prev.hasAttribute('data-page-break-spacer') ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
-  return Math.max(0, (parseFloat(getComputedStyle(p).marginTop) || 0) - below);
+  const rise = spaceRise(p), section = rise && p instanceof HTMLElement ? p.closest('.columns-node') : null;
+  if (!section) return rise;
+  const zoom = drawnZoom(p), part = columnParts(p as HTMLElement, zoom)[0], cs = getComputedStyle(section);
+  if (!part) return rise;
+  const above = (part.top - section.getBoundingClientRect().top) / zoom - (parseFloat(cs.paddingTop) || 0) - (parseFloat(getComputedStyle(p).top) || 0);
+  return above > rise - 1 ? rise : Math.max(0, Math.round(above));
 }
 // A band leading its block rises into that space: by the margin, or by the padding
 // editor.css hands down (--frame-lift).
