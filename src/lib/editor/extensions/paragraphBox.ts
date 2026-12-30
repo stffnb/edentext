@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { Extension, InputRule } from '@tiptap/core';
+import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -50,7 +50,7 @@ function shownRule(node: PMNode, side: Side): Exclude<ReturnType<typeof parseBor
   return b === 'none' ? null : b;
 }
 
-const HORIZONTAL_LINE = '0.5pt solid #000000';
+export const HORIZONTAL_LINE = '0.5pt solid #000000';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -238,27 +238,6 @@ export const ParagraphBox = Extension.create({
           return true;
         },
     };
-  },
-
-  // Word/LibreOffice "border lines" AutoCorrect: a paragraph whose only text is 3+ of
-  // -, _ or = becomes an empty bottom-rule line (thin / thick / thick — no double style).
-  addInputRules() {
-    const types = this.options.types;
-    const WIDTH_PT: Record<string, number> = { '-': 0.5, _: 1.5, '=': 1.5 };
-    return [
-      new InputRule({
-        find: /^(-{3,}|_{3,}|={3,})$/,
-        handler: ({ state, range, match }) => {
-          const value = match[1][0] === '-' ? HORIZONTAL_LINE : `${WIDTH_PT[match[1][0]] ?? 0.5}pt solid #000000`;
-          const $start = state.doc.resolve(range.from);
-          const node = $start.parent;
-          if (!types.includes(node.type.name)) return null;
-          const paraPos = $start.before();
-          state.tr.delete(range.from, range.to);
-          state.tr.setNodeMarkup(paraPos, undefined, { ...node.attrs, borderBottom: value });
-        },
-      }),
-    ];
   },
 });
 

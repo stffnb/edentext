@@ -2,10 +2,12 @@
 
 import { Extension, InputRule, markInputRule, type Editor } from '@tiptap/core';
 import type { MarkType, Node as PMNode } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 import { recordChanges } from '../../storage/trackChanges.svelte';
+import { HORIZONTAL_LINE } from './paragraphBox';
 
 // The two AutoCorrect options TipTap's own input rules would otherwise apply unasked:
 // typed emphasis and typed list markers (`storage/autoCorrect.ts`, `emphasis`/`lists`).
@@ -62,6 +64,25 @@ export function autoListOnEnter(editor: Editor): boolean {
   return true;
 }
 
+/**
+ * Enter after a paragraph typed as three -, _ or = alone draws it as a rule line (thin, thick),
+ * the caret below it. Three only and not before Enter: a longer row is a line to sign on.
+ */
+function ruleLineOnEnter(editor: Editor): boolean {
+  const { state } = editor;
+  const { $from, empty } = state.selection, para = $from.parent;
+  if (!empty || !para.isTextblock || $from.parentOffset !== para.content.size) return false;
+  const typed = /^(---|___|===)$/.exec(para.textBetween(0, para.content.size, undefined, '\ufffc'));
+  if (!typed || !('borderBottom' in para.attrs) || $from.node(-1).type.name === 'listItem') return false;
+  if (recordChanges() && !allInserted(state.doc, $from.start(), $from.end())) return false;
+  const borderBottom = typed[1] === '---' ? HORIZONTAL_LINE : '1.5pt solid #000000';
+  return editor.chain().command(({ tr }) => {
+    // One undo gives the typed characters back.
+    closeHistory(tr).delete($from.start(), $from.end()).setNodeMarkup($from.before(), undefined, { ...para.attrs, borderBottom });
+    return true;
+  }).splitBlock().run();
+}
+
 function allInserted(doc: PMNode, from: number, to: number): boolean {
   let all = true;
   doc.nodesBetween(from, to, (node) => {
@@ -88,6 +109,6 @@ export const AutoList = Extension.create({
   // Ahead of the lists' and the columns' own Enter.
   priority: 200,
   addKeyboardShortcuts() {
-    return { Enter: ({ editor }) => autoListOnEnter(editor) || enterOverItems(editor) };
+    return { Enter: ({ editor }) => ruleLineOnEnter(editor) || autoListOnEnter(editor) || enterOverItems(editor) };
   },
 });

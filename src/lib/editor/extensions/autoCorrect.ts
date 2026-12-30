@@ -104,7 +104,7 @@ const RULES: Rule[] = [
   // Dashes, applied once the word after the dash is finished (LibreOffice's matrix).
   { find: /\S\s(--)\s\S+\s$/d, group: 1, text: '–', option: 'dashes' },
   { find: /\S\s(-)\s\S+\s$/d, group: 1, text: '–', option: 'dashes' },
-  { find: /\S(--)\S+\s$/d, group: 1, text: '—', option: 'dashes' },
+  { find: /[^\s-](--)[^\s-]\S*\s$/d, group: 1, text: '—', option: 'dashes' },
 
   // Typographic quotes. The opening forms are tried first, so anything else closes.
   { find: new RegExp(`${BEFORE_OPEN}(")$`, 'd'), group: 1, text: '\0open', option: 'quotes' },
