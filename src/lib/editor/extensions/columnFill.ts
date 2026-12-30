@@ -28,12 +28,16 @@ export type FillBlock = {
   // A table cut between its rows: each slice fits whole, and a column it opens starts this
   // far down, below the spacer row that reaches just past the column end.
   rowLead?: number;
+  // Its side frames: the slice each is anchored in and how far below that slice's top it ends.
+  // One past the column end takes its slice to the next, as past a page end (movingFloats).
+  frames?: { unit: number; reach: number }[];
 };
 
 /** A column's start: before slice `unit` of block `block`. */
 // `bare`: a table's header does not repeat there, as it would leave no room for the row.
 export type ColumnCut = { block: number; unit: number; bare?: boolean };
-export type ColumnPlan = { cuts: ColumnCut[]; heights: number[] };
+// `lows`: where each column's lowest side frame ends, 0 without one; its text may stop above.
+export type ColumnPlan = { cuts: ColumnCut[]; heights: number[]; lows: number[] };
 
 // A slice fits up to this much past the column end (sub-pixel rounding of the measure).
 const FIT_EPS_PX = 0.5;
@@ -53,6 +57,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
     const opens: boolean[] = [];
     let used = 0;
     let lead = 0;
+    const lows: number[] = [0];
     let retry = false;
     const close = () => { heights[heights.length - 1] = used; return heights.length < count; };
     const open = (block: number, unit: number) => {
@@ -61,6 +66,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
       cuts.push({ block, unit, ...(bare && { bare }) });
       used = lead = unit === 0 ? 0 : bare ? ROW_LEAD_PX : rowLead;
       heights.push(used);
+      lows.push(0);
     };
     for (let b = 0; b < blocks.length && !retry; b++) {
       const B = blocks[b];
@@ -75,8 +81,17 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
       for (let u = 0; u < n; ) {
         let at = u === 0 && used > 0 ? used + B.marginTop : used;
         let k = u;
-        while (k < n && at + B.units[k] <= height + eps) at += B.units[k++];
-        if (k === n) { used = at; break; }
+        // At a column's top a rule that would leave it empty yields.
+        const top = used <= (u > 0 ? lead : 0);
+        const ends: number[] = [];
+        const land = (m: number) => { lows[lows.length - 1] = Math.max(lows[lows.length - 1], ...ends.slice(0, m)); };
+        while (k < n && at + B.units[k] <= height + eps) {
+          const low = Math.max(0, ...(B.frames ?? []).filter((f) => f.unit === k).map((f) => at + f.reach));
+          if (low > height + eps && !(top && k === u)) break;
+          ends.push(Math.min(low, height));
+          at += B.units[k++];
+        }
+        if (k === n) { used = at; land(n); break; }
         let keep = k;
         if (B.keepLines || n === 1) keep = u;
         else if (B.widow) {
@@ -85,8 +100,6 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
           keep = Math.max(keep, u);
         }
         while (keep > u && B.stay?.[keep]) keep--;
-        // At a column's top a rule that would leave it empty yields.
-        const top = used <= (u > 0 ? lead : 0);
         if (keep === u && top) keep = k;
         if (keep === u && top) return null; // one slice taller than the column
         if (keep === u && u === 0 && b > 0 && blocks[b - 1].keepNext && whole[b - 1] && !opens[b - 1] && !pushed.has(b - 1)) {
@@ -98,13 +111,14 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
           used = u === 0 && used > 0 ? used + B.marginTop : used;
           for (let j = u; j < keep; j++) used += B.units[j];
           whole[b] = false;
+          land(keep - u);
         }
         if (!close()) return null;
         open(b, keep);
         u = keep;
       }
     }
-    if (!retry) { close(); return { cuts, heights }; }
+    if (!retry) { close(); return { cuts, heights, lows }; }
   }
   return null;
 }
@@ -286,6 +300,8 @@ function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[]): { u
     return end;
   });
   const half = lines[0].top - frags[0].top;
+  // Text a frame pushed below itself: the first line's place tells nothing of the others'.
+  if (half > lines[0].height && el.querySelector('[data-wrap]')) return null;
   const advances: number[] = [];
   for (let i = 1; i < lines.length; i++) {
     if (fragOf[i] === fragOf[i - 1] && !lines[i - 1].up) advances.push(lines[i].top - lines[i - 1].top);
@@ -308,6 +324,29 @@ function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[]): { u
   const sum = units.reduce((s, u) => s + u, 0);
   if (frags.length === 1 && Math.abs(total - sum) > 1) return null;
   return { units, lines };
+}
+
+// The side frames of a paragraph whose other frames take no room in its text; null where one
+// does (in the line, a band), whose lines are not the text's alone.
+export function sideFrames(el: Element): HTMLElement[] | null {
+  const frames = Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => !f.parentElement?.closest('.textbox-node'));
+  const side = frames.filter((f) => /^(left|right)$/.test(f.dataset.wrap ?? '') && !!f.style.float);
+  return frames.every((f) => side.includes(f) || /absolute|fixed/.test(getComputedStyle(f).position)) ? side : null;
+}
+
+// Where a paragraph's side frames end, by their place in its text: an engine that found no
+// room for one draws it in another column, or in two. A paragraph not cut is one slice.
+function frameReaches(el: HTMLElement, side: HTMLElement[], sliced: boolean, scale: number): FillBlock['frames'] {
+  const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+  const top = el.getClientRects()[0]?.top ?? 0;
+  return side.map((f) => {
+    const before = lineRects(el, f);
+    const unit = Math.max(0, before.length - 1);
+    const cs = getComputedStyle(f);
+    const reach = (parseFloat(cs.marginTop) || 0) + f.offsetHeight + Math.min(0, parseFloat(cs.marginBottom) || 0);
+    if (sliced && unit > 0) return { unit, reach };
+    return { unit: 0, reach: reach + (unit > 0 ? Math.max(0, before[unit].top - top) / scale : pad) };
+  });
 }
 
 // A block's margin on one side; a list's paragraphs reach theirs through it.
@@ -337,10 +376,13 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     };
     above = below;
     const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]'));
-    const sliced = TEXT_BLOCK.test(el.tagName) && !el.querySelector('img, .textbox-node, .formula, table')
+    const framed = !!el.querySelector('img, .image-node, .textbox-node');
+    const side = framed && el.tagName === 'P' ? sideFrames(el) : null;
+    const sliced = TEXT_BLOCK.test(el.tagName) && (!framed || side) && !el.querySelector('.formula, table')
       ? textSlices(el, scale, spacers) : null;
+    const frames = side?.length ? { frames: frameReaches(el, side, !!sliced, scale) } : {};
     if (sliced) {
-      out.push({ ...base, units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });
+      out.push({ ...base, ...frames, units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });
       continue;
     }
     const byRows = rowSlices(el, scale);
@@ -360,7 +402,7 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     const height = frags.length === 1 ? frags[0].height
       : first && end?.length ? trs.reduce((s, r) => s + rowHeight(r), first.top - frags[0].top + frags[frags.length - 1].bottom - end[end.length - 1].bottom) : NaN;
     if (!(height > 0)) return null;
-    out.push({ ...base, units: [height / scale], lines: [null] });
+    out.push({ ...base, ...frames, units: [height / scale], lines: [null] });
   }
   return out;
 }

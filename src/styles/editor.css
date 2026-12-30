@@ -1395,7 +1395,8 @@ html:is(.shape-drawing, .table-drawing) .editor {
   border: none;
   line-height: 0;
   font-size: 0;
-  overflow: hidden;
+  /* Not clipped: a box of its own formatting would drop below a side frame above it. */
+  overflow: visible;
 }
 /* A frame off the line that reaches past its column's end stays whole, as in both word
    processors: Chromium and Firefox cut it in two, and its offsetWidth and offsetHeight, which it
@@ -1404,6 +1405,14 @@ html:is(.shape-drawing, .table-drawing) .editor {
   .paper .tiptap .columns-node :is(.textbox-node, .image-node[style*='height'])[data-wrap] {
     contain: size;
   }
+}
+/* A picture centred by layout alone: half its height below its place before the transform, it
+   crossed the column end, where WebKit cut it and Firefox went on beside it in the next column. */
+.paper .tiptap .columns-node .image-node[data-wrap]:not([data-frame-cut]) > .image-rotor[style*='height'] {
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+  translate: 0 50%;
 }
 /* A frame may stand past its section's edges too, whose clip (columnsFlow.ts) would cut it. */
 .paper .tiptap .columns-node[data-col-plan]:has([data-wrap]) {

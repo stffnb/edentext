@@ -69,8 +69,24 @@ const IN_COLUMNS = [['Nm1', 'none', 1, 'margin', 'right', 155], ['Sc1', 'square'
   ['Sc2', 'square', 2, 'column', 10, 121.25], ['Smo', 'square', 2, 'margin', 100, 125], ['Sm2', 'square', 2, 'margin', 10, 111.25], ['Sp2', 'square', 2, 'page', 40, 111.25], ['Spo', 'square', 2, 'page', 130, 130]];
 const inColumn = (col) => IN_COLUMNS.filter((c) => c[2] === col).map(([t, wrap, , from, pos], i) => p(placedBox(col * 20 + i, t, wrap, from, pos) + run(`at${t}`), '<w:spacing w:after="1000"/>')).join('');
 
+// Paragraphs of 5 mm in two columns of 75 mm, under a kept heading opening page 2.
+const ROW = '<w:spacing w:line="283" w:lineRule="exact"/>';
+const TWO = '<w:cols w:num="2" w:space="567"/>';
+const sideBox = (id, t, high) => placedBox(id, t, 'square', 'column', 0).replace(/<wp:posOffset>252000</, '<wp:posOffset>0<').replace('cy="360000"', `cy="${high * 36000}"`);
+const COLUMN_BREAK = '<w:r><w:br w:type="column"/></w:r>';
+
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
+  'a side frame a column has no room for opens the next with its paragraph, under the heading kept with the section': {
+    docx: { body: p(run('Start')) + p(run('Kept'), `<w:keepNext/><w:pageBreakBefore/>${ROW}`) + p(run('Hint'), `<w:keepNext/>${ROW}`) + section('continuous')
+      + [...Array(120)].map((_, i) => p((i === 43 ? sideBox(1, 'Tall', 40) : '') + run(`h${i + 1}`), ROW)).join('') + section('continuous', TWO) + p(run('End')) },
+    at: { Kept: [2, 25, null], h1: [2, 25, null], h43: [2, 25, null], Tall: [2, 110, null], h44: [2, 143, null], h53: [2, 110, null], h90: [2, 110, null], h91: [3, 25, null] },
+  },
+  'a side frame behind a column break stands in the column it opens, one above the break stays whole in its own': {
+    docx: { body: p(run('Start')) + section('continuous') + p(run('one'), ROW) + p(sideBox(1, 'Low', 20) + run('beside'), ROW) + p(COLUMN_BREAK + sideBox(2, 'Next', 15) + run('two'), ROW) + p(run('three'), ROW)
+      + section('continuous', TWO) + p(run('End')) },
+    at: { one: [1, 25, null], Low: [1, 25, null], beside: [1, 58, null], Next: [1, 110, null], two: [1, 143, null], three: [1, 143, null], End: [1, 25, null] },
+  },
   'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'
       + [...Array(30)].map((_, i) => `<w:tr><w:trPr><w:trHeight w:val="567" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${p(run(`R${i + 1}`))}</w:tc></w:tr>`).join('') + `</w:tbl>${p(run('End'))}` },

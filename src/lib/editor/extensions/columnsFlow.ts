@@ -22,7 +22,7 @@ import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, fillColumns, listLines, measureColumnBlocks, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary and any before a
@@ -104,11 +104,14 @@ const SPACER_GAP_PX = 3;
 // What fills the rest of a column so the next line opens the next one: a block, inside a
 // paragraph too, since Firefox ignores a forced break there (probed). Between two table
 // rows it is a row spanning the table's `columns`.
-function columnSpacer(height: number, columns = 0): HTMLElement {
+// `clear`: it stands below the column's side frame, or Firefox keeps the frame's room free
+// beside the next column's first lines.
+function columnSpacer(height: number, columns = 0, clear = false): HTMLElement {
   const el = document.createElement(columns ? 'tr' : 'div');
   el.dataset.colSpacer = 'true';
   el.setAttribute('contenteditable', 'false');
   el.style.height = `${height}px`;
+  if (clear) el.style.clear = 'both';
   if (columns) {
     const cell = document.createElement('td');
     cell.colSpan = columns;
@@ -308,6 +311,10 @@ function pageCut(blocks: MeasuredBlock[] | null, columnPx: number, count: number
   const plan = blocks && fillColumns(blocks, columnPx, Infinity);
   return plan ? plan.cuts[count - 1] ?? null : undefined;
 }
+
+// A side frame moves on with its paragraph and leaves its column short, which the blocks'
+// heights do not tell: such a section is cut by its plan.
+const hasSideFrame = (children: Element[]): boolean => children.some((c) => c.tagName === 'P' && !!sideFrames(c)?.length);
 
 // The end of the section the caret writes in when only empty paragraphs follow it, else
 // -1. That one fills column by column, so typing does not reshuffle its columns; every
@@ -771,7 +778,7 @@ export const ColumnsFlow = Extension.create({
             if (head.type.name === 'table' || isColumnBreak(nextFirst)) continue;
             if (headFramePx(nextFirst) > available) continue;
             // A list goes line by line: more of it than stands here would fill these columns.
-            if (isList(head)) {
+            if (isList(head) || hasSideFrame([...children, nextFirst])) {
               const all = pageCut(measureColumnBlocks([...children, nextFirst as HTMLElement], scale), available - headNotesPx(nextFirst, 1, noted), count);
               if (all === null || (all && all.block === children.length && all.unit > 0)) return true;
               continue;
@@ -870,7 +877,8 @@ export const ColumnsFlow = Extension.create({
             // table's rows are whole boxes, so one ending the fragment is placed exactly, as is a list.
             const last = node.childCount - 1;
             const lastRows = node.child(last).type.name === 'table' ? tableRows(children[last], node.child(last)) : null;
-            const fill = isList(node.child(last)) && usedPerColumn > available - 2 * HYSTERESIS_PX
+            const sided = hasSideFrame(children);
+            const fill = sided || (isList(node.child(last)) && usedPerColumn > available - 2 * HYSTERESIS_PX)
               ? pageCut(measureColumnBlocks(children, scale), available, count) : undefined;
             const overflows = lastRows
               ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale)) < lastRows.length
@@ -898,7 +906,15 @@ export const ColumnsFlow = Extension.create({
                 if (spans.end[j] / count > available - SAFETY_PX || cut?.block === j) break;
                 k = j + 1;
               }
-              if (tall && tall.block <= k) {
+              if (sided && fill && !cut && !tall) {
+                k = fill.block;
+                if (fill.unit > 0 && (node.child(k).type.name === 'paragraph'
+                  ? splitParagraphInBlock(frags[i], children, k, Infinity, scale, true, fill.unit)
+                  : splitBlock(frags[i], children, k, spans.start[k], available, count, scale, true))) {
+                  done(false);
+                  continue;
+                }
+              } else if (tall && tall.block <= k) {
                 k = tall.block;
                 if (splitParagraphInBlock(frags[i], children, k, Infinity, scale, false, tall.lines)) {
                   done(false);
@@ -932,6 +948,7 @@ export const ColumnsFlow = Extension.create({
               if (available <= (splitAt.get(joinPos) ?? -Infinity) + HYSTERESIS_PX || (cutsInside.get(joinPos) ?? 0) > 1) continue; // this budget split here; see splitAt
               const { headIsJoinPrev, need, frame } = headNeed(node, next, nextFirst, count, scale);
               if (frame > available) continue;
+              if ((sided || hasSideFrame([nextFirst])) && pageCut(measureColumnBlocks([...children, nextFirst as HTMLElement], scale), available - HYSTERESIS_PX, count) !== null) continue;
               // A head that breaks the column needs a column still free on this page.
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
@@ -957,7 +974,7 @@ export const ColumnsFlow = Extension.create({
         // below it: the drawn height and a spacer before each column's first line. Null where
         // the plan cannot be drawn, which leaves the columns to the engine.
         // A spacer row's `table` is the table's position and `header` its repeated rows' count.
-        type Drawn = { height: number; spacers: { pos: number; height: number; columns?: number; table?: number; header?: number }[] };
+        type Drawn = { height: number; spacers: { pos: number; height: number; clear?: boolean; columns?: number; table?: number; header?: number }[] };
         // A font landing re-breaks lines at the same heights, so it drops every plan.
         let planned = new WeakMap<PMNode, { sig: string; drawn: Drawn | null }>();
         // A fragment whose plan spilled past its box once: the engine fills it from then on.
@@ -1020,8 +1037,9 @@ export const ColumnsFlow = Extension.create({
             // The space below the block before stands above the spacer; reaching the column's
             // end it moves the next block on by itself.
             const below = unit === 0 ? blocks[block - 1].below : 0;
-            const rest = Math.floor(height - plan.heights[c] - below - SPACER_GAP_PX);
-            if (rest > 0 || !below) spacers.push({ pos: at, height: Math.max(0, rest) });
+            const clear = plan.lows[c] > plan.heights[c] + below;
+            const rest = Math.floor(height - (clear ? plan.lows[c] : plan.heights[c] + below) - SPACER_GAP_PX);
+            if (rest > 0 || !below || clear) spacers.push({ pos: at, height: Math.max(0, rest), clear });
           }
           return { height, spacers };
         }
@@ -1045,7 +1063,7 @@ export const ColumnsFlow = Extension.create({
             : balanced ? balanceColumns(blocks, count, available) : fillColumns(blocks, available, count);
           // The space below the section's last block is part of its height, as far as the page goes.
           const tail = blocks && plan ? Math.min(available, plan.heights[plan.heights.length - 1] + blocks[blocks.length - 1].below) : 0;
-          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(tail, ...plan.heights)) + 1 : available) : null;
+          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(tail, ...plan.lows, ...plan.heights)) + 1 : available) : null;
           // Kept relative to the fragment, so an edit above it reuses the plan.
           planned.set(node, { sig, drawn: shift(drawn, -pos) });
           return drawn;
@@ -1265,7 +1283,7 @@ export const ColumnsFlow = Extension.create({
           const cells = tablesWholeInColumns() ? items.flatMap((d) => mergedCellPlaces(d.from, scale)) : [];
           const key = keyOf(
             [...items.map((d) => `${d.from}:${d.to}:${d.lone ?? style(d.height)}:${d.plan}:${d.free}`), ...cells.map((c) => `${c.from}:${c.style}`)],
-            [...widgets.map((w, i) => `${w.pos}:${w.height}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`)],
+            [...widgets.map((w, i) => `${w.pos}:${w.height}${w.clear ? 'c' : ''}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`)],
           );
           const found = decorations.find();
           const live = keyOf(
@@ -1274,7 +1292,7 @@ export const ColumnsFlow = Extension.create({
               ...found.filter((d) => d.spec.colCell !== undefined).map((d) => `${d.from}:${d.spec.colCell}`),
             ],
             [
-              ...found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}:${d.spec.colSpacerColumns}:${d.spec.colHeads}`),
+              ...found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}${d.spec.colClear ? 'c' : ''}:${d.spec.colSpacerColumns}:${d.spec.colHeads}`),
               ...found.filter((d) => d.spec.colLead !== undefined).map((d) => `lead:${d.from}:${d.spec.colLead}`),
             ],
           );
@@ -1284,8 +1302,8 @@ export const ColumnsFlow = Extension.create({
               ...items.map((d) => blockDeco(d.from, d.to, { style: d.lone ?? style(d.height), ...(d.lone && { 'data-col-lone': '' }), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
               ...cells.map((c) => Decoration.node(c.from, c.to, { style: c.style, ...(c.afterSpan && { 'data-col-after-span': '' }), ...(c.spans && { 'data-col-span-rows': '' }) }, { colCell: c.style })),
               ...widgets.flatMap((w, i) => [
-                Decoration.widget(w.pos, () => columnSpacer(w.height, w.columns), {
-                  side: -10, key: `col-spacer:${w.height}:${w.columns ?? 0}`, colSpacer: w.height, colSpacerColumns: w.columns ?? 0, colHeads: heads[i].join(''),
+                Decoration.widget(w.pos, () => columnSpacer(w.height, w.columns, w.clear), {
+                  side: -10, key: `col-spacer:${w.height}:${w.columns ?? 0}:${!!w.clear}`, colSpacer: w.height, colClear: !!w.clear, colSpacerColumns: w.columns ?? 0, colHeads: heads[i].join(''),
                 }),
                 // The header copies open the next column below the spacer row, as both word processors repeat them there.
                 ...heads[i].map((html, k) => Decoration.widget(w.pos, () => headerCopyRow(html), {
