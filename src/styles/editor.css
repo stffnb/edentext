@@ -919,15 +919,19 @@
 .paper .tiptap img.ProseMirror-separator:has(+ :not(br.ProseMirror-trailingBreak)) {
   position: absolute;
 }
-/* While selected, lift the node (and its handles) above the header/footer layer
-   (z-index 22) so a rotate/resize handle poking into a margin stays grabbable. */
+/* While a frame is selected the header/footer layer (z-index 22) goes under the frames, so a
+   rotate/resize handle poking into a margin stays grabbable. The frame keeps its own place
+   among the frames (stackZ): one lying over it is not hidden by selecting it. */
+.paper:has(> .tiptap-host :is(.image-selected, .textbox-selected, .textbox-active)) > .hf-layer {
+  z-index: 0;
+}
 .paper .tiptap .image-node.image-selected {
-  z-index: 25;
+  z-index: 1;
 }
 /* A block after a float keeps its own box over the float — only its lines move out of
    the way — so the block on top swallows every click meant for the frame. Nothing is
-   hidden by lifting it: text flows beside a frame, never across it. A page-anchored
-   one is excluded, since it carries its own place in the stack (image.ts). */
+   hidden by lifting it: text flows beside a frame, never across it. The node view sets its
+   place among the frames over it (stackZ, image.ts). */
 .paper .tiptap .image-node[data-wrap]:not([data-anchor-page]) {
   z-index: 1;
 }
@@ -1207,7 +1211,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
 }
 .paper .tiptap .textbox-node.textbox-selected,
 .paper .tiptap .textbox-node.textbox-active {
-  z-index: 25;
+  z-index: 1;
 }
 .paper .tiptap .textbox-rotor {
   position: absolute;

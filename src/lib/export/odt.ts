@@ -1992,6 +1992,31 @@ function applyGroups(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
+// Gives each frame out of the line a stacking number of its own, by rank and then in document
+// order: the import reads a paragraph's wrapped frames first, so equal numbers would swap them.
+// What a group, a text box or a shape holds keeps its own, which count within it.
+function applyFrameOrder(odtBytes: Uint8Array): Uint8Array {
+  const files = unzipSync(odtBytes);
+  const content = files['content.xml'] && strFromU8(files['content.xml']);
+  if (!content) return odtBytes;
+  const parts = content.split(/(<\/?draw:[\w-]+\b[^>]*>)/);
+  const frames: { i: number; rank: number }[] = [];
+  let depth = 0;
+  parts.forEach((tag, i) => {
+    if (i % 2 === 0) return;
+    if (/^<\/draw:(g|text-box|custom-shape)>/.test(tag)) depth--;
+    const z = / draw:z-index="(\d+)"/.exec(tag);
+    if (z && !depth && !tag.includes(' text:anchor-type="as-char"')) frames.push({ i, rank: Number(z[1]) });
+    if (/^<draw:(g|text-box|custom-shape)[\s>]/.test(tag) && !tag.endsWith('/>')) depth++;
+  });
+  if (frames.length < 2) return odtBytes;
+  frames.sort((a, b) => a.rank - b.rank || a.i - b.i).forEach((f, n) => {
+    parts[f.i] = parts[f.i].replace(/ draw:z-index="\d+"/, ` draw:z-index="${n}"`);
+  });
+  files['content.xml'] = strToU8(parts.join(''));
+  return rezipOdt(files);
+}
+
 function replaceTextBoxes(doc: TiptapNode, boxes: TextBoxExport[]): TiptapNode {
   const staged: TiptapNode[] = [];
   const walk = (node: TiptapNode, within = false): TiptapNode => {
@@ -6786,10 +6811,12 @@ function imageWrapProps(wrap: WrapMode, offset: number | null, align?: string | 
   // run-through reserves nothing; without style:run-through it sits behind the text,
   // which is LibreOffice's own default for a frame whose style has no parent.
   if (wrap === 'through') return `style:wrap="run-through" style:horizontal-pos="${pos ?? align ?? 'left'}"`;
-  if (beside) return `style:wrap="${ODF_WRAP_SIDE[beside]}" style:horizontal-pos="${pos ?? wrap}"${gap}`;
-  if (wrap === 'left') return `style:wrap="right" style:horizontal-pos="${pos ?? 'left'}"${gap}`;
-  if (wrap === 'right') return `style:wrap="left" style:horizontal-pos="${pos ?? 'right'}"${gap}`;
-  return `style:wrap="none" style:horizontal-pos="${align ?? pos ?? noneAlign}"${wrap === 'topBottom' ? gap : ''}`;
+  // LibreOffice paints a wrapped frame that leaves this out under every one in front of the text (probed).
+  const over = 'style:run-through="foreground"';
+  if (beside) return `${over} style:wrap="${ODF_WRAP_SIDE[beside]}" style:horizontal-pos="${pos ?? wrap}"${gap}`;
+  if (wrap === 'left') return `${over} style:wrap="right" style:horizontal-pos="${pos ?? 'left'}"${gap}`;
+  if (wrap === 'right') return `${over} style:wrap="left" style:horizontal-pos="${pos ?? 'right'}"${gap}`;
+  return `${wrap === 'topBottom' ? `${over} ` : ''}style:wrap="none" style:horizontal-pos="${align ?? pos ?? noneAlign}"${wrap === 'topBottom' ? gap : ''}`;
 }
 
 // An as-char frame's margins, all four sides: the line makes room for each (probed).
@@ -8434,7 +8461,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
-  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyGroups(applyLinkDetails(withTextBoxes)), columns), flows), linkHrefs);
+  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyFrameOrder(applyGroups(applyLinkDetails(withTextBoxes))), columns), flows), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.

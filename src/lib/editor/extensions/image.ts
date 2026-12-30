@@ -17,6 +17,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { dropCursor } from '@tiptap/pm/dropcursor';
 import { closeGroup } from '../undo';
+import { FRAME_PLACED, TOP_RANK, frameOrderPlugin, isFrame, restackFrame } from '../frameOrder';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
@@ -285,12 +286,12 @@ export function runInZone(view: EditorView, el: HTMLElement, edge: 'left' | 'rig
   else placeFrameSoon(view, el);
 }
 
-// A free frame's layer: in front of the text under the header layer (22), behind it over
-// the sheets (-200), where every picture paints over every shape whatever their ranks, as
-// LibreOffice paints them (frames.md). Past the caps the document order decides.
+// A frame's layer: one in front of the text, or that the text wraps round, under the header
+// layer (22) and over a selected one in the line (1); behind the text over the sheets (-200),
+// where every picture paints over every shape, as LibreOffice does. Past the caps: frameOrder.ts.
 export function stackZ(inFront: boolean, rank: unknown, picture: boolean): string {
   const r = typeof rank === 'number' && rank > 0 ? rank : 0;
-  return String(inFront ? 1 + Math.min(r, 20) : -150 + Math.min(r, 60) + (picture ? 70 : 0));
+  return String(inFront ? 2 + Math.min(r, TOP_RANK) : -150 + Math.min(r, 60) + (picture ? 70 : 0));
 }
 
 // A frame's rank among the stacking numbers its file part uses (ODF draw:z-index, DOCX
@@ -334,44 +335,6 @@ export function stackRank(el: Element, ns: string | null, attr: string): number 
     partRanks.set(doc, ranks);
   }
   return ranks.get(el) ?? 0;
-}
-
-// A picture, a text box or shape, or a group of them: what is placed as one frame.
-const isFrame = (type: string | undefined) => type === 'image' || type === 'textBox' || type === 'frameGroup';
-
-// Whether a frame is out of the flow, where frames overlap and their order shows.
-const isFreeFrame = (n: PMNode): boolean =>
-  isFrame(n.type.name) && (n.attrs.wrap === 'through' || typeof n.attrs.anchorPage === 'number');
-
-// One step past the next free frame in its layer (stackZ), or to that layer's end, as
-// both word processors move one; every free frame is then renumbered from 0. Shared
-// with text boxes, which it also reaches from a caret in their text. Returns false where
-// the frame is already there or not free.
-export function restackFrame(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined, to: 'forward' | 'backward' | 'front' | 'back'): boolean {
-  const sel = state.selection;
-  const { $from } = sel;
-  let from = sel instanceof NodeSelection ? sel.from : -1;
-  for (let d = $from.depth; from < 0 && d > 0; d--) if ($from.node(d).type.name === 'textBox') from = $from.before(d);
-  const node = from >= 0 ? state.doc.nodeAt(from) : null;
-  if (!node || !isFreeFrame(node)) return false;
-  const frames: { pos: number; node: PMNode }[] = [];
-  state.doc.descendants((node, pos) => { if (isFreeFrame(node)) frames.push({ pos, node }); });
-  const rank = (n: PMNode) => (n.attrs.zIndex as number) || 0;
-  frames.sort((a, b) => rank(a.node) - rank(b.node) || a.pos - b.pos);
-  const i = frames.findIndex((f) => f.pos === from);
-  const layer = (f: { node: PMNode }) => (f.node.attrs.inFront === true ? 'front' : f.node.type.name);
-  const peers = frames.map((f, k) => (layer(f) === layer(frames[i]) ? k : -1)).filter((k) => k >= 0);
-  const at = peers.indexOf(i);
-  const j = to === 'forward' ? peers[at + 1] : to === 'backward' ? peers[at - 1] : to === 'front' ? peers[peers.length - 1] : peers[0];
-  if (j == null || j === i) return false;
-  if (dispatch) {
-    const [moved] = frames.splice(i, 1);
-    frames.splice(j, 0, moved);
-    const tr = state.tr;
-    frames.forEach((f, k) => { if (rank(f.node) !== k) tr.setNodeAttribute(f.pos, 'zIndex', k); });
-    dispatch(tr);
-  }
-  return true;
 }
 
 // A frame leaving run-through, or its page, takes no page place along.
@@ -522,7 +485,7 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
   if (!copy) return atomAttrTr(state, pos, { ...node.attrs, ...attrs });
   const at = pos + node.nodeSize;
   const tr = state.tr.insert(at, node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks));
-  return tr.setSelection(NodeSelection.create(tr.doc, at));
+  return tr.setSelection(NodeSelection.create(tr.doc, at)).setMeta(FRAME_PLACED, true);
 }
 
 // A drag on one of several selected free frames moves them all by the same distance
@@ -1111,7 +1074,7 @@ export const Image = Node.create({
         parseHTML: el => (el as HTMLElement).hasAttribute('data-wrap-from-carrier'),
         renderHTML: () => ({}),
       },
-      // The frame's place among the free frames (restackFrame): 0 up, ties in document
+      // The frame's place among those out of the line (frameOrder.ts): 0 up, ties in document
       // order. The files' draw:z-index / relativeHeight, ranked on import.
       zIndex: {
         default: 0,
@@ -1225,8 +1188,10 @@ export const Image = Node.create({
           // A frame the file never floated has no distance either; give it a new one's.
           const wrapDist = wrap === 'inline' ? sel.node.attrs.wrapDist : sel.node.attrs.wrapDist ?? PICTURE_WRAP_GAP;
           if (dispatch) {
-            dispatch(atomAttrTr(state, sel.from,
-              { ...sel.node.attrs, wrap, wrapDist, ...droppedFrameAttrs(wrap, inFront, sel.node.attrs.wrap) }));
+            const tr = atomAttrTr(state, sel.from,
+              { ...sel.node.attrs, wrap, wrapDist, ...droppedFrameAttrs(wrap, inFront, sel.node.attrs.wrap) });
+            // Leaving the line it comes to lie over the others.
+            dispatch(sel.node.attrs.wrap && sel.node.attrs.wrap !== 'inline' ? tr : tr.setMeta(FRAME_PLACED, true));
           }
           return true;
         },
@@ -1265,7 +1230,7 @@ export const Image = Node.create({
   // The drop cursor paints a caret where a dragged-in image *file* lands; moving an
   // existing image uses the node view's live re-anchor drag, not PM's native node move.
   addProseMirrorPlugins() {
-    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), leadFloatsPlugin(), cropModePlugin(), frameSelectionPlugin(), offPagePlugin()];
+    return [withTableDropBar(dropCursor({ color: '#3b82f6', width: 2 })), imageLinePlugin(), behindTextPlugin(), leadBandsPlugin(), leadFloatsPlugin(), cropModePlugin(), frameSelectionPlugin(), frameOrderPlugin(), offPagePlugin()];
   },
 });
 
@@ -1783,6 +1748,7 @@ export class ImageView {
       else placeFrameSoon(this.view, d);
       return;
     }
+    if (wrap !== 'inline') d.style.zIndex = stackZ(true, a.zIndex, true);
     if (wrap === 'left' || wrap === 'right') {
       d.style.float = wrap;
       d.style.margin = frameMargins(wrap, a.wrapOffset, this.boxWidth(), null, a.wrapDist);
@@ -1908,7 +1874,7 @@ export class ImageView {
         const a = node.attrs, placed = this.attrWrap() !== 'inline' && (a.wrapOffsetY != null || a.wrapFromPage || a.wrapFromBody);
         tr.insert(ip, placed ? node.type.create({ ...a, wrapOffsetY: null, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false }, node.content, node.marks) : node);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
-        tr.setMeta('composition', group);
+        tr.setMeta('composition', group).setMeta(FRAME_PLACED, true);
         if (firstMove) closeGroup(tr);
         view.dispatch(tr);
         curPos = ip;

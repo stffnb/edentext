@@ -8,6 +8,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { freeDragX, isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { FRAME_PLACED } from '../editor/frameOrder';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
@@ -387,7 +388,7 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
     const at = $f.before();
     const tr = view.state.tr.delete(f.pos, f.pos + f.node.nodeSize)
       .insert(at, para.type.create(null, f.node.type.create({ ...f.node.attrs, ...attrs }, null, f.node.marks)));
-    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at + 1)).scrollIntoView());
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at + 1)).setMeta(FRAME_PLACED, true).scrollIntoView());
     view.focus();
     return;
   }

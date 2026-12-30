@@ -7,6 +7,7 @@ import { NodeSelection, type EditorState, type Transaction } from '@tiptap/pm/st
 import type { EditorView } from '@tiptap/pm/view';
 import { Image, ImageView, frameOffsets } from './image';
 import { FrameSelection, selectedFrames } from '../frameSelection';
+import { layerOf, paintOrder, setPaintOrder } from '../frameOrder';
 import { closeGroup } from '../undo';
 import { CLEAR_PICTURE, dissolveGroup, groupJson, memberJson, unionOf, type FrameJson } from '../../utils/frameGroups';
 
@@ -75,7 +76,7 @@ export function groupFrames(view: EditorView, tr: Transaction | null): boolean {
   const fa = first.attrs;
   const px = (c: number) => Math.round((c * 96 / 2.54) * 1000) / 1000;
   const place: Record<string, unknown> = {
-    wrap: 'through', inFront: fa.inFront === true, zIndex: fa.zIndex ?? 0,
+    wrap: 'through', inFront: layerOf(first) === 'front', zIndex: fa.zIndex ?? 0,
     wrapOffset: Math.round((at.x + all.x - cmBoxes[0].x) * 1000) / 1000,
     wrapOffsetY: Math.round((at.y + all.y - cmBoxes[0].y) * 1000) / 1000,
     wrapFromPage: fa.wrapFromPage === true, wrapFromBody: fa.wrapFromBody === true,
@@ -90,6 +91,11 @@ export function groupFrames(view: EditorView, tr: Transaction | null): boolean {
   for (const pos of [...frames].reverse()) tr.delete(pos, pos + state.doc.nodeAt(pos)!.nodeSize);
   const where = tr.mapping.map(frames[0], -1);
   tr.insert(where, group);
+  // It lies where its topmost member did, as both word processors place a new group.
+  const order = paintOrder(state.doc, frames[0]), top = order.filter((p) => frames.includes(p)).pop();
+  const layer = layerOf(group);
+  setPaintOrder(tr, order.filter((p) => p === top || !frames.includes(p)).map((p) => (p === top ? where : tr.mapping.map(p)))
+    .filter((p) => layerOf(tr.doc.nodeAt(p)) === layer));
   // The frames regrouped, not removed and added: no change to record (each keeps its own).
   tr.setSelection(NodeSelection.create(tr.doc, where)).scrollIntoView().setMeta(REBUILDING, true);
   closeGroup(tr);

@@ -42,7 +42,9 @@ export function dissolveGroup(group: FrameJson): FrameJson[] {
   const inLine = !free && (!a.wrap || a.wrap === 'inline');
   const page = typeof a.anchorPage === 'number' && a.anchorPage > 0 ? a.anchorPage : null;
   const [gx, gy] = inLine ? [0, 0] : [num(a.wrapOffset), num(a.wrapOffsetY)];
-  const members = (group.content ?? []).map((m): FrameJson => {
+  // A member's rank counts among the members alone: outside each takes the group's, in their order.
+  const rank = (m: FrameJson) => num(m.attrs?.zIndex);
+  const members = [...(group.content ?? [])].sort((m, n) => rank(m) - rank(n)).map((m): FrameJson => {
     const ma = m.attrs ?? {};
     const attrs: Record<string, unknown> = {
       ...ma, wrap: 'through', wrapOffset: r3(gx + num(ma.wrapOffset)), wrapOffsetY: r3(gy + num(ma.wrapOffsetY)),
@@ -51,7 +53,7 @@ export function dissolveGroup(group: FrameJson): FrameJson[] {
     };
     // A box has no page anchor: it stands on the page its paragraph is on.
     if (page != null && m.type === 'image') attrs.anchorPage = page;
-    if (ma.zIndex == null && a.zIndex != null) attrs.zIndex = a.zIndex;
+    if (ma.zIndex != null || a.zIndex != null) attrs.zIndex = num(a.zIndex);
     if (!free && ma.inFront == null) attrs.inFront = true;
     return { ...m, attrs, ...(group.marks?.length ? { marks: [...(m.marks ?? []), ...group.marks] } : {}) };
   });

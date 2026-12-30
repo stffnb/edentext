@@ -11,6 +11,7 @@ import Text from '@tiptap/extension-text';
 import { EditorState, NodeSelection, Selection } from '@tiptap/pm/state';
 import { Image } from '../../src/lib/editor/extensions/image';
 import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
+import { paintOrder } from '../../src/lib/editor/frameOrder';
 import type { EditorView } from '@tiptap/pm/view';
 import { extensions } from '../../src/lib/editor/extensions';
 import { groupFrames, selectionHasChart, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
@@ -135,6 +136,20 @@ describe('grouping frames', () => {
     // Both stay anchored where the group was, the first frame's anchor.
     expect(back.doc.firstChild!.content.childCount).toBe(4);
     expect(back.doc.textContent).toBe('abcd');
+  });
+
+  it('puts a group where its topmost member lay, and its members back there', () => {
+    const at = (x: number, extra: object) => full.nodes.image.create({ ...pic(x, 1, 2, 2).attrs, ...extra });
+    const d = full.node('doc', null, [full.node('paragraph', null, [at(1, { zIndex: 0 }), at(2, { alt: 'between', zIndex: 1 }), at(3, { zIndex: 2 })])]);
+    const state = EditorState.create({ doc: d, selection: FrameSelection.of(d, [1, 3])! });
+    const tr = state.tr;
+    expect(groupFrames(viewOf(state), tr)).toBe(true);
+    const grouped = state.apply(tr);
+    const top = (doc: typeof d) => { const o = paintOrder(doc, 1); return o.map((p) => doc.nodeAt(p)!.attrs.alt === 'between').indexOf(true); };
+    expect(top(grouped.doc)).toBe(0);
+    const tr2 = grouped.tr;
+    expect(ungroupFrames(viewOf(grouped), tr2)).toBe(true);
+    expect(top(tr2.doc)).toBe(0);
   });
 
   it('refuses a selection holding a chart; a chart a file brought inside a group stays there', () => {

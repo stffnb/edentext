@@ -24,7 +24,8 @@ import { decimalOutline, romanOutline, withOutlineList } from '../styles/outline
 import { DEFAULT_BORDER_COLOR, DEFAULT_BORDER_WIDTH_PT, type BorderLine } from '../editor/extensions/tableCellBorders';
 import { normalizeColor } from '../utils/color';
 import { parseSize } from '../utils/fontSize';
-import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, droppedFrameAttrs, restackFrame, wrapGap, wrapGapAttr, type WrapMode } from '../editor/extensions/image';
+import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, droppedFrameAttrs, wrapGap, wrapGapAttr, type WrapMode } from '../editor/extensions/image';
+import { restackFrame } from '../editor/frameOrder';
 import { CAPTION_STYLE } from '../editor/extensions/caption';
 import { isHeaderStyled } from '../editor/extensions/tableHeaderRow';
 import type { OrderedListType } from '../utils/orderedListTypes';

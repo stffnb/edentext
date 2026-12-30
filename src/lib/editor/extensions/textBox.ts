@@ -20,8 +20,9 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResi
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, stackZ, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
+import { FRAME_PLACED } from '../frameOrder';
 import { typingMoves } from '../typingMoves';
 import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection';
 import { pictureShadowCss } from '../../utils/pictureLook';
@@ -105,7 +106,7 @@ export interface TextBoxAttrs {
   wrapFromBody: boolean;      // …or below the top of that page's body text
   wrapFromCarrier: boolean;   // both from the next in-line frame of its paragraph
   inFront: boolean;           // over the text rather than behind it (run-through only)
-  zIndex: number;             // place among the free frames (restackFrame in image.ts)
+  zIndex: number;             // place among the frames out of the line (frameOrder.ts)
   wrapDist: number | WrapGap | null; // cm of gap to the text (see wrapGap)
   wrapAlign: string | null;   // 'center'/'right' = set against the middle/far end
   paddingCm: number;          // inset ring around the text (ODF fo:padding)
@@ -667,7 +668,7 @@ export const TextBox = Node.create({
             const tr = state.tr.insert(at, nested ? paraType.create(null, box) : box);
             // The box's own first text position: one more where a paragraph wraps it.
             tr.setSelection(attrs ? NodeSelection.create(tr.doc, at + (nested ? 1 : 0)) : TextSelection.create(tr.doc, at + (nested ? 3 : 2)));
-            dispatch(tr.scrollIntoView());
+            dispatch(tr.setMeta(FRAME_PLACED, true).scrollIntoView());
           }
           return true;
         },
@@ -716,6 +717,7 @@ export const TextBox = Node.create({
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.
             if (state.selection instanceof NodeSelection || isLineKind(attrs.shapeKind ?? was.shapeKind)) tr.setSelection(NodeSelection.create(tr.doc, found.pos));
+            if (tr.doc.nodeAt(found.pos)?.attrs.wrap !== 'inline' && (!was.wrap || was.wrap === 'inline')) tr.setMeta(FRAME_PLACED, true);
             dispatch(tr);
           }
           return true;
@@ -1497,6 +1499,7 @@ class TextBoxView {
     this.rotor.style.left = '';
     clearPagePlace(d);
     markX(d, this.node.attrs, !!this.dragBy);
+    if (a.wrap !== 'inline') d.style.zIndex = stackZ(true, a.zIndex, false);
     const edge = a.wrap === 'right' || (a.wrap !== 'left' && a.wrapAlign === 'right') ? 'right' : a.wrap !== 'left' && a.wrapAlign === 'center' ? 'center' : 'left';
     if (a.wrap !== 'through' && this.pastZone()) {
       applyRunThrough(d, this.offX(), this.offY(), true, a.wrapFromPage, a.wrapFromBody, a.zIndex);

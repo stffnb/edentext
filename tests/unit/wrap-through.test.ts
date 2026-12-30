@@ -3,12 +3,13 @@
 // Word's in-front-of / behind-text (wp:wrapNone + behindDoc) and ODF's run-through:
 // the text runs over or under the frame, so it reserves neither width nor height.
 import { describe, it, expect } from 'vitest';
-import { zipSync, strToU8 } from 'fflate';
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
-import { droppedFrameAttrs, restackFrame, stackZ } from '../../src/lib/editor/extensions/image';
+import { droppedFrameAttrs, freeMoveTr, stackZ } from '../../src/lib/editor/extensions/image';
+import { FRAME_PLACED, frameOrderPlugin, paintOrder, restackFrame } from '../../src/lib/editor/frameOrder';
 import { getSchema } from '@tiptap/core';
 import { EditorState, NodeSelection } from '@tiptap/pm/state';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
@@ -135,49 +136,80 @@ describe('picking a wrap mode by hand', () => {
   });
 });
 
-describe('the order of free frames', () => {
+describe('the order of the frames out of the line', () => {
   const schema = getSchema(zoneExtensions());
-  // Three pictures behind the text, then one in front; the second is selected.
-  const start = (): EditorState => {
-    const doc = schema.nodeFromJSON({
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [
-        IMG({ wrap: 'through' }), IMG({ wrap: 'through' }), IMG({ wrap: 'through' }), IMG({ wrap: 'through', inFront: true }),
-      ] }],
-    });
-    return EditorState.create({ doc, selection: NodeSelection.create(doc, 2) });
+  const names = (s: EditorState, at: number) => paintOrder(s.doc, at).map((p) => s.doc.nodeAt(p)!.attrs.alt).join('');
+  const stateOf = (...frames: N[]): EditorState => {
+    const text = (t: string): N => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [text('Before'), { type: 'paragraph', content: frames }, text('After')] });
+    return EditorState.create({ doc, plugins: [frameOrderPlugin()] });
   };
-  const ranks = (s: EditorState) => s.doc.firstChild!.content.content.map((n) => n.attrs.zIndex);
-  const run = (s: EditorState, to: 'forward' | 'backward' | 'front' | 'back') => {
-    let out = s;
-    const ok = restackFrame(s, (tr) => (out = s.apply(tr)), to);
-    return { ok, ranks: ranks(out) };
+  const at = (s: EditorState, name: string) => { let p = -1; s.doc.descendants((n, pos) => { if (n.attrs.alt === name && p < 0) p = pos; }); return p; };
+  const pick = (s: EditorState, name: string) => s.apply(s.tr.setSelection(NodeSelection.create(s.doc, at(s, name))));
+  const stack = (s: EditorState, name: string, to: 'forward' | 'backward' | 'front' | 'back'): EditorState | null => {
+    let out: EditorState | null = null;
+    const on = pick(s, name);
+    return restackFrame(on, (tr) => (out = on.apply(tr)), to) ? out : null;
   };
+  // Takes a frame to another place in the document, as dragging it from line to line does.
+  const carry = (s: EditorState, name: string, to: number) => {
+    const on = pick(s, name), from = at(on, name), node = on.doc.nodeAt(from)!;
+    const tr = on.tr.delete(from, from + node.nodeSize);
+    const p = tr.mapping.map(to);
+    tr.insert(p, node);
+    return on.apply(tr.setSelection(NodeSelection.create(tr.doc, p)).setMeta(FRAME_PLACED, true));
+  };
+  const behind = (alt: string) => IMG({ alt, wrap: 'through' });
+  const front = (alt: string) => IMG({ alt, wrap: 'through', inFront: true });
+  const wrapped = (alt: string) => IMG({ alt, wrap: 'left' });
 
-  it('moves one step or to the end among those on its side of the text', () => {
-    expect(run(start(), 'forward')).toEqual({ ok: true, ranks: [0, 2, 1, 3] });
-    expect(run(start(), 'backward')).toEqual({ ok: true, ranks: [1, 0, 2, 3] });
-    expect(run(start(), 'front')).toEqual({ ok: true, ranks: [0, 2, 1, 3] });
-    expect(run(start(), 'back')).toEqual({ ok: true, ranks: [1, 0, 2, 3] });
-    const s0 = start();
-    const last = s0.apply(s0.tr.setSelection(NodeSelection.create(s0.doc, 3)));
-    expect(run(last, 'forward').ok).toBe(false);
-    expect(run(last, 'back')).toEqual({ ok: true, ranks: [1, 2, 0, 3] });
+  it('moves one step or to the end among those in its layer, a wrapped one with those in front', () => {
+    const s = stateOf(behind('a'), front('x'), behind('b'), wrapped('y'), behind('c'));
+    const after = (name: string, to: 'forward' | 'backward' | 'front' | 'back') => { const o = stack(s, name, to); return o && names(o, at(o, name)); };
+    expect([after('b', 'forward'), after('b', 'backward'), after('a', 'front'), after('c', 'back')]).toEqual(['acb', 'bac', 'bca', 'cab']);
+    expect([after('c', 'forward'), after('a', 'back'), after('y', 'front')]).toEqual([null, null, null]);
+    expect([after('x', 'forward'), after('y', 'back')]).toEqual(['yx', 'yx']);
+  });
+
+  it('keeps what lies over what when a frame moves in the document, whichever way', () => {
+    const s = stateOf(wrapped('p'), front('q'), wrapped('r'));
+    const end = s.doc.content.size - 1;
+    for (const name of ['p', 'q', 'r']) {
+      const later = carry(s, name, end), earlier = carry(later, name, 1);
+      expect([names(later, at(later, name)), names(earlier, at(earlier, name))]).toEqual(['pqr', 'pqr']);
+    }
+  });
+
+  it('puts a copied frame over the others', () => {
+    const s = stateOf(front('p'), wrapped('q'));
+    const o = s.apply(freeMoveTr(s, at(s, 'p'), { alt: 'copy', wrapOffset: 1 }, true));
+    expect(names(o, at(o, 'p'))).toBe('pqcopy');
   });
 
   it('stacks by rank, behind the text every picture over every shape', () => {
-    expect(stackZ(true, 3, false)).toBe('4');
+    expect(stackZ(true, 3, false)).toBe('5');
     expect(stackZ(true, 99, true)).toBe('21');
     expect(Number(stackZ(false, 0, true))).toBeGreaterThan(Number(stackZ(false, 99, false)));
     expect(Number(stackZ(false, 99, true))).toBeLessThan(-1);
   });
 
-  it('keeps the order through both formats', async () => {
-    const doc: N = { type: 'doc', content: [{ type: 'paragraph', content: [
-      IMG({ wrap: 'through', zIndex: 2 }), IMG({ wrap: 'through', zIndex: 0 }), IMG({ wrap: 'through', zIndex: 1 }),
-    ] }] };
-    const order = (d: N) => d.content[0].content.filter((n: N) => n.type === 'image').map((n: N) => n.attrs.zIndex ?? 0);
-    expect(order((await importOdt(await buildOdt(doc, margins, 'portrait'))).content)).toEqual([2, 0, 1]);
-    expect(order(importDocx(await buildDocx(doc, margins, 'portrait')).content)).toEqual([2, 0, 1]);
+  it('tells LibreOffice that a wrapped frame lies in the layer in front of the text', async () => {
+    for (const wrap of ['left', 'right', 'topBottom']) {
+      const xml = strFromU8(unzipSync(await buildOdt(docWith({ wrap }), margins, 'portrait'))['content.xml']);
+      expect(/<style:graphic-properties[^>]*style:run-through="foreground"/.test(xml), wrap).toBe(true);
+    }
+  });
+
+  it('keeps the order through both formats, equal ranks and wrapped frames too', async () => {
+    for (const frames of [
+      [{ wrap: 'left', zIndex: 2 }, { wrap: 'through', inFront: true, zIndex: 0 }, { wrap: 'right', zIndex: 1 }],
+      [{ wrap: 'through', inFront: true }, { wrap: 'left' }, { wrap: 'through', inFront: true }],
+    ]) {
+      const s = stateOf(...frames.map((a, i) => IMG({ ...a, alt: 'abc'[i] })));
+      const shown = (d: N) => { const o = EditorState.create({ doc: schema.nodeFromJSON(d) }); return names(o, at(o, 'a')); };
+      const doc = s.doc.toJSON() as N, want = shown(doc);
+      expect(shown((await importOdt(await buildOdt(doc, margins, 'portrait'))).content)).toBe(want);
+      expect(shown(importDocx(await buildDocx(doc, margins, 'portrait')).content)).toBe(want);
+    }
   });
 });

@@ -71,7 +71,8 @@ Nested groups flatten into one level (both word processors keep them; the gain i
   Never a chart (`selectionHasChart`): the entry stays hoverable, disabled, its tooltip
   saying why; a chart a file brought inside a group stays there.
   Their boxes are read off the page, so each keeps its place whatever it was placed from;
-  the group takes the first one's references (page, body, page anchor) and stacking.
+  the group takes the first one's references (page, body, page anchor) and lies where its
+  topmost member did; out of it again they take its rank.
   Ungroup (same menu, the group's context menu) puts every member back as a frame of its
   own (`dissolveGroup`): out of the text at the group's offsets plus its own; a group in
   the line or wrapping text leaves a clear picture holding its box, which the members run

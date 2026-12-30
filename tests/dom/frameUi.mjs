@@ -33,6 +33,33 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(alone.every((h) => h === alone[0]) && oneLine, `a paragraph of side-wrapped frames alone is a line high (${alone.join(' ')}), and behind text they add none (${bare.join(' ')} | ${beside.map((h) => h.join(' ')).join(' | ')})`);
   }
 
+  // A picture dragged away and back by the mouse stays under the box lying over it.
+  {
+    await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)), { type: 'paragraph', content: [
+      { type: 'image', attrs: { src: PNG, width: 260, height: 180, wrap: 'left' } },
+      { type: 'textBox', attrs: { width: 90, height: 40, wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 1, fillColor: '#ffff00' }, content: [para('Over')] },
+      { type: 'text', text: 'Beside the picture '.repeat(60) }] }, para('After')] });
+    const box = (sel) => page.locator(`.tiptap-host ${sel}`).first().boundingBox();
+    const onTop = async () => { const b = await box('.textbox-node'); return page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.textbox-node, .image-node')?.className.split(' ')[0] ?? 'text', [b.x + b.width - 6, b.y + 6]); };
+    // The middle of the picture's foot goes to `x`, `y`.
+    const dragTo = async (x, y) => {
+      const p = await box('.image-node');
+      await page.mouse.move(p.x + p.width / 2, p.y + p.height - 15);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 10 });
+      await quiet(100);
+      await page.mouse.up();
+      await quiet();
+    };
+    const p0 = await box('.image-node'), seen = [await onTop()];
+    await dragTo(p0.x + 450, p0.y + 200);
+    await dragTo(p0.x + p0.width / 2, p0.y + 40);
+    const p1 = await box('.image-node'), b1 = await box('.textbox-node');
+    seen.push(await onTop());
+    const over = b1.x < p1.x + p1.width && b1.y < p1.y + p1.height && b1.y + b1.height > p1.y;
+    check(over && seen.every((s) => s === 'textbox-node'), `a picture dragged away and back stays under the box over it (${over}, ${seen.join(' ')})`);
+  }
+
   // The floating picture toolbar: every field of its menus, a wrap and a stacking choice.
   {
     const pic = (alt, attrs) => ({ type: 'image', attrs: { src: PNG, width: 120, height: 90, alt, ...attrs } });
