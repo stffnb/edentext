@@ -59,6 +59,15 @@ describe('insertDictation', () => {
     ed.destroy();
   });
 
+  it('takes two phrases of one result over a selection while changes are recorded', () => {
+    setRecordChanges(true);
+    const ed = make('<p>one two three</p>');
+    ed.commands.setTextSelection({ from: 5, to: 8 });
+    for (const p of ['four', 'five']) ed.commands.insertDictation(p, 'en-US');
+    expect(revisions(ed.state.doc).map((r) => [r.kind, r.text])).toEqual([['deletion', 'two'], ['insertion', 'four five']]);
+    ed.destroy();
+  });
+
   it('is recorded as the user’s insertion while changes are recorded', () => {
     setUserName('Ada');
     setRecordChanges(true);

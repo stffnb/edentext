@@ -7,6 +7,7 @@ import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { blockTexts } from '../../src/lib/ai/doc';
 import { REWRITE_PROMPT } from '../../src/lib/ai/tools';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { captureTarget, commandRequest, insertAtCursor, expandCustom, insertBelowTarget, parseCommand, replaceTarget } from '../../src/lib/ai/commands';
 
 function makeEditor(html: string) {
@@ -68,6 +69,22 @@ describe('placing the reply', () => {
     expect(replaceTarget(editor, target, 'fast')).toBe(false);
     expect(texts(editor)).toEqual(['The slow fox', 'New', 'End']);
     editor.destroy();
+  });
+
+  it('writes the notes of a reply put over the selection, also while changes are recorded', () => {
+    const placed = [false, true].map((record) => {
+      setRecordChanges(record);
+      const editor = makeEditor('<p>The quick fox</p>');
+      editor.commands.setTextSelection({ from: 5, to: 10 });
+      replaceTarget(editor, captureTarget(editor.state), 'slow<sup class="footnote">As seen.</sup>');
+      setRecordChanges(false);
+      editor.commands.acceptRevisions(true);
+      const read = texts(editor);
+      editor.destroy();
+      return read;
+    });
+    expect(placed[0].join()).toContain('As seen.');
+    expect(placed[1]).toEqual(placed[0]);
   });
 
   it('drafts into an empty document without a paragraph per line break of the reply', () => {

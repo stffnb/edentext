@@ -127,6 +127,20 @@ describe('recording keeps its promise', () => {
     expect(accepted.getJSON()).toEqual(plain.getJSON());
   });
 
+  // A dialog, a recognizer or the assistant sends several edits before anything can wait.
+  it('edits sent one right after another are recorded as with a pause between them', async () => {
+    const bare = (e: Editor) => JSON.stringify(e.getJSON(), (k, v) => (['id', 'date', 'moveId'].includes(k) ? undefined : v));
+    setRecordChanges(true);
+    for (const [name, html, steps] of [...CASES, ...TABLE_CASES, ...CELL_CASES, ...LIST_CASES, ...MOVE_CASES, ...REPLACE_CASES]) {
+      const more: Act[] = [...steps, (e) => { e.commands.insertContent('more'); }];
+      const paused = open(html), together = open(html);
+      await edit(paused, more);
+      for (const step of more) step(together);
+      expect(bare(together), name).toBe(bare(paused));
+      paused.destroy(); together.destroy();
+    }
+  });
+
   it('Delete over empty cells of a table just inserted leaves them as they are, and the table goes whole', async () => {
     const lost = vi.spyOn(console, 'error').mockImplementation(() => {});
     setRecordChanges(true);

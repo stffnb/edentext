@@ -31,6 +31,18 @@ describe('change case', () => {
     e.destroy();
   });
 
+  it('cycles on over the whole selection while changes are recorded', async () => {
+    const cycled = [];
+    for (const record of [false, true]) {
+      setRecordChanges(record);
+      const e = open('<p>one two</p><p>three four</p>');
+      await edit(e, [(ed) => select(ed, 1, 19), ...[1, 2, 3].map(() => (ed: typeof e) => applyCase(ed, 'cycle'))]);
+      e.commands.acceptRevisions(true);
+      cycled.push(e.state.doc.textBetween(0, e.state.doc.content.size, '|'));
+    }
+    expect(cycled[1]).toBe(cycled[0]);
+  });
+
   it('takes the word at a bare caret and cycles with Shift+F3', () => {
     const e = open('<p>one Two three</p>');
     select(e, 6);

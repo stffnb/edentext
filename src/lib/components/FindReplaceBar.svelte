@@ -98,17 +98,14 @@
     if (inSelection) {
       const n = count();
       editor.commands.replaceAll(replaceText, { ...replaceFormat });
-      queueMicrotask(() => (replaced = { n, left: count() }));
+      replaced = { n, left: count() };
       return;
     }
     const o = options(), text = replaceText, format = { ...replaceFormat };
     const n = getSearchState(b.state).count;
     const inBody = b.commands.replaceAll(text, format);
-    // After the body's step has landed (a recorded one is replayed a microtask later).
-    queueMicrotask(() => {
-      const inZones = replaceInZones(o, text, format, styleSheet(), recordChanges() ? authorName() : undefined, inBody);
-      replaced = { n: n + inZones, left: count() };
-    });
+    const inZones = replaceInZones(o, text, format, styleSheet(), recordChanges() ? authorName() : undefined, inBody);
+    replaced = { n: n + inZones, left: count() };
   }
   // Every match selected, the focus handed to the page so a format command acts on them.
   function selectAll() { if (editor?.commands.selectAllMatches()) editor.view.focus(); }

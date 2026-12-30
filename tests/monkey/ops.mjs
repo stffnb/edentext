@@ -379,7 +379,7 @@ export function monkeyOn(page) {
     } catch { return { ok: false }; }
     const clipboardData = new DataTransfer();
     view.dom.dispatchEvent(new ClipboardEvent(cut ? 'cut' : 'copy', { bubbles: true, cancelable: true, clipboardData }));
-    // A recorded cut is replayed a microtask later; no hand pastes before that.
+    // No hand pastes in the cut's own frame.
     await new Promise(requestAnimationFrame);
     const now = [];
     view.state.doc.descendants((n, pos) => { if (n.type.spec.tableRole === 'cell') now.push(pos); });

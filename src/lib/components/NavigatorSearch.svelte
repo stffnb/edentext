@@ -29,8 +29,7 @@
   function replaceAll() {
     const n = count;
     editor?.commands.replaceAll(replaceText);
-    // After the step has landed: a recorded one is replayed a microtask later.
-    queueMicrotask(() => { if (editor) replaced = { n, left: getSearchState(editor.state).count }; });
+    if (editor) replaced = { n, left: getSearchState(editor.state).count };
   }
 
   function apply() {

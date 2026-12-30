@@ -27,8 +27,8 @@ export const Overwrite = Extension.create({
             // As many characters as were typed, by code point, none past this text node.
             const chars = Array.from(after.text).slice(0, Array.from(text).length).join('');
             if (!chars) return false;
-            // Recording replays a removal a microtask later, past the typing: so the text
-            // replaces the characters in one step, which it records as typing over them.
+            // A recorded removal leaves the characters in place, the typed text before them:
+            // so it replaces them in one step, recorded as typing over them.
             if (recording()) {
               const tr = view.state.tr.insertText(text, from, from + chars.length);
               view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from + text.length)));

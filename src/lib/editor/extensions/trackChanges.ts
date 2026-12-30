@@ -926,12 +926,14 @@ function endsInLine(block: PMNode): boolean {
   return !!last && last.type.name !== 'hardBreak' && !floats(last.type.name, last.attrs);
 }
 
-export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean; shown: (r: Revision) => boolean; filterKey: () => string }>({
+export const TrackChanges = Extension.create<{ recording: () => boolean; author: () => string; plain: () => boolean; locked: () => boolean; shown: (r: Revision) => boolean; filterKey: () => string }, { instead: Transaction | null }>({
   name: 'trackChanges',
 
   addOptions() {
     return { recording: () => false, author: () => '', plain: () => false, locked: () => false, shown: () => true, filterKey: () => '' };
   },
+
+  addStorage() { return { instead: null }; },
 
   addGlobalAttributes() {
     return [{
@@ -984,6 +986,16 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
         return list.length > 0;
       },
     };
+  },
+
+  // An edit the filter turned down follows at once as its recorded form, so what reads the
+  // document or dispatches again right after an edit finds it there.
+  dispatchTransaction({ transaction, next }) {
+    this.storage.instead = null;
+    next(transaction);
+    const { instead } = this.storage;
+    this.storage.instead = null;
+    if (instead) this.editor.view.dispatch(instead);
   },
 
   addProseMirrorPlugins() {
@@ -1162,11 +1174,11 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           const rule = state.plugins.find((p) => p.spec.isInputRules);
           const typed = rule && (tr.getMeta(rule) as { from: number; to: number; text: string } | undefined);
           if (typed && takesOthers(tr, author)) {
-            queueMicrotask(() => this.editor.view.dispatch(this.editor.state.tr.insertText(typed.text, typed.from, typed.to)));
+            this.storage.instead = state.tr.insertText(typed.text, typed.from, typed.to);
             return false;
           }
           // Taking back one's own pending text goes as it is (appendTransaction marks what
-          // replaces it): a replay a microtask later would break an IME's running composition.
+          // replaces it): a replay would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
           const marked = markJoin(tr, state, author) ?? strikeRows(tr, state, author) ?? pasteCells(tr, state, author) ?? editCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
             ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author) ?? (tr.getMeta('uiEvent') === 'paste' ? strikeSelection(tr, state, author) : null);
@@ -1178,7 +1190,13 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           guardTails(safe, [safe], revisionAttrs(author));
           const moved = tr.getMeta(MOVED_BLOCKS);
           if (moved) safe.setMeta(MOVED_BLOCKS, moved);
-          queueMicrotask(() => this.editor.view.dispatch(safe.setMeta(RECORDING, true)));
+          // Text an edit leaves selected stays so with what is struck in it: a case cycled on.
+          const held = tr.selection, back = tr.mapping.invert();
+          if (held instanceof TextSelection && !held.empty && safe.selection.empty) {
+            const [from, to] = [safe.mapping.map(back.map(held.from, -1), -1), safe.mapping.map(back.map(held.to, 1), 1)];
+            safe.setSelection(TextSelection.between(safe.doc.resolve(from), safe.doc.resolve(to)));
+          }
+          this.storage.instead = safe.setMeta(RECORDING, true);
           return false;
         },
       }),

@@ -15,8 +15,8 @@ import { closeGroup } from './undo';
 export function pasteClip(view: EditorView, item: ClipItem): Promise<void> { return pasteClips(view, [item]); }
 
 /** Pastes the items in the order given, each after the one before, as one undo step. Each
- *  goes through the view's own paste; every transaction meanwhile (recording's replays a
- *  microtask later too) carries one composition, which both undo backends keep in one step. */
+ *  goes through the view's own paste; every transaction meanwhile carries one
+ *  composition, which both undo backends keep in one step. */
 export async function pasteClips(view: EditorView, list: ClipItem[]): Promise<void> {
   if (!list.length) return;
   view.focus();
