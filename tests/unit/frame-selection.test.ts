@@ -4,18 +4,20 @@
 // keeps its frames through edits and acts on all of them, and the arrangement moves
 // each box onto the common edge, middle or equal gap.
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { EditorState, NodeSelection, Selection } from '@tiptap/pm/state';
 import { Image } from '../../src/lib/editor/extensions/image';
 import { FrameSelection, arrangeMoves, selectedFrames, type Box } from '../../src/lib/editor/frameSelection';
-import { paintOrder } from '../../src/lib/editor/frameOrder';
+import { isFrame, paintOrder } from '../../src/lib/editor/frameOrder';
 import type { EditorView } from '@tiptap/pm/view';
 import { extensions } from '../../src/lib/editor/extensions';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { groupFrames, selectionHasChart, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
 
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 const schema = getSchema([Document, Paragraph, Text, Image]);
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const img = (wrap: string) => schema.nodes.image.create({ src: PNG, width: 50, height: 40, wrap });
@@ -55,6 +57,55 @@ describe('a selection of several frames', () => {
     next.doc.descendants((n) => { if (n.type.name === 'image') left++; });
     expect(left).toBe(0);
   });
+});
+
+describe('pasting over selected frames', () => {
+  const at = { wrap: 'through', inFront: true, wrapOffset: 4, wrapOffsetY: 1 };
+  const picture = { type: 'image', attrs: { src: PNG, width: 50, height: 40, ...at } };
+  const box = { type: 'textBox', attrs: { width: 50, height: 40, ...at }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Box' }] }] };
+  const run = async (frame: object, go: (editor: Editor, places: () => number[][], paste: (html?: string) => void) => void | Promise<void>) => {
+    const editor = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions,
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [frame, { type: 'text', text: 'Beside' }] }] } });
+    editor.commands.setNodeSelection(1);
+    const copied = editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML;
+    const places = () => {
+      const out: number[][] = [];
+      editor.state.doc.descendants((n) => { if (isFrame(n.type.name) && !n.marks.some((m) => m.type.name === 'deletion')) out.push([n.attrs.wrapOffset, n.attrs.wrapOffsetY]); });
+      return out;
+    };
+    try { await go(editor, places, (html = copied) => editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent)); } finally { setRecordChanges(false); editor.destroy(); }
+  };
+  const three = [[4, 1], [4.5, 1.5], [5, 2]];
+
+  it.each([['a picture', picture, false], ['a box', box, false], ['a recorded box', box, true]])('puts %s beside the one copied, each a step of its own', (_, frame, record) => run(frame, (editor, places, paste) => {
+    const before = JSON.stringify(editor.getJSON());
+    setRecordChanges(record);
+    paste();
+    paste();
+    expect(places()).toEqual(three);
+    expect((editor.state.selection as NodeSelection).node.attrs.wrapOffset).toBe(5);
+    editor.commands.undo();
+    expect(places()).toEqual(three.slice(0, 2));
+    editor.commands.undo();
+    expect(JSON.stringify(editor.getJSON())).toBe(before);
+  }));
+
+  it.each([false, true])('puts a cut one back where it was, and shifts one pasted at a caret beside it (recorded: %s)', (record) => run(picture, async (editor, places, paste) => {
+    setRecordChanges(record);
+    editor.commands.deleteSelection();
+    await Promise.resolve(); // a recorded deletion is struck through a tick later
+    paste();
+    expect(places()).toEqual([[4, 1]]);
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    paste();
+    expect(places()).toEqual(three.slice(0, 2));
+  }));
+
+  it('lets text replace the frame', () => run(picture, (editor, places, paste) => {
+    paste('<p>new</p>');
+    expect(places()).toEqual([]);
+    expect(editor.state.doc.textContent).toContain('new');
+  }));
 });
 
 describe('arranging boxes', () => {

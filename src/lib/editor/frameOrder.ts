@@ -2,9 +2,12 @@
 
 // Which frame lies over which (docs/architecture/frames.md, "Stacking order"): a frame's rank
 // `zIndex` within its layer, ties in document order.
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PMNode, type Slice } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
+import { FrameSelection } from './frameSelection';
+import { closeGroup } from './undo';
 
 /** The highest rank with a z-index of its own in front of the text (stackZ). */
 export const TOP_RANK = 19;
@@ -73,11 +76,66 @@ export function restackFrame(state: EditorState, dispatch: ((tr: Transaction) =>
   return true;
 }
 
+// The frames a copy of nothing else holds, all out of the line; null for any other slice.
+function onlyFrames(content: Fragment): PMNode[] | null {
+  const only = content.childCount === 1 ? content.firstChild! : null;
+  if (only?.type.name === 'paragraph') return onlyFrames(only.content);
+  const frames = content.content.filter((n) => layerOf(n));
+  return frames.length && frames.length === content.childCount ? frames : null;
+}
+
+// Frames out of the line pasted while such a frame is selected go in behind it, and are
+// selected: replacing it, a copy would seem to do nothing. Any other paste replaces it.
+function pasteBeside(view: EditorView, slice: Slice): boolean {
+  const { state } = view, { ranges } = state.selection, frames = onlyFrames(slice.content);
+  const taken = ranges.map((g) => g.$from.nodeAfter);
+  if (!frames || state.selection.empty || !ranges.every((g, i) => layerOf(taken[i]) && taken[i]!.nodeSize === g.$to.pos - g.$from.pos)) return false;
+  const { $to } = ranges[ranges.length - 1], at = $to.pos, index = $to.index();
+  // A group's members are not joined by a copy, and a box takes no box.
+  if ($to.parent.type.name === 'frameGroup' || !$to.parent.canReplace(index, index, Fragment.from(frames))) return false;
+  const tr = state.tr.insert(at, frames);
+  let end = at;
+  const placed = frames.map((n) => (end += n.nodeSize) - n.nodeSize);
+  tr.setSelection(FrameSelection.of(tr.doc, placed)!);
+  closeGroup(tr);
+  view.dispatch(tr.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+  // Recorded, the insertion's mark replaces a box whole and the selection with it.
+  const picked = FrameSelection.of(view.state.doc, placed);
+  if (picked && !view.state.selection.eq(picked)) view.dispatch(view.state.tr.setSelection(picked));
+  return true;
+}
+
+const PASTE_STEP_CM = 0.5;
+// Pasted frames that would lie exactly on one there already stand a little below and beside
+// it, all by the same distance. Side floats and bands without an x make room by themselves.
+function shiftPasted(tr: Transaction, added: readonly number[]): void {
+  const place = (pos: number) => {
+    const n = tr.doc.nodeAt(pos)!, { wrap, anchorPage, wrapFromPage, wrapFromBody, wrapOffset: x, wrapOffsetY: y } = n.attrs;
+    const paged = typeof anchorPage === 'number';
+    if (!layerOf(n) || (wrap !== 'through' && !paged && typeof x !== 'number')) return null;
+    return { on: paged ? `page ${anchorPage}` : `${tr.doc.resolve(pos).start()} ${wrap === 'through'} ${!!wrapFromPage} ${!!wrapFromBody}`, x: Number(x ?? 0), y: Number(y ?? 0) };
+  };
+  const there: NonNullable<ReturnType<typeof place>>[] = [], mine: typeof there = [];
+  tr.doc.descendants((n, pos) => {
+    // One cut while recording is still there, struck through.
+    const p = isFrame(n.type.name) && !n.marks.some((m) => m.type.name === 'deletion') ? place(pos) : null;
+    if (p) (added.includes(pos) ? mine : there).push(p);
+    return n.type.name !== 'frameGroup';
+  });
+  let by = 0;
+  while (mine.some((m) => there.some((t) => t.on === m.on && Math.abs(t.x - m.x - by) < 0.05 && Math.abs(t.y - m.y - by) < 0.05))) by += PASTE_STEP_CM;
+  if (by) for (const pos of added) {
+    const p = place(pos);
+    if (p) tr.setNodeAttribute(pos, 'wrapOffset', Math.round((p.x + by) * 1000) / 1000).setNodeAttribute(pos, 'wrapOffsetY', Math.round((p.y + by) * 1000) / 1000);
+  }
+}
+
 // A frame that moves to another place in the document keeps what it lies over and under, though
 // ties go by document order; a pasted, copied or new one lies over the others, as in both
 // word processors.
 export function frameOrderPlugin(): Plugin {
   return new Plugin({
+    props: { handlePaste: (view, _event, slice) => pasteBeside(view, slice) },
     appendTransaction(trs, old, state) {
       if (!trs.some((t) => t.docChanged && (t.getMeta(FRAME_PLACED) || ['drop', 'paste'].includes(t.getMeta('uiEvent') as string)))) return null;
       const mapping = new Mapping(trs.flatMap((t) => t.mapping.maps));
@@ -104,6 +162,7 @@ export function frameOrderPlugin(): Plugin {
           const order = paintOrder(state.doc, added[0]);
           setPaintOrder(tr, [...order.filter((p) => !added.includes(p)), ...order.filter((p) => added.includes(p))]);
         }
+        if (trs.some((t) => t.getMeta('uiEvent') === 'paste')) shiftPasted(tr, [...fresh.values()].flat());
       }
       return tr.docChanged ? tr : null;
     },
