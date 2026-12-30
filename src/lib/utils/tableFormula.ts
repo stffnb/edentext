@@ -186,6 +186,23 @@ export function movedRefs(formula: string, { rows, cols, moved = () => false }: 
 const DIRECTIONS = ['ABOVE', 'BELOW', 'LEFT', 'RIGHT'] as const;
 type Direction = (typeof DIRECTIONS)[number];
 
+/** The rows a formula in `row` reads, one span for each reference, and its form: the
+ *  formula without the rows, alike in a row and in one that goes on with it. */
+export function rowsRead(formula: string, row: number, rows: number): { form: string; reads: { top: number; bottom: number; named: boolean }[] } {
+  const reads: { top: number; bottom: number; named: boolean }[] = [];
+  const form = plainRefs(formula).toUpperCase().replace(/(?<![\w.#])(?:([A-Z]+)(\d+)(?:\s*:\s*([A-Z]+)(\d+))?|(ABOVE|BELOW))(?![\w(])/g, (text, col, first, toCol, last, named) => {
+    if (named) {
+      const [top, bottom] = named === 'ABOVE' ? [0, row - 1] : [row + 1, rows - 1];
+      if (top <= bottom) reads.push({ top, bottom, named: true });
+      return text;
+    }
+    const a = Number(first) - 1, b = Number(last ?? first) - 1;
+    reads.push({ top: Math.min(a, b), bottom: Math.max(a, b), named: false });
+    return last ? `${col}#:${toCol}#` : `${col}#`;
+  });
+  return { form: form.replace(/\s+/g, ''), reads };
+}
+
 const FUNCS: Record<string, (v: number[]) => number> = {
   SUM: (v) => v.reduce((a, b) => a + b, 0),
   PRODUCT: (v) => v.reduce((a, b) => a * b, 1),

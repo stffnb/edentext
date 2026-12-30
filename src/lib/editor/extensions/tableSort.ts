@@ -13,7 +13,7 @@ import { moveRefs } from './tableRefs';
 import { closeGroup } from '../undo';
 import { headerRowCount } from '../../utils/headerRows';
 import { liveText } from './trackChanges';
-import type { NumberLocale } from '../../utils/tableFormula';
+import { rowsRead, type NumberLocale } from '../../utils/tableFormula';
 import { parseCellValue } from '../../utils/cellFormat';
 import { tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 
@@ -113,21 +113,69 @@ export function compareValues(a: SortValue, b: SortValue, key: Pick<SortKey, 'de
   return dir * (key.type === 'text' ? coll.plain : coll.natural).compare(a.text, b.text);
 }
 
+const isEmptyRow = (row: PMNode): boolean => {
+  let empty = !row.textContent.trim();
+  row.descendants((n) => { if (n.attrs.formula || (n.isLeaf && !n.isText && !n.isTextblock)) empty = false; return empty; });
+  return empty;
+};
+
+/** Where the rows at the table's end begin that total the ones above them, with the empty rows
+ *  around them; the row count for none. The rows before `first` stay put and are no items. */
+export function totalsStart(table: PMNode, first: number): number {
+  const count = table.childCount, grid = cellGrid(table);
+  const rows = Array.from({ length: count }, (_, r) => Array.from({ length: grid.map.width }, (_, col) => {
+    const formula = grid.nodeAt({ row: r, col })?.attrs.formula as string | null | undefined;
+    return formula ? rowsRead(formula, r, count) : null;
+  }));
+  const reads = (r: number, q: number) => !!rows[r]?.some((f) => f?.reads.some((s) => s.top <= q && s.bottom >= q));
+  const readsOthers = (r: number) => !!rows[r]?.some((f) => f?.reads.some((s) => s.top > r || s.bottom < r));
+  // The formula of the row above moved down one row is an item's: a running balance, or one
+  // rate all items read. Two taxes on one sum read a total.
+  const goesOn = (r: number, col: number): boolean => {
+    const own = rows[r][col]!, prev = r > first ? rows[r - 1][col] : null;
+    return !!prev && prev.form === own.form && own.reads.some((s, i) => {
+      const was = prev.reads[i];
+      if (s.named || !was || (s.top <= r && s.bottom >= r)) return false;
+      return s.top !== was.top || s.bottom !== was.bottom || (s.top === s.bottom && !readsOthers(s.top));
+    });
+  };
+  let start = count;
+  // A span with the own row in it is a share or a running total. A share of a total below is
+  // told by that total reading the row.
+  const totals = (r: number): boolean => rows[r].some((f, col) => !!f && f.reads.some((s) => {
+    if (s.bottom < r) return s.bottom >= first && !goesOn(r, col);
+    if (s.top <= r) return false;
+    for (let q = Math.max(s.top, start); q <= Math.min(s.bottom, count - 1); q++) if (readsOthers(q) && !reads(q, r)) return true;
+    return false;
+  }));
+  for (let r = count - 1; r >= first; r--) {
+    if (isEmptyRow(table.child(r))) continue;
+    if (!totals(r)) break;
+    start = r;
+  }
+  while (start < count && start > first && isEmptyRow(table.child(start - 1))) start--;
+  return start;
+}
+
+/** The rows in their new order. Of `selected` rows, from the first up to the end, only those
+ *  are sorted; else all but the header and the totals at the end. */
 export function sortedRows(
   table: PMNode,
   opts: TableSortOptions,
   loc: NumberLocale,
   coll: SortCollators,
   lang: string,
+  selected?: { from: number; to: number },
 ): PMNode[] {
   const grid = cellGrid(table);
   const rows: PMNode[] = [];
   table.forEach((row) => rows.push(row));
   // Every repeated header row stays on top, not only the first.
-  const first = opts.headerRow ? Math.max(1, headerRowCount(table.attrs.repeatHeader, rows.length)) : 0;
+  const head = opts.headerRow ? Math.max(1, headerRowCount(table.attrs.repeatHeader, rows.length)) : 0;
+  const first = Math.max(head, selected?.from ?? 0), end = Math.max(first, selected?.to ?? totalsStart(table, head));
   const keys = opts.keys.filter((k) => k.column >= 0);
   if (!keys.length) return rows;
-  const keyed = rows.slice(first).map((row, i) => ({
+  const keyed = rows.slice(first, end).map((row, i) => ({
     row,
     cells: keys.map((k) => sortValue(grid.nodeAt({ row: first + i, col: k.column }), k.type, loc, lang)),
   }));
@@ -139,7 +187,7 @@ export function sortedRows(
     }
     return 0;
   });
-  return [...rows.slice(0, first), ...keyed.map((k) => k.row)];
+  return [...rows.slice(0, first), ...keyed.map((k) => k.row), ...rows.slice(end)];
 }
 
 export const TableSort = Extension.create({
@@ -168,7 +216,8 @@ export const TableSort = Extension.create({
           const rect = selectedRect(state);
           if (!canSortTable(rect.table)) return false;
           if (dispatch) {
-            const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()), tableLanguage());
+            const selected = rect.bottom - rect.top > 1 ? { from: rect.top, to: rect.bottom } : undefined;
+            const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()), tableLanguage(), selected);
             const from = rect.tableStart - 1;
             const tr = state.tr.setMeta(headed, { table: from, on: options.headerRow });
             // Rows already in order are left alone: no step to undo, nothing unsaved.

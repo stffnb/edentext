@@ -88,6 +88,52 @@ it('a sort takes each line total along and leaves the sum its range', () => {
   expect(texts(tables(editor.state.doc)[0]).map((r) => r.join(' '))).toEqual(['Item Qty Price Total', 'a 4 11 44', 'b 2 5 10', 'c 5 13 65', 'd 3 7 21']);
 });
 
+describe('a sort of the whole table', () => {
+  const sum = ['Sum', '', 'SUM(C2:C4)'], items = [['c', 3, 'B2*2'], ['a', 1, 'B3*2'], ['b', 2, 'B4*2']];
+  const table = (rows: (string | number)[][]) => `<table><tr>${['Name', 'In', 'Out'].map((h) => td(h)).join('')}</tr>${rows
+    .map(([name, value, formula]) => `<tr>${td(name)}${td(value)}${td('', formula as string)}</tr>`).join('')}</table><p>x</p>`;
+  const sorted = (rows: (string | number)[][], pick = (e: Editor) => caret(e, 'c'), descending = false) => {
+    const editor = open(extensions, table(rows));
+    pick(editor);
+    const before = editor.getJSON();
+    editor.commands.sortTable({ keys: [{ column: 0, descending, type: 'auto' }], headerRow: true });
+    const out = texts(tables(editor.state.doc)[0]).slice(1);
+    editor.commands.undo();
+    expect(editor.getJSON()).toEqual(before);
+    return out.map((r) => r.join(' ').trim());
+  };
+  const inOrder = ['a 1 2', 'b 2 4', 'c 3 6'];
+
+  it.each<[string, (string | number)[][], string[]]>([
+    ['a sum, its tax and both', [...items, sum, ['Mw', '', 'ROUND(C5*0.5,2)'], ['Both', '', 'C5+C6']], ['Sum  12', 'Mw  6', 'Both  18']],
+    ['SUM(ABOVE)', [...items, ['Sum', '', 'SUM(ABOVE)']], ['Sum  12']],
+    ['the gross first', [...items, ['Both', '', 'C6+C7'], ['Mw', '', 'C7*0.5'], sum], ['Both  18', 'Mw  6', 'Sum  12']],
+    ['two rates of one sum', [...items, sum, ['M1', 0.5, 'B6*C5'], ['M2', 0.25, 'B7*C5']], ['Sum  12', 'M1 0.5 6', 'M2 0.25 3']],
+    ['empty rows around it', [...items, ['', '', ''], sum, ['', '', '']], ['', 'Sum  12', '']],
+  ])('leaves %s at the end', (_, rows, end) => {
+    expect(sorted(rows)).toEqual([...inOrder, ...end]);
+    expect(sorted(rows, undefined, true)).toEqual([...inOrder].reverse().concat(end));
+  });
+
+  it.each<[string, (string | number)[][], RegExp]>([
+    ['shares of a sum below', [['c', 3, 'B2/B5'], ['a', 1, 'B3/B5'], ['b', 2, 'B4/B5'], ['Sum', 6, 'SUM(B2:B4)']], /^abcS$/],
+    ['shares of all', [['c', 3, 'B2/SUM(B2:B4)'], ['a', 1, 'B3/SUM(B2:B4)'], ['b', 2, 'B4/SUM(B2:B4)']], /^abc$/],
+    ['a running balance', [['c', 3, ''], ['a', 1, 'B3+C2'], ['b', 2, 'B4+C3'], ['d', 2, 'B5+C4'], sum], /^abcdS$/],
+    ['one rate for all', [['c', 3, ''], ['b', 1, 'B3*B2'], ['a', 2, 'B4*B2']], /^abc$/],
+  ])('takes for items: %s', (_, rows, order) => {
+    expect(sorted(rows).map((r) => r[0] ?? '').join('')).toMatch(order);
+  });
+
+  it('sorts selected rows alone, as they are selected', () => {
+    const cells = (from: number, to: number) => (e: Editor) => {
+      const at = (r: number) => { let pos = 1; for (let i = 0; i < r; i++) pos += tables(e.state.doc)[0].child(i).nodeSize; return pos + 1; };
+      e.commands.setCellSelection({ anchorCell: at(from), headCell: at(to) });
+    };
+    expect(sorted([...items, sum], cells(1, 2)).map((r) => r[0]).join('')).toBe('acbS');
+    expect(sorted([...items, sum], cells(3, 4), true).map((r) => r[0]).join('')).toBe('caSb');
+  });
+});
+
 it('a formula whose cell is gone is one in error, and undo brings it back', () => {
   const editor = open();
   caret(editor, 'Net');
