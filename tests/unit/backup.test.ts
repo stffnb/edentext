@@ -15,7 +15,7 @@ import { fakeIndexedDb } from '../fakeIdb';
 
 const schema = getSchema([Document, Paragraph, Text]);
 const ALL = { settings: true, autoText: true, templates: true };
-const doc = (text: string) => zipSync({ 'content.xml': strToU8(`<x>${text}</x>`) }) as Uint8Array<ArrayBuffer>;
+const doc = (text: string) => zipSync({ 'content.xml': strToU8(`<x>${text}</x>`) }, { mtime: new Date(2020, 0, 1) }) as Uint8Array<ArrayBuffer>;
 const entry = (name: string, text = name, shortcut = '', category = '') => ({ name, shortcut, category, content: `<p>${text}</p>` });
 
 describe('the storage keys', () => {
