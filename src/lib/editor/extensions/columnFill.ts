@@ -334,6 +334,20 @@ export function sideFrames(el: Element): HTMLElement[] | null {
   return frames.every((f) => side.includes(f) || /absolute|fixed/.test(getComputedStyle(f).position)) ? side : null;
 }
 
+// The lines of a block the plan cuts between lines, null where something in it takes room of its own.
+function slicesOf(el: HTMLElement, scale: number): ReturnType<typeof textSlices> {
+  const framed = !!el.querySelector('img, .image-node, .textbox-node');
+  return TEXT_BLOCK.test(el.tagName) && (!framed || (el.tagName === 'P' && sideFrames(el))) && !el.querySelector('.formula, table')
+    ? textSlices(el, scale, Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]'))) : null;
+}
+
+/** The height of a text block the engine broke between columns, by its lines: its box fills a
+ *  column to the foot, an empty line's room there with it. Null for any other block. */
+export function brokenTextPx(el: Element, scale: number): number | null {
+  if (!(el instanceof HTMLElement) || el.getClientRects().length < 2) return null;
+  return slicesOf(el, scale)?.units.reduce((sum, u) => sum + u, 0) ?? null;
+}
+
 // Where a paragraph's side frames end, by their place in its text: an engine that found no
 // room for one draws it in another column, or in two. A paragraph not cut is one slice.
 function frameReaches(el: HTMLElement, side: HTMLElement[], sliced: boolean, scale: number): FillBlock['frames'] {
@@ -375,11 +389,8 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
       breakBefore: el.dataset.pageBreakBefore === 'column',
     };
     above = below;
-    const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]'));
-    const framed = !!el.querySelector('img, .image-node, .textbox-node');
-    const side = framed && el.tagName === 'P' ? sideFrames(el) : null;
-    const sliced = TEXT_BLOCK.test(el.tagName) && (!framed || side) && !el.querySelector('.formula, table')
-      ? textSlices(el, scale, spacers) : null;
+    const side = el.tagName === 'P' ? sideFrames(el) : null;
+    const sliced = slicesOf(el, scale);
     const frames = side?.length ? { frames: frameReaches(el, side, !!sliced, scale) } : {};
     if (sliced) {
       out.push({ ...base, ...frames, units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });

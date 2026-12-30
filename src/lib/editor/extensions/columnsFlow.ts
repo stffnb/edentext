@@ -22,7 +22,7 @@ import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, brokenTextPx, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary and any before a
@@ -80,15 +80,17 @@ export function getColumnsFlowDebug(view: EditorView): ColumnsFlowDebug | null {
   return flowDebugAccessors.get(view)?.() ?? null;
 }
 
-// A block's flowed height in document px: sum of its column fragments' rects
-// (a block split across columns yields one rect per column), less the column spacers in it.
+// A block's flowed height in document px: the sum of its rects per column, less the column
+// spacers in it. A text block broken between columns fills the first to its foot: blank room
+// there beyond the cut's own headroom (a line's) is no text, so its lines count instead.
 function blockHeightPx(el: Element, scale: number): number {
   let h = 0;
   for (const r of Array.from(el.getClientRects())) h += r.height;
   for (const s of Array.from(el.querySelectorAll('[data-col-spacer]'))) {
     for (const r of Array.from(s.getClientRects())) h -= r.height;
   }
-  return h / scale;
+  const lines = brokenTextPx(el, scale);
+  return lines !== null && h / scale - lines > SAFETY_PX ? lines : h / scale;
 }
 
 // A section's blocks, without the spacers placed between them.
