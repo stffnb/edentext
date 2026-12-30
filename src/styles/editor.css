@@ -2721,11 +2721,12 @@ html:is(.shape-drawing, .table-drawing) .editor {
   background-repeat: no-repeat;
 }
 
-/* In a columns section the mark stays in flow: an out-of-flow pseudo whose containing
-   block sits inside a multicol makes Chromium give up balancing it (probed) — the whole
-   section then fills like one column. Zero width, so line breaking is unchanged. */
+/* In a columns section the mark stays in flow, at zero width: Chromium stops balancing the
+   columns over an out-of-flow pseudo (probed). Without a line height of its own, as the
+   interface font would grow each block's last line (0.3px in WebKit). */
 .paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::after {
   position: static;
+  line-height: 0;
 }
 /* Past a trailing BR an in-flow mark would open a second line and grow the block. */
 .paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> br.ProseMirror-trailingBreak):not(:has(> :not(br):not([data-pdf-marker]) + br.ProseMirror-trailingBreak))::after,
