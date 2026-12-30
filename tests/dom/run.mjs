@@ -4195,14 +4195,14 @@ try {
       await cp.click('.tiptap-host .tiptap');
       await cp.locator('.ribbon-tab', { hasText: 'References' }).first().click();
       await cp.getByRole('button', { name: 'Caption', exact: true }).first().click();
-      const field = cp.locator('dialog[open] input').nth(2);
-      await field.fill('Hello');
-      await field.press('Enter');
+      await cp.locator('dialog[open]').waitFor();
+      await cp.keyboard.type('The hello');
+      await cp.keyboard.press('Enter');
       await cp.waitForTimeout(300);
       const captions = await cp.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.getJSON().content
-        .filter((n) => (n.content ?? []).some((c) => c.type === 'sequenceField')).length);
+        .filter((n) => (n.content ?? []).some((c) => c.type === 'sequenceField') && n.content.at(-1).text?.endsWith('The hello')).length);
       const stillOpen = await cp.locator('dialog[open]').count();
-      check(captions === 1 && stillOpen === 0, `Enter in the caption dialog inserts one caption and closes it (${captions} captions, ${stillOpen} dialogs open)`);
+      check(captions === 1 && stillOpen === 0, `the caption dialog takes the text at once, Enter inserts one caption and closes it (${captions} captions, ${stillOpen} dialogs open)`);
       await cp.close();
     }
 

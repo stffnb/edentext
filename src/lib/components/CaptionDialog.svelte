@@ -121,8 +121,10 @@
 
     <label class="row">
       <span>{t().caption.text}</span>
+      <!-- svelte-ignore a11y_autofocus -->
       <input
         bind:value={text}
+        autofocus
         onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } }}
       />
     </label>
