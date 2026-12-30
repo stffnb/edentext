@@ -14,7 +14,7 @@ import { TableFormula, evaluateTable } from '../../src/lib/editor/extensions/tab
 import { sortedRows, canSortTable, sortCollators, type SortType } from '../../src/lib/editor/extensions/tableSort';
 import {
   numberLocale, parseCellNumber, formatCellNumber, evalFormula,
-  toWriterFormula, fromWriterFormula, colName, parseRef,
+  toWriterFormula, fromWriterFormula, colName, parseRef, readTypedFormula, shownFormula,
 } from '../../src/lib/utils/tableFormula';
 
 type N = any;
@@ -34,6 +34,19 @@ const table = (...rows: N[][]): N =>
 
 // The grid of a one-column table, as a formula reads it.
 const column = (...texts: string[]): N[][] => texts.map((t) => [cell(t)]);
+
+describe('a formula typed in the document\'s language', () => {
+  const at = { rows: 3, cols: 2, self: { row: 2, col: 1 }, valueAt: () => 100 };
+  it.each([
+    ['A1*0,19', 19], ['SUM(A1*0,19)', 19], ['ROUND(A1*0,1234;1)', 12.3], ['ROUND(A1*0,1234,1)', 12.3], ['A1-1.000', -900],
+    ['A1+1.250,5', 1350.5], ['ROUND(A1,2)', 100], ['A1*,5', 50], ['SUM(A1;B1)', 200], ['A1*0.19', 19], ['A1/1,005', 100 / 1.005],
+  ])('%s is read, shown and read again', (typed, want) => {
+    const stored = readTypedFormula(typed, DE);
+    expect(evalFormula(stored, at)).toBeCloseTo(want, 9);
+    expect(readTypedFormula(shownFormula(stored, DE), DE)).toBe(stored.replace('*.', '*0.'));
+    expect(readTypedFormula('ROUND(A1*0.5,2)', EN)).toBe('ROUND(A1*0.5,2)');
+  });
+});
 
 describe('number recognition', () => {
   it('reads a number in the document\'s own language', () => {

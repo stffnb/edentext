@@ -24,7 +24,7 @@
   import { activeTableLook, activeTableStyle, styleRegions } from '../../../editor/extensions/tableStyle';
   import { styleSheet } from '../../../styles/sheet.svelte';
   import type { TableRegion } from '../../../styles/tableStyles';
-    import { currentCellFormat, currentCellFormula, currentCellName, guessFormat, guessFormula } from '../../../editor/extensions/tableFormula';
+    import { currentCellFormat, currentCellFormula, currentCellName, guessFormat, guessFormula, typedFormula } from '../../../editor/extensions/tableFormula';
   import type { CellFormat } from '../../../utils/cellFormat';
   import { numberRecognition, setNumberRecognition } from '../../../storage/tableOptions.svelte';
   import { t } from '../../../i18n/i18n.svelte';
@@ -416,7 +416,7 @@
             initial={grid.formula}
             initialFormat={grid.format}
             guessFormat={(formula) => (editor ? guessFormat(editor.state, formula) : null)}
-            onApply={(formula, format) => { closeMenu(); editor?.chain().focus().setCellFormula(formula, format).run(); }}
+            onApply={(formula, format) => { closeMenu(); editor?.chain().focus().setCellFormula(typedFormula(formula), format).run(); }}
             onClose={cancel}
           />
         </div>

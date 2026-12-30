@@ -9,7 +9,7 @@ import { TableMap } from '@tiptap/pm/tables';
 import { cutTables, realPos, wholeState, wholeTable } from './tableParts';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import {
-  evalFormula, parseCellNumber, formatCellNumber, refName,
+  evalFormula, parseCellNumber, readTypedFormula, shownFormula, formatCellNumber, refName,
   type CellRef, type NumberLocale,
 } from '../../utils/tableFormula';
 import { cellValue, commonCellFormat, formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
@@ -318,8 +318,11 @@ export function guessFormat(current: EditorState, formula: string): CellFormat |
   const state = wholeState(current);
   if (!isInTable(state)) return null;
   const rect = selectedRect(state);
-  return commonFormat(rect.table, { row: rect.top, col: rect.left }, formula);
+  return commonFormat(rect.table, { row: rect.top, col: rect.left }, typedFormula(formula));
 }
+
+/** What the Formula dialog's field holds, as `setCellFormula` takes it. */
+export const typedFormula = (text: string): string => readTypedFormula(text, tableNumberLocale());
 
 // The cell the cursor is in, named the way a formula refers to it (LibreOffice shows
 // this in its status bar).
@@ -337,7 +340,7 @@ export function currentCellFormula(current: EditorState): string {
   const rect = selectedRect(state);
   const node = cellGrid(rect.table).nodeAt({ row: rect.top, col: rect.left });
   const formula = node?.attrs.formula;
-  return typeof formula === 'string' && formula ? `=${formula}` : '';
+  return typeof formula === 'string' && formula ? `=${shownFormula(formula, tableNumberLocale())}` : '';
 }
 
 /** The number format the cell prints its result in, null for the general one. */

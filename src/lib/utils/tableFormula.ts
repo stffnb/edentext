@@ -204,7 +204,10 @@ class Parser {
       for (;;) {
         const a = this.toks[this.i];
         if (!a || (a.kind === 'op' && a.value === ')')) break;
-        if (a.kind === 'ref' || (a.kind === 'name' && !FUNCS[a.value])) {
+        // In brackets a cell can begin a calculation: ROUND(A1*0.19,2).
+        const next = this.toks[this.i + (a.kind === 'ref' && opAt(this.toks, this.i + 1, ':') ? 3 : 1)];
+        const calculates = braced && next?.kind === 'op' && '+-*/%'.includes(next.value);
+        if (!calculates && (a.kind === 'ref' || (a.kind === 'name' && !FUNCS[a.value]))) {
           this.i++;
           args.push(...(a.kind === 'ref' ? this.cells(a.value) : this.direction(a.value)));
         } else args.push(this.expr());
@@ -276,6 +279,20 @@ function walk(dir: Direction, ctx: FormulaCtx): CellRef[] {
   else if (dir === 'LEFT') for (let c = col - 1; c >= 0; c--) out.push({ row, col: c });
   else for (let c = col + 1; c < ctx.cols; c++) out.push({ row, col: c });
   return out;
+}
+
+// A typed formula in the stored form: where the language writes a decimal comma, `0,19` is one
+// number, `1.250,5` too, and `;` parts a list. A digit behind a letter is a cell's name (A1,2).
+export function readTypedFormula(text: string, loc: NumberLocale): string {
+  if (loc.decimal !== ',') return text;
+  return text.replace(/(?<![\w.,])(?:([1-9]\d{0,2}(?:\.\d{3})+|\d+)(,\d+)?|(,\d+))(?![\w])/g, (_, whole = '', part = '', bare = '') =>
+    (/^[1-9]\d{0,2}(\.\d{3})+$/.test(whole) ? whole.replace(/\./g, '') : whole) + (part || bare).replace(',', '.')).replace(/;/g, ',');
+}
+
+/** The reverse: the stored formula as the dialog shows it. */
+export function shownFormula(formula: string, loc: NumberLocale): string {
+  if (loc.decimal !== ',') return formula;
+  return formula.replace(/(?<![\w.])(\d*)\.(\d+)|,/g, (m, whole, part) => (m === ',' ? ';' : `${whole || '0'},${part}`));
 }
 
 // null = the formula does not parse, which both word processors print as an error.
