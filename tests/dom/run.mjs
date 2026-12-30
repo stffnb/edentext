@@ -4579,14 +4579,14 @@ try {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await checkVectorPage({ page, check });
-    // The table cases count on a new document's spacing, which the sample above replaced.
-    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
-    await page.evaluate(() => localStorage.clear());
-    await page.reload({ waitUntil: 'load' });
-    await page.waitForSelector('.tiptap');
     await checkTurnedCells({ page, check });
     await checkTurnedAcrossPages({ page, check });
-    await checkVectorSpans({ page, check });
+    // The cases count on a new document's spacing, which the samples above replaced; a reload may write that back.
+    const spans = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    await spans.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await spans.waitForSelector('.tiptap');
+    await checkVectorSpans({ page: spans, check });
+    await spans.close();
     await checkVectorIndex({ page, check });
     await checkVectorFrames({ page, check });
     await checkTextBothSides({ page, check, mod: MOD });
