@@ -5563,6 +5563,13 @@ function cellBlocksToDocx(content: TiptapNode[] = [], force: TextProps, num: Num
   return out;
 }
 
+// Accepting w:trPr's w:del takes the row with all in it, so one holding text that stays (a merged
+// cell reaching below it, text typed into it since) says it is struck in markup of ours.
+const holdsUnstruck = (node: TiptapNode, merged = Number(node.attrs?.rowspan) > 1): boolean => {
+  const has = (type: string) => !!node.marks?.some((m) => m.type === type);
+  return !has('deletion') && (((node.type === 'text' || node.type === 'image') && (merged || has('insertion'))) || !!node.content?.some((n) => holdsUnstruck(n, merged)));
+};
+
 function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, frame?: { box: TiptapNode; outerCm: number }, nested = false, former = false): Table {
   const float = frame && tableFloatOptions(frame.box);
   const rtl = isRtl(node.attrs);
@@ -5648,8 +5655,11 @@ function tableToDocx(node: TiptapNode, contentWidthCm: number, num: Numbering, f
       if (cell.attrs?.docxSdt) addProperty(out, heldMarker(cell.attrs.docxSdt));
       cells.push(out);
     }
+    const { deletion, ...marks } = revMarkRevisions(row.attrs?.revMark), kept = !!deletion && (row.content ?? []).some((cell) => holdsUnstruck(cell));
+    if (kept) addProperty(cells[0], `<edentext:rowDel ${txbxRevAttrs((row.attrs!.revMark as Record<string, Record<string, unknown>>).deletion)}/>`);
     return new TableRow({
-      ...revMarkRevisions(row.attrs?.revMark),
+      ...marks,
+      ...(kept ? {} : { deletion }),
       height: typeof rh === 'number' && rh > 0 ? { value: pxToTwip(rh), rule: row.attrs?.fixedHeight === true ? HeightRule.EXACT : HeightRule.ATLEAST } : undefined,
       ...(row.attrs?.cantSplit === true ? { cantSplit: true } : {}),
       // The flag marks a header row, whether the table asked for the repeat or only the

@@ -110,6 +110,7 @@ export const TABLE_CASES: [string, string, Act[]][] = [
   ['a row inserted', TABLE, [inCell(14), (e) => e.commands.addRowAfter()]],
   ['a column inserted', TABLE, [inCell(14), (e) => e.commands.addColumnBefore()]],
   ['a column deleted under a merged title', TITLED, [inCell(15), (e) => e.commands.deleteColumn()]],
+  ['a row deleted under a merged cell', TABLE.replace('<td>', '<td rowspan="2">').replace('<td><p>a2</p></td>', ''), [inCell(9), (e) => e.commands.deleteRow()]],
   ['a note inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertNote('footnote')]],
   ['a text box inserted', THREE, [(e) => select(e, 3), (e) => e.commands.insertTextBox()]],
   ['a field put over one just inserted', THREE, [(e) => select(e, 3), field, (e) => e.commands.setNodeSelection(3), field]],

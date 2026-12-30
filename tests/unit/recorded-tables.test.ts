@@ -258,6 +258,7 @@ describe('lines and spans of merged cells through files', () => {
     ['cells pasted over a title', TITLE, [at('abc', paste(CELLS))], 'cell'],
     ['cells pasted over a square', SQUARE, [at('ab', paste(CELLS))], 'cell'],
     ['cells pasted over a square with a new column', SQUARE, [at('g', (e) => e.commands.addColumnAfter()), at('ab', paste(CELLS))], 'cell'],
+    ['a row a merged cell starts in deleted', DOWN, [at('e', deleteRow)], 'row'],
   ])('%s', async (_name, html, steps, kind) => {
     const e = open(html), before = shape(e);
     setRecordChanges(true);
@@ -279,6 +280,18 @@ describe('lines and spans of merged cells through files', () => {
       expect(grid(e), name).toEqual(grid(before));
     }
   });
+});
+
+// Accepting w:del in w:trPr takes the row with all it holds.
+it('a DOCX marks no row deleted that holds text which stays', async () => {
+  const deleted = async (act: Act) => {
+    const e = open(DOWN);
+    setRecordChanges(true);
+    await edit(e, [act]);
+    setRecordChanges(false);
+    return strFromU8(unzipSync(await buildDocx(e.getJSON() as never, DEFAULT_MARGINS))['word/document.xml']).split(/<w:trPr>(?:(?!<\/w:trPr>).)*<w:del /).length - 1;
+  };
+  expect([await deleted(at('b', deleteRow)), await deleted(at('e', deleteRow)), await deleted(over(0, 4, deleteRow))]).toEqual([1, 0, 1]);
 });
 
 // w:tblPrChange, w:trPrChange and w:tcPrChange as Word writes them.

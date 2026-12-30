@@ -6627,8 +6627,9 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     if (h && h > 0 && trHeight?.getAttributeNS(W, 'hRule') === 'exact') row.attrs = { ...row.attrs, fixedHeight: true };
     const whole = rowFlag(tr, ri, 'cantSplit'), inherits = ['cantSplit', 'tblHeader'].filter((n) => !fc(fc(tr, 'trPr'), n) && (n === 'cantSplit' ? whole : rowFlag(tr, ri, n)));
     if (whole) row.attrs = { ...row.attrs, cantSplit: true };
-    const revMark = revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames);
-    if (revMark) row.attrs = { ...row.attrs, revMark };
+    // Our export marks a struck row holding text that stays in its first cell.
+    const revMark = { ...revMarkIn(fc(tr, 'trPr'), [['ins', 'insertion'], ['del', 'deletion']], ctx.moveNames), ...revMarkIn(fc(fcAll(tr, 'tc')[0], 'tcPr'), [['rowDel', 'deletion']], undefined, EDENTEXT_NS) };
+    if (revMark.insertion || revMark.deletion) row.attrs = { ...row.attrs, revMark };
     const raw = [...readTableRaw('row', tr), ...readTableRaw('row', fc(tr, 'trPr'))];
     if (inherits.length) raw.unshift({ n: BY_STYLE, a: { val: inherits.join(' ') } });
     if (raw.length) row.attrs = { ...row.attrs, docxRaw: raw };
