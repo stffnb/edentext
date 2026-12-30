@@ -48,6 +48,7 @@ import { isTextAnimation, TEXT_ANIMATIONS, textCombineOf, textRotationOf, type T
 import { lcidOf } from '../utils/lcid';
 import type { LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
+import { wordLayout } from '../storage/spacingModel';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
 const RTF_SHAPE: Record<string, string> = { '': '\\ul', double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' };
@@ -992,7 +993,7 @@ class RtfWriter {
 
   // The page runs right to left, as do the tables and paragraphs that say nothing else.
   rtl = false;
-  spacingModel: 'add' | 'max' = 'add';
+  wordLayout = false;
   noteSettings: NoteSettings = DEFAULT_NOTE_SETTINGS;
 
   // Right to left, a paragraph's side is absolute: from its start is `\\qr`, said last to win.
@@ -1009,7 +1010,7 @@ class RtfWriter {
     if (!extra.includes('\\intbl') || n.type.name !== 'paragraph' || n.attrs.styleName || !this.sheet) return '';
     const def = resolveStyle(this.sheet, DEFAULT_STYLE).para;
     if (!def.spaceBefore && !def.spaceAfter) return '';
-    return this.spacingModel === 'max' ? '\\sa0' : '\\sb0\\sa0';
+    return this.wordLayout ? '\\sa0' : '\\sb0\\sa0';
   }
 
   stylesheet(): string {
@@ -1397,7 +1398,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   const w = new RtfWriter(doc, sheet);
   w.numberChapters(doc);
   w.rtl = page.rtl === true;
-  w.spacingModel = page.spacingModel ?? 'add';
+  w.wordLayout = wordLayout(page.spacingModel ?? 'add', page.rulesOutside === true);
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
   w.mathPictures = page.mathPictures;
   // A block opening a section ends the one before; a columns section is a continuous

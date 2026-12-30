@@ -15,7 +15,7 @@ import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMarg
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction } from '../storage/editRestriction.svelte';
-import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
+import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
@@ -5809,7 +5809,7 @@ function linkHrefOf(marks: TiptapNode['marks'] = []): string | undefined {
 let exportSheet: StyleSheet = builtinStyleSheet();
 // Set with it: the list in a cell before that a cell's list counts on from.
 let cellListLinks = new Map<TiptapNode, TiptapNode>();
-let exportSpacingModel: SpacingModel = 'add';
+let exportWordLayout = false;
 // Whether the file says its tab stops count from the text margin, as the editor's do.
 let exportTabsFromMargin = false;
 // The page's direction, which the paragraph default-style carries with its edge.
@@ -6301,7 +6301,7 @@ function cellParaStyle(attrs: TiptapNode['attrs']): ParaStyle {
   if (attrs?.styleName) return { ...style, named: String(attrs.styleName) };
   const def = resolveStyle(exportSheet, DEFAULT_STYLE).para;
   if (!def.spaceBefore && !def.spaceAfter) return style;
-  const spaceBefore = exportSpacingModel === 'max' ? style.spaceBefore : style.spaceBefore ?? 0;
+  const spaceBefore = exportWordLayout ? style.spaceBefore : style.spaceBefore ?? 0;
   return { ...style, spaceBefore, spaceAfter: style.spaceAfter ?? 0 };
 }
 
@@ -8171,8 +8171,8 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   exportChapterStyles = chapterStylesOf(docJson, styles);
   exportListedStyles = new Map(Object.values(styles.paragraph).flatMap((s) => (s.numLevel ? [[odfStyleName(s.name), s.numLevel] as const] : [])));
   exportLefts = leftMargins(margins, hf?.sections);
-  exportSpacingModel = spacingModel;
-  exportTabsFromMargin = spacingModel === 'max' || stopsInIndent([docJson, hf], styles);
+  exportWordLayout = wordLayout(spacingModel, rulesOutside);
+  exportTabsFromMargin = exportWordLayout || stopsInIndent([docJson, hf], styles);
   const usedLists = namedListsIn([docJson, hf]);
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = [docLook];
@@ -8638,7 +8638,8 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
   const item =
     '<config:config-item-set config:name="ooo:configuration-settings">' +
     '<config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item>' +
-    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item><config:config-item config:name="TabAtLeftIndentForParagraphsInList" config:type="boolean">true</config:config-item>' : '') +
+    (model === 'max' ? '<config:config-item config:name="AddParaTableSpacing" config:type="boolean">false</config:config-item>' : '') +
+    (exportWordLayout ? '<config:config-item config:name="TabAtLeftIndentForParagraphsInList" config:type="boolean">true</config:config-item>' : '') +
     (exportTabsFromMargin ? '<config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>' : '') +
     (sectionsOnly ? '<config:config-item config:name="TabOverSpacing" config:type="boolean">true</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +

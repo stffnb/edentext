@@ -464,9 +464,9 @@ export function diffLoose(a: N, b: N, path = '$'): string | null {
 }
 
 // What DOCX has no place for (see the importers' CLAUDE.md), dropped from both sides of a
-// comparison: Word spaces paragraphs by the larger of the two values, draws its note
-// separator its own way, has no note prefix/suffix and counts every line.
-export const DOCX_LOSSY = ['spacingModel', 'notes.separator', 'notes.footnote.prefix', 'notes.footnote.suffix',
+// comparison: Word draws its note separator its own way, has no note prefix/suffix and
+// counts every line.
+export const DOCX_LOSSY = ['notes.separator', 'notes.footnote.prefix', 'notes.footnote.suffix',
   'notes.endnote.prefix', 'notes.endnote.suffix', 'lineNumbering.countEmpty'];
 
 // Odd/even pages are a document setting in Word (w:evenAndOddHeaders): once any section

@@ -2306,18 +2306,32 @@ describe('DOCX import: automatic paragraph spacing', () => {
   const auto = '<w:spacing w:before="100" w:beforeAutospacing="1" w:after="100" w:afterAutospacing="1"/>';
   const p = (t: string, num = '') => `<w:p><w:pPr>${num}${auto}</w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
   const num = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
-  const bytes = zipSync({
+  const file = (more: Record<string, Uint8Array> = {}) => zipSync({
+    ...more,
     'word/document.xml': strToU8(`<?xml version="1.0"?><w:document ${W}><w:body>${p('First')}${p('Body')}${p('One', num)}${p('Two', num)}${p('After')}</w:body></w:document>`),
     'word/numbering.xml': strToU8(`<?xml version="1.0"?><w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`),
   });
-  const blocks = walk(importDocx(bytes).content as N, 'paragraph');
-  const of = (t: string) => blocks.find((b) => walk(b, 'text')[0]?.text === t)!.attrs;
+  const blocks = walk(importDocx(file()).content as N, 'paragraph');
+  const of = (t: string, among = blocks) => among.find((b) => walk(b, 'text')[0]?.text === t)!.attrs;
 
   it('is 14pt, none above the first paragraph and none between list items', () => {
     expect(of('First').spaceBefore ?? 0).toBe(0);
     expect([of('Body').spaceBefore, of('Body').spaceAfter]).toEqual([14, 14]);
     // Dropped live between the items, so it stays right when they change places.
     for (const item of ['One', 'Two']) expect(of(item)).toMatchObject({ spaceBefore: 14, spaceAfter: 14, contextualSpacing: true });
+  });
+
+  it('is a fixed 5pt and 10pt where the file turns the HTML spacing off, and is saved as numbers', async () => {
+    const res = importDocx(file({ 'word/settings.xml': strToU8(`<?xml version="1.0"?><w:settings ${W}><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>`) }));
+    const saved = await buildDocx(res.content as any, undefined, undefined, undefined, undefined, undefined, res.styles as any, undefined, res.spacingModel);
+    expect(strFromU8(unzipSync(saved)['word/document.xml'])).not.toMatch(/Autospacing="(1|true|on)"/);
+    for (const r of [res, importDocx(saved)]) {
+      const all = walk(r.content as N, 'paragraph');
+      for (const t of ['First', 'Body', 'One', 'Two', 'After']) {
+        expect(of(t, all)).toMatchObject({ spaceBefore: 5, spaceAfter: 10 });
+        expect(of(t, all).contextualSpacing ?? null).toBeNull();
+      }
+    }
   });
 });
 

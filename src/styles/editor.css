@@ -1659,10 +1659,18 @@ html:is(.shape-drawing, .table-drawing) .editor {
   --frame-lift: var(--space-before);
 }
 /* LibreOffice adds no space above the first block of a table cell (measured; its
-   AddParaTableSpacingAtStart), Word does — so it follows the document's spacing model. */
-.paper:not([data-spacing-model='max']) .tiptap :is(td, th) > :first-child {
+   AddParaTableSpacingAtStart), Word does — so it follows the document's layout, which is
+   Word's in one that adds its spacings too (WORD_LAYOUT, storage/spacingModel.ts). */
+.paper:not(:is([data-spacing-model='max'], [data-rules-outside])) .tiptap :is(td, th) > :first-child {
   padding-top: 0;
   margin-top: 0;
+}
+.paper[data-rules-outside]:not([data-spacing-model='max']) .tiptap :is(td, th) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):first-child:not(.pm-box-space) {
+  --frame-lift: var(--space-before);
+}
+.paper[data-rules-outside]:not([data-spacing-model='max']) .tiptap :is(td, th) > .pm-box-space:first-child {
+  padding-top: var(--pad-top, 0px);
+  margin-top: var(--space-before);
 }
 
 /* The line box: the paragraph's spacing factor times its font's natural line height.
@@ -2381,14 +2389,14 @@ html:is(.shape-drawing, .table-drawing) .editor {
    text (its PDF centres a line in exactly width − margins); the collapsed border puts half
    a painted pixel inside each side that draws one. Assumes 1px lines, a thick
    one still costs, and reads the cell's own side, not the facing one. */
-.paper[data-spacing-model='max'] .tiptap :is(td, th) {
+.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th) {
   --cell-trim-l: 0.5px;
   --cell-trim-r: 0.5px;
   padding-left: calc(var(--cell-pad-l, 0.19cm) - var(--cell-trim-l));
   padding-right: calc(var(--cell-pad-r, 0.19cm) - var(--cell-trim-r));
 }
-.paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
-.paper[data-spacing-model='max'] .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
+.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
+.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
 
 /* The font's default ligatures, as print, the PDF and LibreOffice draw them: ProseMirror's
    own sheet turns them off for the caret's sake, which every engine now places inside one. */
@@ -2418,7 +2426,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
 }
 /* Only LibreOffice's style zeroes the space above too; Word's table styles set the
    spacing after alone, so a Word document keeps it (as the cell-start rule above does). */
-.paper:not([data-spacing-model='max']) .tiptap :is(td, th) > p:not([data-style]) {
+.paper:not(:is([data-spacing-model='max'], [data-rules-outside])) .tiptap :is(td, th) > p:not([data-style]) {
   --space-before: 0;
 }
 
@@ -2838,7 +2846,7 @@ tr[data-grown] {
   --em-over-down: 0em;
   --em-under-down: 0.275em;
 }
-.paper[data-spacing-model='max'] {
+.paper:is([data-spacing-model='max'], [data-rules-outside]) {
   --em-over-up: 0.27em;
   --em-over-down: 0.02em;
   --em-under-down: 0.29em;
@@ -2955,7 +2963,7 @@ tr[data-grown] {
   padding-block: 0 !important;
   overflow: hidden;
 }
-.paper[data-spacing-model='max']:not(.show-formatting-marks) .tiptap li.pm-hidden-item {
+.paper:is([data-spacing-model='max'], [data-rules-outside]):not(.show-formatting-marks) .tiptap li.pm-hidden-item {
   counter-increment: list-item 0;
 }
 .paper.show-formatting-marks .tiptap :is([data-hidden='true'], .pm-hidden) {
@@ -3089,7 +3097,7 @@ tr[data-grown] {
 }
 /* The Word layout centres a rotated run on the line rather than standing it on the baseline,
    so the line grows above and below it (probed). */
-.paper[data-spacing-model='max'] .tiptap .ea-rot { vertical-align: middle; }
+.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap .ea-rot { vertical-align: middle; }
 
 /* Scaled glyph width (textScale, textEffects.ts; runBox.ts cuts a run into one box per word):
    zoom takes the advance to the scaled width and scaleY gives the height back about the baseline
@@ -3424,7 +3432,7 @@ tr[data-grown] {
     padding-block: 0 !important;
     overflow: hidden;
   }
-  .paper[data-spacing-model='max'] .tiptap li.pm-hidden-item {
+  .paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap li.pm-hidden-item {
     counter-increment: list-item 0;
   }
   .paper .tiptap .pm-hidden-block {

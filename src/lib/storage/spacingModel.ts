@@ -5,7 +5,14 @@ import { docKey, docStore } from './docScope';
 // How the space between two blocks is measured. LibreOffice adds the upper block's
 // space-below to the lower one's space-above ('add', its native ODF behaviour) but takes
 // only the larger of the two for a Word document ('max') — probed, and per document.
+// A DOCX adds them with Word's w:doNotUseHTMLParagraphAutoSpacing.
 export type SpacingModel = 'add' | 'max';
+
+/** Whether the page follows Word's other rules (tabs past the margin, cell text, hidden items):
+ *  a DOCX or RTF does whichever model it has; one saved as ODT keeps its side rules outside. */
+export const wordLayout = (model: SpacingModel, rulesOutside: boolean): boolean => model === 'max' || rulesOutside;
+/** The same of a `.paper`. */
+export const WORD_LAYOUT = ':is([data-spacing-model="max"], [data-rules-outside])';
 
 const KEY = docKey('edentext-spacing-model');
 

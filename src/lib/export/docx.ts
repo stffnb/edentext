@@ -48,7 +48,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import type { SpacingAtPageStart, SpacingModel } from '../storage/spacingModel';
+import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { drawnNoteHang, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
@@ -150,7 +150,7 @@ let docLangTag = 'en-US';
 // The sheet of the export in flight, so the table/cell emitters can resolve a named
 // table style without threading it through every helper (mirrors odt.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
-let exportSpacingModel: SpacingModel = 'add';
+let exportWordLayout = false;
 // The chapter numbering of the export in flight and the further lists headings count in.
 let exportOutline: (OutlineNumbering | null)[] | null = null;
 // Each one's w:numId, for the text boxes, which are written into the finished package.
@@ -4986,7 +4986,7 @@ function cellSpacingOf(attrs: TiptapNode['attrs'], node: TiptapNode): ISpacingPr
   if (attrs?.styleName || node.type !== 'paragraph') return s;
   const def = resolveStyle(exportSheet, DEFAULT_STYLE).para;
   if (!def.spaceBefore && !def.spaceAfter) return s;
-  return { ...(exportSpacingModel === 'max' ? { after: 0 } : { before: 0, after: 0 }), ...s };
+  return { ...(exportWordLayout ? { after: 0 } : { before: 0, after: 0 }), ...s };
 }
 
 function spacingOf(attrs: TiptapNode['attrs']): ISpacingProperties | undefined {
@@ -6848,7 +6848,7 @@ async function writeDocx(
   docJson = stampCombineIds(bakeCase(throughAtIndent(stampBookmarkEdges(seqRefBookmarks(stampSeqNames(pageFramesIntoText(alignDisplayFormulas(fileListSpacing(clampListLevels(linkIndexRows(docJson, styles), DOCX_LIST_LEVELS), styles, jsonStyleName)), hf?.pageCount, hf?.blockPages)))))));
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);
-  exportSpacingModel = spacingModel;
+  exportWordLayout = wordLayout(spacingModel, rulesOutside);
   docFormulas = [];
   docLefts = leftMargins(margins, hf?.sections);
   nextBookmarkId = 0;
@@ -7236,6 +7236,8 @@ async function writeDocx(
     ...(balanceSpaces && !docxCompat.includes('balanceSingleByteDoubleByteWidth') ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),
+    // Word takes the larger of two spacings unless told to add them.
+    ...(spacingModel === 'add' ? ['doNotUseHTMLParagraphAutoSpacing'] : []),
   ]);
   // A section past the sets shows the last one, as a section split from it does.
   const sectioned = applySectCarriedDocx(spaced, groups.map((g, i) => ({

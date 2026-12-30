@@ -162,7 +162,10 @@ export function wordFmtChar(fmt: string | undefined): string {
 // Paragraph spacing from a w:pPr/w:spacing (only the attributes actually present, so
 // omitted ones inherit up the style chain). before/after in twips, line per w:line.
 export type ParaSpacing = { before?: number; after?: number; line?: number; lineRule?: string; beforeAuto?: boolean; afterAuto?: boolean };
-const AUTO_SPACING_TWIPS = 280;
+// Automatic spacing: HTML's, or Word's fixed one under w:doNotUseHTMLParagraphAutoSpacing
+// (ECMA-376 17.15.3.21). Set by the DocxStyles of the file being read.
+const HTML_AUTO = { before: 280, after: 280 }, FIXED_AUTO = { before: 100, after: 200 };
+let autoSpacing = HTML_AUTO;
 
 export function wVal(el: Element): string | null {
   return el.getAttributeNS(W, 'val');
@@ -489,8 +492,9 @@ export class DocxStyles {
   // Resolves a w14 effect's colour against the theme (parseRunProps).
   readonly colorOf?: (holder: Element) => string | undefined;
 
-  constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined) {
+  constructor(stylesDoc: Document | null, numberingDoc: Document | null, themeDoc: Document | null = null, colorOf?: (holder: Element) => string | undefined, readonly fixedAuto = false) {
     this.colorOf = colorOf;
+    autoSpacing = fixedAuto ? FIXED_AUTO : HTML_AUTO;
     this.parseStyles(stylesDoc ?? new DOMParser().parseFromString(`<w:styles xmlns:w="${W}"/>`, 'application/xml'));
     if (themeDoc) this.parseTheme(themeDoc);
     if (this.minorFont && this.defaultsRun.font === WORD_RUN.font) delete this.defaultsRun.font;
@@ -1291,12 +1295,12 @@ export function readSpacing(sp: Element): ParaSpacing {
   const out: ParaSpacing = {};
   const before = lines('before'); if (before != null) out.before = before;
   const after = lines('after'); if (after != null) out.after = after;
-  // Automatic spacing (HTML's) is 14pt and replaces the twips, as Word and LibreOffice read it.
+  // Automatic spacing replaces the twips.
   for (const side of ['before', 'after'] as const) {
     const auto = sp.getAttributeNS(W, side + 'Autospacing');
     if (auto == null) continue;
     out[`${side}Auto`] = !/^(0|false|off)$/.test(auto);
-    if (out[`${side}Auto`]) out[side] = AUTO_SPACING_TWIPS;
+    if (out[`${side}Auto`]) out[side] = autoSpacing[side];
   }
   const line = num('line'); if (line != null) out.line = line;
   const rule = sp.getAttributeNS(W, 'lineRule'); if (rule) out.lineRule = rule;

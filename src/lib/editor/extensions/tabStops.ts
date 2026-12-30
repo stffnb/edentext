@@ -15,6 +15,7 @@ import { DEFAULT_STYLE, headingStyleName, resolveStyle } from '../../styles/styl
 import { levelTabsCm } from '../../utils/docxLevel';
 import { drawnLabelAlign, numberingLevel, outlineLevelAt } from '../../styles/outlineNumbering';
 import { styleSheet } from '../../styles/sheet.svelte';
+import { WORD_LAYOUT } from '../../storage/spacingModel';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
 // resolves to a stop is measured and given the exact advance as an inline margin.
@@ -577,7 +578,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
   const mixed = dom.closest('[dir]')?.getAttribute('dir') === 'rtl' || !!dom.querySelector('[dir]');
   // A Word document's stops hold past the right indent and margin (LibreOffice's
   // TabOverMargin, probed); elsewhere a stop past the line end is drawn at it.
-  const overMargin = !!dom.closest('[data-spacing-model="max"]');
+  const overMargin = !!dom.closest(WORD_LAYOUT);
   const out: TabWidth[] = [];
   const breaks: number[] = [];
   const labels: LabelGap[] = [];
@@ -896,7 +897,7 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     const own = zoneStops(para, cs, start), clamped = clampStops(own, job.lineEnd);
     // As in the opened zone: a Word document's stop past the line end holds, and its default
     // stops are counted here, not by the browser (gridShift, passedStopCm).
-    const word = !!para.closest('[data-spacing-model="max"]');
+    const word = !!para.closest(WORD_LAYOUT);
     job.stops = !rtl && word ? own.map((s, i) => (s.pos > job.lineEnd + 0.03 ? s : clamped[i])) : clamped;
     job.grid = word ? (parseFloat(cs.tabSize) || 0) / PX_PER_CM : 0;
   }
@@ -975,7 +976,7 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     width -= back;
     // What the stop leaves past the line end, as the plugin above has it.
     const past = Math.max(0, stop.pos + (seg - back) / PX_PER_CM - lineEnd) * PX_PER_CM;
-    if (past && (stop.pos <= lineEnd + 0.03 && (stop.align === 'decimal' || !para.closest('[data-spacing-model="max"]') || origin.rtl))) width -= past;
+    if (past && (stop.pos <= lineEnd + 0.03 && (stop.align === 'decimal' || !para.closest(WORD_LAYOUT) || origin.rtl))) width -= past;
     else over = Math.round(past * 100) / 100;
   }
   return { tab, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), over, leader: normalizeLeader(stop.leader), rtl: origin.rtl };

@@ -164,7 +164,7 @@ it('carries a DOCX file\'s compatibility options and foreign settings through a 
   const out = strFromU8(unzipSync(bytes)['word/settings.xml']);
   const compat = /<w:compat>([\s\S]*?)<\/w:compat>/.exec(out)![1];
   expect(Array.from(compat.matchAll(/<w:(\w+)/g), (m) => m[1]).filter((n) => n !== 'compatSetting'))
-    .toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'ulTrailSpace', 'doNotExpandShiftReturn']);
+    .toEqual(['spaceForUL', 'balanceSingleByteDoubleByteWidth', 'ulTrailSpace', 'doNotExpandShiftReturn', 'doNotUseHTMLParagraphAutoSpacing']);
   expect(compat.indexOf('compatSetting')).toBeGreaterThan(compat.indexOf('doNotExpandShiftReturn'));
   expect(compat.match(/compatibilityMode/g)).toHaveLength(1);
   if (hasXmllint) expect(validateDocx(unzipSync(bytes)).join('\n\n')).toBe('');

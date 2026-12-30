@@ -10,9 +10,10 @@ import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { importDocx } from '../../src/lib/import/docx';
-import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE } from '../../src/lib/styles/styleSheet';
 import { putStyle } from '../../src/lib/styles/sheet.svelte';
 import { open } from '../trackChangesCases';
+import { hasXmllint, validateDocx } from '../schemaValidate';
 
 type N = any;
 
@@ -56,6 +57,43 @@ describe('paragraph spacing model', () => {
     const add = await buildOdt(doc as never, undefined, 'portrait');
     expect(strFromU8(unzipSync(add)['settings.xml'])).not.toContain('AddParaTableSpacing');
     expect(importOdt(add).spacingModel).toBe('add');
+  });
+
+  // Word adds the two only with this switch; the model alone decides it, not a carried one.
+  const FLAG = 'doNotUseHTMLParagraphAutoSpacing';
+  const saved = (d: N, model: 'add' | 'max', sheet?: N, compat: string[] = [], outside = true) => buildDocx(d, undefined, 'portrait', undefined, null, 'A4', sheet,
+    undefined, model, false, undefined, undefined, false, undefined, undefined, undefined, false, false, true, [], undefined, false, null, false, true, compat, null, null, outside);
+  const settings = (b: Uint8Array) => strFromU8(unzipSync(b)['word/settings.xml']);
+
+  it('round-trips the model through DOCX, and on to ODT', async () => {
+    for (const model of ['add', 'max'] as const) for (const compat of [[], ['growAutofit', FLAG, 'spaceForUL']]) {
+      const bytes = await saved(doc, model, undefined, compat);
+      expect(settings(bytes).split(FLAG)).toHaveLength(model === 'add' ? 2 : 1);
+      if (hasXmllint) expect(validateDocx(unzipSync(bytes))).toEqual([]);
+      const back = importDocx(bytes);
+      expect(back.spacingModel).toBe(model);
+      expect(back.docxCompat).not.toContain(FLAG);
+      const odt = importOdt(await buildOdt(back.content as never, undefined, 'portrait', undefined, null, 'A4', undefined, undefined, model));
+      expect(odt.spacingModel).toBe(model);
+    }
+    const files = unzipSync(await saved(doc, 'add'));
+    for (const off of ['0', 'false']) {
+      files['word/settings.xml'] = strToU8(settings(zipSync(files)).replace(new RegExp(`<w:${FLAG}[^>]*/>`), `<w:${FLAG} w:val="${off}"/>`));
+      expect(importDocx(zipSync(files)).spacingModel).toBe('max');
+    }
+  });
+
+  // A cell's paragraph shows none of the default style's spacing in a new document.
+  it('keeps the default style\'s space above out of a cell', async () => {
+    const own = builtinStyleSheet();
+    Object.assign(own.paragraph[DEFAULT_STYLE].para, { spaceBefore: 8, spaceAfter: 8 });
+    const cell: N = { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };
+    const table: N = { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }, { type: 'paragraph' }] };
+    let next: N = { content: table, styles: own };
+    for (const outside of [false, true]) {
+      next = importDocx(await saved(next.content, 'add', next.styles, [], outside));
+      expect(next.content.content[0].content[0].content[0].content[0].attrs).toMatchObject({ spaceBefore: 0 });
+    }
   });
 });
 

@@ -11,7 +11,7 @@ import { allPagesDrawn } from '../components/pageWindow.svelte';
 import { type Orientation } from '../storage/pageOrientation';
 import { cmToPx, DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import type { SpacingModel } from '../storage/spacingModel';
+import { WORD_LAYOUT, type SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_HF_DISTANCES, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
@@ -244,7 +244,7 @@ function collectRuns(root: HTMLElement): Run[] {
 // the rest of one cut at a page end in columns, nor
 // does a hidden one in a Word layout (editor.css, pm-hidden-item).
 const labelless = (li: Element) => li.hasAttribute('data-item-rest') || /^(UL|OL)$/.test(li.firstElementChild?.tagName ?? '')
-  || (li.classList.contains('pm-hidden-item') && !!li.closest('[data-spacing-model="max"]'));
+  || (li.classList.contains('pm-hidden-item') && !!li.closest(WORD_LAYOUT));
 
 // 1-based ordinal of a li within its list (start attr respected); an item without a
 // label stands in a chain at the count before it, as the counter it leaves alone does.

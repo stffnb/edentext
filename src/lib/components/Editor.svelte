@@ -682,6 +682,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void pageRtl;
     // …and how the space between two blocks is measured.
     void spacingModel;
+    void rulesOutside;
     // …and the line grid, which sets every line's height.
     void (lineGrid.on && lineGrid.pitchPt);
     // …and automatic hyphenation, whose patterns follow the document language…

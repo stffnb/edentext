@@ -31,7 +31,7 @@ const SOFFICE = (() => { try { execSync('command -v soffice', { stdio: 'ignore' 
 // What LibreOffice's DOCX reader has no place for beyond Word's own list: fold marks are
 // our construct, and heading numbering comes back as list styles on the heading styles.
 // Neither keeps a section's vertical alignment.
-const LOSSY: Record<Fmt, string[]> = { odt: ['sections.*.vAlign'], docx: [...DOCX_LOSSY, 'foldMarks', 'outline', 'spacingAtPageStart', 'sections.*.vAlign'] };
+const LOSSY: Record<Fmt, string[]> = { odt: ['sections.*.vAlign'], docx: [...DOCX_LOSSY, 'spacingModel', 'foldMarks', 'outline', 'spacingAtPageStart', 'sections.*.vAlign'] };
 
 // One soffice call per batch: a cold start costs seconds, a document milliseconds. Its
 // own profile, so a LibreOffice the user has open does not swallow the call.

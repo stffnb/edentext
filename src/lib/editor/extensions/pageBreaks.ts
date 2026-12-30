@@ -22,6 +22,7 @@ import { headerRowCount } from '../../utils/headerRows';
 import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
 import { type CellPart, cellChrome, turnedPart } from './turnedParts';
+import { WORD_LAYOUT } from '../../storage/spacingModel';
 
 export type PageBreakDebugSnapshot = {
   timestamp: string;
@@ -2775,7 +2776,7 @@ export const PageBreaks = Extension.create({
               });
               return;
             }
-            const wordRows = !inTableCell && dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
+            const wordRows = !inTableCell && !!dom.closest(WORD_LAYOUT);
             // The break before the table, or its section's start, is the whole row's, not its first cell's.
             const broken = !inTableCell && !!tableEl?.dataset.pageBreakBefore;
             const opens = broken || (!inTableCell && tableEl?.dataset.sectionBreak === 'true');

@@ -517,7 +517,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const ownUpdate = ownFile(files) && asksForOwnIndex(docDoc);
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const theme = themeColors(themeDoc);
-  const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14));
+  const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14), docSetting(files, 'doNotUseHTMLParagraphAutoSpacing'));
   styles.ownStarts = ownFile(files);
   const warnings = new Set<string>();
 
@@ -690,9 +690,9 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     orientation: docPaper.orientation,
     format: docPaper.format,
     tabIntervalCm: docTabInterval(files),
-    // Word takes the larger of the two spacings, and LibreOffice follows it for a
-    // Word document — its own ODF default adds them (probed).
-    spacingModel: 'max' as const,
+    // Word takes the larger of the two spacings, unless the file turns its HTML spacing off;
+    // LibreOffice takes the larger for every DOCX.
+    spacingModel: styles.fixedAuto ? 'add' as const : 'max' as const,
     // Word 2013's layout keeps the space above a block the document breaks to a page only at
     // a section start, an older one everywhere (probed in LibreOffice), its own flag nowhere.
     spacingAtPageStart: docSetting(files, 'suppressSpBfAfterPgBrk') ? false : ctx.compatMode >= 15 ? 'sections' : true,
@@ -2699,9 +2699,10 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
       if (hm?.topPt) attrs.spaceBefore ??= 0;
       if (hm?.bottomPt) attrs.spaceAfter ??= 0;
     }
-    if (attrs.spaceBefore === 0 && !level) delete attrs.spaceBefore;
-    if (attrs.spaceAfter === 0 && !level) delete attrs.spaceAfter;
     const def = ctx.styles.base.paragraphSpacing(null);
+    // The page gives such a paragraph the default style's space above (editor.css).
+    if (attrs.spaceBefore === 0 && !level && !def.before) delete attrs.spaceBefore;
+    if (attrs.spaceAfter === 0 && !level) delete attrs.spaceAfter;
     const defSingle = (def.line ?? 240) === 240 && (!def.lineRule || def.lineRule === 'auto');
     if (attrs.lineHeight === '1' && defSingle) delete attrs.lineHeight;
   }
@@ -3042,8 +3043,9 @@ function applyContextualSpacing(el: Element, ppr: Element | null, ctx: Ctx, styl
 
 // Automatic spacing is left out above the document's first paragraph and between two
 // numbered ones (LibreOffice, probed: list items sit line-tight, 14pt above the first). True
-// for a numbered one, which so follows the same rule.
+// for a numbered one, which so follows the same rule. The fixed spacing stands everywhere.
 function applyAutoSpacing(el: Element, ppr: Element | null, ctx: Ctx, styleId: string | null, attrs: Record<string, unknown>): boolean {
+  if (ctx.styles.fixedAuto) return false;
   const sp = fc(ppr, 'spacing'), own: ParaSpacing = sp ? readSpacing(sp) : {}, style = ctx.styles.paragraphSpacing(styleId);
   const before = own.beforeAuto ?? style.beforeAuto, after = own.afterAuto ?? style.afterAuto;
   if (!before && !after) return false;

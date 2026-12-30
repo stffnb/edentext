@@ -39,7 +39,7 @@ export const DOCX_COMPAT_ORDER = [
 ] as const;
 
 /** The editor's own: read into layout fields and written from them, never carried. */
-export const DOCX_COMPAT_MODELLED = new Set(['doNotExpandShiftReturn', 'suppressSpBfAfterPgBrk']);
+export const DOCX_COMPAT_MODELLED = new Set(['doNotExpandShiftReturn', 'suppressSpBfAfterPgBrk', 'doNotUseHTMLParagraphAutoSpacing']);
 
 /** w:settings children with a single w:val that only steer the other program: the editor
  *  neither reads nor writes them (hyphenation itself is its own setting, the zone is not).
