@@ -45,13 +45,10 @@ const open = (file: Uint8Array) => {
   return { editor, compat: orderedCompat(read.docxCompat ?? []) };
 };
 async function save({ editor, compat }: ReturnType<typeof open>): Promise<Uint8Array> {
-  const args: unknown[] = Array(buildDocx.length).fill(undefined);
-  args[0] = editor.getJSON();
-  return (buildDocx as (...a: unknown[]) => Promise<Uint8Array>)(...withCompat(args, compat));
+  const args = [editor.getJSON()] as unknown as Parameters<typeof buildDocx>;
+  args[25] = compat; // docxCompat
+  return buildDocx(...args);
 }
-const params = /\(([\s\S]*?)\)\s*(?::[^{]*)?\{/.exec(buildDocx.toString())![1];
-const at = params.split(/,\s*(?![^{[(]*[}\])])/).findIndex((n) => n.trim().startsWith('docxCompat'));
-const withCompat = (args: unknown[], compat: string[]) => { const a = [...args]; a[at] = compat; return a; };
 const part = (file: Uint8Array, path: string) => strFromU8(unzipSync(file)[path] ?? new Uint8Array());
 // Each control as its id and the text in it, in reading order.
 function controls(file: Uint8Array): string[] {
