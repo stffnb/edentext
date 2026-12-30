@@ -10,6 +10,7 @@ import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
 import { MOVING } from './trackChanges';
+import { MOVED_BLOCKS, type MovedBlocks } from './sectionMerge';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 import { markupView } from '../../storage/markup.svelte';
 import { runHidden } from './hiddenText';
@@ -214,7 +215,7 @@ function lift(doc: PMNode, tr: Transaction, dispatch: boolean, plan: { from: num
   const slice = doc.slice(plan.from, plan.to);
   tr.delete(plan.from, plan.to);
   tr.insert(plan.at, slice.content);
-  tr.setMeta(MOVING, true);
+  tr.setMeta(MOVING, true).setMeta(MOVED_BLOCKS, { from: plan.from, to: plan.to } satisfies MovedBlocks);
   return true;
 }
 

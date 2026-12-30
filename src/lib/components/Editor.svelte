@@ -12,7 +12,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { Editor, getSchema } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
-  import { SectionMerge } from '../editor/extensions/sectionMerge';
+  import { SectionMerge, type SectionPart } from '../editor/extensions/sectionMerge';
   import { extensions } from '../editor/extensions';
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
   import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
@@ -116,7 +116,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
-    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, viewMode = 'print', focusDim = false, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
+    zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsRemoved, onSectionsMoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, viewMode = 'print', focusDim = false, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
     pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, pageVAlign = 'top', lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, rulesOutside = false, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
@@ -134,6 +134,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     /** The stored document was given up at startup; the editor starts empty. */
     onDocumentLost?: () => void;
     onSectionsRemoved?: (sections: number[]) => Step[];
+    onSectionsMoved?: (parts: SectionPart[], count: number, join: boolean) => { steps: Step[]; joined: number[] };
     showFormattingMarks?: boolean; showFieldShading?: boolean; showPageLabels?: boolean; showRuler?: boolean; pageMargins?: PageMargins; orientation?: Orientation; pageFormat?: PageFormat; tabIntervalCm?: number; spacingModel?: SpacingModel; spacingAtPageStart?: SpacingAtPageStart;
     /** Two panes onto this document, scrolled on their own (Word's View ▸ Split). */
     splitView?: boolean;
@@ -1965,7 +1966,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
     editor = new Editor({
       element: hosts[0],
-      extensions: [...extensions, SectionMerge.configure({ onRemoved: (gone) => onSectionsRemoved?.(gone) ?? [] })],
+      extensions: [...extensions, SectionMerge.configure({
+        onRemoved: (gone) => onSectionsRemoved?.(gone) ?? [],
+        onMoved: (parts, count, join) => onSectionsMoved?.(parts, count, join) ?? { steps: [], joined: [] },
+      })],
       content: saved || undefined,
       // Nothing listens for TipTap's delete events, and computing them is quadratic in a
       // transaction's steps: seconds after a format change across a long document.

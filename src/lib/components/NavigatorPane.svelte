@@ -5,6 +5,7 @@
   import { selectFrameAt } from '../editor/frameSelect';
   import { tick as settle } from 'svelte';
   import { chapterMoveTo, headingNumbers, outline, type OutlineEntry } from '../editor/extensions/outline';
+  import { flushPending } from '../editor/extensions/stateHistory';
   import { comments } from '../editor/extensions/comment';
   import { styleSheet } from '../styles/sheet.svelte';
   import { selectRange } from './reviewItems';
@@ -196,6 +197,8 @@
     const me = rows.find((x) => x.key === dragKey);
     const target = drop ? dropTarget(r, drop.after) : null;
     dragKey = drop = null;
+    // A page setup just changed stays an undo step of its own.
+    flushPending();
     if (me && target !== null) editor?.chain().focus().moveChapterTo(me.pos, target).run();
   }
 
@@ -260,7 +263,7 @@
     e.preventDefault();
   }
 
-  const move = (c: OutlineEntry, dir: -1 | 1) => editor?.chain().focus().moveChapter(c.pos, dir).run();
+  const move = (c: OutlineEntry, dir: -1 | 1) => { flushPending(); editor?.chain().focus().moveChapter(c.pos, dir).run(); };
   const shift = (c: OutlineEntry, d: -1 | 1) => editor?.chain().focus().shiftChapterLevel(c.pos, d).run();
 
   function selectChapter(c: OutlineEntry) {

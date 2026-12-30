@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+// Whatever moves across a section break, every block keeps the page setup it had, and one
+// undo and one redo give back the exact document and setups.
+import { afterEach, describe, expect, it } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
+import { outline } from '../../src/lib/editor/extensions/outline';
+import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
+import { StateStep, watchState } from '../../src/lib/editor/extensions/stateHistory';
+import { isUndoRedo } from '../../src/lib/editor/undo';
+import { arrangeSections, mergeSection, type FirstSection } from '../../src/lib/components/sectionSetup';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, type HfSet } from '../../src/lib/storage/headerFooter';
+import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { sectionAtPos } from '../../src/lib/utils/sectionOpener';
+
+type N = any;
+const zone = (text: string): N => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+const first = (): FirstSection => ({
+  margins: { top: 2, bottom: 2, left: 2, right: 2 }, distances: { header: 1.25, footer: 1.25 },
+  differentFirstPage: false, differentOddEven: false, vAlign: null, frames: null, framesFirst: null, docxSect: null,
+  format: 'A4', orientation: 'portrait', numbering: { start: 1, format: '1' }, look: documentLook(),
+  zones: { header: zone('Garden'), footer: zone('Foot'), headerFirst: null, footerFirst: null, headerEven: null, footerEven: null },
+});
+const linked: HfSet = { ...EMPTY_HF_SET, headerLinked: true, footerLinked: true };
+const bed: HfSet = { ...linked, header: zone('Beds'), headerLinked: false, orientation: 'landscape', margins: { top: 1, bottom: 1, left: 1, right: 1 } };
+const back: HfSet = { ...EMPTY_HF_SET, header: zone('Garden'), footerLinked: true };
+
+const S = { sectionBreak: true, breakBefore: 'page' };
+const chapter = (title: string, attrs: N = {}): N[] => [
+  { type: 'heading', attrs: { level: 1, ...attrs }, content: [{ type: 'text', text: title }] },
+  { type: 'paragraph', content: [{ type: 'text', text: `${title} text` }] },
+];
+const garden = () => [...chapter('Soil'), ...chapter('Water'), ...chapter('Bed', S), ...chapter('Harvest', S), ...chapter('Storage')];
+
+type Store = { first: FirstSection; sections: HfSet[] };
+let editor: Editor;
+let store: Store;
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
+function open(content: N[], sections: HfSet[], head: Partial<FirstSection> = {}) {
+  store = { first: { ...first(), ...head }, sections };
+  store.sections = linkZones([{ ...EMPTY_HF_SET, ...store.first.zones }, ...sections]).slice(1);
+  const strip = (s: HfSet) => Object.fromEntries(Object.entries(s).filter(([k]) => !(HF_ZONE_KEYS as readonly string[]).includes(k)));
+  const land = (out: Store) => {
+    const was = [store.first.zones, ...store.sections], now = [out.first.zones, ...out.sections];
+    store = { first: out.first, sections: out.sections };
+    return Array.from({ length: Math.max(was.length, now.length) }, (_, i) => HF_ZONE_KEYS.map((k) => new StateStep(`hf:${i}:${k}`, was[i]?.[k] ?? null, now[i]?.[k] ?? null))).flat();
+  };
+  editor = new Editor({
+    element: document.body.appendChild(document.createElement('div')),
+    extensions: [...extensions, SectionMerge.configure({
+      onRemoved: (gone) => land(gone.slice().reverse().reduce((s: Store, k) => mergeSection(s.sections, s.first, k), store)),
+      onMoved: (parts, count, join) => {
+        const out = arrangeSections(store.sections, store.first, count, parts, join);
+        return { steps: land(out), joined: out.joined };
+      },
+    })],
+    content: { type: 'doc', content },
+  });
+  // The page setup as the app holds it: the zones apart, in steps of their own.
+  watchState('layout', () => editor, () => ({ first: store.first, sections: store.sections }), (to) => {
+    const next = to as Store;
+    store = { first: { ...next.first, zones: store.first.zones }, sections: next.sections.map((s, i) => ({ ...s, ...Object.fromEntries(HF_ZONE_KEYS.map((k) => [k, store.sections[i]?.[k] ?? null])) }) as HfSet) };
+  }, (v) => ({ first: { ...(v as Store).first, zones: null }, sections: (v as Store).sections.map(strip) }));
+  editor.on('transaction', ({ transaction }) => {
+    if (!isUndoRedo(transaction)) return;
+    for (const step of transaction.steps) {
+      if (!(step instanceof StateStep) || !step.id.startsWith('hf:')) continue;
+      const [, i, key] = step.id.split(':');
+      if (i === '0') store.first = { ...store.first, zones: { ...store.first.zones, [key]: step.to } };
+      else store.sections = store.sections.map((s, at) => (at === Number(i) - 1 ? { ...s, [key]: step.to } : s));
+    }
+  });
+}
+
+/** What the pages of a section show; the app keeps linked zones equal to their source. */
+function shown(section: number) {
+  const { first: f, sections } = store;
+  const sets = linkZones([{ ...EMPTY_HF_SET, ...f.zones }, ...sections]);
+  const s = section ? sets[Math.min(section, sections.length)] : null;
+  return plain({
+    orientation: s?.orientation ?? f.orientation, margins: s?.margins ?? f.margins, numbers: s?.pageNumberFormat ?? f.numbering.format,
+    header: sets[section ? Math.min(section, sections.length) : 0].header, footer: sets[section ? Math.min(section, sections.length) : 0].footer,
+  });
+}
+function setups(): Record<string, N> {
+  const out: Record<string, N> = {};
+  editor.state.doc.descendants((node, pos) => {
+    if (node.isTextblock) out[node.textContent] = shown(sectionAtPos(editor.state.doc, pos + 1));
+    return !node.isTextblock;
+  });
+  return out;
+}
+const order = () => outline(editor.state.doc).map((e) => e.text).join(' ');
+const sectionTotal = () => sectionAtPos(editor.state.doc, editor.state.doc.content.size) + 1;
+const at = (title: string) => outline(editor.state.doc).find((e) => e.text === title)!.pos;
+const step = (title: string, dir: -1 | 1) => editor.commands.moveChapter(at(title), dir);
+const drag = (title: string, before: string | null) => editor.commands.moveChapterTo(at(title), before ? at(before) : outline(editor.state.doc).at(-1)!.end);
+const caretIn = (text: string) => editor.state.doc.descendants((n, pos) => { if (n.isTextblock && n.textContent === text) editor.commands.setTextSelection(pos + 1); });
+
+afterEach(() => { setRecordChanges(false); editor.destroy(); document.body.innerHTML = ''; });
+
+const cols = (...content: N[]) => ({ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content });
+const MOVES: [string, () => unknown, string, number, N[]?][] = [
+  ['the landscape chapter down', () => step('Bed', 1), 'Soil Water Harvest Bed Storage', 3],
+  ['the landscape chapter up', () => step('Bed', -1), 'Soil Bed Water Harvest Storage', 3],
+  ['the chapter after it up', () => step('Harvest', -1), 'Soil Water Harvest Bed Storage', 3],
+  ['the chapter before it down', () => step('Water', 1), 'Soil Bed Water Harvest Storage', 3],
+  ['the landscape chapter to the front', () => drag('Bed', 'Soil'), 'Bed Soil Water Harvest Storage', 2],
+  ['the landscape chapter to the end', () => drag('Bed', null), 'Soil Water Harvest Storage Bed', 2],
+  ['a plain chapter past it to the end', () => drag('Soil', null), 'Water Bed Harvest Storage Soil', 3],
+  ['a plain chapter past it to the front', () => drag('Storage', 'Soil'), 'Storage Soil Water Bed Harvest', 3],
+  ['a chapter into the landscape section', () => drag('Soil', 'Plots'), 'Water Bed Soil Plots Harvest', 5,
+    [...chapter('Soil'), ...chapter('Water'), ...chapter('Bed', S), ...chapter('Plots'), ...chapter('Harvest', S)]],
+  ['the first chapter of a columns block that opens a section', () => step('Bed', 1), 'Soil Plots Bed Seeds Harvest', 3,
+    [...chapter('Soil'), cols(...chapter('Bed', S), ...chapter('Plots'), ...chapter('Seeds')), ...chapter('Harvest', S)]],
+];
+
+describe('blocks moved across section breaks', () => {
+  it.each(MOVES)('%s: each block keeps its page setup', (_name, move, result, sections, content) => {
+    open(content ?? garden(), [bed, back]);
+    const was = { doc: editor.getJSON(), store: plain(store), setups: setups() };
+    expect(move()).toBe(true);
+    expect(order()).toBe(result);
+    expect(setups()).toEqual(was.setups);
+    expect(sectionTotal()).toBe(sections);
+    expect(store.sections).toHaveLength(sections - 1);
+    const now = { doc: editor.getJSON(), store: plain(store) };
+    editor.commands.undo();
+    expect({ doc: editor.getJSON(), store: plain(store) }).toEqual({ doc: was.doc, store: was.store });
+    editor.commands.redo();
+    expect({ doc: editor.getJSON(), store: plain(store) }).toEqual(now);
+  });
+
+  it.each(['Soil', 'Bed', 'Storage'])('%s moved there and back leaves the sections as they were', (title) => {
+    open(garden(), [bed, back]);
+    const was = setups(), doc = editor.getJSON();
+    const before = title === 'Soil' ? 'Water' : title === 'Bed' ? 'Harvest' : null;
+    drag(title, title === 'Storage' ? 'Bed' : 'Storage');
+    drag(title, before);
+    expect(order()).toBe('Soil Water Bed Harvest Storage');
+    expect(setups()).toEqual(was);
+    expect(editor.getJSON()).toEqual(doc);
+  });
+
+  it('a part cut off counts on, the section that stays keeps its start and first page', () => {
+    open(garden(), [bed, { ...back, pageNumberStart: 1, differentFirstPage: true }], { numbering: { start: 1, format: 'i' } });
+    drag('Harvest', 'Soil');
+    expect(store.first).toMatchObject({ differentFirstPage: false, orientation: 'portrait' });
+    expect(store.sections.at(-1)).toMatchObject({ pageNumberStart: 1, differentFirstPage: true });
+  });
+
+  it('a paragraph joins the section it is moved into, the others keep theirs', () => {
+    for (const [text, dir, joins] of [['Bed', -1, 'Water text'], ['Water text', 1, 'Bed'], ['Harvest', -1, 'Bed text']] as const) {
+      open(garden(), [bed, back]);
+      const was = setups();
+      caretIn(text);
+      expect(editor.commands.moveBlock(dir)).toBe(true);
+      expect(setups()).toEqual({ ...was, [text]: was[joins] });
+      expect(sectionTotal()).toBe(3);
+      if (joins !== 'Bed text') editor.destroy();
+    }
+  });
+
+  it.each([true, false])('a recorded move shows the right pages, settled too (accept %s)', async (accept) => {
+    open(garden(), [bed, back]);
+    const was = setups(), doc = editor.getJSON();
+    setRecordChanges(true);
+    step('Bed', 1);
+    await Promise.resolve();
+    expect(setups()).toEqual(was);
+    expect(order()).toBe('Soil Water Bed Harvest Bed Storage');
+    setRecordChanges(false);
+    if (accept) editor.commands.acceptRevisions(true); else editor.commands.rejectRevisions(true);
+    expect(setups()).toEqual(was);
+    expect(order()).toBe(accept ? 'Soil Water Harvest Bed Storage' : 'Soil Water Bed Harvest Storage');
+    if (!accept) expect(editor.getJSON()).toEqual(doc);
+  });
+
+  it.each(['Soil', 'Bed', 'Storage'])('%s deleted leaves every other chapter its page setup', (title) => {
+    const content = [...chapter('Soil'), ...chapter('Bed', S), ...chapter('Storage', S)];
+    open(content, [bed, back]);
+    const was = setups(), store0 = plain(store), doc = editor.getJSON();
+    editor.commands.deleteChapter(at(title));
+    for (const [text, setup] of Object.entries(setups())) expect(setup, text).toEqual(was[text]);
+    editor.commands.undo();
+    expect([editor.getJSON(), plain(store)]).toEqual([doc, store0]);
+  });
+});

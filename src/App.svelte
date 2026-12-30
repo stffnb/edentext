@@ -76,7 +76,8 @@
   import RestrictEditingDialog from './lib/components/RestrictEditingDialog.svelte';
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
-  import { applySetup, applySetupSpan, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
+  import type { SectionPart } from './lib/editor/extensions/sectionMerge';
+  import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
@@ -653,26 +654,37 @@
     layout.differentOddEven = out.doc.differentOddEven;
   };
 
+  const firstSection = (): FirstSection => ({
+    ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, look: documentLook(),
+    zones: { header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc, headerEven: headerEvenDoc, footerEven: footerEvenDoc },
+  });
+
   // Section breaks deleted in the text: each merged section takes the page setup of the
   // one that followed the break (sectionSetup.ts `mergeSection`), last break first.
-  // Returns the zones it changed as steps for the edit's own undo step; the page setup
-  // rides it through the layout watch.
   function mergeSections(removed: number[]): StateStep[] {
-    const zones = (): FirstSection['zones'] => ({
-      header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc,
-      headerEven: headerEvenDoc, footerEven: footerEvenDoc,
-    });
-    const was: FirstSection = { ...docSetup, ...firstSectionOwn(), format: layout.pageFormat, orientation: layout.pageOrientation, numbering: layout.pageNumbering, zones: zones(), look: documentLook() };
+    const was = firstSection();
     let out = { sections: extraHfSections, first: was };
     for (const k of removed.slice().sort((a, b) => b - a)) out = mergeSection(out.sections, out.first, k);
-    if (out.sections === extraHfSections) return [];
+    return out.sections === extraHfSections ? [] : landSections(was, out);
+  }
+
+  // Blocks moved across section breaks, or whole sections deleted: the page setups follow.
+  function moveSections(parts: SectionPart[], count: number, join: boolean): { steps: StateStep[]; joined: number[] } {
+    const was = firstSection();
+    const out = arrangeSections(extraHfSections, was, count, parts, join);
+    return { steps: landSections(was, out), joined: out.joined };
+  }
+
+  // Sets every section's page setup. Returns the zones it changed as steps for the edit's
+  // own undo step; the page setup rides it through the layout watch.
+  function landSections(was: FirstSection, out: { sections: HfSet[]; first: FirstSection }): StateStep[] {
     // The zone editor commits what it holds as it closes, which must not land mid-dispatch.
     queueMicrotask(() => { hfActive = null; });
     const before = [was.zones, ...extraHfSections], after = [out.first.zones, ...out.sections];
     const steps: StateStep[] = [];
-    for (let i = 0; i < before.length; i++) {
+    for (let i = 0; i < Math.max(before.length, after.length); i++) {
       for (const key of HF_ZONE_KEYS) {
-        const from = before[i][key] ?? null, to = after[i]?.[key] ?? null;
+        const from = before[i]?.[key] ?? null, to = after[i]?.[key] ?? null;
         if (JSON.stringify(from) !== JSON.stringify(to)) steps.push(new StateStep(`hf:${i}:${key}`, from, to));
       }
     }
@@ -4215,6 +4227,7 @@
     {zoomFit}
     onFitZoom={(z) => setZoom(z, true)}
     onSectionsRemoved={mergeSections}
+    onSectionsMoved={moveSections}
     {showFormattingMarks}
     {showFieldShading}
     {showPageLabels}

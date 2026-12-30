@@ -5,7 +5,8 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
-import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import type { SectionPart } from '../editor/extensions/sectionMerge';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
 import { splitSect, withSectType } from '../storage/docxSection';
@@ -45,9 +46,15 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
     };
     return { sections: [...sections.slice(0, k - 2), merged, ...sections.slice(k)], first };
   }
+  const next = asFirst(s, first);
+  return { sections: sections.slice(1).map((set) => underFirst(set, first, next)), first: next };
+}
+
+// Section `s` as the document's own first one.
+function asFirst(s: HfSet, first: FirstSection): FirstSection {
   const zones = Object.fromEntries(HF_ZONE_KEYS.map((z) =>
     [z, (z.startsWith('header') ? s.headerLinked : s.footerLinked) ? first.zones[z] : s[z]])) as Record<HfZoneKey, HfDoc>;
-  const next: FirstSection = {
+  return {
     margins: s.margins ?? first.margins, distances: s.distances ?? first.distances,
     differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
     vAlign: s.vAlign ?? null, frames: s.frames ?? null, framesFirst: s.framesFirst ?? null,
@@ -57,15 +64,58 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
     numbering: { start: s.pageNumberStart ?? first.numbering.start, format: s.pageNumberFormat ?? first.numbering.format },
     look: lookOf(s, first.look),
   };
-  // A later section that took the document's value keeps it as its own.
+}
+
+// A later section that took the document's value keeps it as its own.
+function underFirst(set: HfSet, first: FirstSection, next: FirstSection): HfSet {
   const keys = (['margins', 'distances', 'format', 'orientation'] as const).filter((key) => !same(next[key], first[key]));
-  const rest = sections.slice(1).map((set) => {
-    const r = keepLook(set, first.look, next.look);
-    const pin = Object.fromEntries(keys.filter((key) => r[key] == null).map((key) => [key, first[key]]));
-    const format = r.pageNumberFormat == null && next.numbering.format !== first.numbering.format ? { pageNumberFormat: first.numbering.format } : null;
-    return keys.length || format ? { ...r, ...pin, ...format } : r;
+  const r = keepLook(set, first.look, next.look);
+  const pin = Object.fromEntries(keys.filter((key) => r[key] == null).map((key) => [key, first[key]]));
+  const format = r.pageNumberFormat == null && next.numbering.format !== first.numbering.format ? { pageNumberFormat: first.numbering.format } : null;
+  return keys.length || format ? { ...r, ...pin, ...format } : r;
+}
+
+// A part cut off a section counts on: no restart, side or first page of its own.
+const cutOff = (s: HfSet): HfSet => ({
+  ...s, differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null,
+  startsOn: null, pageNumberStart: null, docxSect: splitSect(s.docxSect),
+});
+
+// All a section's pages show, comparable between two sections.
+const shownKey = (s: HfSet, first: FirstSection): string => JSON.stringify([
+  asFirst({ ...s, headerLinked: false, footerLinked: false }, { ...first, docxSect: null }),
+  s.marginsFirst ?? null, s.distancesFirst ?? null, s.startsOn ?? null, s.pageNumberStart ?? null, s.docxSect ?? null,
+], (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
+
+/** The page setups in the order of `parts` (of `count` sections before), each section showing
+ *  what it showed. With `join`, a part put beside one it only continues becomes one with it:
+ *  `joined` lists those parts. */
+export function arrangeSections(sections: HfSet[], first: FirstSection, count: number, parts: SectionPart[], join: boolean): { sections: HfSet[]; first: FirstSection; joined: number[] } {
+  const own: HfSet = {
+    ...EMPTY_HF_SET, ...first.zones, differentFirstPage: first.differentFirstPage, differentOddEven: first.differentOddEven,
+    vAlign: first.vAlign, frames: first.frames, framesFirst: first.framesFirst, docxSect: withSectType(first.docxSect),
+  };
+  const all = linkZones([own, ...everySection(sections, count, first)]);
+  const joined: number[] = [];
+  const kept: { from: number; set: HfSet }[] = [];
+  parts.forEach(({ section, copy, beside }, i) => {
+    const set = copy ? cutOff(all[section]) : all[section], prev = kept[kept.length - 1];
+    if (join && prev && !beside && shownKey(cutOff(prev.set), first) === shownKey(set, first)) joined.push(i);
+    else kept.push({ from: section, set });
   });
-  return { sections: rest, first: next };
+  // Two neighbours are linked where the same section's zone reached both before.
+  const linked = (zone: 'header' | 'footer', i: number) => zoneSource(all, kept[i].from, zone) === zoneSource(all, kept[i - 1].from, zone);
+  const rest = kept.slice(1).map(({ set }, i): HfSet => ({ ...set, headerLinked: linked('header', i + 1), footerLinked: linked('footer', i + 1) }));
+  if (kept[0].from === 0) return { sections: rest, first, joined };
+  const next = asFirst({ ...kept[0].set, headerLinked: false, footerLinked: false }, first);
+  // What the new first section has as well is the document's again.
+  const free = (s: HfSet): HfSet => ({
+    ...s, ...Object.fromEntries((['margins', 'distances', 'format', 'orientation'] as const).filter((k) => same(s[k], next[k])).map((k) => [k, null])),
+    ...(s.pageNumberFormat === next.numbering.format ? { pageNumberFormat: null } : {}),
+  });
+  const restart = kept[0].set.pageNumberStart != null && first.numbering.start !== 1 ? first.numbering.start : null;
+  return { first: next, joined, sections: rest.map((set, i) =>
+    free(underFirst(kept[i + 1].from === 0 && !parts.find((p) => p.section === 0)?.copy && restart ? { ...set, pageNumberStart: restart } : set, first, next))) };
 }
 
 /** A section's own setting, or null where it takes the document's. */

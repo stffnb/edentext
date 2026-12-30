@@ -5,6 +5,7 @@ import { Fragment, type Node as PMNode, type NodeRange, type ResolvedPos } from 
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { MOVING } from './trackChanges';
+import { MOVED_BLOCKS, type MovedBlocks } from './sectionMerge';
 import { closeGroup } from '../undo';
 import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
@@ -70,7 +71,8 @@ export function moveBlocks(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tran
   tr.setSelection(block ? NodeSelection.create(tr.doc, sel.from + shift) : TextSelection.create(tr.doc, sel.anchor + shift, sel.head + shift));
   // Each press its own undo step, however quickly they follow.
   closeGroup(tr);
-  dispatch(tr.setMeta(MOVING, true).scrollIntoView());
+  const lifted: MovedBlocks = { from: start, to: end, into: dir < 0 ? start - neighbour.nodeSize : end };
+  dispatch(tr.setMeta(MOVING, true).setMeta(MOVED_BLOCKS, lifted).scrollIntoView());
   return true;
 }
 

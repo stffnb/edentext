@@ -55,6 +55,14 @@ export function sectionOpenerIn(node: PMNode, pos: number): { pos: number; node:
   return null;
 }
 
+/** The block a section opening with top-level block `node` at `pos` has its marker on:
+ *  itself or the first one in its columns or list; null where that can carry none. */
+export function sectionSpot(node: PMNode, pos: number): { pos: number; node: PMNode } | null {
+  let n: PMNode | null = node, at = pos;
+  for (; n && WRAPPERS.has(n.type.name); at += 1) n = n.firstChild;
+  return n && 'sectionBreak' in n.attrs ? { pos: at, node: n } : null;
+}
+
 /** Whether a top-level block opens a section. */
 export const opensSection = (node: PMNode): boolean => sectionOpenerIn(node, 0) !== null;
 

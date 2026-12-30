@@ -135,7 +135,7 @@ decoration (`display: none`). The folds are heading positions in plugin state, m
 every edit and dropped where no heading is left; they are not kept across reloads. The
 decorations are built in `apply`, once per document change or toggle.
 
-**Moving a chapter** (navigator, `moveChapter`/`moveChapterTo`) takes whole blocks of one
+**Moving a chapter** (navigator, `moveChapter`/`moveChapterTo`; its page setup goes along, `components.md`) takes whole blocks of one
 container: the body, or one columns block. A chapter starting a columns section's first block
 stands for the whole section (and every chapter in it); one inside a section moves among its
 siblings there. A chapter whose start or end would split a section does not move; delete

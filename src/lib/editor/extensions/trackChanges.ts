@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { MOVED_BLOCKS } from './sectionMerge';
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { isUndoRedo } from '../undo';
@@ -1130,6 +1131,8 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           const safe = keepsEdit(tr, marked, state) ? marked : strikeSelection(tr, state, author);
           if (!safe) { console.error('Recording would lose this edit: it passes unrecorded.'); return true; }
           guardTails(safe, [safe], revisionAttrs(author));
+          const moved = tr.getMeta(MOVED_BLOCKS);
+          if (moved) safe.setMeta(MOVED_BLOCKS, moved);
           queueMicrotask(() => this.editor.view.dispatch(safe.setMeta(RECORDING, true)));
           return false;
         },
