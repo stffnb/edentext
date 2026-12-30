@@ -2237,10 +2237,11 @@ export const PageBreaks = Extension.create({
           // An as-character image is a line box of its own: without it a paragraph of
           // images has no lines at all and can only paginate whole.
           // So is an in-line text box or formula, whose own text lines are no lines of the
-          // block: counted, they made phantom lines a split could pick but never land on.
+          // block: counted, they made phantom lines a split could pick but never land on. A frame
+          // out of the line is on none: over the text it would swallow the lines it covers.
           const atomRects = new Set<DOMRect>();
           for (const img of Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node, .formula'))) {
-            if (img.style.float || (!img.classList.contains('image-node') && (img.style.position || img.dataset.wrap))) continue;
+            if (img.style.float || img.style.position || img.dataset.wrap) continue;
             const rect = img.getBoundingClientRect();
             if (rect.width > 0 && rect.height > 0) {
               allRects.push(rect);
