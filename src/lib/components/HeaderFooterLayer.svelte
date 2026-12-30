@@ -707,7 +707,7 @@
     await tick();
     const flag = zone === 'header' ? 'headerLinked' : 'footerLinked';
     const filled = linkZones([sets[0], ...withSection(extraHfSections, own)]).slice(1);
-    extraHfSections = linkZones([sets[0], ...withSectionProps(filled, own, { [flag]: !linked })]).slice(1);
+    extraHfSections = linkZones([sets[0], ...withSectionProps(filled, own, { [flag]: !linked }, own + 1)]).slice(1);
     await tick();
     startEdit(zone, page);
   }

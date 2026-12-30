@@ -89,10 +89,11 @@ export function withSection(sections: HfSet[], section: number): HfSet[] {
   return out;
 }
 
-/** Sets a section's own page setup; its zones and every other section's stay as shown. */
-export function withSectionProps(sections: HfSet[], section: number, props: Partial<HfSet>): HfSet[] {
+/** Sets one section's own page setup, of `count`; its zones and every other section's stay
+ *  as shown: a later one without a set showed the last there is, so it gets its own first. */
+export function withSectionProps(sections: HfSet[], section: number, props: Partial<HfSet>, count: number): HfSet[] {
   if (section < 1) return sections;
-  const out = withSection(sections, section).slice();
+  const out = withSection(sections, Math.max(section, count - 1)).slice();
   out[section - 1] = { ...out[section - 1], ...props };
   return out;
 }
@@ -228,7 +229,7 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
   const startsOn: PageSide | null = start === 'odd' || start === 'even' ? start : null;
   const was = sectionValue(sections, index, 'docxSect'), docxSect = withSectType(was);
   return startsOn || sectionValue(sections, index, 'startsOn') || docxSect !== was
-    ? withSectionProps(sections, index, { startsOn, ...(was ? { docxSect } : {}) }) : sections;
+    ? withSectionProps(sections, index, { startsOn, ...(was ? { docxSect } : {}) }, sectionCount(editor.state.doc)) : sections;
 }
 
 /** The top-level block at the cursor that can open a new section: never the first. In a
@@ -280,7 +281,7 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
     out = out.slice();
     out.splice(index - 1, 0, linkedAfter(out[index - 2]));
   }
-  return start === 'odd' || start === 'even' ? withSectionProps(out, index, { startsOn: start }) : out;
+  return start === 'odd' || start === 'even' ? withSectionProps(out, index, { startsOn: start }, sectionCount(editor.state.doc)) : out;
 }
 
 // Named after the value they set, so no preset hides what it does.

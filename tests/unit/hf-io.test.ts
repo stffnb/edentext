@@ -158,12 +158,12 @@ describe('per-section header/footer', () => {
   });
   // A page setting on a section that has no set yet links it, so its zones stay as shown.
   it('keeps the zones a section shows when it first gets a page setup of its own', () => {
-    const extra = withSectionProps([], 2, { orientation: 'landscape' });
+    const extra = withSectionProps([], 2, { orientation: 'landscape' }, 3);
     const all = linkZones([sections[0], ...extra]);
     expect(all.map((s) => zoneText(s.header))).toEqual(['First header', 'First header', 'First header']);
     expect(all[2].orientation).toBe('landscape');
     // Unlinked, a section keeps the copy and an edit there stays its own.
-    const own = linkZones([sections[0], ...withSectionProps(all.slice(1), 2, { headerLinked: false, header: zone(p(t('Own'))) })]);
+    const own = linkZones([sections[0], ...withSectionProps(all.slice(1), 2, { headerLinked: false, header: zone(p(t('Own'))) }, 3)]);
     expect(own.map((s) => zoneText(s.header))).toEqual(['First header', 'First header', 'Own']);
   });
   it('carries a section-only edge distance through both formats', async () => {

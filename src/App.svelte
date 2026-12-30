@@ -728,14 +728,14 @@
       if (section != null) {
         const count = editor ? sectionCount(editor.state.doc) : 1;
         if (section > count) throw new Error(`the document has ${count} section${count > 1 ? 's' : ''}`);
-        if (startsOn !== undefined && section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { startsOn });
+        if (startsOn !== undefined && section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { startsOn }, count);
         if (margins) {
           const out = applySetup(extraHfSections, docSetup, section - 1, count, 'section', { margins });
           extraHfSections = out.sections;
           layout.pageMargins = out.doc.margins;
         }
         if (format || orientation) {
-          if (section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { ...(format ? { format } : {}), ...(orientation ? { orientation } : {}) });
+          if (section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { ...(format ? { format } : {}), ...(orientation ? { orientation } : {}) }, count);
           else {
             // The first section's paper is the document's: the others keep what they show.
             extraHfSections = withSection(extraHfSections, count - 1).map((s) => ({ ...s, format: s.format ?? layout.pageFormat, orientation: s.orientation ?? layout.pageOrientation }));

@@ -601,7 +601,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const s = i > 0 ? extraHfSections[i - 1] : null;
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
     if (rulerPage === first && s?.marginsFirst) {
-      extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } });
+      extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } }, sectionCount(editor!.state.doc));
       return;
     }
     // The cursor's section, or the sections the selection spans; never the whole document.

@@ -89,7 +89,7 @@
   // The cursor's section's vertical alignment: section 1's is the layout's own.
   let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, currentSection) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
-    if (currentSection > 0) extraHfSections = withSectionProps(extraHfSections, currentSection, { vAlign: v === 'top' ? null : v });
+    if (currentSection > 0) extraHfSections = withSectionProps(extraHfSections, currentSection, { vAlign: v === 'top' ? null : v }, pageSetup.count);
     else {
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
       layout.pageVAlign = v;
@@ -108,7 +108,7 @@
 
   function setSectionProp(props: Partial<HfSet>): void {
     if (currentSection > 0) {
-      extraHfSections = withSectionProps(extraHfSections, currentSection, props);
+      extraHfSections = withSectionProps(extraHfSections, currentSection, props, pageSetup.count);
       return;
     }
     const was = { format: pageFormat, orientation: pageOrientation, pageNumberFormat: pageNumbering.format };

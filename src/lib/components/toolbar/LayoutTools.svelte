@@ -85,7 +85,7 @@
   let sectionOrientation = $derived(section > 0 ? sectionValue(extraHfSections, section, 'orientation') : pageOrientation);
   let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, section) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
-    if (section > 0) extraHfSections = withSectionProps(extraHfSections, section, { vAlign: v === 'top' ? null : v });
+    if (section > 0) extraHfSections = withSectionProps(extraHfSections, section, { vAlign: v === 'top' ? null : v }, pageSetup.count);
     else {
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
       layout.pageVAlign = v;
@@ -113,7 +113,7 @@
 
   function setSectionProp(props: Partial<HfSet>): void {
     if (section > 0) {
-      extraHfSections = withSectionProps(extraHfSections, section, props);
+      extraHfSections = withSectionProps(extraHfSections, section, props, pageSetup.count);
       return;
     }
     const was = { format: pageFormat, orientation: pageOrientation, pageNumberFormat: pageNumbering.format };

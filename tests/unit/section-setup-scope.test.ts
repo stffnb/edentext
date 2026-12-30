@@ -8,7 +8,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
-import { applySetup, applySetupSpan, pinForFirst, setupOf, type DocSetup } from '../../src/lib/components/sectionSetup';
+import { applySetup, applySetupSpan, pinForFirst, setupOf, shownSet, withSectionProps, type DocSetup } from '../../src/lib/components/sectionSetup';
 
 type N = any;
 
@@ -38,6 +38,17 @@ describe('page setup scope', () => {
     const last = applySetup(first.sections, first.doc, 2, 3, 'section', { distances: { header: 0.5 }, differentFirstPage: true });
     expect(shown(last.sections, last.doc, 3).map((s) => s.distances.header)).toEqual([1.25, 1.25, 0.5]);
     expect(shown(last.sections, last.doc, 3).map((s) => s.differentFirstPage)).toEqual([true, false, true]);
+  });
+
+  it('gives one section paper, numbering or alignment of its own and no other', () => {
+    // Fewer sets than sections: the later sections show the last set there is.
+    for (const sets of [[], [{ ...EMPTY_HF_SET, vAlign: 'bottom' as const }]]) for (const section of [1, 2, 3]) {
+      const props = { orientation: 'landscape' as const, pageNumberStart: 1, vAlign: 'center' as const, startsOn: 'odd' as const };
+      const look = (all: HfSet[]) => [1, 2, 3].map((i) => { const s = shownSet(all, i); return [s?.orientation ?? null, s?.pageNumberStart ?? null, s?.vAlign ?? null, s?.startsOn ?? null]; });
+      const want = look(sets);
+      want[section - 1] = Object.values(props);
+      expect(look(withSectionProps(sets, section, props, 4))).toEqual(want);
+    }
   });
 
   it('changes every section, each keeping the edges the change does not name', () => {
