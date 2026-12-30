@@ -102,6 +102,9 @@ function sectionBlocks(el: Element): HTMLElement[] {
 
 // Room a column spacer leaves below itself: less than any line, more than the plan's error.
 const SPACER_GAP_PX = 3;
+// Painted places are 32-bit floats: the same lines add up a few 1e-4 px apart by how far the
+// page is scrolled. Less than an engine's layout unit (1/64 px), so no whole px turns on it.
+const MEASURE_NOISE_PX = 0.01;
 
 // What fills the rest of a column so the next line opens the next one: a block, inside a
 // paragraph too, since Firefox ignores a forced break there (probed). Between two table
@@ -1040,7 +1043,7 @@ export const ColumnsFlow = Extension.create({
             // end it moves the next block on by itself.
             const below = unit === 0 ? blocks[block - 1].below : 0;
             const clear = plan.lows[c] > plan.heights[c] + below;
-            const rest = Math.floor(height - (clear ? plan.lows[c] : plan.heights[c] + below) - SPACER_GAP_PX);
+            const rest = Math.floor(height - (clear ? plan.lows[c] : plan.heights[c] + below) - SPACER_GAP_PX + MEASURE_NOISE_PX);
             if (rest > 0 || !below || clear) spacers.push({ pos: at, height: Math.max(0, rest), clear });
           }
           return { height, spacers };
@@ -1068,7 +1071,7 @@ export const ColumnsFlow = Extension.create({
             const cut = plan.cuts[c];
             return Math.min(available, h + (cut?.unit ? 0 : blocks[(cut?.block ?? blocks.length) - 1].below));
           }) : [];
-          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.lows, ...plan.heights, ...ends)) + 1 : available) : null;
+          const drawn = blocks && plan ? drawPlan(frag, blocks, plan, balanced ? Math.ceil(Math.max(...plan.lows, ...plan.heights, ...ends) - MEASURE_NOISE_PX) + 1 : available) : null;
           // Kept relative to the fragment, so an edit above it reuses the plan.
           planned.set(node, { sig, drawn: shift(drawn, -pos) });
           return drawn;

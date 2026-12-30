@@ -616,7 +616,12 @@ export async function checkColumnNotes({ page: tab, check }) {
   for (const [name, content] of Object.entries(NOTED)) {
     // A table row goes on to the next page whole.
     const slack = /cells/.test(name) ? 7 : 3.5;
-    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), content);
+    // Opened at its top, as a file is; the undo scrolls to the caret, and no place may turn on that.
+    await tab.evaluate((content) => {
+      const root = document.querySelector('.tiptap');
+      root.closest('.editor').scrollTop = 0;
+      root.editor.commands.setContent({ type: 'doc', content });
+    }, content);
     await settle(tab, true, 60_000, 2200);
     const opened = await tab.evaluate(notedPages, slack);
     check(opened.wrong.length === 0, `columns: ${name}: text above the notes, each with its mark, pages filled (${opened.sheets} pages, ${opened.wrong.slice(0, 3).join('; ') || 'none wrong'})`);
