@@ -1676,15 +1676,14 @@ function replaceBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
   return bracketBookmarks(node, refs);
 }
 
-// The atoms that can open or close a range in ODF: fields that are still atoms when the
-// range is bracketed, or have become runs that keep their marks.
-const BOOKMARK_EDGE_ATOMS: ReadonlySet<string> = new Set(['sequenceField', 'bibliographyEntry', 'dateTimeField', 'placeholderField']);
-
 // ODF's start and end are points, so each range is bracketed on its own: before the run
 // that opens it and after the last run it covers, which may lie paragraphs further on.
 function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode {
   if (!node.content?.length) return node;
   const content = node.content.flatMap((child): TiptapNode | TiptapNode[] => {
+    const edges = child.type === 'text' || !child.content ? bookmarkEdgesOf(child) : [];
+    const starts = edges.filter((e) => e.first).map((e) => `${BMS}${e.name}${BMS}`).join('');
+    const ends = edges.filter((e) => e.last).map((e) => `${BME}${e.name}${BME}`).join('');
     if (child.type === 'crossRef') {
       const a = child.attrs ?? {};
       refs.push({
@@ -1693,12 +1692,9 @@ function bracketBookmarks(node: TiptapNode, refs: CrossRefExport[]): TiptapNode 
         kind: isCrossRefKind(a.kind) ? a.kind : 'bookmark',
         locked: a.locked === true,
       });
-      return { type: 'text', text: `${XRF}${refs.length - 1}${XRF}${String(a.text ?? '')}${XRF}`, marks: child.marks };
+      return { type: 'text', text: `${starts}${XRF}${refs.length - 1}${XRF}${String(a.text ?? '')}${XRF}${ends}`, marks: child.marks };
     }
-    const edges = child.type === 'text' || BOOKMARK_EDGE_ATOMS.has(child.type) ? bookmarkEdgesOf(child) : [];
     if (!edges.length) return child.type === 'text' ? child : bracketBookmarks(child, refs);
-    const starts = edges.filter((e) => e.first).map((e) => `${BMS}${e.name}${BMS}`).join('');
-    const ends = edges.filter((e) => e.last).map((e) => `${BME}${e.name}${BME}`).join('');
     if (child.type === 'text') return { ...child, text: `${starts}${child.text ?? ''}${ends}` };
     // A field still an atom here takes its edges as runs of their own beside it.
     const run = (text: string): TiptapNode[] => (text ? [{ type: 'text', text }] : []);
@@ -8209,7 +8205,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const linkedJson = replaceLinkedSections(linkIndexRows(docJson, styles), linkHrefs);
   const flowedJson = replaceFlowSections(linkedJson, flows);
   const withZones: TiptapNode = stampAtomLeads(stampMarkRuns(splitNestedLists(statedChains(fileListSpacing(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS), styles, odfStyleOf)))));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones), BOOKMARK_EDGE_ATOMS)), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones))), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = markOdfLinks(mergeListItemBlocks(unmerged));
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1

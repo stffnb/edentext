@@ -135,3 +135,28 @@ describe('bookmarks and cross-references round trip', () => {
     expect(bookmarks(back).map((b) => [b.name, b.text])).toEqual([['Cap', 'Figure 1']]);
   });
 });
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+const EDGE_ATOMS: N[] = [
+  { type: 'placeholderField', attrs: { text: 'Name' } }, { type: 'docInfoField', attrs: { kind: 'title', text: 'T' } },
+  { type: 'variableField', attrs: { name: 'v', text: 'V' } }, { type: 'mergeField', attrs: { name: 'City' } },
+  { type: 'contentControl', attrs: { kind: 'checkbox' } }, { type: 'contentControl', attrs: { kind: 'text', text: 'abc' } },
+  { type: 'sequenceField', attrs: { category: 'figure', number: 1 } }, { type: 'bibliographyEntry', attrs: { identifier: 'M1', text: '[M1]' } },
+  { type: 'crossRef', attrs: { name: 'other', text: 'see' } }, { type: 'formula', attrs: { latex: 'a+b' } },
+  { type: 'image', attrs: { src: PNG, width: 20, height: 20 } }, { type: 'pageNumber' },
+];
+
+describe.each([
+  ['ODT', async (d: N) => importOdt(await buildOdt(d as any, DEFAULT_MARGINS))],
+  ['DOCX', async (d: N) => importDocx(await buildDocx(d as any, DEFAULT_MARGINS))],
+] as const)('a bookmark that opens or closes on a field, picture or formula, %s', (_, trip) => {
+  it.each(EDGE_ATOMS.map((atom) => [atom.type, atom] as const))('keeps the %s', async (type, atom) => {
+    const marked = { ...atom, marks: [{ type: 'bookmark', attrs: { name: 'B1' } }] }, word = bm('word', 'B1');
+    for (const inside of [[marked, word], [word, marked], [marked]]) {
+      const content = [{ type: 'text', text: 'pre ' }, ...inside, { type: 'text', text: ' post' }];
+      const back = (await trip({ type: 'doc', content: [{ type: 'paragraph', content }] })).content as unknown as N;
+      const covered = back.content![0].content!.filter((n) => markAttrs(n, 'bookmark')).map((n) => n.text ?? n.type);
+      expect(covered).toEqual(inside.map((n) => n.text ?? type));
+    }
+  });
+});

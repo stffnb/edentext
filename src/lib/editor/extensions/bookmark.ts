@@ -102,10 +102,8 @@ type JsonNode = { type: string; content?: JsonNode[]; marks?: JsonMark[] };
 export type BookmarkEdge = { name: string; span: number; first: boolean; last: boolean };
 
 // For the exporters, which bracket a range as two points: a copy of the document JSON
-// whose bookmark marks say which range they belong to and whether they open or close
-// it. `edgeTypes` limits the edges to text runs and those node types, for ODF, where only
-// they can carry one; an atom the range covers still holds it open between them.
-export function stampBookmarkEdges<N extends JsonNode>(doc: N, edgeTypes?: ReadonlySet<string>): N {
+// whose bookmark marks say which range they belong to and whether they open or close it.
+export function stampBookmarkEdges<N extends JsonNode>(doc: N): N {
   type Item = { item: JsonNode; names: string[] };
   const stories: Item[][] = [[]];
   const copy = (node: JsonNode, story: Item[], inline: boolean): JsonNode => {
@@ -128,15 +126,11 @@ export function stampBookmarkEdges<N extends JsonNode>(doc: N, edgeTypes?: Reado
   const stamped = copy(doc, stories[0], false) as N;
   let span = 0;
   for (const story of stories) {
-    for (const { name, items: all } of bookmarkSpans(story)) {
-      const items = edgeTypes ? all.filter((n) => n.type === 'text' || edgeTypes.has(n.type)) : all;
-      if (!items.length) continue;
+    for (const { name, items } of bookmarkSpans(story)) {
       span++;
-      // An atom inside a text range is no edge of it, whatever run it later turns into.
-      all.forEach((node) => {
-        const i = items.indexOf(node);
+      items.forEach((node, i) => {
         const mark = node.marks?.find((m) => m.type === 'bookmark' && m.attrs?.name === name);
-        if (mark) Object.assign(mark.attrs!, { span, first: i === 0, last: i >= 0 && i === items.length - 1 });
+        if (mark) Object.assign(mark.attrs!, { span, first: i === 0, last: i === items.length - 1 });
       });
     }
   }
