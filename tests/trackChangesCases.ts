@@ -286,7 +286,13 @@ const LINKED = '<p>one <a href="https://a.example/">two <strong>three</strong></
 const STYLED_LINK = '<p>one <a data-plain href="https://a.example/"><span data-char-style="Hyperlink">two <strong>three</strong></span></a> four</p>';
 const linkOn = (from: number, to: number, href: string): Act[] => [(e) => select(e, from, to), (e) => e.commands.setLink({ href })];
 
+const BOXED = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', content: ['one', 'two', 'six'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }] }, { type: 'paragraph' }] });
+
 export const CASES: [string, string, Act[]][] = [
+  ['Enter in a text box', BOXED, enter(4)],
+  ['paragraphs of a text box joined', BOXED, del(4, 9)],
+  ['paragraphs of a text box typed over', BOXED, [(e) => select(e, 4, 14), type('new')]],
+  ['whole paragraphs of a text box deleted', BOXED, del(3, 13)],
   ['a link on plain text', LINKED, linkOn(1, 4, 'https://b.example/')],
   ['another address on a link', LINKED, linkOn(5, 14, 'https://b.example/')],
   ['a link over text and a link in it', LINKED, linkOn(3, 17, 'https://b.example/')],

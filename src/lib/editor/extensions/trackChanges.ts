@@ -2288,8 +2288,11 @@ function removeOwnMark(tr: Transaction, pos: number, attrs: RevisionAttrs): void
 // hands the mark it had to its second half, the one that now ends with it.
 function markInsertedParagraphs(tr: Transaction, from: number, to: number, attrs: RevisionAttrs): void {
   const blocks: { pos: number; end: number; rev: unknown }[] = [];
+  const $from = tr.doc.resolve(from), holder = $from.start($from.sharedDepth(to));
   tr.doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock || !hasParagraphMark(node)) return true;
+    // The paragraph around a text box the range lies in.
+    if (pos + 1 < holder) return true;
     const end = pos + node.nodeSize - 1;
     // Before a table only what came in with the range can go again: it, or what split from it.
     const fresh = pos >= from || end + 1 < to;
@@ -2608,8 +2611,9 @@ function deleteRanges(doc: PMNode, from: number, to: number, author: string): { 
       const end = pos + node.nodeSize - 1;
       if (end >= from && end < to && (nextParagraph(doc, end) !== null || wrapperTaken(doc, pos, from, to))) blocks.push(pos);
     }
-    // A picture or field is inline as text is: one still pending goes as its text would.
-    if (!node.isInline) return true;
+    // A picture or field is inline as text is: one still pending goes as its text would. A
+    // text box the range lies in is only its place.
+    if (!node.isInline || (from > pos && to < pos + node.nodeSize && !node.isText && !node.isLeaf)) return true;
     const s = Math.max(from, pos), e = Math.min(to, pos + node.nodeSize);
     const ins = node.marks.find((m) => m.type.name === 'insertion');
     const skip = ins && String(ins.attrs.author ?? '') === author ? own
