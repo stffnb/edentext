@@ -114,6 +114,21 @@ describe('text boxes', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it('writes automatic text on a dark drawn shape white, and gives it back automatic', () => {
+    const run = (text: string, ...marks: unknown[]) => ({ type: 'text', text, marks });
+    const paras = (fill: string | null) => [{ type: 'paragraph', content: [run('auto'), run('bold', { type: 'bold' }), run('own', { type: 'textStyle', attrs: { color: '#FFFFFF' } }), run('marked', { type: 'highlight', attrs: { color: '#FFFF00' } })] },
+      { type: 'paragraph', attrs: { backgroundColor: fill }, content: [run('shaded')] }];
+    const doc = schema.nodeFromJSON({ type: 'doc', content: ['#1F3864', '#FFEE00'].map((fillColor) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { shapeKind: 'ellipse', wrap: 'right', fillColor }, content: paras('#EEEEEE') }] })) });
+    const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' });
+    const white = [...rtf.match(/\\colortbl;([^}]*)/)![1].split(';')].indexOf('\\red255\\green255\\blue255') + 1;
+    expect([...rtf.matchAll(/\\plain(\\cf\d+)?\\s0[^{}]*? (auto|shaded)/g)].map((m) => [m[2], m[1] ?? null]))
+      .toEqual([['auto', `\\cf${white}`], ['shaded', null], ['auto', null], ['shaded', null]]);
+    const colors: unknown[] = [];
+    schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtf)).content).descendants((n) => { if (n.isText) colors.push([n.text, n.marks.find((m) => m.type.name === 'textStyle')?.attrs.color ?? null]); });
+    const once = [['auto', null], ['bold', null], ['own', '#FFFFFF'], ['marked', null], ['shaded', null]];
+    expect(colors).toEqual([...once, ...once]);
+  });
+
   it('gives back WordArt as WordArt', () => {
     const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { wrap: 'left', wrapOffset: 1, width: 300, height: 80, textWarp: 'textWave1', fillColor: null, strokeColor: null },
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Party', marks: [{ type: 'textStyle', attrs: { color: '#FF0000', fontSize: '40pt' } }] }] }] }, { type: 'text', text: 'after' }] }] });

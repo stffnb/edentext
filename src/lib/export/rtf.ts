@@ -5,6 +5,7 @@
 // DOM-free, so it runs in a unit test as in the app (docs/architecture/text-formats.md).
 
 import { momentOf } from '../utils/changeTime';
+import { inkClass } from '../utils/color';
 import { SHAPE_TYPES, WARP_TYPES } from '../utils/rtfShapes';
 import { columnWidthsFor, twipsToCm } from '../utils/columnWidths';
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
@@ -416,7 +417,7 @@ class RtfWriter {
         case 'subscript': out += '\\sub'; break;
         case 'superscript': out += '\\super'; break;
         case 'highlight': {
-          out += `\\chcbpat${a.color === 'transparent' ? 0 : this.color(hexColor(a.color) ?? 'ffff00')}`;
+          out += `${this.onDark && a.color !== 'transparent' ? '\\cf0' : ''}\\chcbpat${a.color === 'transparent' ? 0 : this.color(hexColor(a.color) ?? 'ffff00')}`;
           break;
         }
         case 'textStyle': {
@@ -526,6 +527,9 @@ class RtfWriter {
   private band = 0;
   // Inside a shape's text, where a further shape goes as its text (`\\shptxt` holds none).
   private inShape = false;
+  // On a dark drawn shape: its text's own box has no fill, on which automatic text is black.
+  // The white goes before `\\s`, where the import takes it for the automatic colour again.
+  private onDark = false;
   private asResult = false;
   // What sets the next box's words off from the text before and after them.
   private gap: [string, string] = ['', ''];
@@ -649,18 +653,21 @@ class RtfWriter {
     if (typeof a.alt === 'string' && a.alt) props += sp('wzDescription', rtfText(a.alt));
     // The shape's own text, paragraph by paragraph; a table in it as its cells' paragraphs.
     let text = '';
+    const own = kind !== 'textbox' || !!path;
     if (!warp && !line && !holdsNoText(n.toJSON().content)) {
       this.inShape = true;
+      const stops = asFillGradient(a.fillGradient)?.stops.map((s) => s.color) ?? a.fillColor;
+      this.onDark = own && /ink-light$/.test(inkClass(stops, typeof a.fillOpacity === 'number' ? a.fillOpacity : 1));
       const flat = (c: PMNode['content']): PMNode[] => {
         const out: PMNode[] = [];
         c.forEach((b) => { if (b.type.name === 'table') b.descendants((d) => { if (d.isTextblock) { out.push(d); return false; } return true; }); else out.push(b); });
         return out;
       };
       text = `{\\shptxt ${this.blocks(Fragment.from(flat(n.content))).map((p) => `${p}\\par\n`).join('')}}`;
-      this.inShape = false;
+      this.inShape = this.onDark = false;
     }
     const outline = `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${props}`;
-    if (!text || (kind === 'textbox' && !path)) return `${outline}${text}}{\\shprslt ${fallback()}}}`;
+    if (!text || !own) return `${outline}${text}}{\\shprslt ${fallback()}}}`;
     // LibreOffice sizes a drawn shape holding text to that text (probed): the text goes in a
     // text box of its own over the shape's text area, in front of it and wrapping nothing.
     const area = asTextArea(a.shapeTextArea) ?? SHAPES[kind].textArea ?? (kind === 'ellipse' ? [14.6, 14.6, 85.4, 85.4] : [0, 0, 100, 100]);
@@ -979,7 +986,8 @@ class RtfWriter {
     const props = `${style}${extra}${this.cellSpacing(n, extra)}${this.paraProps(n)}${this.direction(n, named)}`;
     const text = this.inline(n);
     const before = this.band ? `\\sb${Number([...props.matchAll(/\\sb(\d+)/g)].pop()?.[1] ?? 0) + this.band}` : '';
-    return `\\pard\\plain${props}${before} ${lead}${text}`;
+    const ink = this.onDark && !/\\cbpat[1-9]/.test(props) ? `\\cf${this.color('ffffff')}` : '';
+    return `\\pard\\plain${ink}${props}${before} ${lead}${text}`;
   }
 
   // The page runs right to left, as do the tables and paragraphs that say nothing else.

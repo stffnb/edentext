@@ -25,7 +25,7 @@ import { inHeadingFamily, isProductStyle } from '../styles/productStyles';
 import { HEADING_STYLE_OVERRIDES, MAX_HEADING_LEVEL } from '../styles/headings';
 import { isAllowedUri } from '@tiptap/extension-link';
 import { linkedPictureOfOdf } from '../utils/linkedPicture';
-import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, resolveStyle, screenFontName, styleLine, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelFor, showsLabel, type OutlineLevel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { clampListLevels, LIST_LEVEL_STEP_CM, MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
@@ -3338,6 +3338,11 @@ function collectStyleSheet(resolver: StyleResolver, ctx: Ctx): StyleSheet {
       dropDefaultAsianFont(style.text, resolver.documentLanguage().main);
     }
     sheet.paragraph[name] = style;
+  }
+  // Automatic is the colour of a style that names none, unless one above it has its own.
+  for (const style of Object.values(sheet.paragraph)) {
+    const above = style.parent ? resolveStyle(sheet, style.parent).text.color : undefined;
+    if (style.text.color === AUTO_COLOR && (!above || above === AUTO_COLOR)) delete style.text.color;
   }
   // A chapter number's character style is named by the outline definition, not by any
   // run, so the walk never sees it — and the export would reference a style it dropped.

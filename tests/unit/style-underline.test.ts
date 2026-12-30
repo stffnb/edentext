@@ -3,6 +3,7 @@
 // A run looking different from the style it sits under: both importers suppress a run
 // that only repeats its style, and what differs rides along with it.
 import { describe, it, expect } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -154,6 +155,17 @@ describe('a run opting out of its style', () => {
 
   it('writes it back out in both formats', async () => {
     for (const back of await roundTrips(src.content, src.styles)) expect(looks(back)).toEqual(want);
+  });
+
+  // LibreOffice takes a file that names no colour at all for black, which stays black on a dark fill.
+  it('names the colour of text without one automatic in ODT, and reads none back', async () => {
+    const cell = { type: 'tableCell', attrs: { backgroundColor: '#1F3864' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] };
+    const bytes = await buildOdt({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }] } as any);
+    const xml = new DOMParser().parseFromString(strFromU8(unzipSync(bytes)['styles.xml']), 'text/xml');
+    const base = [...xml.getElementsByTagName('style:default-style')].find((e) => e.getAttribute('style:family') === 'paragraph')!;
+    expect(base.getElementsByTagName('style:text-properties')[0]?.getAttribute('style:use-window-font-color')).toBe('true');
+    const back = importOdt(bytes);
+    expect(JSON.stringify([back.content, back.styles.paragraph])).not.toMatch(/"color":"(auto|#0{6})"/);
   });
 });
 

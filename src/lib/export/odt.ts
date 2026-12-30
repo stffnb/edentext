@@ -5674,12 +5674,14 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // other slot's.
   // The default-style says it too: text under no style (a grouped shape's, which
   // LibreOffice writes unstyled) otherwise takes the language of LibreOffice's own locale.
-  let defaultLang = '';
+  // Its automatic font colour besides: LibreOffice takes a file stating none for black
+  // chosen by hand, which stays dark on a dark fill (probed).
+  let defaultText = 'style:use-window-font-color="true"';
   if (lang) {
     const main = tagOfOdf(lang);
     const attrs = Object.entries(langPairAttrs({ lang: lang.other, langAsian: main }))
       .map(([k, v]) => `${k}="${v}"`).join(' ');
-    defaultLang = `<style:text-properties ${attrs}/>`;
+    defaultText += ` ${attrs}`;
     styles = styles.replace(
       /(<style:style style:name="Standard"[\s\S]*?<style:text-properties\b[^>]*?)\/>/,
       `$1 ${attrs}/>`,
@@ -5715,7 +5717,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
   // (measured — LibreOffice puts a bare A⇥X at 2cm, not at its UI default of 1.25).
   // Widow-orphan control too, which a file declaring none does not have (probed).
   styles = styles.replace('<office:styles>', '<office:styles>'
-    + `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2"${pageDir} style:tab-stop-distance="${round3(tabIntervalCm)}cm"/>${defaultLang}</style:default-style>`
+    + `<style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2"${pageDir} style:tab-stop-distance="${round3(tabIntervalCm)}cm"/><style:text-properties ${defaultText}/></style:default-style>`
     + notesStyles() + notesConfiguration(notes));
 
   // The separator belongs to the page layout, beside the margins it is measured against.

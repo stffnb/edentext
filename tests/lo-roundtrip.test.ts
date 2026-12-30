@@ -1245,6 +1245,14 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     for (const s of ['inbox', 'oval', 'note 1', 'note 2', '>漢字<', 'かんじ', 'ropped', 'ENDE', 'style:text-emphasize="dot above"', 'style:text-combine="lines"', 'fo:language="fr"', 'loext:border="0.99pt solid #ff0000"']) expect(xml, s).toContain(s);
   });
 
+  it('takes text without a colour as automatic, light on a dark fill, in our ODT', { timeout: 120000 }, async () => {
+    const cell: N = { type: 'tableCell', attrs: { backgroundColor: '#1F3864' }, content: [P(null, T('light'))] };
+    writeFileSync(`${RT}/dark.odt`, await buildOdt({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }] }));
+    execFileSync('soffice', ['--headless', '--convert-to', 'fodt', '--outdir', RT, `${RT}/dark.odt`], { stdio: 'ignore' });
+    const base = /<style:default-style style:family="paragraph">.*?<\/style:default-style>/s.exec(readFileSync(`${RT}/dark.fodt`, 'utf8'))?.[0] ?? '';
+    check('LO: text without a colour stays automatic', base.includes('style:use-window-font-color="true"') && !base.includes('fo:color='), base);
+  });
+
   it('opens our RTF with its text, formatting, lists, table, picture and notes', { timeout: 240000 }, async () => {
     const schema = getSchema(extensions);
     const cellP = (text: string, type = 'tableCell', attrs: N = {}): N => ({ type, attrs, content: [P(null, T(text))] });

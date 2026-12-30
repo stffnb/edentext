@@ -213,6 +213,8 @@ class Sink {
   cap: { lines: number; distance: number; inline: Json[] } | null = null;
   // A text box's text, which holds no further box.
   box = false;
+  // The text this export lays over a dark drawn shape, its automatic colour written as white.
+  onDark = false;
 }
 
 class Reader {
@@ -526,7 +528,7 @@ class Reader {
       case 'brsp': if (this.border) this.border.sp = n; return;
       case 'intbl': p.intbl = true; return;
       case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
-      case 's': p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
+      case 's': if (g.sink.onDark) c.cf = 0; p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
       case 'ls': p.ls = n; return;
       case 'ilvl': p.ilvl = n; return;
       case 'outlinelevel': p.ol = n; return;
@@ -788,7 +790,9 @@ class Reader {
       }
       case 'shptxt': {
         if (this.shape == null) break;
+        const own = this.shapeOutline != null;
         this.openBox(this.boxAttrs(this.shape));
+        this.g.sink.onDark = own;
         return true;
       }
       case 'dptxbxtext': {
