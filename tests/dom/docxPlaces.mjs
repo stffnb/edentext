@@ -346,15 +346,16 @@ const places = ([words, starts]) => {
 // A frame with text above and below it near a page's foot, hung from its paragraph under a space
 // above or placed on the page its paragraph goes on to: no line in a margin, the next page begun
 // at its top, and all of it in the same place saved and opened again, twice, in either format.
-// So is one at that page's very top between two lines. A box that grows is as tall as its own
+// So is one at that page's very top between two lines, and a free one there set beside the text. A box that grows is as tall as its own
 // lines, whatever the spacing of the paragraph holding it.
 const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const bandDoc = (type, place) => {
   const onPage = place !== 'hung', attrs = { lineHeight: '1.5', spaceBefore: place === 'top' ? 0 : 8, spaceAfter: 0 }, text = (t, n) => ({ type: 'text', text: t.repeat(n) });
   const p = (...content) => ({ type: 'paragraph', attrs, content });
-  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: type === 'image' ? 120 : 24, wrap: 'topBottom', wrapOffset: 3, wrapOffsetY: { hung: 3.6, placed: 22, top: 0 }[place], wrapFromBody: onPage },
+  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: type === 'image' ? 120 : 24, wrap: place === 'beside' ? 'through' : 'topBottom', wrapOffset: 3, wrapOffsetY: { hung: 3.6, placed: 22, top: 0, beside: 16 }[place], wrapFromBody: onPage && place !== 'beside' },
     ...(type === 'image' ? {} : { content: [{ type: 'paragraph', content: [text('Box ', 20)] }] }) };
   if (place === 'top') return { type: 'doc', content: [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 66), band, text('Beside the frame ', 94))] };
+  if (place === 'beside') return { type: 'doc', content: [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(band, text('Beside the frame ', 300)), p(text('Lorem ipsum dolor sit amet ', 16))] };
   return { type: 'doc', content: onPage
     ? [...Array(19).fill(p(text('x', 1))), p(text('Beside the frame ', 100), band, text('Beside the frame ', 300)), p(text('Lorem ipsum dolor sit amet ', 16))]
     : [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 160)), p(band, text('Lorem ipsum dolor sit amet ', 16)), p(text('Lorem ipsum dolor sit amet ', 16))] };
@@ -390,10 +391,22 @@ async function bandsReopened(page, port, check) {
     return readFile(await file.path());
   };
   const calm = () => settle(page, true, 60_000, 800);
-  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add']]) {
+  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add'], ['image', 'beside', 'max']]) {
     await fresh(model);
     await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, place));
     await calm();
+    if (place === 'beside') {
+      await page.evaluate(() => {
+        const { editor } = document.querySelector('.tiptap-host .tiptap');
+        editor.state.doc.descendants((n, pos) => { if (n.type.name === 'image') editor.chain().focus().setNodeSelection(pos).run(); });
+      });
+      await page.waitForTimeout(200);
+      const menu = page.locator('.image-toolbar [data-cmd="wrapMenu"]');
+      if (!(await menu.count())) await page.locator('.bar-tab').click();
+      await menu.click();
+      await page.locator('.island-menu [data-cmd="wrap-left"]').click();
+      await calm();
+    }
     const was = await page.evaluate(bandLayout), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
     if (was.out || was.places[0][0] !== 2) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}`);
     for (const format of ['docx', 'odt']) for (const round of [1, 2]) {
@@ -406,7 +419,7 @@ async function bandsReopened(page, port, check) {
       if (at >= 0 || now.out) off.push(`${format} ${round}: ${at ? `line ${at}` : 'the frame'} ${now.places[at]?.map(Math.round)} for ${was.places[at]?.map(Math.round)}`);
       if (round === 1) files[format] = await save(format);
     }
-    check(!off.length, `a band at a page's ${place === 'top' ? 'top' : 'foot'} (${type}, ${place === 'hung' ? 'hung from its paragraph' : 'placed on the page'}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
+    check(!off.length, `a frame ${{ hung: "at a page's foot, hung from its paragraph", placed: "at a page's foot, placed on the page", top: "at a page's top", beside: 'set beside the text of a later page' }[place]} (${type}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
   }
 }
 
