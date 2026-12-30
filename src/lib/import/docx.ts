@@ -2577,7 +2577,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // Word takes a paragraph's direction from w:bidi alone, never from the section.
   const rtl = bidi ?? (ctx.sectionDir && ctx.pageRtl);
   const physStyleJc = DocxStyles.physicalJc(styleJc, ctx.styles.paragraphBidi(styleId) === true);
-  const attrs = blockAttrs(ppr, kind, level, directJc || baked || kind === 'list' || mathJc || physJc !== physStyleJc ? physJc : null,
+  const jcBeyondStyle = (jc: string | null) => (directJc || baked || kind === 'list' || jc !== physStyleJc ? jc : null);
+  const attrs = blockAttrs(ppr, kind, level, mathJc ?? jcBeyondStyle(physJc),
     baked || kind === 'list' ? ctx.styles.paragraphSpacing(styleId) : {},
     rtl, kind === 'zone' ? null : physStyleJc);
   const stated = { spaceBefore: attrs.spaceBefore, spaceAfter: attrs.spaceAfter };
@@ -2848,6 +2849,11 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
     ? normalizeDropCap({ ...attrs.dropCap as DropCap, lines: Number(oldFrame.getAttributeNS(W, 'lines') || 3), distance: Number(oldFrame.getAttributeNS(W, 'hSpace')) > 0 ? twipCm(Number(oldFrame.getAttributeNS(W, 'hSpace'))) : 0 }) : null;
   const old = (attrs.revFormat as { old?: { attrs: Record<string, unknown> } } | undefined)?.old;
   if (dropCap && old) { if (was) old.attrs.dropCap = was; else delete old.attrs.dropCap; }
+  // The w:jc a formula's own overrides here is the text's: a paragraph opened after it has it.
+  if (mathJc && content.length === 1 && content[0].type === 'formula') {
+    const own = textAlignOf(jcBeyondStyle(DocxStyles.physicalJc(directJc ? wVal(directJc) : styleJc, bidi === true)), rtl, kind === 'zone' ? null : physStyleJc);
+    if (own !== (attrs.textAlign ?? null)) content[0].attrs!.textAlign = own ?? '';
+  }
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;
   return node;
@@ -3153,20 +3159,23 @@ function headingLevelOf(ppr: Element | null, ctx: Ctx): number | null {
   return null;
 }
 
+// The caller resolved the edge. The direction's own edge stays unset unless it overrides a
+// style that aligns otherwise.
+function textAlignOf(jcVal: string | null, rtl: boolean, styleJc: string | null): string | null {
+  if (jcVal === 'center') return 'center';
+  if (jcVal === 'both' || jcVal === 'distribute') return 'justify';
+  const align = jcVal === 'right' || jcVal === 'left' ? jcVal : null;
+  return align && (align !== (rtl ? 'right' : 'left') || (styleJc != null && styleJc !== align)) ? align : null;
+}
+
 // Spacing = the style chain's w:spacing (styleSpacing, resolved by the caller) overridden
 // per-attribute by DIRECT w:pPr; indent comes from direct w:pPr only. jcVal is resolved
 // through the chain by the caller.
 function blockAttrs(ppr: Element | null, kind: BlockKind, headingLevel: number | null, jcVal: string | null, styleSpacing: ParaSpacing, rtl = false, styleJc: string | null = null): Record<string, unknown> {
   const attrs: Record<string, unknown> = {};
 
-  if (jcVal === 'center') attrs.textAlign = 'center';
-  else if (jcVal === 'both' || jcVal === 'distribute') attrs.textAlign = 'justify';
-  else {
-    // The caller resolved the edge. The direction's own edge stays unset unless it
-    // overrides a style that aligns otherwise.
-    const align = jcVal === 'right' || jcVal === 'left' ? jcVal : null;
-    if (align && (align !== (rtl ? 'right' : 'left') || (styleJc != null && styleJc !== align))) attrs.textAlign = align;
-  }
+  const align = textAlignOf(jcVal, rtl, styleJc);
+  if (align) attrs.textAlign = align;
 
   const sp = ppr ? fc(ppr, 'spacing') : null;
   const own: ParaSpacing = sp ? readSpacing(sp) : {};

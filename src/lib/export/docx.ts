@@ -6250,7 +6250,11 @@ function alignDisplayFormulas(node: TiptapNode): TiptapNode {
     ? (ta === 'left' || ta === 'center' || ta === 'right' || ta === 'justify' ? ta
       : resolveStyle(exportSheet, styleOf(node)).para.textAlign ?? (isRtl(node.attrs) ? 'right' : 'left'))
     : null;
-  return { ...node, content: node.content.map((c) => c.type === 'formula' && c.attrs?.display === true && align
+  // The text's own alignment goes to the w:jc, for what follows the formula in Word.
+  const only = align && node.content.length === 1 ? node.content[0] : null;
+  const own = only?.type === 'formula' && only.attrs?.display === true ? only.attrs.textAlign : null;
+  const attrs = typeof own === 'string' ? { ...node.attrs, textAlign: own || null } : node.attrs;
+  return { ...node, attrs, content: node.content.map((c) => c.type === 'formula' && c.attrs?.display === true && align
     ? { ...c, attrs: { ...c.attrs, align: align === 'justify' ? 'left' : align } }
     : alignDisplayFormulas(c)) };
 }

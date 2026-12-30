@@ -3,6 +3,7 @@
 import { refusesEdit } from '../../collab/reading.svelte';
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { Selection, type Transaction } from '@tiptap/pm/state';
 import { atomAttrTr, inlineMargin, parseWrapGap, wrapGapText, type WrapGap } from './image';
 import { cmToPx } from '../../storage/pageMargins';
 import { astToLatex, parseLatex } from '../../math/latex';
@@ -25,6 +26,9 @@ export interface FormulaAttrs {
   /** Fractions and limits at full size (true) or small (false); null: as `display`. An ODF
    *  formula object is drawn at full size wherever it stands. */
   displayStyle?: boolean | null;
+  /** The alignment the text had where the display formula set its paragraph's (a file's w:jc
+   *  under an m:jc): '' none of its own, null the paragraph's is the text's too. */
+  textAlign?: string | null;
   /** 'lo': spaced as LibreOffice draws a formula object (an ODF one's), null: as TeX and Word. */
   spacing?: FormulaSpacing;
   /** The box a file stores for the formula, in cm, and how far the bottom of its margin
@@ -55,6 +59,22 @@ export function formulaMathml(latex: string, display: boolean, displayStyle: boo
   return mathmlDocument(parseLatex(latex), display, undefined, undefined, displayStyle, spacing, fonts && { base: fonts.size, scaleAll: fonts.scaleAll });
 }
 
+/** The formula alone in a block whose alignment is the formula's, not the text's. */
+function placingFormula(block: PMNode): PMNode | null {
+  const only = block.childCount === 1 ? block.child(0) : null;
+  return only?.type.name === 'formula' && only.attrs.display && only.attrs.textAlign != null ? only : null;
+}
+
+/** Enter beside a display formula: the block without it is aligned as the text was before. */
+export function textAlignAfterSplit(tr: Transaction, before: PMNode): void {
+  const formula = placingFormula(before);
+  if (!formula) return;
+  const { $from } = tr.selection;
+  const $empty = $from.parent.childCount ? Selection.findFrom(tr.doc.resolve($from.before()), -1, true)?.$from : $from;
+  if (!$empty || $empty.parent.childCount || $empty.parent.attrs.textAlign !== before.attrs.textAlign) return;
+  tr.setNodeAttribute($empty.before(), 'textAlign', formula.attrs.textAlign || null);
+}
+
 export const Formula = Node.create({
   name: 'formula',
   group: 'inline',
@@ -81,6 +101,11 @@ export const Formula = Node.create({
         default: null,
         parseHTML: (el) => ({ true: true, false: false } as Record<string, boolean>)[el.getAttribute('data-display-style') ?? ''] ?? null,
         renderHTML: (attrs) => (attrs.displayStyle == null ? {} : { 'data-display-style': String(attrs.displayStyle) }),
+      },
+      textAlign: {
+        default: null,
+        parseHTML: (el) => { const v = el.getAttribute('data-text-align'); return v != null && /^(left|center|right|justify)?$/.test(v) ? v : null; },
+        renderHTML: (attrs) => (attrs.textAlign == null ? {} : { 'data-text-align': String(attrs.textAlign) }),
       },
       spacing: {
         default: null,
@@ -131,13 +156,14 @@ export const Formula = Node.create({
         // A display formula opening an empty paragraph centers it, as both word processors do.
         const { $from, empty } = state.selection;
         const lone = attrs.display && empty && $from.parent.content.size === 0 && 'textAlign' in $from.parent.attrs;
+        const textAlign = lone ? $from.parent.attrs.textAlign ?? '' : null;
         // Adopt the cursor's marks so the formula sits in the run's font, as the
         // date/time field does.
         const marks = (state.storedMarks ?? state.selection.$to.marks())
           .map((m) => ({ type: m.type.name, attrs: m.attrs }));
         return commands.insertContent({
           type: this.name,
-          attrs,
+          attrs: { ...attrs, textAlign },
           ...(marks.length ? { marks } : {}),
         }) && (!lone || !!tr.setNodeAttribute(tr.selection.$from.before(), 'textAlign', 'center'));
       },
@@ -147,11 +173,15 @@ export const Formula = Node.create({
         if (!dispatch) return true;
         // The stored box is the old source's: a changed formula is typeset at its own size.
         const box = attrs.latex === node.attrs.latex ? {} : { width: null, height: null, drop: null };
-        const tr = atomAttrTr(state, pos, { ...node.attrs, ...box, ...attrs }, node.marks);
         const $pos = state.doc.resolve(pos);
-        if (attrs.display && !node.attrs.display && $pos.depth > 0 && $pos.parent.childCount === 1 && 'textAlign' in $pos.parent.attrs) {
-          tr.setNodeAttribute($pos.before(), 'textAlign', 'center');
-        }
+        const lone = $pos.depth > 0 && $pos.parent.childCount === 1 && 'textAlign' in $pos.parent.attrs;
+        // Its own line centres it; back in the text, the paragraph is aligned as it was.
+        const centers = lone && attrs.display && !node.attrs.display;
+        const back = lone && !attrs.display && placingFormula($pos.parent);
+        const textAlign = centers ? $pos.parent.attrs.textAlign ?? '' : attrs.display ? node.attrs.textAlign : null;
+        const tr = atomAttrTr(state, pos, { ...node.attrs, ...box, ...attrs, textAlign }, node.marks);
+        if (centers) tr.setNodeAttribute($pos.before(), 'textAlign', 'center');
+        else if (back) tr.setNodeAttribute($pos.before(), 'textAlign', node.attrs.textAlign || null);
         dispatch(tr);
         return true;
       },

@@ -11,6 +11,7 @@ import { changedRanges } from '../changedRanges';
 import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
+import { textAlignAfterSplit } from './formula';
 import { blockStyleName, blockStyleOf, breaksBefore } from './paragraphStyle';
 import { keepEdgeSpacing } from '../edgeSpacing';
 import { recordChanges } from '../../storage/trackChanges.svelte';
@@ -80,6 +81,7 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
     props.tr.setSelection(TextSelection.near(props.tr.doc.resolve(sel.from)));
   }
   const split = core.splitBlock(options)(props);
+  if (split && props.dispatch) textAlignAfterSplit(props.tr, block);
   if (split && atEnd && props.dispatch && props.commands.applyNextStyle) props.commands.applyNextStyle(block);
   if (split && props.dispatch) mark?.(atEnd);
   return split;
@@ -93,6 +95,7 @@ function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>
   const { $from } = sel, list = $from.depth > 2 ? $from.node(-2) : null, start = list && $from.start(-2);
   const split = core.splitListItem(typeOrName, attrs)(props);
   if (split && props.dispatch) {
+    textAlignAfterSplit(props.tr, $from.parent);
     mark?.(atEnd);
     const now = list && props.tr.doc.resolve(start!).parent;
     if (now?.type === list?.type && now?.childCount === list!.childCount + 1 && !recordChanges()) keepEdgeSpacing(props.tr, list!.children, start!, now!.childCount);
