@@ -8,7 +8,9 @@ import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../src/lib/storage/pageMargins';
 import { hfIsEmpty } from '../src/lib/storage/headerFooter';
-import { Editor } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
+import { strFromU8, unzipSync } from 'fflate';
+import { importRtf } from '../src/lib/import/rtf';
 import { extensions } from '../src/lib/editor/extensions';
 import { setStyleSheet } from '../src/lib/styles/sheet.svelte';
 import { rtfDocument } from '../src/lib/export/rtf';
@@ -17,6 +19,9 @@ import { builtinStyleSheet, styleCss } from '../src/lib/styles/styleSheet';
 import { linesBetween } from '../src/lib/editor/extensions/paragraphBox';
 import { SHEET_CHANGED } from '../src/lib/editor/extensions/listMarker';
 import { setRecordChanges } from '../src/lib/storage/trackChanges.svelte';
+
+const extensionsSchema = getSchema(extensions);
+const RTF_PAGE = { widthCm: 21, heightCm: 29.7, margins: DEFAULT_MARGINS };
 
 type N = { type: string; attrs?: any; content?: N[] };
 
@@ -296,6 +301,22 @@ describe('whether like neighbours share one box', () => {
       }
     }
     setStyleSheet(builtinStyleSheet());
+  });
+
+  // Word draws one line between blocks whose borders agree in every value, gaps nobody sees included.
+  it('keeps both lines between whole boxes in the files, in a cell and a text box too', async () => {
+    const pair = () => [1, 2, 3].map((i) => ({ type: 'paragraph', attrs: { borderTop: K, borderBottom: K, borderPadding: 1, borderJoin: false }, content: [{ type: 'text', text: `box ${i}` }] }));
+    const doc = { type: 'doc', content: [...pair(), { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: pair() }] }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300 }, content: pair() }] }] };
+    const bytes = await buildDocx(doc as any), rtf = new TextEncoder().encode(rtfDocument(extensionsSchema.nodeFromJSON(doc), RTF_PAGE as any, { title: '' }));
+    const boxes = strFromU8(unzipSync(bytes)['word/document.xml']).match(/<w:pBdr>.*?<\/w:pBdr>/gs)!;
+    expect(boxes.length).toBeGreaterThanOrEqual(9);
+    for (let i = 1; i < boxes.length; i++) if (i % 3) expect(boxes[i]).not.toBe(boxes[i - 1]);
+    for (const back of [importDocx(bytes), importOdt(await buildOdt(doc as any)), importRtf(rtf)]) {
+      const found: any[] = [];
+      extensionsSchema.nodeFromJSON(back.content).descendants((n) => { if (n.isTextblock && /^box \d$/.test(n.textContent)) found.push([n.attrs.borderTop, n.attrs.borderBottom, n.attrs.borderJoin]); });
+      expect(found).toEqual(Array(9).fill([K, K, false]));
+    }
   });
 
   it.each([[undefined, false], [false, true]])('the switch goes against the style only where it has to (style join: %s)', (join, first) => {

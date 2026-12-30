@@ -5038,6 +5038,9 @@ function runBorderOf(attrs: TiptapNode['attrs']): (IBorderOptions & { space: num
   return { ...docxLine(b), color: hexColor(b.color) ?? '000000', space: Math.round(Number(attrs?.textBorderPadding) || 0) };
 }
 
+// Turns with every box that stays whole (paraBordersOf).
+let boxTurn = 0;
+
 // `above`: what the block's or style's own style gives it.
 function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
   const out: { top?: IBorderOptions; left?: IBorderOptions; bottom?: IBorderOptions; right?: IBorderOptions; between?: IBorderOptions } = {};
@@ -5063,6 +5066,9 @@ function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
   if (attrs?.borderJoin === true && above?.borderJoin === false) out.between = none;
   else if ((attrs?.borderJoin === false || styled) && !kept && (drawn('borderTop') || drawn('borderBottom'))) {
     out.between = drawn('borderTop') ? out.top : out.bottom;
+    // With both its lines each box stays whole beside a like one: the between line's w:space, which
+    // readers ignore, takes turns, as only blocks alike in every value share one line (17.3.1.5).
+    if (attrs?.borderJoin === false && drawn('borderTop') && drawn('borderBottom')) out.between = { ...out.between!, space: boxTurn ^= 1 };
   } else if ((out.top || out.bottom) && above?.borderJoin === false && !paraRawHas(above.docxParaRaw, 'pBdr/between')
     // The style's rules switched off take the between line it is written with along.
     && (['borderTop', 'borderBottom'] as const).every((a) => !drawn(a) && (attrs?.[a] === 'none' || !drawn(a, above)))) out.between = none;
@@ -6816,6 +6822,7 @@ async function writeDocx(
   if (hf?.sections?.some((s) => s.marks)) hf = { ...hf, sections: await Promise.all(hf.sections.map(async (s) => (s.marks ? { ...s, marks: await rasterizeMarks(s.marks) } : s))) };
   if (hf) hf = await rasterizeZoneImages(hf);
   exportSheet = styles;
+  boxTurn = 0;
   exportTocLevels = new Map();
   exportIndexDirs = indexStyleDirs([docJson]);
   exportIndexUnfinished = false;

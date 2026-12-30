@@ -871,8 +871,10 @@ class RtfWriter {
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
     // Unmerged like neighbours draw their top rule, else the bottom one, between them, as in DOCX.
-    const between = a.borderJoin === false && (this.border(a.borderTop ?? above.borderTop) || this.border(a.borderBottom ?? above.borderBottom));
-    if (between) out += `\\brdrbtw${between}`;
+    const [over, under] = [this.border(a.borderTop ?? above.borderTop), this.border(a.borderBottom ?? above.borderBottom)];
+    const between = a.borderJoin === false && (over || under);
+    // Whole boxes stay apart by the line's unused gap taking turns, as in DOCX (paraBordersOf).
+    if (between) out += `\\brdrbtw${between}${over && under && (this.boxTurn ^= 1) ? '\\brsp20' : ''}`;
     // Joined against its style's word: LibreOffice keeps the stylesheet's line unless told.
     else if (a.borderJoin === true) out += '\\brdrbtw\\brdrnone';
     // The block's own font and size render its unmarked text: they open its runs.
@@ -884,6 +886,8 @@ class RtfWriter {
   }
 
   /** A side's line (`'0.5pt solid #000000'`) after `\\brdrt` and its kin; '' for none. */
+  private boxTurn = 0;
+
   border(v: unknown): string {
     const b = parseBorderAttr(typeof v === 'string' ? v : null);
     if (!b || b === 'none' || !(b.widthPt > 0)) return '';

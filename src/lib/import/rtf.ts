@@ -1456,9 +1456,10 @@ class Reader {
     }
     const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => attrs[side]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
     if (pad) attrs.borderPadding = pad;
-    // A single rule that is the between line too stands at every paragraph of a group.
+    // A single rule that is the between line too stands at every paragraph of a group; with
+    // both rules the paragraphs keep them, which is how the export writes whole boxes.
     const rules = [p.bd.borderTop, p.bd.borderBottom].filter((b) => b?.line && b.w > 0);
-    if (p.between?.line && rules.length === 1 && (['line', 'w', 'cf'] as const).every((k) => rules[0]![k] === p.between![k])) attrs.borderJoin = false;
+    if (p.between?.line && rules.length && (rules.length > 1 || (['line', 'w', 'cf'] as const).every((k) => rules[0]![k] === p.between![k]))) attrs.borderJoin = false;
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
