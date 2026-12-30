@@ -12,7 +12,7 @@ import {
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
-  isListEl, firstText, bandsIn,
+  isListEl, firstText, bandsIn, sunkBandsIn,
   type LineRect,
 } from './columns';
 import { continued, cutList, seamDepth } from '../joinParts';
@@ -22,7 +22,7 @@ import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, bandShift, brokenTextPx, fillColumns, listLines, measureColumnBlocks, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, bandShift, brokenTextPx, fillColumns, flowPlaces, listLines, measureColumnBlocks, sectionBands, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary and any before a
@@ -191,7 +191,10 @@ const nextColumnTop = (flowPx: number, columnPx: number): number =>
 function flowSpans(children: Element[], scale: number, columnPx = 0): { start: number[]; end: number[] } {
   const start: number[] = [];
   const end: number[] = [];
-  const bands = children.flatMap(bandsIn);
+  const bands = sectionBands(children);
+  // Text runs in the room above a sunk frame, in later blocks too, which no block's own height tells.
+  const places = children.some((c) => sunkBandsIn(c).length) ? measureColumnBlocks(children as HTMLElement[], scale) : null;
+  const flow = places && flowPlaces(places);
   let sum = 0;
   let prevMb = 0;
   for (let i = 0; i < children.length; i++) {
@@ -201,7 +204,7 @@ function flowSpans(children: Element[], scale: number, columnPx = 0): { start: n
     if (i > 0) sum += Math.max(prevMb, mt);
     if (i > 0 && columnPx > 0 && isColumnBreak(children[i])) sum = nextColumnTop(sum, columnPx);
     start.push(sum);
-    sum += blockHeightPx(children[i], scale, bands, prevMb);
+    sum += flow ? flow[i].end - flow[i].start : blockHeightPx(children[i], scale, bands, prevMb);
     end.push(sum);
     prevMb = mb;
   }
@@ -321,7 +324,7 @@ function pageCut(blocks: MeasuredBlock[] | null, columnPx: number, count: number
 
 // A side frame or a band moves on with its paragraph and leaves its column short, which the blocks'
 // heights do not tell: such a section is cut by its plan.
-const hasSideFrame = (children: Element[]): boolean => children.some((c) => c.tagName === 'P' && (!!sideFrames(c)?.length || !!bandsIn(c).length));
+const hasSideFrame = (children: Element[]): boolean => children.some((c) => c.tagName === 'P' && (!!sideFrames(c)?.length || !!bandsIn(c).length || !!sunkBandsIn(c).length));
 
 // The end of the section the caret writes in when only empty paragraphs follow it, else
 // -1. That one fills column by column, so typing does not reshuffle its columns; every

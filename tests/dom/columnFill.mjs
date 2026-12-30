@@ -521,13 +521,13 @@ export async function checkColumnPictures({ page: tab, check }) {
 // in the column of its line, no text on it, and in the same places after words typed and undone. In
 // the DOCX model a frame leading its paragraph rises into its space above, which no column's top has.
 const BAND_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGNgYGD4z8DAwMAAAAwAAX+7vSkAAAAASUVORK5CYII=';
-export const banded = (before, at, { type = 'image', attrs = {}, wrap = 'topBottom', offset = null, lead = 12, after = 30 } = {}) => {
+export const banded = (before, at, { type = 'image', attrs = {}, wrap = 'topBottom', offset = null, lead = 12, after = 30, length = 30, frameAttrs = {}, partner = null } = {}) => {
   const words = (n) => ({ type: 'text', text: 'word '.repeat(n) });
   const p = (...content) => ({ type: 'paragraph', content });
-  const frame = { type, attrs: { ...(type === 'image' ? { src: BAND_PNG } : {}), width: 160, height: 110, wrap, wrapOffsetY: offset }, ...(type === 'textBox' && { content: [p({ type: 'text', text: 'boxed' })] }) };
+  const frame = { type, attrs: { ...(type === 'image' ? { src: BAND_PNG } : {}), width: 160, height: 110, wrap, wrapOffsetY: offset, ...frameAttrs }, ...(type === 'textBox' && { content: [p({ type: 'text', text: 'boxed' })] }) };
   const lines = (n, name) => Array.from({ length: n }, (_, i) => p({ type: 'text', text: `${name} ${i}` }));
   return [...lines(lead, 'lead'), { type: 'columns', attrs: { count: 2 }, content: [...lines(before, 'line'),
-    { ...p(...(at ? [words(at)] : []), frame, ...(at < 30 ? [words(30 - at)] : [])), attrs }, ...lines(after, 'next')] }, p(words(1))];
+    { ...p(...(at ? [words(at)] : []), frame, ...(partner ? [{ ...frame, attrs: { ...frame.attrs, ...partner } }] : []), ...(at < length ? [words(length - at)] : [])), attrs }, ...lines(after, 'next')] }, p(words(1))];
 };
 // A section longer than its page, the frame reaching past the foot of the first column.
 const filled = { lead: 30, after: 52 };
@@ -541,31 +541,44 @@ const BANDED = {
   'a box': banded(18, 0, { ...filled, type: 'textBox' }),
   'a box in a balanced section': banded(19, 0, { type: 'textBox' }),
   'at a page end': banded(76, 0),
+  // Lower than its paragraph's top, lines above it.
+  'set down': banded(18, 0, { ...filled, offset: 0.8 }),
+  'set down in a paragraph with space above': banded(18, 0, { ...filled, offset: 0.8, attrs: { spaceBefore: 12, spaceAfter: 6 } }),
+  'set down past its short paragraph': banded(17, 0, { ...filled, offset: 2, length: 3 }),
+  'a box set down': banded(19, 0, { ...filled, type: 'textBox', offset: 0.8 }),
+  'set down at a page end': banded(75, 0, { offset: 0.8 }),
+  'two sharing the room': banded(18, 0, { ...filled, frameAttrs: { wrapAlign: 'left', width: 158 }, partner: { wrapAlign: 'right', width: 150, height: 60 } }),
+  'two set down, one below the other': banded(18, 0, { ...filled, offset: 0.8, partner: { wrapOffsetY: 4 } }),
 };
 const bandPlaces = () => {
   const root = document.querySelector('.tiptap-host .tiptap'), zoom = root.getBoundingClientRect().width / root.offsetWidth;
   const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
   const foot = (parseFloat(getComputedStyle(root).getPropertyValue('--user-margin-bottom')) || 75) * zoom;
   const on = (r) => sheets.findIndex((s) => r.top >= s.top - 1 && r.top < s.bottom);
-  const frame = root.querySelector('.columns-node :is(.image-node, .textbox-node)');
-  const parts = [...frame.getClientRects()].filter((r) => r.height > 0.5), box = parts[0], wrong = [], places = [];
-  if (parts.length !== 1) wrong.push(`the frame in ${parts.length} parts`);
-  if (on(box) < 0 || box.bottom > sheets[on(box)].bottom - foot + 2) wrong.push('the frame past the text area');
-  if (box.top < frame.closest('.columns-node').getBoundingClientRect().top - 1) wrong.push('the frame above its column');
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange(), own = [];
-  while (walk.nextNode()) {
-    if (frame.contains(walk.currentNode) || !walk.currentNode.textContent.trim()) continue;
-    range.selectNodeContents(walk.currentNode);
-    for (const r of range.getClientRects()) {
-      if (r.width < 1) continue;
-      places.push([on(r), Math.round(r.left - sheets[0].left), Math.round(r.top - sheets[on(r)]?.top)].join(' '));
-      if (r.left < box.right - 1 && r.right > box.left + 1 && r.top + 3 < box.bottom && r.bottom - 3 > box.top) wrong.push('text on the frame');
-      if (frame.closest('p').contains(walk.currentNode)) own.push(r);
+  const wrong = [], places = [];
+  for (const frame of root.querySelectorAll('.columns-node :is(.image-node, .textbox-node)')) {
+    const parts = [...frame.getClientRects()].filter((r) => r.height > 0.5), box = parts[0];
+    if (parts.length !== 1) wrong.push(`the frame in ${parts.length} parts`);
+    if (on(box) < 0 || box.bottom > sheets[on(box)].bottom - foot + 2) wrong.push('the frame past the text area');
+    if (box.top < frame.closest('.columns-node').getBoundingClientRect().top - 1) wrong.push('the frame above its column');
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange(), own = [];
+    while (walk.nextNode()) {
+      if (frame.contains(walk.currentNode) || !walk.currentNode.textContent.trim()) continue;
+      range.selectNodeContents(walk.currentNode);
+      for (const r of range.getClientRects()) {
+        if (r.width < 1) continue;
+        places.push([on(r), Math.round(r.left - sheets[0].left), Math.round(r.top - sheets[on(r)]?.top)].join(' '));
+        if (r.left < box.right - 1 && r.right > box.left + 1 && r.top + 3 < box.bottom && r.bottom - 3 > box.top) wrong.push('text on the frame');
+        if (frame.closest('p').contains(walk.currentNode)) own.push(r);
+      }
     }
+    // The line it is anchored in stands right above it or right below it, one set down as far below its top.
+    const down = (Number(frame.dataset.bandY) || 0) * zoom, middle = frame.closest('.columns-node').getBoundingClientRect(), column = (r) => r.left > (middle.left + middle.right) / 2 - 5, near = (r) => r.top > box.top - down - 12 * zoom && r.top < box.bottom + 12 * zoom;
+    if (frame.dataset.wrap === 'topBottom' && !own.some((r) => (down || frame.style.clear !== 'both' ? column(r) === column(box) && near(r)
+      : r.left < box.right && r.right > box.left && Math.min(Math.abs(r.top - box.bottom), Math.abs(r.bottom - box.top)) < 12 * zoom))) wrong.push('the frame away from its line');
+    places.push(`${on(box)} ${Math.round(box.left - sheets[0].left)} ${Math.round(box.top - sheets[on(box)]?.top)}`);
   }
-  // The line it is anchored in stands right above it or right below it.
-  if (frame.dataset.wrap === 'topBottom' && !own.some((r) => r.left < box.right && r.right > box.left && Math.min(Math.abs(r.top - box.bottom), Math.abs(r.bottom - box.top)) < 12 * zoom)) wrong.push('the frame away from its line');
-  return { wrong: [...new Set(wrong)], places: [...places, `${on(box)} ${Math.round(box.left - sheets[0].left)} ${Math.round(box.top - sheets[on(box)]?.top)}`].join('|') };
+  return { wrong: [...new Set(wrong)], places: places.join('|') };
 };
 export async function checkColumnBands({ page: tab, check, docs = BANDED }) {
   // The model stays with the open document, so each is set here, the DOCX one last.

@@ -6,7 +6,7 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, opensPage, spaceRise, startsSection } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, headFitPx, headFramePx, leadBandTops, opensPage, spaceRise, startsSection } from './columns';
 import { columnParts } from './columnFill';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { holeElement, holeKey, holesFor, readZoneHoles, type HoleFloat, type ZoneHole } from './zoneHoles';
@@ -1138,11 +1138,13 @@ export function liftBand(el: HTMLElement): void {
   let prev = el.previousElementSibling;
   while (prev?.classList.contains('ProseMirror-separator')) prev = prev.previousElementSibling;
   // A band after another stands below it: the rest of its offset is measured, every pass,
-  // since the one before moves with its own offset and size.
+  // since the one before moves with its own offset and size. In columns either may be drawn in
+  // another column than the block, so there it is reckoned.
   if (prev instanceof HTMLElement && prev.dataset.bandY != null) {
     el.style.marginTop = '0px';
     const box = p.getBoundingClientRect(), scale = box.width / p.offsetWidth || 1;
-    const gap = Math.max(0, Math.round(y - rise - (el.getBoundingClientRect().top - box.top) / scale));
+    const free = p.closest('.columns-node') ? leadBandTops(p, rise).get(el)?.free : undefined;
+    const gap = Math.max(0, Math.round(y - rise - (free ?? (el.getBoundingClientRect().top - box.top) / scale)));
     el.style.marginTop = `${gap}px`;
     el.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
     return;

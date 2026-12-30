@@ -142,11 +142,47 @@ export function columnFrames(el: Element): { height: number; lines: number }[] {
 export function headFramePx(el: Element): number {
   return Math.max(headSidePx(el), headBandPx(el), ...columnFrames(el).filter((f) => f.lines < MIN_TAIL_LINES).map((f) => f.height));
 }
+const allBands = (el: Element): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>('[data-wrap="topBottom"]'))
+  .filter((f) => !!f.style.float && f.dataset.pageFloat == null && !f.parentElement?.closest('.textbox-node'));
 // The bands of a block (a frame with text above and below it only) that stand under their own
-// line; one sunk by an offset leaves its room to the text above, and two may share one band.
+// line; the others are its sunk ones.
 export function bandsIn(el: Element): HTMLElement[] {
-  return Array.from(el.querySelectorAll<HTMLElement>('[data-wrap="topBottom"]'))
-    .filter((f) => !!f.style.float && f.style.clear === 'both' && f.dataset.pageFloat == null && !f.parentElement?.closest('.textbox-node') && !f.closest('[data-band-over]'));
+  return allBands(el).filter((f) => f.style.clear === 'both' && !f.closest('[data-band-over]'));
+}
+/** The bands of a block sunk below its top by an offset, or two sharing one band: lines run in
+ *  the room above them where they fit, the following blocks' too. */
+export function sunkBandsIn(el: Element): HTMLElement[] {
+  return /^(P|H\d+)$/.test(el.tagName) ? allBands(el).filter((f) => f.style.clear !== 'both' || f.closest('[data-band-over]')) : [];
+}
+// The least room two frames sharing a band leave between them for words.
+const WORD_ROOM_PX = 40;
+/** Whether text runs beside a band: between two sharing one that leave room for it. */
+export function textBeside(f: HTMLElement): boolean {
+  if (f.style.clear === 'both' || !f.parentElement) return false;
+  const pair = Array.from(f.parentElement.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.wrap === 'topBottom' && c.style.clear !== 'both');
+  const width = pair.reduce((sum, c) => sum + c.offsetWidth + (parseFloat(getComputedStyle(c).marginLeft) || 0) + (parseFloat(getComputedStyle(c).marginRight) || 0), 0);
+  return (f.parentElement.getClientRects()[0]?.width ?? 0) / drawnZoom(f) - width >= WORD_ROOM_PX;
+}
+/** Where the bands leading a block stand below its box's top, wherever each is drawn now, the
+ *  block's space above being worth `rise`. `end` holds the distance below the band. */
+export function leadBandTops(p: Element, rise: number): Map<HTMLElement, { top: number; free: number; end: number }> {
+  const out = new Map<HTMLElement, { top: number; free: number; end: number }>();
+  const own = getComputedStyle(p);
+  const content = (parseFloat(own.paddingTop) || 0) + (parseFloat(own.borderTopWidth) || 0);
+  let low = content;
+  for (const f of Array.from(p.children)) {
+    if (f.classList.contains('ProseMirror-separator')) continue;
+    if (!(f instanceof HTMLElement) || f.dataset.bandY == null) break;
+    const cs = getComputedStyle(f);
+    // The least top a further one can have: below those before it, or beside its partner.
+    const free = f.style.clear === 'both' ? low : content;
+    const top = out.size ? Math.max(free, Math.round((Number(f.dataset.bandY) || 0) - rise))
+      : content + (parseFloat(cs.marginTop) || 0) + (Number(f.dataset.bandLift) || 0) - rise;
+    const end = top + f.offsetHeight + (parseFloat(cs.marginBottom) || 0);
+    out.set(f, { top, free, end });
+    low = Math.max(low, end);
+  }
+  return out;
 }
 /** The room a band takes from the text, its distances with it, in document px. */
 export function bandPx(f: HTMLElement): number {
@@ -185,8 +221,15 @@ export function leadLift(el: Element, below?: number): { frame: HTMLElement; flo
 }
 function headBandPx(el: Element): number {
   if (el.tagName !== 'P') return 0;
-  const lead = leadLift(el);
+  const lead = leadLift(el), sunk = sunkBandsIn(el);
   let px = 0, line = 0;
+  if (sunk.length) {
+    const tops = Array.from(leadBandTops(el, 0), ([f, at]) => ({ ...at, bottom: at.top + f.offsetHeight }));
+    const first = lineRects(el)[0], height = first ? first.height / drawnZoom(el) : 0;
+    px = Math.max(0, ...tops.map((t) => t.bottom));
+    // The first line stands below them where it finds no room above.
+    if (tops.some((t) => t.top < height)) line = height;
+  }
   for (const f of bandsIn(el)) {
     const lines = lineRects(el, f);
     if (lines.length > MIN_TAIL_LINES) continue;

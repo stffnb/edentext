@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { bandsIn, bandPx, isListEl, leadLift, lineRects, type LineRect } from './columns';
+import { bandsIn, bandPx, isListEl, leadBandTops, leadLift, lineRects, spaceRise, sunkBandsIn, textBeside, type LineRect } from './columns';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 
@@ -34,7 +34,48 @@ export type FillBlock = {
   // What its first slice, or such a frame, takes more where the block opens a column: a frame
   // leading it rises into the space above, which is dropped there.
   atTop?: number;
+  // Its frames sunk below their slice, with text above and below only: each one's top, bottom and
+  // the end of its distance below that slice's top. The slices after it run above it while they
+  // fit, then below it, or beside it (`beside`); one past the column end takes its slice along.
+  sunk?: { unit: number; top: number; bottom: number; end: number; atTop: number; beside?: boolean }[];
+  // It starts below every frame above it.
+  clears?: boolean;
 };
+
+type Room = { start: number; end: number }[];
+// Where a slice stands from `at` on, clear of the sunk frames in its column.
+function clearOf(room: Room, at: number, size: number): number {
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const r of room) if (r.end > at + 0.1 && r.start < at + size - 0.1) { at = r.end; moved = true; }
+  }
+  return at;
+}
+// The room the frames sunk in slice `unit` take where that slice starts at `at`, below any before.
+function sunkRoom(b: FillBlock, unit: number, at: number, opening: boolean, room: Room): (Room[number] & { bottom: number })[] {
+  const mine = (b.sunk ?? []).filter((f) => f.unit === unit);
+  const top = mine.length ? Math.max(at, ...room.map((r) => r.end)) : at;
+  return mine.map((f) => {
+    const y = top + (opening ? f.atTop : 0);
+    return { start: f.beside ? Infinity : y + f.top, end: y + f.end, bottom: y + f.bottom };
+  });
+}
+
+/** Where each block starts and ends in one endless column. */
+export function flowPlaces(blocks: FillBlock[]): { start: number; end: number }[] {
+  const room: Room = [];
+  let at = 0;
+  return blocks.map((b, i) => {
+    if (i > 0) at += b.marginTop;
+    if (b.clears) at = Math.max(at, ...room.map((r) => r.end));
+    const start = at;
+    b.units.forEach((size, u) => {
+      room.push(...sunkRoom(b, u, at, i === 0 && u === 0, room));
+      at = clearOf(room, at, size) + size;
+    });
+    return { start, end: at };
+  });
+}
 
 /** A column's start: before slice `unit` of block `block`. */
 // `bare`: a table's header does not repeat there, as it would leave no room for the row.
@@ -61,6 +102,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
     let used = 0;
     let lead = 0;
     const lows: number[] = [0];
+    let room: Room = [];
     let retry = false;
     const close = () => { heights[heights.length - 1] = used; return heights.length < count; };
     const open = (block: number, unit: number) => {
@@ -70,6 +112,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
       used = lead = unit === 0 ? 0 : bare ? ROW_LEAD_PX : rowLead;
       heights.push(used);
       lows.push(0);
+      room = [];
     };
     for (let b = 0; b < blocks.length && !retry; b++) {
       const B = blocks[b];
@@ -83,18 +126,25 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
       const eps = B.rowLead === undefined ? FIT_EPS_PX : 0;
       for (let u = 0; u < n; ) {
         let at = u === 0 && used > 0 ? used + B.marginTop : used;
+        if (u === 0 && B.clears) at = Math.max(at, ...room.map((r) => r.end));
         let k = u;
         const opening = u === 0 && used === 0;
         const sliceOf = (j: number) => B.units[j] + (j === 0 && opening ? B.atTop ?? 0 : 0);
         // At a column's top a rule that would leave it empty yields.
         const top = used <= (u > 0 ? lead : 0);
         const ends: number[] = [];
+        const places: number[] = [];
         const land = (m: number) => { lows[lows.length - 1] = Math.max(lows[lows.length - 1], ...ends.slice(0, m)); };
-        while (k < n && at + sliceOf(k) <= height + eps) {
-          const low = Math.max(0, ...(B.frames ?? []).filter((f) => f.unit === k).map((f) => at + f.reach + (opening ? f.atTop ?? 0 : 0)));
+        while (k < n) {
+          const sunk = sunkRoom(B, k, at, opening && k === 0, room);
+          const from = clearOf([...room, ...sunk], at, sliceOf(k));
+          if (from + sliceOf(k) > height + eps) break;
+          const low = Math.max(0, ...sunk.map((f) => f.bottom), ...(B.frames ?? []).filter((f) => f.unit === k).map((f) => at + f.reach + (opening ? f.atTop ?? 0 : 0)));
           if (low > height + eps && !(top && k === u)) break;
-          ends.push(Math.min(low, height));
-          at += sliceOf(k++);
+          ends.push(Math.min(Math.max(low, ...sunk.map((f) => f.end)), height));
+          room.push(...sunk);
+          at = from + sliceOf(k++);
+          places.push(at);
         }
         if (k === n) { used = at; land(n); break; }
         let keep = k;
@@ -113,8 +163,7 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
           break;
         }
         if (keep > u) {
-          used = u === 0 && used > 0 ? used + B.marginTop : used;
-          for (let j = u; j < keep; j++) used += sliceOf(j);
+          used = places[keep - u - 1];
           whole[b] = false;
           land(keep - u);
         }
@@ -323,25 +372,29 @@ function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[], band
     }
     return end;
   });
-  const within = bandCover(bands);
-  const half = lines[0].top - frags[0].top - within(frags[0], frags[0].top, lines[0].top);
+  const { within, broken } = bandCover(bands);
+  const css = getComputedStyle(el);
+  const cssLine = parseFloat(css.lineHeight) * scale;
+  // A first line pushed below a sunk frame stands in its box as its line height tells.
+  const pushed = broken(frags[0], frags[0].top, lines[0].top);
+  const half = pushed ? (parseFloat(css.paddingTop) || 0) * scale + (Number.isFinite(cssLine) ? (cssLine - lines[0].height + (lines[0].up ?? 0)) / 2 : 0)
+    : lines[0].top - frags[0].top - within(frags[0], frags[0].top, lines[0].top);
   // Text a frame pushed below itself: the first line's place tells nothing of the others'.
   if (half > lines[0].height && el.querySelector('[data-wrap]')) return null;
   const advances: number[] = [];
   for (let i = 1; i < lines.length; i++) {
-    if (fragOf[i] === fragOf[i - 1] && !lines[i - 1].up) advances.push(lines[i].top - lines[i - 1].top - within(frags[fragOf[i]], lines[i - 1].top, lines[i].top));
+    if (fragOf[i] === fragOf[i - 1] && !lines[i - 1].up && !broken(frags[fragOf[i]], lines[i - 1].top, lines[i].top)) advances.push(lines[i].top - lines[i - 1].top - within(frags[fragOf[i]], lines[i - 1].top, lines[i].top));
   }
   advances.sort((a, b) => a - b);
-  const cssLine = parseFloat(getComputedStyle(el).lineHeight) * scale;
   const advance = advances.length ? advances[advances.length >> 1] : Number.isFinite(cssLine) ? cssLine : lines[0].height;
   // The last line's box ends its block, unless a band goes on below it in the next column.
   const runsOn = bands.length > 0 && fragOf[lines.length - 1] + 1 < frags.length;
   const foot = (parseFloat(getComputedStyle(el).paddingBottom) || 0) * scale;
   const units: number[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const top = i === 0 ? frags[0].top : lines[i].top - half;
+    const top = i === 0 && !pushed ? frags[0].top : lines[i].top - half;
     let bottom: number;
-    if (i + 1 < lines.length && fragOf[i + 1] === fragOf[i]) bottom = lines[i + 1].top - half;
+    if (i + 1 < lines.length && fragOf[i + 1] === fragOf[i] && !broken(frags[fragOf[i]], lines[i].top, lines[i + 1].top)) bottom = lines[i + 1].top - half;
     else if (i + 1 === lines.length && !runsOn) bottom = ends[fragOf[i]];
     else bottom = lines[i].top - half + advance + (lines[i].up ?? 0) + (i + 1 === lines.length ? foot : 0);
     if (!(bottom > top)) return null;
@@ -350,15 +403,18 @@ function textSlices(el: HTMLElement, scale: number, spacers: HTMLElement[], band
   // Space below a block ends its last fragment; lines alone cannot have missed more.
   const total = frags.reduce((s, f, i) => s + ends[i] - f.top - within(f, f.top, ends[i]), 0) / scale;
   const sum = units.reduce((s, u) => s + u, 0);
-  if (frags.length === 1 && Math.abs(total - sum) > 1) return null;
+  if (frags.length === 1 && Math.abs(total - sum) > 1 && !broken(frags[0], frags[0].top, ends[0])) return null;
   const lead = leadLift(el, above);
   for (const f of bandsIn(el)) units[Math.max(0, lineRects(el, f).length - 1)] += bandPx(f) + (lead?.frame === f ? lead.flow : 0);
   return { units, lines };
 }
 
 // How much of a stretch of a block's column bands fill: one that found no room below its line
-// is drawn at the top of the next column, in whichever block stands there.
-function bandCover(bands: HTMLElement[]): (part: DOMRect, top: number, bottom: number) => number {
+// is drawn at the top of the next column, in whichever block stands there. `broken`: whether a sunk
+// one stands there, whose room above, too low for a line, no box tells.
+function bandCover(all: HTMLElement[]) {
+  const sunk = new Set(all.filter(isSunk)), bands = all.filter((f) => !sunk.has(f));
+  const holes = Array.from(sunk).filter((f) => !textBeside(f)).flatMap((f) => Array.from(f.getClientRects()));
   // WebKit draws one in two parts where a column ends in it.
   const boxes = bands.flatMap((f) => {
     const zoom = drawnZoom(f), cs = getComputedStyle(f), parts = Array.from(f.getClientRects());
@@ -367,19 +423,24 @@ function bandCover(bands: HTMLElement[]): (part: DOMRect, top: number, bottom: n
       bottom: r.bottom + (i + 1 < parts.length ? 0 : (parseFloat(cs.marginBottom) || 0) * zoom),
     }));
   });
-  return (part, top, bottom) => boxes.reduce((sum, b) => {
-    const mid = (b.left + b.right) / 2;
-    return mid < part.left || mid > part.right ? sum : sum + Math.max(0, Math.min(bottom, b.bottom) - Math.max(top, b.top));
-  }, 0);
+  const beside = (part: DOMRect, b: { left: number; right: number }) => (b.left + b.right) / 2 >= part.left && (b.left + b.right) / 2 <= part.right;
+  const within = (part: DOMRect, top: number, bottom: number) => boxes.reduce((sum, b) =>
+    (beside(part, b) ? sum + Math.max(0, Math.min(bottom, b.bottom) - Math.max(top, b.top)) : sum), 0);
+  const inPart = (part: DOMRect, top: number, bottom: number) => holes.filter((b) => beside(part, b) && Math.min(bottom, b.bottom) - Math.max(top, b.top) > 1);
+  const broken = (part: DOMRect, top: number, bottom: number) => inPart(part, top, bottom).length > 0;
+  // What sunk ones take of a box whose content stands below them.
+  const above = (part: DOMRect) => Math.max(0, ...inPart(part, part.top, part.bottom).map((b) => b.bottom - part.top));
+  return { within, broken, above };
 }
+const isSunk = (f: HTMLElement): boolean => f.style.clear !== 'both' || !!f.closest('[data-band-over]');
 
 /** What the bands anchored in a block take of the flow less what bands fill of its boxes as
  *  drawn: the height to add for each to count with its own line, wherever it is drawn. */
 export function bandShift(el: Element, bands: HTMLElement[], scale: number, above: number): number {
   if (!bands.length) return 0;
-  const cover = bandCover(bands), lead = leadLift(el, above);
+  const { within, above: over } = bandCover(bands), lead = leadLift(el, above);
   return bandsIn(el).reduce((sum, f) => sum + bandPx(f) + (lead?.frame === f ? lead.flow : 0), 0)
-    - Array.from(el.getClientRects()).reduce((sum, r) => sum + cover(r, r.top, r.bottom), 0) / scale;
+    - Array.from(el.getClientRects()).reduce((sum, r) => sum + within(r, r.top, r.bottom) + over(r), 0) / scale;
 }
 
 // The side frames of a paragraph whose other frames take no room beside its text; null where
@@ -387,7 +448,7 @@ export function bandShift(el: Element, bands: HTMLElement[], scale: number, abov
 export function sideFrames(el: Element): HTMLElement[] | null {
   const frames = Array.from(el.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => !f.parentElement?.closest('.textbox-node'));
   const side = frames.filter((f) => /^(left|right)$/.test(f.dataset.wrap ?? '') && !!f.style.float);
-  const bands = bandsIn(el);
+  const bands = [...bandsIn(el), ...sunkBandsIn(el)];
   return frames.every((f) => side.includes(f) || bands.includes(f) || /absolute|fixed/.test(getComputedStyle(f).position)) ? side : null;
 }
 
@@ -421,6 +482,30 @@ function frameReaches(el: HTMLElement, side: HTMLElement[], sliced: boolean, sca
   });
 }
 
+// A block's sunk frames below the line each is anchored in: one leading the block from its top.
+function sunkIn(el: HTMLElement, units: number[], above: number): FillBlock['sunk'] {
+  const all = sunkBandsIn(el);
+  if (!all.length) return undefined;
+  const rise = spaceRise(el, above), flow = leadBandTops(el, rise), open = leadBandTops(el, 0);
+  const out = all.map((f) => {
+    const cs = getComputedStyle(f), size = f.offsetHeight, below = parseFloat(cs.marginBottom) || 0;
+    const at = flow.get(f), unit = at ? 0 : Math.min(units.length, Math.max(1, lineRects(el, f).length)) - 1;
+    const top = at?.top ?? units[unit] + (parseFloat(cs.marginTop) || 0);
+    return { unit, top, bottom: top + size, end: top + size + below, atTop: at ? (open.get(f)?.top ?? top) - top : 0, beside: textBeside(f) };
+  });
+  // Of two sharing a band the lines run on beside the longer.
+  const pair = out.filter((_, i) => all[i].style.clear !== 'both');
+  if (pair.length === 2 && !pair[0].beside) {
+    const [short, long] = pair[0].end <= pair[1].end ? pair : [pair[1], pair[0]];
+    short.top = Math.max(short.top, long.top);
+    long.beside = true;
+  }
+  return out;
+}
+
+/** The bands of a section's blocks, sunk ones too. */
+export const sectionBands = (children: Element[]): HTMLElement[] => children.flatMap((c) => [...bandsIn(c), ...sunkBandsIn(c)]);
+
 // A block's margin on one side; a list's paragraphs reach theirs through it.
 function edgeMargin(el: Element, side: 'Top' | 'Bottom'): number {
   let margin = 0;
@@ -434,7 +519,7 @@ function edgeMargin(el: Element, side: 'Top' | 'Bottom'): number {
  *  one the plan cannot measure or draw (a picture's line, a list, a table cut in two). */
 export function measureColumnBlocks(children: HTMLElement[], scale: number): MeasuredBlock[] | null {
   const out: MeasuredBlock[] = [];
-  const bands = children.flatMap(bandsIn);
+  const bands = sectionBands(children);
   let last = 0;
   for (const el of children) {
     const above = last;
@@ -447,13 +532,15 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
       keepLines: el.dataset.keepLines === 'true',
       keepNext: heading ? el.dataset.keepNext !== 'false' : el.dataset.keepNext === 'true',
       breakBefore: el.dataset.pageBreakBefore === 'column',
+      // As editor.css clears it.
+      clears: out.length > 0 && children[out.length - 1].dataset.wrapBand === 'true' && el.dataset.wrapBand === undefined,
     };
     const lead = leadLift(el, above);
     const side = el.tagName === 'P' ? sideFrames(el) : null;
     const sliced = slicesOf(el, scale, bands, above);
-    const frames = { ...(side?.length && { frames: frameReaches(el, side, !!sliced, scale, lead) }), ...(lead && bands.includes(lead.frame) && { atTop: lead.top }) };
+    const frames = { ...(side?.length && { frames: frameReaches(el, side, !!sliced, scale, lead) }), ...(lead && bands.includes(lead.frame) && !isSunk(lead.frame) && { atTop: lead.top }) };
     if (sliced) {
-      out.push({ ...base, ...frames, units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });
+      out.push({ ...base, ...frames, sunk: sunkIn(el, sliced.units, above), units: sliced.units, lines: sliced.lines, ...(isListEl(el) && { stay: listStays(el) }) });
       continue;
     }
     const byRows = rowSlices(el, scale);
@@ -473,7 +560,8 @@ export function measureColumnBlocks(children: HTMLElement[], scale: number): Mea
     const height = frags.length === 1 ? frags[0].height
       : first && end?.length ? trs.reduce((s, r) => s + rowHeight(r), first.top - frags[0].top + frags[frags.length - 1].bottom - end[end.length - 1].bottom) : NaN;
     if (!(height > 0)) return null;
-    out.push({ ...base, ...frames, units: [height / scale + bandShift(el, bands, scale, above)], lines: [null] });
+    const units = [height / scale + bandShift(el, bands, scale, above)];
+    out.push({ ...base, ...frames, sunk: sunkIn(el, units, above), units, lines: [null] });
   }
   return out;
 }
