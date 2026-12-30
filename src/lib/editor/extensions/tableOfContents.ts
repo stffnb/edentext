@@ -8,7 +8,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { MAX_HEADING_LEVEL } from '../../styles/headings';
 import { indexSeqCategory, seqCategoryOf } from './caption';
-import { blockText, headingNumbers } from './outline';
+import { blockText, headingNumbers, numberLead } from './outline';
 import { listsTocMark, tocMarkOf } from './tocEntryField';
 import { indexEntries, indexPageText, indexRows, type PagePrint } from './indexEntry';
 import { onPageLabels, sheetPrint } from './pageField';
@@ -249,7 +249,7 @@ export function indexSources(doc: PMNode, attrs: Attrs, outline: StyleSheet['out
     if (!heading && node.type.name !== 'paragraph') return;
     const level = levelOf(node.type.name, node.attrs), text = level && listed(node) ? blockText(node) : '';
     if (!level || !text) return;
-    const label = !heading || numberless?.includes(level) ? '' : numbers.get(pos)?.label ?? '';
+    const label = !heading || numberless?.includes(level) ? '' : numberLead(numbers.get(pos));
     out.push({ text: (tabbed && label.trim() ? `${label.trimEnd()}\t` : label) + text, level, pos, names: blockBookmarks(node) });
   });
   return out;

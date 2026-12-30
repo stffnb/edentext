@@ -18,7 +18,7 @@
     putStyle, putTableStyle, renameStyle, resetStyle, setOutline, setStyleSheet, styleSheet,
   } from '../styles/sheet.svelte';
   import {
-    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, outlineLists, showsLabel, withOutlineList,
+    chapterOutline, decimalOutline, DEFAULT_OUTLINE_LEVEL, editedLevel, romanOutline, MAX_OUTLINE_LEVELS, outlineIsEmpty, outlineLabel, outlineLists, showsLabel, withOutlineList,
     type OutlineFormat, type OutlineLevel, type OutlineNumbering,
   } from '../styles/outlineNumbering';
   import { formatLength, lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
@@ -216,12 +216,7 @@
   // An undefined patch value clears the level's own property.
   function editOutline(patch: Partial<OutlineLevel>) {
     const levels = Array.from({ length: MAX_OUTLINE_LEVELS }, (_, i) => outline[i] ?? { ...DEFAULT_OUTLINE_LEVEL });
-    const next = { ...levels[outlineIdx], ...patch };
-    for (const key of Object.keys(patch) as (keyof OutlineLevel)[]) {
-      if (patch[key] === undefined) delete next[key];
-    }
-    if (!('start' in patch)) delete next.docx;
-    levels[outlineIdx] = next;
+    levels[outlineIdx] = editedLevel(levels[outlineIdx], patch);
     while (levels.length && !showsLabel(levels[levels.length - 1])) levels.pop();
     setChapters(levels);
   }
@@ -686,7 +681,7 @@
 
           <div class="row">
             <label>{t().styles.outline.number}
-              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'], ...(oLevel.displayLevels ? {} : { displayLevels: 1, prefix: '', suffix: '' }) })}>
+              <select value={oLevel.format} onchange={(e) => editOutline({ format: e.currentTarget.value as OutlineLevel['format'], ...(oLevel.displayLevels ? {} : { displayLevels: 1, prefix: '', suffix: ' ' }) })}>
                 <option value="none">{t().styles.outline.none}</option>
                 {#each outlineFormats as [format, label]}
                   <option value={format}>{label}</option>

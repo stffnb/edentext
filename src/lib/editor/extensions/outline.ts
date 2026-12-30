@@ -5,7 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { builtinStyleSheet, movedHeading, type StyleSheet } from '../../styles/styleSheet';
-import { countHeading, isBulletLabel, listBase, numberingLevel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, type OutlineNumbering } from '../../styles/outlineNumbering';
+import { countHeading, isBulletLabel, listBase, numberingLevel, openedCounters, openedProperty, outlineIsEmpty, outlineLabel, tabGap, type OutlineNumbering } from '../../styles/outlineNumbering';
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
@@ -84,9 +84,13 @@ function within(doc: PMNode, pos: number, type: string, until?: string): boolean
  * `label` is what the heading shows, prefix and suffix included; `parts` the bare
  * ordinal per level, which is what a reference "with no context" or "full context"
  * picks from. A bullet is no number: it stands in `bullet`, for a copy of the page only.
+ * `gap`: the space that stands for the label's tab in running text.
  * `opened`: the counters of the levels it skips, for the page's rule.
  */
-export type HeadingNumber = { parts: string[]; label: string; bullet?: string; opened?: string; boxed?: boolean };
+export type HeadingNumber = { parts: string[]; label: string; bullet?: string; gap?: string; opened?: string; boxed?: boolean };
+
+/** A heading's number as it stands before the title in running text. */
+export const numberLead = (n: HeadingNumber | undefined): string => (n ? n.label + (n.gap ?? '') : '');
 
 export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined): Map<number, HeadingNumber> {
   const out = new Map<number, HeadingNumber>();
@@ -107,7 +111,7 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
       parts.push(formatOrdinal(counts[l - 1] ?? at.start, at.format));
     }
     const label = outlineLabel(levels, level, counts, formatOrdinal);
-    out.set(pos, { parts, ...(isBulletLabel(levels[level - 1]) ? { label: '', bullet: label } : { label }), ...(opened ? { opened } : {}), ...(boxed ? { boxed } : {}) });
+    out.set(pos, { parts, ...(isBulletLabel(levels[level - 1]) ? { label: '', bullet: label } : { label, ...(tabGap(levels[level - 1]) ? { gap: ' ' } : {}) }), ...(opened ? { opened } : {}), ...(boxed ? { boxed } : {}) });
     return false;
   });
   return out;

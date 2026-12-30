@@ -8,7 +8,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { bookmarks, findBookmark, goToTarget, type BookmarkRef } from './bookmark';
 import { LAYOUT_ANSWER, pageOfElement, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 import { onPageLabels, sheetPrint } from './pageField';
-import { blockText, headingNumbers, inListItem, inlineText, type HeadingNumber } from './outline';
+import { blockText, headingNumbers, inListItem, inlineText, numberLead, type HeadingNumber } from './outline';
 import { listNumberAt } from './listStyle';
 import { liveText } from './trackChanges';
 import { docSeqCategories, seqCategoryOf, sequenceFields, type SeqCategory } from './caption';
@@ -358,7 +358,7 @@ export function refTargets(
       const text = blockText(node);
       if (text) out.push({
         kind: 'bookmark', from: pos + 1, to: pos + node.nodeSize - 1,
-        label: (numbers.get(pos)?.label ?? '') + text,
+        label: numberLead(numbers.get(pos)) + text,
       });
       return false;
     });

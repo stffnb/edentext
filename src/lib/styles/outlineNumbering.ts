@@ -209,7 +209,8 @@ const LOOSE = `:not(:is(li, ${TEXT_BOX}) *)`;
 const BOXED = `:not(${TEXT_BOX} li *)`;
 
 // The label a heading shows, as the parts of a CSS `content` value. The parent levels a
-// display-levels chain shows are joined by '.', or as the level itself says.
+// display-levels chain shows are joined by '.', or as the level itself says. What follows
+// it is the level's tab or the suffix's own space; without either, nothing, as in both files.
 function labelContent(outline: OutlineNumbering, level: number, boxed: boolean): string | null {
   const own = outlineLevelAt(outline, level);
   if (!own) return null;
@@ -220,7 +221,7 @@ function labelContent(outline: OutlineNumbering, level: number, boxed: boolean):
   const parts = shownLevels(outline, level, own, (l, format) => ({ counter: `counter(${COUNTER(l, boxed)}, ${CSS_STYLE[format]})` }))
     .map((p) => (typeof p === 'string' ? gap(p) : p.counter));
   if (!parts.length) return null;
-  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || (drawnLabelAlign(own) && own.tabCm != null ? '' : ' '))]
+  return [own.prefix ? gap(own.prefix) : '', ...parts, gap(own.suffix || (own.tabCm != null && !drawnLabelAlign(own) ? ' ' : ''))]
     .filter(Boolean).join(' ');
 }
 
@@ -273,7 +274,22 @@ export function outlineLabel(
   if (own.displayLevels === 0) return own.prefix + own.suffix;
   const parts = shownLevels(outline, level, own, (l, format) => ordinal(counts[l - 1] ?? outline[l - 1].start, format));
   if (!parts.length) return '';
-  return `${own.prefix}${parts.join('')}${own.suffix || ' '}`;
+  return `${own.prefix}${parts.join('')}${own.suffix || (own.tabCm != null ? ' ' : '')}`;
+}
+
+/** What stands for the tab after a level's label where label and title run on as text. */
+export const tabGap = (l: OutlineLevel | null | undefined): string => (l?.tabCm != null && !/\s$/.test(l.suffix || ' ') ? ' ' : '');
+
+/** A level's edit in the dialog. A number chosen for a level without one gets a space after
+ *  it, as does a text set after that space and a label losing its tab. */
+export function editedLevel(level: OutlineLevel, patch: Partial<OutlineLevel>): OutlineLevel {
+  const next = { ...level, ...patch };
+  for (const key of Object.keys(patch) as (keyof OutlineLevel)[]) if (patch[key] === undefined) delete next[key];
+  if (!('start' in patch)) delete next.docx;
+  const first = !showsLabel(level) && showsLabel(next) && !next.suffix;
+  const afterSpace = level.suffix === ' ' && !!patch.suffix?.trim();
+  if (next.tabCm == null && (first || level.tabCm != null || afterSpace)) next.suffix = `${afterSpace ? next.suffix.trim() : next.suffix.trimEnd()} `;
+  return next;
 }
 
 const cm = (v: number) => `${Math.round(v * 1000) / 1000}cm`;

@@ -28,7 +28,7 @@ const p = (text: string) => schema.nodes.paragraph.create(null, schema.text(text
 const item = (...content: PmNode[]) => schema.nodes.listItem.create(null, content);
 
 const numbering = (...levels: Partial<typeof DEFAULT_OUTLINE_LEVEL>[]): OutlineNumbering =>
-  levels.map((l) => ({ ...DEFAULT_OUTLINE_LEVEL, format: '1', ...l }));
+  levels.map((l) => ({ ...DEFAULT_OUTLINE_LEVEL, format: '1', suffix: ' ', ...l }));
 
 // Every heading's label and bare ordinals, in document order.
 const numbersOf = (doc: PmNode, def: OutlineNumbering) =>

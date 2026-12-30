@@ -9,7 +9,7 @@ import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { builtinStyleSheet, styleCss } from '../../src/lib/styles/styleSheet';
 import { withLevelCentred } from '../../src/lib/utils/docxLevel';
-import { chapterOutline, decimalOutline, labelAlignOf, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
+import { chapterOutline, decimalOutline, editedLevel, labelAlignOf, romanOutline, outlineCss, outlineLabel, type OutlineNumbering } from '../../src/lib/styles/outlineNumbering';
 import { formatOrdinal } from '../../src/lib/utils/orderedListTypes';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
@@ -21,8 +21,10 @@ import { htmlDocument } from '../../src/lib/export/textExport';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
+import { indexSources } from '../../src/lib/editor/extensions/tableOfContents';
 import { headingNumbers, outline as outlineOf } from '../../src/lib/editor/extensions/outline';
 
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const NS =
   'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ' +
   'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +
@@ -48,6 +50,46 @@ it('a level showing its parents in digits keeps that through both formats', asyn
   const margins = { top: 2, bottom: 2, left: 2, right: 2 };
   expect(labels((await importOdt(await buildOdt(doc as never, margins, 'portrait', undefined, null, 'A4', styles))).styles!.outline!)).toEqual(['III.', '3.2']);
   expect(labels(importDocx(await buildDocx(doc as never, margins, 'portrait', undefined, undefined, 'A4', styles)).styles!.outline!)).toEqual(['III.', '3.2']);
+});
+
+// What follows the number (w:suff, text:label-followed-by, a level without a position) is on the
+// page and in the contents as in the file, and stays so in the files saved from it.
+it('shows a gap after a chapter number only where the file has one', async () => {
+  const docx = (suff: string) => zipSync(Object.fromEntries(Object.entries({
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    'word/document.xml': `<w:document ${W}><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Scope</w:t></w:r></w:p></w:body></w:document>`,
+    'word/styles.xml': `<w:styles ${W}><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`,
+    'word/numbering.xml': `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Heading1"/>${suff}</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+  }).map(([k, v]) => [k, strToU8(v)])));
+  const odt = (level: string) => zipSync({
+    'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:text><text:h text:outline-level="1">Scope</text:h></office:text></office:body></office:document-content>`),
+    'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles><text:outline-style style:name="Outline"><text:outline-level-style text:level="1" style:num-prefix="§ " style:num-format="1" ${level}</text:outline-level-style></text:outline-style></office:styles></office:document-styles>`),
+  });
+  const word = (suff: string, text = '§ %1') => importDocx(docx(`${suff}<w:lvlText w:val="${text}"/><w:pPr><w:ind w:left="567" w:hanging="567"/></w:pPr>`));
+  const follow = (by: string) => importOdt(odt(`><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="${by}" fo:text-indent="-1cm" fo:margin-left="1cm"/></style:list-level-properties>`));
+  const margins = { top: 2, bottom: 2, left: 2, right: 2 };
+  for (const [read, gap, row] of [
+    [word(''), true, '§ 1 Scope'], [word('<w:suff w:val="space"/>'), true, '§ 1 Scope'], [word('<w:suff w:val="nothing"/>'), false, '§ 1Scope'], [word('', '§ %1.'), true, '§ 1. Scope'],
+    [follow('listtab'), true, '§ 1 Scope'], [follow('space'), true, '§ 1 Scope'], [follow('nothing'), false, '§ 1Scope'], [importOdt(odt('>')), false, '§ 1Scope'], [importOdt(odt('style:num-suffix=" ">')), true, '§ 1 Scope'],
+  ] as const) {
+    const args = [read.content as never, margins, 'portrait', undefined, null, 'A4', read.styles!] as const;
+    const saved = [read, importDocx(await buildDocx(...args)), importOdt(await buildOdt(...args)), importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(read.content), { widthCm: 21, heightCm: 29.7, margins }, { title: 'T' }, read.styles!)))];
+    for (const { content, styles } of saved) {
+      const own = styles!.outline![0], drawn = /content: ([^;]*);/.exec(outlineCss(styles!.outline))![1];
+      expect([own.tabCm != null || drawn.endsWith('\u00a0"'), row]).toEqual([gap, row]);
+      expect(indexSources(getSchema(extensions).nodeFromJSON(content as never), null, styles!.outline).map((e) => e.text)).toEqual([row]);
+    }
+  }
+});
+
+it('a number chosen in the dialog stands apart from the title', () => {
+  const none = { format: 'none', prefix: '', suffix: '', displayLevels: 1, start: 1 } as const;
+  const edit = (...patches: Partial<OutlineNumbering[number]>[]) => outlineLabel([patches.reduce(editedLevel, { ...none })], 1, [1], formatOrdinal);
+  expect(edit({ format: '1' }, { prefix: '§ ' })).toBe('§ 1 ');
+  expect(edit({ format: '1' }, { suffix: '.' })).toBe('1. ');
+  expect(edit({ format: '1' }, { suffix: ' .' }, { suffix: '.' })).toBe('1.');
+  expect(edit({ format: '1' }, { suffix: '' })).toBe('1');
+  expect(edit({ format: '1' }, { suffix: '' }, { tabCm: 1, indentCm: 1 }, { tabCm: undefined, indentCm: undefined })).toBe('1 ');
 });
 
 function odtWithOutline(): Uint8Array {
