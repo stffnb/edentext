@@ -1142,6 +1142,8 @@ const ko: Messages = {
     groupObjectsHint: '선택한 개체를 하나의 그룹으로 묶어 함께 움직이거나 그룹을 다시 풉니다.',
     groupFrames: '그룹화',
     groupNoCharts: '차트는 그룹화할 수 없습니다.',
+    groupNoWrapped: '텍스트 앞이나 뒤에 있는 개체만 그룹화할 수 있습니다. 먼저 텍스트 줄 바꿈을 변경하세요.',
+    groupNoGroups: '그룹은 다시 그룹화할 수 없습니다. 먼저 그룹을 해제하세요.',
     ungroupFrames: '그룹 해제',
     alignLeft: '왼쪽 맞춤',
     alignCenter: '가운데 맞춤',

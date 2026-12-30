@@ -2,13 +2,14 @@
 
 import { refusesEdit } from '../collab/reading.svelte';
 import type { Editor } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, type EditorState } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { freeDragX, isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, shownFloatY, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { landWrapped, landingAt, outlineOf } from '../editor/extensions/frameDrop';
+import { groupRefusal } from '../editor/extensions/frameGroup';
 import { FRAME_PLACED } from '../editor/frameOrder';
 import { closeGroup } from '../editor/undo';
 import { recordChanges } from '../storage/trackChanges.svelte';
@@ -484,4 +485,10 @@ export function setShapeHeads(editor: Editor | null, a: Record<string, unknown>,
   const [start, end] = [to === 'start' || to === 'both', to === 'end' || to === 'both'];
   const attrs = isLineKind(a.shapeKind as ShapeKind) ? { shapeKind: lineKindFor(start, end) } : { arrowHeads: pathHeadsFor(start, end) };
   editor?.chain().focus().setTextBoxAttrs(attrs).run();
+}
+
+/** Why Group is off for the selected frames, for its tooltip. */
+export function groupHint(state: EditorState): string | undefined {
+  const why = groupRefusal(state), m = t().image;
+  return why ? { chart: m.groupNoCharts, group: m.groupNoGroups, wrap: m.groupNoWrapped }[why] : undefined;
 }

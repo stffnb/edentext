@@ -1149,6 +1149,8 @@ const nl: Messages = {
     groupObjectsHint: 'De geselecteerde objecten samenvoegen tot één groep die als geheel beweegt, of een groep weer opheffen.',
     groupFrames: 'Groeperen',
     groupNoCharts: "Grafieken kunnen niet worden gegroepeerd.",
+    groupNoWrapped: 'Alleen objecten voor of achter de tekst kunnen worden gegroepeerd. Wijzig eerst de tekstterugloop.',
+    groupNoGroups: 'Een groep kan niet opnieuw worden gegroepeerd. Hef de groep eerst op.',
     ungroupFrames: 'Groep opheffen',
     alignLeft: 'Links uitlijnen',
     alignCenter: 'Centreren',

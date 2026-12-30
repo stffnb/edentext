@@ -1140,6 +1140,8 @@ const zhHant: Messages = {
     groupObjectsHint: '將所選物件組成一個群組一起移動，或取消群組。',
     groupFrames: '群組',
     groupNoCharts: '圖表無法組成群組。',
+    groupNoWrapped: '只有浮在文字上方或位於文字下方的物件才能組成群組。請先變更文繞圖方式。',
+    groupNoGroups: '群組無法再次組成群組。請先取消群組。',
     ungroupFrames: '取消群組',
     alignLeft: '靠左對齊',
     alignCenter: '水平置中',

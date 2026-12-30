@@ -1137,6 +1137,8 @@ const id: Messages = {
     groupObjectsHint: 'Gabungkan objek yang dipilih menjadi satu kelompok yang bergerak bersama, atau pisahkan lagi kelompoknya.',
     groupFrames: 'Kelompokkan',
     groupNoCharts: 'Diagram tidak bisa dikelompokkan.',
+    groupNoWrapped: 'Hanya objek di depan atau di belakang teks yang bisa dikelompokkan. Ubah dulu pembungkusan teksnya.',
+    groupNoGroups: 'Kelompok tidak bisa dikelompokkan lagi. Pisahkan dulu kelompoknya.',
     ungroupFrames: 'Pisahkan kelompok',
     alignLeft: 'Ratakan Kiri',
     alignCenter: 'Ratakan Tengah',

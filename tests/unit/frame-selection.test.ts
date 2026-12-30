@@ -17,7 +17,7 @@ import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { fitFrames, type PaperSetup } from '../../src/lib/editor/fitFrames';
 import { flushPending, noteState, watchState } from '../../src/lib/editor/extensions/stateHistory';
-import { groupFrames, selectionHasChart, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
+import { groupFrames, groupRefusal, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 const schema = getSchema([Document, Paragraph, Text, Image]);
@@ -219,12 +219,22 @@ describe('grouping frames', () => {
     const pics: number[] = [];
     withChart.descendants((n, pos) => { if (n.type.name === 'image') pics.push(pos); });
     const state = EditorState.create({ doc: withChart, selection: FrameSelection.of(withChart, pics)! });
-    expect(selectionHasChart(state)).toBe(true);
+    expect(groupRefusal(state)).toBe('chart');
     expect(groupFrames(viewOf(state), state.tr)).toBe(false);
     const grouped = full.node('doc', null, [full.node('paragraph', null, [full.nodes.frameGroup.create({ width: 100, height: 100 }, withChart.firstChild!.content)])]);
     const opened = EditorState.create({ doc: grouped, selection: NodeSelection.create(grouped, 1) });
     expect(ungroupFrames(viewOf(opened), null)).toBe(true);
     expect(opened.doc.firstChild!.firstChild!.childCount).toBe(2);
+  });
+
+  it('says what keeps the selected frames from being a group', () => {
+    const free = pic(1, 1, 2, 1), wrapped = full.nodes.image.create({ ...free.attrs, wrap: 'left' });
+    for (const [other, why] of [[free, null], [wrapped, 'wrap'], [full.nodes.frameGroup.create({ ...free.attrs, src: null }, [free, free]), 'group']] as const) {
+      const d = full.node('doc', null, [full.node('paragraph', null, [free, other])]);
+      const state = EditorState.create({ doc: d, selection: FrameSelection.of(d, [1, 2])! });
+      expect(groupRefusal(state)).toBe(why);
+      expect(groupFrames(viewOf(state), null)).toBe(!why);
+    }
   });
 });
 

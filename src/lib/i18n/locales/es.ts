@@ -1139,6 +1139,8 @@ const es: Messages = {
     groupObjectsHint: 'Une los objetos seleccionados en un grupo que se mueve como un todo, o vuelve a separar un grupo.',
     groupFrames: 'Agrupar',
     groupNoCharts: 'Los gráficos no se pueden agrupar.',
+    groupNoWrapped: 'Solo se pueden agrupar los objetos situados delante o detrás del texto. Cambie antes el ajuste del texto.',
+    groupNoGroups: 'Un grupo no se puede volver a agrupar. Desagrúpelo primero.',
     ungroupFrames: 'Desagrupar',
     alignLeft: 'Alinear a la izquierda',
     alignCenter: 'Alinear al centro',

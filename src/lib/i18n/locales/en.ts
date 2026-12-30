@@ -1150,6 +1150,8 @@ const en = {
     groupObjectsHint: 'Join the selected objects into one group that moves as a whole, or split a group up again.',
     groupFrames: 'Group',
     groupNoCharts: "Charts can't be grouped.",
+    groupNoWrapped: 'Only objects in front of or behind the text can be grouped. Change their text wrapping first.',
+    groupNoGroups: "A group can't be grouped again. Ungroup it first.",
     ungroupFrames: 'Ungroup',
     alignLeft: 'Align Left',
     alignCenter: 'Align Center',

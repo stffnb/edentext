@@ -1154,6 +1154,8 @@ const pl: Messages = {
     groupObjectsHint: 'Połącz zaznaczone obiekty w grupę, która przesuwa się w całości, albo rozdziel grupę.',
     groupFrames: 'Grupuj',
     groupNoCharts: 'Wykresów nie można grupować.',
+    groupNoWrapped: 'Grupować można tylko obiekty umieszczone przed tekstem lub za nim. Najpierw zmień zawijanie tekstu.',
+    groupNoGroups: 'Grupy nie można zgrupować ponownie. Najpierw ją rozgrupuj.',
     ungroupFrames: 'Rozgrupuj',
     alignLeft: 'Wyrównaj do lewej',
     alignCenter: 'Wyrównaj do środka',

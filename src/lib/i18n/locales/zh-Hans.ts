@@ -1139,6 +1139,8 @@ const zhHans: Messages = {
     groupObjectsHint: '将所选对象组合成一个整体移动，或取消组合。',
     groupFrames: '组合',
     groupNoCharts: '图表无法组合。',
+    groupNoWrapped: '只有浮于文字上方或衬于文字下方的对象才能组合。请先更改文字环绕方式。',
+    groupNoGroups: '组合不能再次组合。请先取消组合。',
     ungroupFrames: '取消组合',
     alignLeft: '左对齐',
     alignCenter: '水平居中',

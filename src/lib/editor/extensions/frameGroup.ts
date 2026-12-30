@@ -26,24 +26,21 @@ declare module '@tiptap/core' {
 
 const isFree = (n: PMNode) => n.attrs.wrap === 'through' || (typeof n.attrs.anchorPage === 'number' && n.attrs.anchorPage > 0);
 
-// The selected frames a group can be made of: two or more pictures or boxes out of the text,
-// none in a group already. Null where the selection holds anything else.
-function groupable(state: EditorState): number[] | null {
+const inGroup = (state: EditorState, pos: number) => state.doc.nodeAt(pos)!.type.name === 'frameGroup' || state.doc.resolve(pos).parent.type.name === 'frameGroup';
+
+/** Why the selected frames cannot be one group: a chart (one in a group a file brought stays
+ *  there), a group or a member of one, or a frame in the line or wrapped by the text. */
+export function groupRefusal(state: EditorState): 'chart' | 'group' | 'wrap' | null {
   const frames = selectedFrames(state);
-  if (frames.length < 2 || selectionHasChart(state)) return null;
-  for (const pos of frames) {
-    const node = state.doc.nodeAt(pos)!;
-    if (node.type.name === 'frameGroup' || !isFree(node) || state.doc.resolve(pos).parent.type.name === 'frameGroup') return null;
-  }
-  return frames;
+  if (frames.some((pos) => !!state.doc.nodeAt(pos)!.attrs.chart)) return 'chart';
+  if (frames.length < 2) return null;
+  return frames.some((pos) => inGroup(state, pos)) ? 'group' : frames.some((pos) => !isFree(state.doc.nodeAt(pos)!)) ? 'wrap' : null;
 }
 
-/**
- * Whether the selected frames hold a chart, which is never grouped: a chart inside a group
- * an opened file brought stays there, but Group refuses one.
- */
-export function selectionHasChart(state: EditorState): boolean {
-  return selectedFrames(state).some((pos) => !!state.doc.nodeAt(pos)?.attrs.chart);
+// The selected frames a group can be made of: two or more pictures or boxes out of the text.
+function groupable(state: EditorState): number[] | null {
+  const frames = selectedFrames(state);
+  return frames.length < 2 || groupRefusal(state) ? null : frames;
 }
 
 // The group the selection is on or inside.

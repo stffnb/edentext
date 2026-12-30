@@ -21,7 +21,7 @@ import { EDIT_FORMULA_EVENT } from './extensions/formula';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
-import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, openAltText, type FrameKind } from '../components/frameCommands';
+import { ARRANGES, ARRANGE_LABEL, ORDERS, ORDER_LABEL, WRAP_CHOICES, flipPicture, rotatePicture, setFrameWrap, wrapChoice, wrapLabel, openAltText, groupHint, type FrameKind } from '../components/frameCommands';
 import { askAutoText } from '../components/AutoTextSaveDialog.svelte';
 import { autoTextFromSelection } from './autoTextContent';
 import { askText } from '../components/PromptDialog.svelte';
@@ -46,7 +46,6 @@ import { aiEnabled, aiHostOff, OPEN_AI_CHAT_EVENT } from '../storage/ai.svelte';
 import { COMMANDS } from '../ai/commands';
 import { editsHeld } from '../collab/reading.svelte';
 import { UPDATE_LINK_EVENT, linkAtCaret } from './extensions/linkedSection';
-import { selectionHasChart } from './extensions/frameGroup';
 import { copyText } from '../utils/copyText';
 
 // The right-click menu's contents, the usual text menu mapped onto this editor. Pure
@@ -108,7 +107,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
           ...(a === 'horizontal' ? [sep] : []),
           { kind: 'item', label: ARRANGE_LABEL[a](), disabled: !editor.can().arrangeFrames(a), run: () => editor.chain().arrangeFrames(a).focus().run() },
         ]) },
-        { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), title: selectionHasChart(editor.state) ? t().image.groupNoCharts : undefined, run: () => editor.chain().groupFrames().focus().run() },
+        { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), title: groupHint(editor.state), run: () => editor.chain().groupFrames().focus().run() },
       ] satisfies MenuEntry[] : []),
     ];
     return editsHeld() ? several.map(readOnly) : several;

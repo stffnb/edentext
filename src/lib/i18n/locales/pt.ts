@@ -1138,6 +1138,8 @@ const pt: Messages = {
     groupObjectsHint: 'Junta os objetos selecionados num grupo que se move como um todo, ou volta a separar um grupo.',
     groupFrames: 'Agrupar',
     groupNoCharts: 'Não é possível agrupar gráficos.',
+    groupNoWrapped: 'Só é possível agrupar objetos à frente ou atrás do texto. Altere primeiro a forma como o texto os contorna.',
+    groupNoGroups: 'Não é possível agrupar um grupo de novo. Desagrupe-o primeiro.',
     ungroupFrames: 'Desagrupar',
     alignLeft: 'Alinhar à esquerda',
     alignCenter: 'Alinhar ao centro',

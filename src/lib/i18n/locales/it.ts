@@ -1138,6 +1138,8 @@ const it: Messages = {
     groupObjectsHint: 'Riunisce gli oggetti selezionati in un gruppo che si sposta in blocco, o scioglie di nuovo un gruppo.',
     groupFrames: 'Raggruppa',
     groupNoCharts: 'I grafici non si possono raggruppare.',
+    groupNoWrapped: 'Si possono raggruppare solo gli oggetti davanti o dietro al testo. Cambia prima la disposizione del testo.',
+    groupNoGroups: 'Un gruppo non si può raggruppare di nuovo. Prima separalo.',
     ungroupFrames: 'Separa',
     alignLeft: 'Allinea a sinistra',
     alignCenter: 'Allinea al centro',

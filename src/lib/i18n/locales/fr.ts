@@ -1148,6 +1148,8 @@ const fr: Messages = {
     groupObjectsHint: 'Réunir les objets sélectionnés en un groupe qui se déplace d’un bloc, ou défaire un groupe.',
     groupFrames: 'Grouper',
     groupNoCharts: 'Les graphiques ne peuvent pas être groupés.',
+    groupNoWrapped: 'Seuls les objets placés devant ou derrière le texte peuvent être groupés. Modifiez d’abord leur habillage.',
+    groupNoGroups: 'Un groupe ne peut pas être groupé à nouveau. Dissociez-le d’abord.',
     ungroupFrames: 'Dissocier',
     alignLeft: 'Aligner à gauche',
     alignCenter: 'Centrer',

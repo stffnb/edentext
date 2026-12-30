@@ -1141,6 +1141,8 @@ const ja: Messages = {
     groupObjectsHint: '選択したオブジェクトを 1 つのグループにまとめて一緒に動かすか、グループを解除します。',
     groupFrames: 'グループ化',
     groupNoCharts: 'グラフはグループ化できません。',
+    groupNoWrapped: 'グループ化できるのは、文字列の前面または背面にあるオブジェクトだけです。先に文字列の折り返しを変更してください。',
+    groupNoGroups: 'グループをさらにグループ化することはできません。先にグループを解除してください。',
     ungroupFrames: 'グループ解除',
     alignLeft: '左揃え',
     alignCenter: '左右中央揃え',

@@ -1140,6 +1140,8 @@ const de: Messages = {
     groupObjectsHint: 'Markierte Objekte zu einer Gruppe zusammenfassen, die sich als Ganzes bewegt, oder eine Gruppe wieder auflösen.',
     groupFrames: 'Gruppieren',
     groupNoCharts: 'Diagramme lassen sich nicht gruppieren.',
+    groupNoWrapped: 'Gruppieren lassen sich nur Objekte, die vor oder hinter dem Text liegen. Ändern Sie zuerst den Textumbruch.',
+    groupNoGroups: 'Eine Gruppe lässt sich nicht noch einmal gruppieren. Heben Sie die Gruppierung zuerst auf.',
     ungroupFrames: 'Gruppierung aufheben',
     alignLeft: 'Linksbündig ausrichten',
     alignCenter: 'Horizontal zentrieren',
