@@ -130,6 +130,7 @@ describe('a sort of the whole table', () => {
       e.commands.setCellSelection({ anchorCell: at(from), headCell: at(to) });
     };
     expect(sorted([...items, sum], cells(1, 2)).map((r) => r[0]).join('')).toBe('acbS');
+    expect(sorted([...items, sum], cells(0, 4), true).map((r) => r[0]).join('')).toBe('cbaS');
     expect(sorted([...items, sum], cells(3, 4), true).map((r) => r[0]).join('')).toBe('caSb');
   });
 });

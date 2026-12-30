@@ -216,7 +216,8 @@ export const TableSort = Extension.create({
           const rect = selectedRect(state);
           if (!canSortTable(rect.table)) return false;
           if (dispatch) {
-            const selected = rect.bottom - rect.top > 1 ? { from: rect.top, to: rect.bottom } : undefined;
+            // A caret or every row selected, as by a selected column, is the whole table.
+            const picked = rect.bottom - rect.top, selected = picked > 1 && picked < rect.map.height ? { from: rect.top, to: rect.bottom } : undefined;
             const rows = sortedRows(rect.table, options, tableNumberLocale(), sortCollators(tableLanguage()), tableLanguage(), selected);
             const from = rect.tableStart - 1;
             const tr = state.tr.setMeta(headed, { table: from, on: options.headerRow });
