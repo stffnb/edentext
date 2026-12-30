@@ -10,6 +10,7 @@ import { PASTED_CELLS, selectedRect, selectedTableNode } from './tableSelection'
 import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
 import { resetOuterLines } from './tableEdges';
+import { withoutEmptyRows } from './tableSplit';
 
 // Whole rows and columns on the clipboard, as both word processors treat them: Cut takes
 // them out of the table, and rows pasted at a caret go in above its row. A cell range
@@ -50,7 +51,7 @@ function pastedRows(slice: Slice): Fragment | null {
   else if (slice.openStart > 1 || slice.openEnd > 1) return null;
   let rows = content.childCount > 0;
   content.forEach((n) => { if (n.type.spec.tableRole !== 'row') rows = false; });
-  return rows ? content : null;
+  return rows ? Fragment.from(withoutEmptyRows(content.content)) : null;
 }
 
 function cut(editor: Editor, view: EditorView, event: ClipboardEvent): boolean {
@@ -108,12 +109,28 @@ function paste(view: EditorView, slice: Slice): boolean {
   return true;
 }
 
+// A merged cell copied alone, or one reaching below its table's rows, brings rows without a cell
+// of their own. Where the table has none for them either, the cell goes in without those rows.
+function fitCells(slice: Slice, table: PMNode, at: Rect | null, caret: number): Slice {
+  const cells = __pastedCells(slice);
+  if (!cells?.rows.some((row) => !row.childCount)) return slice;
+  const map = TableMap.get(table), { top, left } = at ?? map.findCell(caret);
+  const right = at?.right ?? left + cells.width, bottom = at?.bottom ?? top + cells.height;
+  const bare = (r: number) => !cells.rows[(r - top) % cells.height].childCount
+    && (r < map.height ? !map.map.slice(r * map.width, (r + 1) * map.width).some((pos, c) => (c < left || c >= right) && map.findCell(pos).top === r) : !left && right >= map.width);
+  for (let r = top; r < bottom; r++) {
+    if (bare(r)) return new Slice(Fragment.from(withoutEmptyRows(cells.rows.map((row) => table.type.schema.nodes.tableRow.create(null, row)))), 0, 0);
+  }
+  return slice;
+}
+
 // prosemirror-tables puts the cells it splits off a row-spanning one at a place counted from
 // the table, not the document (isolateHorizontal): there a paste of cells runs on the table alone.
 function pasteCells(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
   const { state } = view, sel = state.selection;
   if (!isInTable(state) || sel instanceof NodeSelection) return false;
   const $cell = selectionCell(state), start = $cell.start(-1), doc = $cell.node(-1);
+  slice = fitCells(slice, doc, sel instanceof CellSelection ? selectedRect(state) : null, $cell.pos - start);
   if (!TableMap.get(doc).map.some((pos) => doc.nodeAt(pos)!.attrs.rowspan > 1)) {
     const paste = (tr: Transaction) => view.dispatch(keepFrame(tr, doc, start - 1).setMeta(PASTED_CELLS, true));
     return handlePaste({ state, dispatch: paste } as EditorView, event, slice);

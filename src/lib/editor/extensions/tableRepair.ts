@@ -59,8 +59,8 @@ function trimRows(state: EditorState): Transaction | null {
   return tr;
 }
 
-// A row without cells (the one a repair fills an emptied table with) gets the table's width
-// in empty cells; a table no row of which has one takes the width it had before `trs`.
+// A row without cells (the one a repair fills an emptied table with) gets empty cells where no
+// merged cell reaches into it; a table no row of which has one takes the width it had before `trs`.
 function fillRows(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   const adds: [number, number][] = [];
   state.doc.descendants((node, pos) => {
@@ -68,14 +68,15 @@ function fillRows(trs: readonly Transaction[], old: EditorState, state: EditorSt
     let bare = false;
     node.forEach((row) => { bare ||= !row.childCount; });
     if (!bare) return true;
-    let width = Math.max(0, ...widths(node));
+    const held = widths(node);
+    let width = Math.max(0, ...held);
     if (!width) {
       const back = new Mapping();
       for (const t of trs) back.appendMapping(t.mapping);
       const was = old.doc.nodeAt(back.invert().map(pos, -1));
       width = was?.type === node.type ? Math.max(1, ...widths(was)) : 1;
     }
-    node.forEach((row, off) => { if (!row.childCount) adds.push([pos + 2 + off, width]); });
+    node.forEach((row, off, r) => { if (!row.childCount && held[r] < width) adds.push([pos + 2 + off, width - held[r]]); });
     return true;
   });
   if (!adds.length) return null;

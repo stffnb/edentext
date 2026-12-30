@@ -221,8 +221,18 @@ export function splitCellInto(colsArg: number, rowsArg: number) {
   };
 }
 
-/** A merge across whole rows leaves them without a cell of their own (prosemirror-tables
- *  keeps them empty, and its repair then pads them beside the merged cell): they go, and
+const emptyRows = (rows: readonly PMNode[]) => rows.flatMap((row, i) => (row.childCount ? [] : [i]));
+
+/** The rows without those no cell starts in, the cells reaching down into them that much shorter. */
+export function withoutEmptyRows(rows: readonly PMNode[]): PMNode[] {
+  const empty = emptyRows(rows);
+  return empty.length ? rows.flatMap((row, i) => (row.childCount ? [row.copy(Fragment.from(row.children.map((cell) => {
+    const span = cell.attrs.rowspan as number, gone = empty.filter((e) => e > i && e < i + span).length;
+    return gone ? cell.type.create({ ...cell.attrs, rowspan: span - gone }, cell.content, cell.marks) : cell;
+  })))] : [])) : [...rows];
+}
+
+/** A merge across whole rows leaves them without a cell of their own: they go, and
  *  every cell spanning them spans that many rows less. */
 export function dropEmptyRows(tr: Transaction): void {
   const sel = tr.selection;
@@ -230,20 +240,9 @@ export function dropEmptyRows(tr: Transaction): void {
   const $cell = sel.$anchorCell;
   const tablePos = $cell.before($cell.depth - 1);
   const table = tr.doc.nodeAt(tablePos)!;
-  const empty: number[] = [];
-  table.forEach((row, _o, i) => { if (!row.childCount) empty.push(i); });
+  const empty = emptyRows(table.children);
   if (!empty.length) return;
-  const rows: PMNode[] = [];
-  table.forEach((row, _o, i) => {
-    if (!row.childCount) return;
-    const cells: PMNode[] = [];
-    row.forEach((cell) => {
-      const span = cell.attrs.rowspan as number;
-      const gone = empty.filter((e) => e > i && e < i + span).length;
-      cells.push(gone ? cell.type.create({ ...cell.attrs, rowspan: span - gone }, cell.content, cell.marks) : cell);
-    });
-    rows.push(row.copy(Fragment.from(cells)));
-  });
+  const rows = withoutEmptyRows(table.children);
   const row = $cell.index($cell.depth - 1) - empty.filter((e) => e < $cell.index($cell.depth - 1)).length;
   const inRow = $cell.index();
   tr.replaceWith(tablePos + 1, tablePos + table.nodeSize - 1, rows);

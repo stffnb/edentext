@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Editor, generateHTML, getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
-import { EditorState } from '@tiptap/pm/state';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { extensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, fitPastedSlice, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
@@ -388,6 +388,37 @@ describe('a paste over selected cells', () => {
       expect(now.map((n) => n.attrs)).toEqual(was.map(([, n], i) => (filled.includes(i) ? { ...n.attrs, formula: null } : n.attrs)));
       for (const i of filled) expect(now[i].children.map(tree)).toEqual(want);
     }
+  });
+});
+
+// A merged cell reaches into rows no cell of the paste starts in.
+describe('a merged cell pasted', () => {
+  const grid = (e: Editor) => { const rows: string[] = []; e.state.doc.descendants((n) => { if (n.type.name === 'tableRow') rows.push(n.children.map((c) => `${c.textContent}${c.attrs.rowspan}`).join(' ')); }); return rows; };
+  const table = (...rows: string[]) => `<table>${rows.map((r) => `<tr>${r.split(' ').filter(Boolean).map((c) => `<td${c[1] ? ` rowspan="${c[1]}"` : ''}><p>${c[0]}</p></td>`).join('')}</tr>`).join('')}</table><p>end</p>`;
+  it.each([
+    ['beside a cell of the row below, reaching down', table('a b', 'c d'), 'P2', ['P2 b1', 'd1']],
+    ['where nothing else holds the row below', table('a', 'c'), 'P2', ['P1', 'c1']],
+    ['beside another merged cell', table('a b2', 'c'), 'P2', ['P1 b2', 'c1']],
+    ['as wide as the table', table('a b', 'c d'), 'P2 Q2', ['P1 Q1', 'c1 d1']],
+  ])('%s', (_name, html, row, want) => {
+    const e = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: html });
+    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 4)));
+    e.view.pasteHTML(table(row).replace('<p>end</p>', ''), new Event('paste') as ClipboardEvent);
+    expect(grid(e)).toEqual(want);
+  });
+
+  it('copied alone goes in as one row, and a row merged cells fill whole stays as it is', () => {
+    const open = (html: string) => new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: html });
+    const from = open(table('b2 x', 'c'));
+    from.view.dispatch(from.state.tr.setSelection(CellSelection.create(from.state.doc, 2)));
+    const copy = from.view.serializeForClipboard(from.state.selection.content()).dom.innerHTML;
+    const e = open(table('a', 'c'));
+    e.view.dispatch(e.state.tr.setSelection(TextSelection.create(e.state.doc, 4)));
+    e.view.pasteHTML(copy, new Event('paste') as ClipboardEvent);
+    expect(grid(e)).toEqual(['b1', 'a1', 'c1']);
+    const full = open(table('a2 b2', '', 'c d'));
+    full.commands.insertContentAt(4, 'x');
+    expect(grid(full)).toEqual(['xa2 b2', '', 'c1 d1']);
   });
 });
 
