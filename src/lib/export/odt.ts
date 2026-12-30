@@ -64,7 +64,7 @@ import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
 import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
-import { numberLocale, toWriterFormula, type CellRef, type NumberLocale } from '../utils/tableFormula';
+import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
@@ -6552,6 +6552,7 @@ type CellGridJson = {
   at: Map<TiptapNode, CellRef>;
   rows: number;
   cols: number;
+  calculates: boolean;
   text: (ref: CellRef) => string;
   format: (ref: CellRef) => unknown;
   cellAt: (ref: CellRef) => { formula: boolean } | undefined;
@@ -6587,6 +6588,7 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
     at,
     rows: rows.length,
     cols: Math.max(0, ...slots.map((s) => s.length)),
+    calculates: slots.some((row) => row.some((s) => s?.formula)),
     text: (ref) => slots[ref.row]?.[ref.col]?.text ?? '',
     format: (ref) => slots[ref.row]?.[ref.col]?.format,
     cellAt: (ref) => slots[ref.row]?.[ref.col],
@@ -6594,18 +6596,20 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
 }
 
 // The cell's formula in LibreOffice's own language, plus the result it caches; a plain cell
-// with a number format carries the format and its value alone.
+// with a number format, or beside a formula, carries its value: LibreOffice reads a bare
+// number in the program's language, not the document's.
 function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, lang: string): CellFormulaExport | null {
   const formula = typeof cell.attrs?.formula === 'string' ? cell.attrs.formula : '';
   const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
   const self = grid.at.get(cell);
-  if ((!formula && !format) || !self) return null;
+  if ((!formula && !format && !grid.calculates) || !self) return null;
   // A formula in error does not end the range of a direction: the total reading it is one too.
   const valueAt = (ref: CellRef) => cellValue(grid.text(ref), grid.format(ref), loc, lang) ?? (grid.cellAt(ref)?.formula ? 0 : null);
   const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt, cellAt: grid.cellAt };
   // A formatted text (a currency, a date) reads back as its value.
   const value = cellValue(grid.text(self), format, loc, lang);
-  return { formula: formula ? toWriterFormula(formula, ctx) : '', value, format };
+  if (!formula && !format && value == null) return null;
+  return { formula: formula ? toWriterFormula(formula, ctx, writerSigns(lang)) : '', value, format };
 }
 
 // Build an ODF table from a CUST_TABLE node, bypassing odf-kit's native walkTable to

@@ -88,7 +88,7 @@ import { contentTypeOf, cropKey, asEmbeddedObject, readDocxObject, readOlePart, 
 import { asTextWarp } from '../utils/textWarp';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
-import { fromWriterFormula } from '../utils/tableFormula';
+import { fromWordFormula, wordSigns, type FormulaSigns } from '../utils/tableFormula';
 import { dropHeight, keepAlign, keepColumnX, keepPageX, type AlignWord } from '../utils/frameAlign';
 import { ANCHOR_FLAGS, DrawingCollector, keyDrawings, withGrowingBody, type DrawingPart } from '../utils/docxDrawing';
 import { BY_STYLE, cellRawKeys, keyTableRaw, movedFrameRaw, readTableRaw, rowRawKeys, tableRawKeys, type TableRawEl } from '../utils/docxTableRaw';
@@ -135,6 +135,8 @@ type Ctx = {
   breakCarry?: boolean;
   // The document's main language tag (mainOfSlots).
   mainLang: string | null;
+  // The signs its table formulas are spelled with.
+  formulaSigns: FormulaSigns;
   // Word styleId → registry name, and the ids blocks actually reference.
   styleNames: Map<string, string>;
   usedStyles: Set<string>;
@@ -543,7 +545,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), outline: null, outlineNums: [], numLevels: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), outline: null, outlineNums: [], numLevels: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, formulaSigns: wordSigns(docLangs.main ?? 'en', docCompatSwitches(files, 15)), hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -935,7 +937,7 @@ const instrTextOf = (el: Element): string =>
 
 // A cell's own formula field: `=SUM(ABOVE)`, written either way a field can be. Its
 // picture switch is the number format (`\@` for a date), not part of the formula.
-function cellFormulaOf(tc: Element): { formula: string; format: CellFormat | null } {
+function cellFormulaOf(tc: Element, signs: FormulaSigns): { formula: string; format: CellFormat | null } {
   const instrs = [
     instrTextOf(tc),
     ...Array.from(tc.getElementsByTagNameNS(W, 'fldSimple')).map(f => f.getAttributeNS(W, 'instr') ?? ''),
@@ -944,7 +946,7 @@ function cellFormulaOf(tc: Element): { formula: string; format: CellFormat | nul
   if (!found) return { formula: '', format: null };
   const picture = /\\[#@]\s*"([^"]*)"/.exec(found);
   return {
-    formula: fromWriterFormula(found.replace(/\\[#@]\s*"[^"]*"/, '')),
+    formula: fromWordFormula(found.replace(/\\[#@]\s*"[^"]*"/, ''), signs),
     format: picture ? cellFormatFromCode(picture[1]) : null,
   };
 }
@@ -6515,7 +6517,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       if (useWeights) attrs.colwidth = useWeights.slice(col, col + colspan);
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.
-      const { formula, format } = cellFormulaOf(tc);
+      const { formula, format } = cellFormulaOf(tc, ctx.formulaSigns);
       const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg)).filter((e) => e.n !== THEME_NOTE);
       // What a table style or the table itself gives the cell keeps its link to the theme too.
       const fillLink = bg && !ownShd ? [...areas.map((a) => fc(fc(a.el, 'tcPr'), 'shd')).reverse(), styleShd]

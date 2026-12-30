@@ -2,7 +2,8 @@
 
 // Table cell formulas and number recognition. The stored language is Word's
 // (`SUM(ABOVE)`, `A1*2`, no leading `=`), the wider of the two; the two translations
-// below cover the ODF leg, where LibreOffice writes `ooow:sum <A1:A3>`.
+// below cover the ODF leg, where LibreOffice writes `ooow:sum <A1:A3>`. Point and comma
+// are the stored signs; a file and the dialog spell them their own way (FormulaSigns).
 
 export type NumberLocale = { decimal: string; group: string };
 
@@ -17,6 +18,55 @@ export function numberLocale(lang: string): NumberLocale {
     decimal: parts.find((p) => p.type === 'decimal')?.value ?? '.',
     group: groups.find((g) => g.trim()) ?? groups[0] ?? ',',
   };
+}
+
+/** The signs a formula is spelled with: its decimals and thousands, and what parts a list. */
+export type FormulaSigns = NumberLocale & { list: string };
+
+// Formulas take a point for the Arabic decimal sign, which no program reads in one.
+const formulaLocale = (loc: NumberLocale): NumberLocale =>
+  (/[.,]/.test(loc.decimal) ? loc : { decimal: '.', group: ',' });
+
+/** Word's signs: the file's w:decimalSymbol and w:listSeparator (docxCompat entries), else
+ *  the language's. Its regional lists part by `;` where a comma or an apostrophe is in use. */
+export function wordSigns(lang: string, settings: readonly string[] = []): FormulaSigns {
+  const own = numberLocale(lang), loc = formulaLocale(own);
+  const given = (name: string) => settings.find((e) => e.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
+  const decimal = /^[.,]$/.test(given('decimalSymbol')) ? given('decimalSymbol') : loc.decimal;
+  const swap = decimal === ',' ? '.' : ',';
+  const list = /^[^\w\s.()+\-*/%:]$/.exec(given('listSeparator'))?.[0] ?? (decimal === ',' || loc !== own || /['’]/.test(own.group) ? ';' : ',');
+  return { decimal, group: loc.group === decimal ? swap : loc.group, list: list === decimal ? ';' : list };
+}
+
+/** LibreOffice's signs in a Writer table: the document language's, a list parted by `|`.
+ *  Two regions have a decimal point there and a comma in Intl. */
+export function writerSigns(lang: string): FormulaSigns {
+  const loc = /^(fr-CH|en-ZA)\b/.test(lang) ? { decimal: '.', group: '’' } : formulaLocale(numberLocale(lang));
+  return { ...loc, list: '|' };
+}
+
+const typedSigns = (loc: NumberLocale): FormulaSigns => {
+  const own = formulaLocale(loc);
+  return { ...own, list: own.decimal === ',' ? ';' : ',' };
+};
+
+const escapeSign = (sign: string): string => sign.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
+// A formula in other signs with point and comma: `0,19` is one number, `1.250,5` too. A digit
+// behind a letter is a cell's name (A1,2), and no decimal begins behind a bracket.
+function toStoredSigns(text: string, signs: FormulaSigns): string {
+  const { decimal, group, list } = signs;
+  const parts = group === list ? '(?!)' : /['’]/.test(group) ? "['’]" : group.trim() ? escapeSign(group) : '\\s';
+  const d = escapeSign(decimal), grouped = `[1-9]\\d{0,2}(?:${parts}\\d{3})+`;
+  const number = new RegExp(`(?<![\\w.,)%])(?:(${grouped}|\\d+)(${d}\\d+)?|(${d}\\d+))(?!\\w)`, 'g');
+  const plain = text.replace(number, (_, whole = '', part = '', bare = '') =>
+    whole.replace(/\D/g, '') + (part || bare).replace(decimal, '.'));
+  return list === ',' ? plain : plain.split(list).join(',');
+}
+
+// The reverse.
+function fromStoredSigns(formula: string, { decimal, list }: FormulaSigns): string {
+  return formula.replace(/(?<![\w.])(\d*)\.(\d+)|,/g, (m, whole, part) => (m === ',' ? list : `${whole || '0'}${decimal}${part}`));
 }
 
 // A cell's text as a number, or null when it is text. Spaces (incl. NBSP and the
@@ -106,7 +156,7 @@ export const FORMULA_FUNCTIONS = Object.keys(FUNCS);
 const WRITER_FUNC: Record<string, string> = { AVERAGE: 'mean' };
 const FROM_WRITER_FUNC: Record<string, string> = { MEAN: 'AVERAGE' };
 
-type Token = { kind: 'num'; value: number } | { kind: 'name'; value: string } | { kind: 'ref'; value: string } | { kind: 'op'; value: string };
+type Token = { kind: 'num'; value: number; text: string } | { kind: 'name'; value: string } | { kind: 'ref'; value: string } | { kind: 'op'; value: string };
 
 // One tokenizer for both evaluation and the two translations, so a formula the
 // evaluator accepts is exactly one an export can rewrite.
@@ -121,7 +171,7 @@ function tokenize(src: string): Token[] | null {
       if (!m) return null;
       const value = Number(m[0]);
       if (!Number.isFinite(value)) return null;
-      out.push({ kind: 'num', value });
+      out.push({ kind: 'num', value, text: m[0] });
       i += m[0].length;
     } else if (/[A-Za-z]/.test(c)) {
       const m = /^[A-Za-z]+\d*/.exec(src.slice(i))!;
@@ -284,23 +334,23 @@ function walk(dir: Direction, ctx: FormulaCtx): CellRef[] {
   return ctx.cellAt ? out.filter((ref) => ctx.cellAt!(ref) !== own) : out;
 }
 
-// A typed formula in the stored form: where the language writes a decimal comma, `0,19` is one
-// number, `1.250,5` too, and `;` parts a list. A digit behind a letter is a cell's name (A1,2).
+/** A typed formula in the stored form; where a comma is the decimal sign, `;` parts a list. */
 export function readTypedFormula(text: string, loc: NumberLocale): string {
-  if (loc.decimal !== ',') return text;
-  return text.replace(/(?<![\w.,])(?:([1-9]\d{0,2}(?:\.\d{3})+|\d+)(,\d+)?|(,\d+))(?![\w])/g, (_, whole = '', part = '', bare = '') =>
-    (/^[1-9]\d{0,2}(\.\d{3})+$/.test(whole) ? whole.replace(/\./g, '') : whole) + (part || bare).replace(',', '.')).replace(/;/g, ',');
+  return toStoredSigns(text, typedSigns(loc));
 }
 
 /** The reverse: the stored formula as the dialog shows it. */
 export function shownFormula(formula: string, loc: NumberLocale): string {
-  if (loc.decimal !== ',') return formula;
-  return formula.replace(/(?<![\w.])(\d*)\.(\d+)|,/g, (m, whole, part) => (m === ',' ? ';' : `${whole || '0'},${part}`));
+  const signs = typedSigns(loc);
+  return signs.decimal === '.' ? formula : fromStoredSigns(formula, signs);
 }
+
+// LibreOffice brackets its references. Any other `<` compares, in a formula of Word's.
+const plainRefs = (formula: string): string => formula.replace(/<([A-Z]+(?:\d+(?::[A-Z]+\d+)?)?)>/gi, '$1');
 
 // null = an error: the formula does not parse, has no finite result or reads a cell in error.
 export function evalFormula(formula: string, ctx: FormulaCtx): number | null {
-  const toks = tokenize(formula.replace(/^=/, '').replace(/[<>]/g, ''));
+  const toks = tokenize(plainRefs(formula.replace(/^=/, '')));
   if (!toks || toks.length === 0) return null;
   try {
     const value = new Parser(toks, ctx).parse();
@@ -329,56 +379,165 @@ const opAt = (toks: Token[], i: number, value: string): boolean => {
   return !!t && t.kind === 'op' && t.value === value;
 };
 
-// `SUM(ABOVE)` → `sum <A1:A3>`: LibreOffice brackets every reference, separates a
-// list with `|` and writes a function's argument without parentheses.
-export function toWriterFormula(formula: string, ctx: FormulaCtx): string {
-  const toks = tokenize(formula.replace(/^=/, '').replace(/[<>]/g, ''));
-  if (!toks) return formula;
-  // One entry per open bracket: true = a call's, which LibreOffice does not write.
-  const swallowed: boolean[] = [];
-  let out = '';
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (t.kind === 'num') out += String(t.value);
-    else if (t.kind === 'ref') {
-      const range = opAt(toks, i + 1, ':') && toks[i + 2]?.kind === 'ref';
-      out += range ? `<${t.value}:${toks[i + 2].value}>` : `<${t.value}>`;
-      if (range) i += 2;
-    } else if (t.kind === 'name') {
-      if (!FUNCS[t.value]) { out += `<${resolveDirection(t.value, ctx)}>`; continue; }
-      out += `${WRITER_FUNC[t.value] ?? t.value.toLowerCase()} `;
-      if (opAt(toks, i + 1, '(')) { i++; swallowed.push(true); }
-    } else if (t.value === '(') { swallowed.push(false); out += '('; }
-    else if (t.value === ')') {
-      // Brackets that do not match stay as typed: without them LibreOffice reads a result.
-      if (!swallowed.length) return formula;
-      if (!swallowed.pop()) out += ')';
-    }
-    else out += t.value === ',' ? '|' : t.value;
+// The index of the bracket closing the one at `from`.
+function closing(toks: Token[], from: number): number {
+  let depth = 0;
+  for (let i = from; i < toks.length; i++) {
+    if (opAt(toks, i, '(')) depth++;
+    else if (opAt(toks, i, ')') && --depth === 0) return i;
   }
-  return swallowed.length ? formula : out.trim();
+  return toks.length;
 }
 
-// The reverse, for both foreign legs: LibreOffice's `ooow:sum <A1:A3>` and Word's
-// `=SUM(A1:A3)` both land back on the stored form.
-export function fromWriterFormula(raw: string): string {
-  const body = raw.replace(/^\s*(ooow:|of:)+/, '').replace(/^\s*=/, '').trim();
-  const toks = tokenize(body.replace(/[<>]/g, ''));
-  if (!toks) return body;
-  let open = 0;
-  let out = '';
+// The items of a list, by the separators outside brackets.
+function listItems(toks: Token[]): Token[][] {
+  const items: Token[][] = [[]];
   for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (t.kind === 'num') out += String(t.value);
-    else if (t.kind === 'ref') out += t.value;
-    else if (t.kind === 'name') {
-      const name = FROM_WRITER_FUNC[t.value] ?? t.value;
-      if (!FUNCS[name]) { out += name; continue; }
-      out += `${name}(`;
-      // Only a call LibreOffice wrote without brackets still needs one closed.
-      if (opAt(toks, i + 1, '(')) i++;
-      else open++;
-    } else out += t.value;
+    const end = opAt(toks, i, '(') ? closing(toks, i) : i;
+    if (opAt(toks, i, ',')) items.push([]);
+    else items[items.length - 1].push(...toks.slice(i, end + 1));
+    i = end;
   }
-  return out + ')'.repeat(open);
+  return items;
 }
+
+const isGroup = (toks: Token[]): boolean => opAt(toks, 0, '(') && closing(toks, 0) === toks.length - 1;
+
+// Whether the two languages share the formula: brackets match, every word is known (`known`)
+// and no two operands stand side by side. Any other one stays as it is spelled.
+function translatable(toks: Token[] | null, known: (name: string) => boolean): toks is Token[] {
+  if (!toks) return false;
+  let depth = 0;
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i], before = toks[i - 1];
+    if (opAt(toks, i, '(')) depth++;
+    else if (opAt(toks, i, ')') && --depth < 0) return false;
+    if (t.kind === 'name' && !known(t.value)) return false;
+    if (t.kind === 'op' || !before || before.kind === 'op') continue;
+    if (![t, before].some((x) => x.kind === 'name' && isFunc(x.value))) return false;
+  }
+  return depth === 0;
+}
+
+const storedFunc = (name: string): string => FROM_WRITER_FUNC[name] ?? name;
+const isFunc = (name: string): boolean => storedFunc(name) in FUNCS;
+const isWord = (name: string): boolean => isFunc(name) || (DIRECTIONS as readonly string[]).includes(name);
+
+// The functions that go on reading a list behind their bracket, `max (sum <A1:A2>)|<A3>`
+// adding A3 up, and those that take their items in any order.
+const TAKES_LIST = new Set(['SUM', 'PRODUCT', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'MOD']);
+const ANY_ORDER = new Set(['SUM', 'PRODUCT', 'AVERAGE', 'MIN', 'MAX', 'COUNT']);
+
+/**
+ * `SUM(ABOVE)` → `sum <A1:A3>`: LibreOffice brackets every reference, parts a list with `|`
+ * and rounds by an operator, `(<A1>*0,19) round 2`. A function takes in what follows it, so
+ * a call within a formula is bracketed, and so is an item that calculates.
+ */
+export function toWriterFormula(formula: string, ctx: FormulaCtx, signs: FormulaSigns = writerSigns('en')): string {
+  const toks = tokenize(plainRefs(formula.replace(/^=/, '')));
+  if (!translatable(toks, isWord)) return fromStoredSigns(formula, signs);
+  const item = (part: Token[]): string => {
+    const text = write(part, false);
+    const plain = part.length === 1 || (part.length === 3 && opAt(part, 1, ':'));
+    // A call has its brackets already.
+    return plain || (part[0]?.kind === 'name' && callEnd(part, 0) === part.length) ? text : `(${text})`;
+  };
+  const call = (name: string, args: Token[][]): string => {
+    if (name === 'ROUND') return `${item(args[0])} round ${args[1] ? item(args[1]) : '0'}`;
+    const lists = (part: Token[]) => part.some((t) => t.kind === 'name' && TAKES_LIST.has(t.value));
+    const items = ANY_ORDER.has(name) ? [...args.filter((a) => !lists(a)), ...args.filter(lists)] : args;
+    return `${WRITER_FUNC[name] ?? name.toLowerCase()} ${items.map(item).join('|')}`;
+  };
+  const write = (part: Token[], alone: boolean): string => {
+    const out: string[] = [];
+    for (let i = 0; i < part.length; i++) {
+      const t = part[i];
+      if (t.kind === 'num') out.push(fromStoredSigns(t.text, signs));
+      else if (t.kind === 'ref') {
+        const end = opAt(part, i + 1, ':') ? part[i + 2] : undefined;
+        out.push(end?.kind === 'ref' ? `<${t.value}:${end.value}>` : `<${t.value}>`);
+        if (end?.kind === 'ref') i += 2;
+      } else if (t.kind === 'name' && !isFunc(t.value)) out.push(`<${resolveDirection(t.value, ctx)}>`);
+      else if (t.kind === 'name') {
+        const end = callEnd(part, i), braced = opAt(part, i + 1, '(');
+        const text = call(storedFunc(t.value), listItems(braced ? part.slice(i + 2, end - 1) : part.slice(i + 1, end)));
+        out.push(alone && i === 0 && end === part.length ? text : `(${text})`);
+        i = end - 1;
+      } else if (t.value === '(') {
+        const end = closing(part, i);
+        out.push(`(${write(part.slice(i + 1, end), false)})`);
+        i = end;
+      } else if (t.value === '%' && part[i - 1]?.kind !== 'num') out.push(`(${out.pop() ?? ''}/100)`);
+      else out.push(t.value === ',' ? '|' : t.value);
+    }
+    return out.join('');
+  };
+  return write(toks, true);
+}
+
+// Where the call at `i` ends: behind its bracket, else with the formula.
+const callEnd = (toks: Token[], i: number): number => (opAt(toks, i + 1, '(') ? closing(toks, i + 1) + 1 : toks.length);
+
+// Where the operand at `i` ends, its signs included.
+function operandEnd(toks: Token[], i: number): number {
+  while (opAt(toks, i, '-') || opAt(toks, i, '+')) i++;
+  const t = toks[i];
+  if (opAt(toks, i, '(')) return closing(toks, i) + 1;
+  if (t?.kind === 'name' && isFunc(t.value)) return toks.length;
+  return Math.min(toks.length, t?.kind === 'ref' && opAt(toks, i + 1, ':') ? i + 3 : i + 1);
+}
+
+const spelled = (t: Token): string => (t.kind === 'num' ? t.text : t.value);
+
+/** LibreOffice's `ooow:sum <A1:A3>` in the stored form; one with a function only it has
+ *  keeps its spelling. */
+export function fromWriterFormula(raw: string, signs: FormulaSigns = writerSigns('en')): string {
+  const body = toStoredSigns(raw.replace(/^\s*(ooow:|of:)+/, '').replace(/^\s*=/, '').trim(), signs);
+  const toks = tokenize(plainRefs(body));
+  if (!translatable(toks, isWord)) return body;
+  const inner = (part: Token[]): string => read(isGroup(part) ? part.slice(1, -1) : part).join('');
+  const read = (part: Token[]): string[] => {
+    const out: string[] = [];
+    let term = 0; // where the term begins that a `round` behind it takes
+    for (let i = 0; i < part.length; i++) {
+      const t = part[i];
+      if (t.kind === 'name' && storedFunc(t.value) === 'ROUND' && out.length > term) {
+        const left = out.splice(term), end = operandEnd(part, i + 1);
+        const value = left.length === 1 && left[0].startsWith('(') ? left[0].slice(1, -1) : left.join('');
+        out.push(`ROUND(${value},${inner(part.slice(i + 1, end))})`);
+        i = end - 1;
+      } else if (t.kind === 'name' && isFunc(t.value)) {
+        // Without a list the function is applied to its first operand: `int <A5>*2`.
+        const rest = part.slice(i + 1), first = operandEnd(rest, 0);
+        const single = listItems(rest).length === 1 && rest[0]?.kind !== 'num' && !opAt(rest, 0, '-');
+        const args = single ? rest.slice(0, first) : rest;
+        out.push(`${storedFunc(t.value)}(${isGroup(args) ? listItems(args.slice(1, -1)).map((a) => read(a).join('')).join(',')
+          : listItems(args).map(inner).join(',')})`);
+        i += args.length;
+      } else if (opAt(part, i, '(')) {
+        const end = closing(part, i), within = part.slice(i + 1, end), text = read(within);
+        // A call's own brackets are LibreOffice's.
+        const isCall = text.length === 1 && within.length > 1 && !isGroup(within);
+        out.push(isCall ? text[0] : `(${text.join('')})`);
+        i = end;
+      } else {
+        const binary = i > 0 && (part[i - 1].kind !== 'op' || opAt(part, i - 1, ')') || opAt(part, i - 1, '%'));
+        out.push(spelled(t));
+        if (opAt(part, i, ',') || (binary && (opAt(part, i, '+') || opAt(part, i, '-')))) term = out.length;
+      }
+    }
+    return out;
+  };
+  return read(toks).join('');
+}
+
+/** A formula field of a DOCX (` =SUM(A1:A3) `) in the stored form; one with a word or an
+ *  operator the editor does not know keeps its spelling, in the stored signs. */
+export function fromWordFormula(raw: string, signs: FormulaSigns): string {
+  const body = toStoredSigns(raw.replace(/^\s*=/, '').trim(), signs);
+  const toks = tokenize(body);
+  return translatable(toks, isWord) ? toks.map((t) => (t.kind === 'name' ? storedFunc(t.value) : spelled(t))).join('') : body;
+}
+
+/** The reverse. */
+export const toWordFormula = fromStoredSigns;

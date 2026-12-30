@@ -9,6 +9,7 @@ import { buildDocx } from '../../src/lib/export/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { CELL_FORMATS, cellFormatCode, cellFormatFromCode, formatCellValue, parseCellValue } from '../../src/lib/utils/cellFormat';
+import { evalFormula } from '../../src/lib/utils/tableFormula';
 import { Editor } from '@tiptap/core';
 import { guessFormat, guessFormula } from '../../src/lib/editor/extensions/tableFormula';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -97,6 +98,52 @@ describe('a cell number format', () => {
     const docxXml = strFromU8(unzipSync(await buildDocx(plain, margins, 'portrait'))['word/document.xml']);
     expect(docxXml).toContain('=SUM(ABOVE)');
     expect(docxXml).not.toContain('\\#');
+  });
+});
+
+describe('a formula in the document\'s language', () => {
+  const formulas = ['A1*0.19', '-A1*1250.5', 'SUM(A1:A2)', 'SUM(A1,A2*0.5)', 'ROUND(A1*0.19,2)', 'ROUND(AVERAGE(A1:A2)+1,1)*2', 'MIN((A1+1)*2,3)', 'A1-(-2.5)', '(SUM(A1:A2))*2'];
+  const values = ['5', '7'];
+  const calc = (f: string) => evalFormula(f, { rows: 9, cols: 2, self: { row: 0, col: 1 }, valueAt: ({ row }) => Number(values[row] ?? NaN) || null });
+  const sums: N = { type: 'doc', content: [{ type: 'table', content: formulas.map((formula, i) => ({ type: 'tableRow',
+    content: [cell(values[i] ?? 'x'), cell('-', { formula, cellFormat: 'group2' })] })) }] };
+  const read = (r: N): string[] => (r.content as N).content[0].content.map((row: N) => row.content[1].attrs.formula);
+  const settings = (bytes: Uint8Array) => strFromU8(unzipSync(bytes)['word/settings.xml']);
+
+  it.each(['de-DE', 'en-US', 'fr-FR', 'de-CH', 'de-AT', 'ar-EG'])('is the same after two saves in %s', async (tag) => {
+    const [language, country] = tag.split('-');
+    for (const [build, open] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+      let content = sums;
+      for (let i = 0; i < 2; i++) {
+        const back = open(await build(content, margins, 'portrait', undefined, { language, country })) as N;
+        expect(read(back)).toEqual(formulas);
+        content = back.content;
+      }
+      expect(read({ content }).map(calc)).toEqual(formulas.map(calc));
+      expect(read({ content }).map(calc)).not.toContain(null);
+    }
+  });
+
+  it('is written with the signs the DOCX states', async () => {
+    const save = async (tag: string, compat: string[]) => {
+      const [language, country] = tag.split('-');
+      const upToCompat = Array.from({ length: 20 }, () => undefined);
+      const args = [sums, margins, 'portrait', undefined, { language, country }, ...upToCompat, compat] as unknown as Parameters<typeof buildDocx>;
+      const bytes = await buildDocx(...args);
+      return { xml: strFromU8(unzipSync(bytes)['word/document.xml']), set: settings(bytes), back: importDocx(bytes) as N };
+    };
+    for (const [tag, compat, formula, picture, decimal, list] of [
+      ['de-DE', [], '=ROUND(A1*0,19;2)', '#.##0,00', ',', ';'], ['en-US', [], '=ROUND(A1*0.19,2)', '#,##0.00', '.', ','],
+      ['de-CH', [], '=ROUND(A1*0.19;2)', `#${(1234).toLocaleString('de-CH')[1]}##0.00`, '.', ';'],
+      ['de-DE', ['decimalSymbol=.', 'listSeparator=,'], '=ROUND(A1*0.19,2)', '#,##0.00', '.', ','],
+      ['en-US', ['decimalSymbol=,', 'listSeparator=;'], '=ROUND(A1*0,19;2)', '#.##0,00', ',', ';'],
+    ] as const) {
+      const { xml, set, back } = await save(tag, [...compat]);
+      expect(xml.replaceAll('&apos;', "'"), tag).toContain(`${formula} \\# &quot;${picture}&quot;`);
+      expect(set).toContain(`<w:decimalSymbol w:val="${decimal}"/><w:listSeparator w:val="${list}"/>`);
+      expect(read(back)).toEqual(formulas);
+      expect((back.content as N).content[0].content[4].content[1].attrs.cellFormat).toBe('group2');
+    }
   });
 });
 

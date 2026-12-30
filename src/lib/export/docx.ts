@@ -36,6 +36,7 @@ import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/do
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
+import { toWordFormula, wordSigns, type FormulaSigns } from '../utils/tableFormula';
 import { rtlRunFlags } from '../utils/bidi';
 import { alignOf as alignWordOf, pageXOf, xInColumn, shareAbove, type AlignWord } from '../utils/frameAlign';
 import { BY_STYLE, cellRawKeys, currentTableRaw, movedFrameRaw, normalizeTableRaw, rowRawKeys, tableRawKeys, tableRawXml, type TableRawEl } from '../utils/docxTableRaw';
@@ -174,8 +175,11 @@ let exportInColumns = false;
 // What the contents without level styles say of each level, for the toc styles made up for them.
 let exportTocLevels = new Map<number, TocLevelStyle>();
 let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
-// What separates the items of a field's list: the file's w:listSeparator, else a comma.
+// What separates the items of a field's list: the file's w:listSeparator, else a comma; with
+// a table formula in the document, the signs the formulas are written with.
 let exportListSeparator = ',';
+let exportFormulaSigns: FormulaSigns = wordSigns('en');
+let exportFormulaTag = 'en';
 // An index goes out without finished rows, so the program opening the file is to fill it.
 let exportIndexUnfinished = false;
 function inTable<T>(rtl: boolean, write: () => T): T {
@@ -1643,11 +1647,11 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // Word's number format is the field's own `\#` switch, its picture the same one
       // its dialog shows.
       const format = isCellFormat(node.attrs?.format) ? node.attrs.format : null;
-      const picture = format ? cellFormatCode(format, docLangTag) : '';
+      const picture = format ? cellFormatCode(format, exportFormulaTag, exportFormulaSigns) : '';
       // A date is the field's date-time picture; Word's own formula dialog offers none,
       // so that switch is ours to write and read back.
       const switches = picture ? ` \\${format === 'date' ? '@' : '#'} "${picture}"` : '';
-      out.push(...styledField(`=${node.attrs?.formula ?? ''}${switches}`, String(node.attrs?.text ?? ''), node.marks, force));
+      out.push(...styledField(`=${toWordFormula(String(node.attrs?.formula ?? ''), exportFormulaSigns)}${switches}`, String(node.attrs?.text ?? ''), node.marks, force));
     } else if (node.type === 'formula') {
       const latex = typeof node.attrs?.latex === 'string' ? node.attrs.latex : '';
       if (latex) {
@@ -5462,6 +5466,10 @@ function docxCellDiagonals(attrs: Record<string, unknown> | undefined): { diagon
 // inline walker turns it into the field Word reads.
 const FORMULA_CELL = '__formula_cell__';
 
+const hasFormulaCell = (value: unknown): boolean => !!value && typeof value === 'object' && (Array.isArray(value) ? value
+  : Object.entries(value).filter(([key]) => key !== 'attrs').map(([, v]) => v)).some(hasFormulaCell)
+  || !!(value as TiptapNode | null)?.attrs?.formula;
+
 const FORMULA_CELL_MARKS = new Set(['charStyle', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'highlight']);
 // The cell's blocks with its first paragraph replaced by that field, or null when the
 // cell carries no formula. Everything the paragraph itself sets is kept.
@@ -6768,7 +6776,10 @@ async function writeDocx(
   exportTocLevels = new Map();
   exportIndexDirs = indexStyleDirs([docJson]);
   exportIndexUnfinished = false;
-  exportListSeparator = docxCompat.includes('listSeparator=;') ? ';' : ',';
+  exportFormulaTag = language ? tagOfOdf(language) : 'en';
+  exportFormulaSigns = wordSigns(exportFormulaTag, docxCompat);
+  const cellFormulas = hasFormulaCell([docJson, hf]);
+  exportListSeparator = cellFormulas ? exportFormulaSigns.list : docxCompat.includes('listSeparator=;') ? ';' : ',';
   exportPageRtl = rtl;
   exportTblIndToText = docxCompatMode(docxCompat) < 15;
   exportCarriedStyles = carriedStyleIds(docxCompat, styles.table);
@@ -7158,6 +7169,8 @@ async function writeDocx(
   // No space above the block opening a page is Word's w:suppressSpBfAfterPgBrk.
   const spaced = applyCompatDocx(foldMarked, [
     ...docxCompat.filter((f) => !DOCX_COMPAT_MODELLED.has(f) && !controlPartEntry(f)),
+    ...(cellFormulas ? [['decimalSymbol', exportFormulaSigns.decimal], ['listSeparator', exportFormulaSigns.list]]
+      .filter(([name]) => !docxCompat.some((f) => f.startsWith(`${name}=`))).map((e) => e.join('=')) : []),
     ...(balanceSpaces && !docxCompat.includes('balanceSingleByteDoubleByteWidth') ? ['balanceSingleByteDoubleByteWidth'] : []),
     ...(justifyBeforeBreak ? [] : ['doNotExpandShiftReturn']),
     ...(spacingAtPageStart ? [] : ['suppressSpBfAfterPgBrk']),

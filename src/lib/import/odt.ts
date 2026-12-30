@@ -97,7 +97,7 @@ import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { cellPaddingAttr, DEFAULT_CELL_PADDING, parseCellPadding, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBorderAttr, RULE_SIDES, type RuleSide } from '../editor/extensions/tableCellBorders';
 import { drawingOfContour, drawingOfEffects, drawingOfPicture, keyDrawings, mergeDrawings, withGrowingBody, type DocxDrawing } from '../utils/docxDrawing';
-import { fromWriterFormula } from '../utils/tableFormula';
+import { fromWriterFormula, writerSigns } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
 import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
 import { atLeastValue } from '../utils/lineSpacing';
@@ -6150,7 +6150,7 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
       // LibreOffice writes the formula in its own language behind an `ooow:` prefix;
       // the cached result is the cell's text and needs nothing here.
       const rawFormula = cellEl.getAttributeNS(NS.table, 'formula');
-      const formula = rawFormula ? fromWriterFormula(rawFormula) : '';
+      const formula = rawFormula ? fromWriterFormula(rawFormula, writerSigns(ctx.resolver.documentLanguage().main ?? 'en')) : '';
       // The number format is on the cell's style, as a reference to a data style; a plain
       // cell has one only where it holds a value (number recognition or Number Format).
       const valueType = cellEl.getAttributeNS(NS.office, 'value-type');

@@ -14,7 +14,7 @@ import { TableFormula, evaluateTable } from '../../src/lib/editor/extensions/tab
 import { sortedRows, canSortTable, sortCollators, type SortType } from '../../src/lib/editor/extensions/tableSort';
 import {
   numberLocale, parseCellNumber, formatCellNumber, evalFormula,
-  toWriterFormula, fromWriterFormula, colName, parseRef, readTypedFormula, shownFormula,
+  toWriterFormula, fromWriterFormula, fromWordFormula, writerSigns, wordSigns, colName, parseRef, readTypedFormula, shownFormula,
 } from '../../src/lib/utils/tableFormula';
 
 type N = any;
@@ -140,7 +140,7 @@ describe('translating to and from LibreOffice', () => {
     expect(toWriterFormula('AVERAGE(A1:A3)', ctx)).toBe('mean <A1:A3>');
     expect(toWriterFormula('A1*2', ctx)).toBe('<A1>*2');
     expect(toWriterFormula('SUM(A1,A2)', ctx)).toBe('sum <A1>|<A2>');
-    expect(toWriterFormula('SUM((A1+A2)*2)', ctx)).toBe('sum (<A1>+<A2>)*2');
+    expect(toWriterFormula('SUM((A1+A2)*2)', ctx)).toBe('sum ((<A1>+<A2>)*2)');
   });
 
   it('reads back what either word processor wrote', () => {
@@ -148,8 +148,32 @@ describe('translating to and from LibreOffice', () => {
     expect(fromWriterFormula('ooow:mean <A1:A3>')).toBe('AVERAGE(A1:A3)');
     expect(fromWriterFormula('ooow:<A1>*2')).toBe('A1*2');
     // Word's own field, and the one LibreOffice's DOCX export writes.
-    expect(fromWriterFormula(' =SUM(ABOVE) ')).toBe('SUM(ABOVE)');
-    expect(fromWriterFormula(' =sum (A1:A3)')).toBe('SUM(A1:A3)');
+    expect(fromWordFormula(' =SUM(ABOVE) ', wordSigns('en'))).toBe('SUM(ABOVE)');
+    expect(fromWordFormula(' =sum (A1:A3)', wordSigns('en'))).toBe('SUM(A1:A3)');
+  });
+
+  // [written by LibreOffice, language, stored], the results as it calculates them.
+  it.each([
+    ['<A1>*0,19', 'de-DE', 'A1*0.19'], ['1.250,5+<A1>', 'de-AT', '1250.5+A1'], ["1'250.5+<A1>", 'de-CH', '1250.5+A1'], ['1,250.5+<A1>', 'en-US', '1250.5+A1'],
+    ['(<A1>*0,19) round 2', 'fr-FR', 'ROUND(A1*0.19,2)'], ['<A1>+<A2>/3 round 1', 'en-US', 'A1+ROUND(A2/3,1)'], ['(sum <A1:A2>) round (-1)', 'de-DE', 'ROUND(SUM(A1:A2),-1)'],
+    ['(mean <A1:A3>)+1', 'de-DE', 'AVERAGE(A1:A3)+1'], ['int <A1>*2', 'de-DE', 'INT(A1)*2'], ['sum <A1>|<A2>*0,5', 'de-DE', 'SUM(A1,A2*0.5)'],
+    ['<A1>*0.19', 'de-DE', 'A1*0.19'], ['round <A1>*0.5|1', 'de-DE', 'ROUND(A1*0.5,1)'], ['0.5*<A1>', 'fr-CH', '0.5*A1'],
+    // What only LibreOffice calculates keeps its spelling, there and back.
+    ['sqrt <A1>*0,5', 'de-DE', 'sqrt <A1>*0.5'], ['<Table1.A1>*0,5', 'de-DE', '<Table1.A1>*0.5'], ['<A1> pow 2', 'en-US', '<A1> pow 2'],
+  ])('reads %s of %s', (written, lang, stored) => {
+    const signs = writerSigns(lang);
+    expect(fromWriterFormula(`ooow:${written}`, signs)).toBe(stored);
+    expect(fromWriterFormula(toWriterFormula(stored, ctx, signs), signs)).toBe(stored);
+  });
+
+  it.each([
+    ['A1*0,19', 'de-DE', [], 'A1*0.19'], ['ROUND(A1*0,19;2)', 'de-DE', [], 'ROUND(A1*0.19,2)'], ['SUM(1.250,5;A1)', 'de-DE', [], 'SUM(1250.5,A1)'],
+    ['ROUND(A1*0.19;2)', 'de-CH', [], 'ROUND(A1*0.19,2)'], ['ROUND((A1+A2),2)', 'de-DE', [], 'ROUND((A1+A2),2)'],
+    // The signs of the file come before those of its language.
+    ['ROUND(5.5,2)', 'de-DE', ['decimalSymbol=.', 'listSeparator=,'], 'ROUND(5.5,2)'], ['ROUND(5,5;2)', 'en-US', ['decimalSymbol=,', 'listSeparator=;'], 'ROUND(5.5,2)'],
+    ['IF(A1<3;0,5;Total)', 'de-DE', [], 'IF(A1<3,0.5,Total)'], ['SUM(Table2 A1:A3)', 'en-US', [], 'SUM(Table2 A1:A3)'],
+  ])('reads %s of a DOCX in %s, %j', (written, lang, settings, stored) => {
+    expect(fromWordFormula(` =${written} `, wordSigns(lang, settings))).toBe(stored);
   });
 
   it('keeps a formula in error one', () => {

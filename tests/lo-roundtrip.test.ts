@@ -651,6 +651,46 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO math: every construct survives DOCX', viaDocx.length === found.length && lostDocx.length === 0, lostDocx);
   });
 
+  // LibreOffice calculates every cell on its own, so the text written beside a formula is a dash.
+  it('calculates table formulas in the document\'s language', { timeout: 300000 }, async () => {
+    const { buildDocx } = await import('../src/lib/export/docx');
+    const { importDocx } = await import('../src/lib/import/docx');
+    const formulas: [string, number][] = [
+      ['A1*0.19', 0.95], ['ROUND(A1*0.19,1)', 1], ['ROUND(A1*0.5,1)', 2.5], ['-A1*0.5', -2.5], ['1250.5+A1', 1255.5], ['SUM(A1:A2)', 12],
+      ['SUM(A1,A2*0.5)', 8.5], ['SUM(A1:A2)*0.5+1', 7], ['ABS(A4)+A1', 9], ['MIN(A1*2,A2)', 7],
+      ['ROUND(SUM(A1:A2)/7,2)+1', 2.71], ['A2-(A1+1)*0.5', 4], ['A1*19%', 0.95],
+    ];
+    // Only ODT: from a DOCX LibreOffice takes these otherwise than Word, and a bare number
+    // (A3) in the program's language.
+    const odtOnly: [string, number][] = [['A3*2', 2469], ['AVERAGE(A1:A2)+1', 7], ['MOD(A1+A2,5)', 2], ['MAX(SUM(A1:A2),A1)', 12], ['A1%*2', 0.1]];
+    const langs = { de: ['de', 'DE'], en: ['en', 'US'], ch: ['de', 'CH'], fr: ['fr', 'FR'] };
+    const cell = (text: string, formula: string | null = null): N => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null, formula }, content: [P(null, T(text))] });
+    mkdirSync(RT, { recursive: true });
+    const files: string[] = [];
+    for (const [key, [language, country]] of Object.entries(langs)) for (const fmt of ['odt', 'docx'] as const) {
+      const values = [5, 7, new Intl.NumberFormat(`${language}-${country}`).format(1234.5), -4];
+      const rows = [...formulas, ...(fmt === 'odt' ? odtOnly : [])];
+      const doc: N = { type: 'doc', content: [{ type: 'table', content: rows.map(([f], i) => ({ type: 'tableRow', content: [
+        cell(String(values[i] ?? 'x')), cell(`F${i}:`), cell('-', f)] })) }] };
+      const lang = { language, country };
+      let bytes = await (fmt === 'odt' ? buildOdt : buildDocx)(doc, margins, 'portrait', undefined, lang);
+      const formulasOf = (n: N): string[] => [...(n.attrs?.formula ? [n.attrs.formula] : []), ...(n.content ?? []).flatMap(formulasOf)];
+      const once = (fmt === 'odt' ? importOdt : importDocx)(bytes);
+      if (fmt === 'docx') check(`${key} ${fmt}: the formulas come back`, formulasOf(once.content).join() === rows.map(([f]) => f).join(), formulasOf(once.content));
+      bytes = await (fmt === 'odt' ? buildOdt : buildDocx)(once.content as N, margins, 'portrait', undefined, lang);
+      files.push(`${RT}/sum-${key}-${fmt}.${fmt}`);
+      writeFileSync(files.at(-1)!, bytes);
+    }
+    execFileSync('soffice', ['--headless', '--convert-to', 'pdf', '--outdir', `${RT}/sumout`, ...files], { stdio: 'pipe', timeout: 240000 });
+    for (const file of files) {
+      const text = execFileSync('pdftotext', ['-layout', file.replace(RT, `${RT}/sumout`).replace(/\w+$/, 'pdf'), '-'], { encoding: 'utf8' });
+      const rows = [...formulas, ...(file.endsWith('odt') ? odtOnly : [])];
+      const got = rows.map((_, i) => new RegExp(`F${i}:[ ]+(.*)`).exec(text)?.[1].trim());
+      const wrong = rows.map(([f, want], i) => [f, got[i], want] as const).filter(([, g, want]) => Number((g ?? '?').replace(',', '.')) !== want);
+      check(`LO formulas in ${file.replace(/.*sum-/, '')}`, !wrong.length, wrong);
+    }
+  });
+
   it('survives a `soffice` re-save of bookmarks and cross-references', { timeout: 180000 }, async () => {
     const doc: N = { type: 'doc', content: [
       P(null, T('Figure '), T('Figure 1', { type: 'bookmark', attrs: { name: 'Fig1' } }), T(' – a caption')),

@@ -4,7 +4,7 @@
 // Format, Word's `\#` field switch). The set is the common head of both dialogs'
 // lists — numbers, percentages, the locale's currency and its short date.
 
-import { formatCellNumber, parseCellNumber, type NumberLocale } from './tableFormula';
+import { formatCellNumber, parseCellNumber, wordSigns, type FormulaSigns, type NumberLocale } from './tableFormula';
 
 export type CellFormat =
   'general' | 'int' | 'dec2' | 'group2' | 'percent' | 'percent2' | 'currency' | 'date';
@@ -12,18 +12,15 @@ export type CellFormat =
 export const CELL_FORMATS: CellFormat[] =
   ['general', 'int', 'dec2', 'group2', 'percent', 'percent2', 'currency', 'date'];
 
-// Word reads a `\#` picture with the *reader's* regional separators (a German Word takes
-// `.` as grouping, so "0.00" prints 84 as "084") — write the document language's own.
-function numberSeparators(lang: string): { group: string; decimal: string } {
-  const parts = new Intl.NumberFormat(lang || 'en').formatToParts(1234567.5);
-  const pick = (t: string, fb: string) => parts.find((p) => p.type === t)?.value ?? fb;
-  // Any spacing group char (a no-break space) becomes the plain space Word's dialog writes.
-  return { group: pick('group', ',').replace(/\s/gu, ' '), decimal: pick('decimal', '.') };
-}
-
-/** Word's picture switch for a format, as its own dialog writes it in that locale. */
-export function cellFormatCode(format: CellFormat, lang: string): string {
-  const { group, decimal } = numberSeparators(lang);
+/**
+ * Word's picture switch for a format. Word reads it with the regional signs, as the formula
+ * before it (a German Word takes `.` as grouping, so "0.00" prints 84 as "084").
+ */
+export function cellFormatCode(format: CellFormat, lang: string, signs: FormulaSigns = wordSigns(lang)): string {
+  // The language's own grouping, a space as the plain one Word's dialog writes, unless it is
+  // the decimal sign of the file.
+  const own = new Intl.NumberFormat(lang || 'en').formatToParts(1234567.5).find((p) => p.type === 'group')?.value ?? ',';
+  const decimal = signs.decimal, group = own === decimal || own === '٬' ? signs.group : own.replace(/\s/gu, ' ');
   if (format === 'currency') {
     const { symbol, before, space } = currencyParts(lang);
     const body = `#${group}##0${decimal}00`;
@@ -47,10 +44,10 @@ export function cellFormatFromCode(code: string): CellFormat | null {
   const key = code.trim();
   if (key === '') return 'general';
   if (!/[#0]/.test(key) && /[yMd]/.test(key)) return 'date';
-  if (/[^#0.,;()%\s+-]/u.test(key)) return 'currency';
+  if (/[^#0.,;()%\s+'’-]/u.test(key)) return 'currency';
   const tail = /([.,])([0#]+)%?\s*$/.exec(key);
   const decimals = tail ? tail[2].length : 0;
-  const grouping = /[0#][\s.,][0#]/u.test(tail ? key.slice(0, tail.index) : key);
+  const grouping = /[0#][\s.,'’][0#]/u.test(tail ? key.slice(0, tail.index) : key);
   if (key.includes('%')) return decimals >= 2 ? 'percent2' : 'percent';
   if (grouping) return 'group2';
   return decimals >= 2 ? 'dec2' : 'int';
