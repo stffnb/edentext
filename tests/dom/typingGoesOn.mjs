@@ -182,7 +182,7 @@ export async function controlTyping(page, check) {
   await put('text');
   await control.click();
   await page.keyboard.type('val');
-  const b = await page.locator('.tiptap').boundingBox();
+  const b = await page.locator('.tiptap-host .tiptap').boundingBox();
   await page.mouse.click(b.x + b.width / 2, b.y + 300);
   await is('Go [val] tail', 'a click beside the popover keeps what was typed there');
   await put('date');
@@ -235,11 +235,12 @@ export async function shapeTyping(page, check) {
     await tab('insert');
     await page.locator('.ribbon-body [data-cmd="shapes"] button').first().click();
     await page.locator(`.ribbon [title="${title}"]`).last().click();
-    const b = await page.locator('.tiptap').boundingBox();
+    // Beside the first line, wherever a header left by an earlier check puts it.
+    const b = await page.locator('.tiptap-host .tiptap > p').first().boundingBox();
     await page.waitForTimeout(100);
-    await page.mouse.move(b.x + 150, b.y + 90);
+    await page.mouse.move(b.x + 75, b.y + b.height / 2);
     await page.mouse.down();
-    if (drag) await page.mouse.move(b.x + 330, b.y + 190, { steps: 4 });
+    if (drag) await page.mouse.move(b.x + 255, b.y + 110, { steps: 4 });
     await page.mouse.up();
   };
   for (const [drag, wait] of [[true, 0], [false, 300], [true, 300]]) {
