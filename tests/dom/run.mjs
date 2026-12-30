@@ -4579,6 +4579,11 @@ try {
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('.tiptap');
     await checkVectorPage({ page, check });
+    // The table cases count on a new document's spacing, which the sample above replaced.
+    await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('.tiptap');
     await checkTurnedCells({ page, check });
     await checkTurnedAcrossPages({ page, check });
     await checkVectorSpans({ page, check });
