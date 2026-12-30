@@ -55,6 +55,7 @@
   import { splashShown, holdSplash } from './lib/utils/splash';
   import { afterFonts } from './lib/utils/warmUp';
   import { historySteps, resetHistoryLog } from './lib/utils/historyLog.svelte';
+  import { fitFrames, type PaperSetup } from './lib/editor/fitFrames';
   import { undoBackend } from './lib/editor/undo';
   import { countText, type TextStats } from './lib/utils/wordCount';
   import { ensureUserName, shownStats, toggleRecordChanges } from './lib/components/reviewItems';
@@ -623,7 +624,8 @@
       const zones = extraHfSections[i] ?? EMPTY_HF_SET;
       return { ...set, ...Object.fromEntries(HF_ZONE_KEYS.map((k) => [k, zones[k]])) } as HfSet;
     });
-  }, (v) => ({ ...v, sections: (v.sections as HfSet[]).map((set) => Object.fromEntries(Object.entries(set).filter(([k]) => !isZoneKey(k)))) }));
+  }, (v) => ({ ...v, sections: (v.sections as HfSet[]).map((set) => Object.fromEntries(Object.entries(set).filter(([k]) => !isZoneKey(k)))) }),
+  (tr, was, is) => fitFrames(tr, was as PaperSetup, is as PaperSetup));
   const styleWatch = watchState('styles', () => editor, () => ({ sheet: styleSheet() }), (to) => setStyleSheet(to.sheet as StyleSheet));
   const noteWatch = watchState('notes', () => editor, () => ({ notes: noteSettings() }), (to) => setNoteSettings(to.notes as NoteSettings));
   const languageWatch = watchState('language', () => editor, () => ({ main: documentLanguage, other: documentLanguageOther, tag: documentLanguageTag }), (to) => {

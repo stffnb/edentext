@@ -55,6 +55,8 @@ type Watch = {
   read: () => Fields;
   json: (v: Fields) => string;
   write: (v: Fields) => void;
+  // What the text changes with the store, in the same undo step.
+  along?: (tr: Transaction, from: Fields, to: Fields) => void;
   body: () => Editor | null;
   base: string;
   seen: unknown[];
@@ -70,10 +72,10 @@ export function holdStates(when: () => boolean): void { held = when; }
 
 // A store beside the text, put on the body's stack: `read` gives its values as they are
 // (references, so a change shows without serializing), `toJSON` what a step keeps of them.
-export function watchState(id: string, body: () => Editor | null, read: () => Fields, write: (v: Fields) => void, toJSON: (v: Fields) => unknown = (v) => v): Watch {
+export function watchState(id: string, body: () => Editor | null, read: () => Fields, write: (v: Fields) => void, toJSON: (v: Fields) => unknown = (v) => v, along?: Watch['along']): Watch {
   const json = (v: Fields) => JSON.stringify(toJSON(v));
   const fields = untrack(read);
-  const w: Watch = { id, read, json, write, body, base: json(fields), seen: Object.values(fields), from: null, epoch };
+  const w: Watch = { id, read, json, write, along, body, base: json(fields), seen: Object.values(fields), from: null, epoch };
   watches.set(id, w);
   addPending(() => commitWatch(w));
   return w;
@@ -134,7 +136,9 @@ function commitWatch(w: Watch): void {
   w.from = null;
   const ed = w.body();
   if (from === null || from === w.base || w.epoch !== epoch || !ed || ed.isDestroyed) return;
-  pushState(ed, w.id, JSON.parse(from), JSON.parse(w.base));
+  const was = JSON.parse(from), is = JSON.parse(w.base), tr = ed.state.tr.step(new StateStep(w.id, was, is));
+  w.along?.(tr, was, is);
+  ed.view.dispatch(tr);
 }
 
 const sameRefs = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);

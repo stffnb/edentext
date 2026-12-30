@@ -15,6 +15,8 @@ import { isFrame, paintOrder } from '../../src/lib/editor/frameOrder';
 import type { EditorView } from '@tiptap/pm/view';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { fitFrames, type PaperSetup } from '../../src/lib/editor/fitFrames';
+import { flushPending, noteState, watchState } from '../../src/lib/editor/extensions/stateHistory';
 import { groupFrames, selectionHasChart, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -223,5 +225,57 @@ describe('grouping frames', () => {
     const opened = EditorState.create({ doc: grouped, selection: NodeSelection.create(grouped, 1) });
     expect(ungroupFrames(viewOf(opened), null)).toBe(true);
     expect(opened.doc.firstChild!.firstChild!.childCount).toBe(2);
+  });
+});
+
+describe('frames on a changed page', () => {
+  const margins = { top: 2, right: 2, bottom: 2, left: 2 };
+  const A4: PaperSetup = { pageFormat: 'A4', pageOrientation: 'portrait', pageMargins: margins, sections: [] };
+  const cm = (v: number) => (v * 96) / 2.54;
+  const box = (attrs: Record<string, unknown>) => ({ type: 'textBox', attrs: { width: cm(4), height: cm(2), wrap: 'through', ...attrs }, content: [{ type: 'paragraph' }] });
+  const para = (attrs: Record<string, unknown>, ...content: unknown[]) => ({ type: 'paragraph', attrs, content });
+  // The first frame's offsets once the page setup went from `was` to `is` through a watched store.
+  const placed = (block: unknown, is: Partial<PaperSetup>, was = A4) => {
+    let now: Record<string, unknown> = { ...was };
+    const ed = new Editor({ extensions, content: { type: 'doc', content: [{ type: 'paragraph' }, block] } });
+    const w = watchState('paper-test', () => ed, () => now, (v) => { now = v; }, undefined, (tr, a, b) => fitFrames(tr, a as PaperSetup, b as PaperSetup));
+    const at = () => { let a: Record<string, unknown> = {}; ed.state.doc.descendants((n) => { if (n.type.name === 'textBox') a = n.attrs; }); return [a.wrapOffset, a.wrapOffsetY]; };
+    const before = at();
+    now = { ...was, ...is };
+    noteState(w);
+    flushPending();
+    const after = at();
+    ed.commands.undo();
+    expect(at()).toEqual(before);
+    ed.commands.redo();
+    expect(at()).toEqual(after);
+    ed.destroy();
+    return after;
+  };
+  const cell = (c: unknown) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [c] }] }] });
+
+  // A5 is 14.8 x 21 cm: its text is 10.8 cm wide, 17 cm high.
+  it.each([
+    ['inside the text stays inside the text', box({ wrapOffset: 13, wrapOffsetY: 1 }), {}, [6.8, 1]],
+    ['in the margin stays on the page', box({ wrapOffset: 14.9, wrapOffsetY: 1 }), {}, [8.8, 1]],
+    ['that still fits stays put', box({ wrapOffset: 3, wrapOffsetY: 1 }), {}, [3, 1]],
+    ['put over the edge stays there', box({ wrapOffset: 17, wrapOffsetY: 1 }), {}, [17, 1]],
+    ['wider than the text starts with it', box({ width: cm(12), wrapOffset: 5, wrapOffsetY: 1 }), {}, [0, 1]],
+    ['turned keeps its corners in', box({ rotation: 90, wrapOffset: 14, wrapOffsetY: 1 }), {}, [7.8, 1]],
+    ['counted from the page keeps its height', box({ wrapOffset: 1, wrapOffsetY: 25, wrapFromPage: true }), {}, [1, 17]],
+    ['in a right-to-left line', box({ wrapOffset: 13, wrapOffsetY: 1 }), { dir: 'rtl' }, [6.8, 1]],
+  ])('a frame %s', (_name, frame, attrs, want) => {
+    expect(placed(para(attrs, frame), { pageFormat: 'A5' })).toEqual(want);
+  });
+
+  it('only the section whose paper changed, never a cell, recorded or not', () => {
+    const frame = box({ wrapOffset: 13, wrapOffsetY: 1 });
+    const two = { ...A4, sections: [{ format: 'A4' as const }] }, second = para({ sectionBreak: true, breakBefore: 'page' }, frame);
+    expect(placed(second, { pageFormat: 'A5' }, two)).toEqual([13, 1]);
+    expect(placed(second, { sections: [{ format: 'A5' }] }, two)).toEqual([6.8, 1]);
+    expect(placed(cell(para({}, frame)), { pageFormat: 'A5' })).toEqual([13, 1]);
+    expect(placed(para({}, frame), { pageMargins: { ...margins, right: 6 } })).toEqual([13, 1]);
+    setRecordChanges(true);
+    try { expect(placed(para({}, frame), { pageFormat: 'A5' })).toEqual([6.8, 1]); } finally { setRecordChanges(false); }
   });
 });
