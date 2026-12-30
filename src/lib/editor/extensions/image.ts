@@ -1699,6 +1699,7 @@ export class ImageView {
     d.style.top = '';
     d.style.left = '';
     this.rotor.style.top = '';
+    this.rotor.style.left = '';
     clearPagePlace(d);
     const a = this.node.attrs;
     markX(d, a, !!this.dragBy);
