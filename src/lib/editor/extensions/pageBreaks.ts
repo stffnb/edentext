@@ -2337,7 +2337,8 @@ export const PageBreaks = Extension.create({
 
         // How far down in its box a block's text begins that finds no room beside a float of a
         // block before it (px): the leaf starts there, where a break before the block stands too.
-        // Below zero where the leaf starts higher up, at a band risen into its space above.
+        // Below zero where the leaf starts higher up: at a band risen into its space above, or at
+        // the padding the last pass took off at a page top.
         let leadBelow = new WeakMap<HTMLElement, number>();
         // The floats that count for it, measured once per collection: a document holds thousands
         // of blocks and hundreds of floats.
@@ -3170,6 +3171,8 @@ export const PageBreaks = Extension.create({
                 const dropped = spaceAbove > 0.5 && !inTableCell
                   && (child.dataset.pageTop != null || (parseFloat(cs.paddingTop) < 0.5 && parseFloat(cs.marginTop) < 0.5))
                   ? spaceAbove : 0;
+                // Its lines and notes lie that much lower in the block, whose height counts it.
+                if (dropped && padded && !band) leadBelow.set(child, lead - dropped);
                 // A dropped margin moved the box itself up, by what the space below the block
                 // before did not already cover; a dropped padding only made the box shorter.
                 const droppedAbove = !padded && dropped
@@ -3203,7 +3206,7 @@ export const PageBreaks = Extension.create({
                   refs: refsWithin(child),
                   remeasure: () => {
                     const spacers = Array.from(child.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
-                    return { textHeight: boxHeight(child) - lead - spacers.reduce((sum, sp) => sum + boxHeight(sp), 0), refs: refsWithin(child) };
+                    return { textHeight: boxHeight(child) - lead + (padded ? dropped : 0) - spacers.reduce((sum, sp) => sum + boxHeight(sp), 0), refs: refsWithin(child) };
                   },
                 });
                 cumulativeSpacerHeight += intraSpacerHeight;

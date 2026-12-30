@@ -67,7 +67,7 @@ import { viewNumbers } from './viewNumbers.mjs';
 import { webSizes } from './webSizes.mjs';
 import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures, captionedPictures } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4799,6 +4799,7 @@ try {
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));
     await insertedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `inserted pictures threw: ${err.message ?? err}`));
     await captionedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `captioned pictures threw: ${err.message ?? err}`));
+    await spacedBlocksAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `spaced blocks threw: ${err.message ?? err}`));
     // Rows added or deleted above a table's page break leave no row in a margin (tableBreak.mjs).
     await tableBreak(browser, PORT, check, pageErrors).catch((err) => check(false, `table break threw: ${err.message ?? err}`));
     await cutTable(browser, PORT, check, pageErrors).catch((err) => check(false, `cut table threw: ${err.message ?? err}`));

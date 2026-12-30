@@ -758,12 +758,50 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);
+    await spacedBlocksAtPageEnd(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();
     if (server) process.kill(-server.pid);
   }
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
+}
+
+// No line stands past its page's text area wherever paragraphs with space above fall on the page.
+export async function spacedBlocksAtPageEnd(browser, port, check, pageErrors) {
+  const content = Array.from({ length: 24 }, (_, i) => ({
+    type: 'paragraph', attrs: i ? { spaceBefore: 9, spaceAfter: 5 } : {}, content: [{ type: 'text', text: `Block ${i} ${'and a few more words '.repeat(16)}` }],
+  }));
+  const { page, close } = await opened(browser, port, pageErrors, 'spaced blocks', content);
+  const past = [];
+  try {
+    for (let space = 0; space <= 36; space += 3) {
+      await page.evaluate((spaceBefore) => {
+        const { view } = document.querySelector('.tiptap-host .tiptap').editor;
+        view.dispatch(view.state.tr.setNodeAttribute(0, 'spaceBefore', spaceBefore));
+      }, space);
+      await settle(page, true, 60_000, 300);
+      const over = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        const margin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--user-margin-bottom'));
+        const texts = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+        let most = -Infinity;
+        while (texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(texts.currentNode);
+          for (const r of range.getClientRects()) {
+            const sheet = sheets.findLast((s) => s.top <= r.top);
+            if (sheet && r.width > 1 && texts.currentNode.data.trim()) most = Math.max(most, r.bottom - (sheet.bottom - margin));
+          }
+        }
+        return most;
+      });
+      if (over > 1) past.push(`${space}pt: ${over.toFixed(1)}px`);
+    }
+    check(!past.length, `no line of a paragraph with space above stands past its page's text area (${past.join(', ') || 'none'})`);
+  } finally {
+    await close();
+  }
 }
 
 // A caption stands under its picture in every section of a document whose pages differ in width.
