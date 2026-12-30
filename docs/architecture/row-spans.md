@@ -24,6 +24,11 @@ several cuts splits at each. A page one of its rows breaks over has no cut: the 
 to the page's end beside it. The main flow then goes on from the last row, as the text's
 spacers lengthen only the cell. `tableRow.ts` grows the last row by what the text then needs
 (`measureSpans` reads the cell's content with its spacers against the rows and spacer rows).
+Each row counts with the height it is set to (`minRowPx`) or its cells need, a spacer row with
+its set height: what the sum misses, Chromium and Firefox share out over all rows, which drew
+rows 0.3px too high and put the page's text above its opening line. The grown row (`data-grown`)
+is watched, as such a share leaves the cell's own box as high as before. It flows like a row
+taller than a page, or it moved to the next page whole and left the rest of this one empty.
 
 The cell is left out of its first row's own flow (`flowCells`, the row's spacer test and its
 note anchors).
@@ -69,12 +74,14 @@ part's height in a level cell.
 
 ## What the break draws
 
-A spacer row inside a span bridges only the row's own columns (`spanReach`): the cells from
-above take the others. Its closing and opening lines reach past it over those cells to the
-table's edges (`RowSpacer.reach`), as LibreOffice closes the spanning cell at the page foot
-and opens it at the next page's top. The spanning cell's box still crosses the gap, so such a
-break masks it (`TableBreakBand`): only between the spacer's two lines (`cut`, `end`), which
-the spacer draws, not from the page's text end, which drew a second line under the cut.
+A spacer row inside a span bridges only the row's own columns (`spanReach`), one cell for each
+run of them between the cells from above, which take the others. The first cell draws the
+closing and opening lines, past its own edges to the table's (`RowSpacer.reach`), as
+LibreOffice closes the spanning cell at the page foot and opens it at the next page's top. The
+spanning cell's box still crosses the gap: the spacer covers it between its two lines, in the
+table itself, so the cover sits on the drawn rows to the pixel. The mask over the page
+(`TableBreakBand`) goes by the pass's own numbers and hid the closing line; it stays for breaks
+inside cells. `checkSpanLines` in `tests/dom/columnFill.mjs` checks lines, cover and row heights.
 
 ## The vector PDF
 

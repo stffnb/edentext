@@ -157,6 +157,54 @@ export async function checkNotesBelowRows({ page: tab, check }) {
   check(Object.values(got).every((g) => g.notes > 4 && g.pages > 1 && !g.covered && !g.astray), `table rows end above the footnotes of their page (${JSON.stringify(got)})`);
 }
 
+// Where a page cuts rows beside cells spanning them, one line closes the whole table and one opens it, nothing covers
+// them and no text stands above the opening one; the rows keep their height and the spanning text fills each page.
+export async function checkSpanLines({ page: tab, check }) {
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const p = (text) => ({ type: 'paragraph', attrs: { lineHeight: 1, spaceBefore: 0, spaceAfter: 0 }, content: [{ type: 'text', text }] });
+  const cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
+  // Rows of `columns` cells, those in `spans` one cell over all rows with `own` in it.
+  const rows = (columns, spans, own, rowHeight = null, attrs = {}) => list(60, (r) => ({ type: 'tableRow', attrs: { rowHeight }, content: list(columns, (c) => c)
+    .filter((c) => !r || !spans.includes(c)).map((c) => cell({ ...attrs, rowspan: spans.includes(c) ? 60 : 1 }, ...(spans.includes(c) ? own : [p(`r${r}`)]))) }));
+  const line = '3pt solid #000000', lines = list(140, (i) => p(`s${i}`));
+  const cases = {
+    'one in the middle': [rows(3, [1], [p('S')])],
+    'right to left': [rows(4, [1, 2], [p('S')]), { dir: 'rtl' }],
+    'two between three': [rows(5, [1, 3], [p('S')])],
+    'below a repeated header': [[{ type: 'tableRow', content: list(3, () => cell({}, p('H'))) }, ...rows(3, [1], [p('S')])], { repeatHeader: 1 }],
+    'more lines than the rows hold': [rows(2, [0], lines, 22), {}, 22.67],
+    'beside rows without a height': [rows(2, [0], lines), {}, 19.08],
+    'with thick lines': [rows(2, [0], lines, 22, { borderTop: line, borderBottom: line, borderLeft: line, borderRight: line }), {}, 26],
+    'one long paragraph': [rows(2, [1], [p('word '.repeat(700))], 22), {}, 22.67],
+  };
+  const got = {};
+  for (const [name, [content, attrs = {}, height = 0]] of Object.entries(cases)) {
+    // An empty document first: a row keeps the look of the one its place had before.
+    await tab.evaluate((docs) => docs.forEach((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content })),
+      [[{ type: 'paragraph' }], [...list(20, (i) => p(`P${i}`)), { type: 'table', attrs, content }, p('After')]]);
+    await settle(tab, true, 60_000, 1000);
+    const g = got[name] = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange();
+      const box = (r) => ({ left: (r.left - o.left) / z, right: (r.right - o.left) / z, top: (r.top - o.top) / z, bottom: (r.bottom - o.top) / z });
+      const table = root.querySelector('table'), all = box(table.getBoundingClientRect()), trs = [...table.querySelectorAll(':scope > tbody > tr')];
+      const text = [...table.querySelectorAll('td p')].filter((e) => !e.closest('[data-page-break-spacer]')).flatMap((e) => { range.selectNodeContents(e); return [...range.getClientRects()].map(box); }).filter((t) => t.bottom - t.top > 5 && t.bottom - t.top < 40);
+      const bands = [...document.querySelectorAll('.table-break-band')].map((b) => box(b.getBoundingClientRect()));
+      const ends = trs.filter((tr) => tr.hasAttribute('data-page-break-spacer')).map((tr) => [...tr.querySelectorAll(':scope > td > div')].filter((d) => /border-(top|bottom):/.test(d.style.cssText)).map((d) => box(d.getBoundingClientRect())));
+      const pages = Math.floor((all.bottom - 1) / 1143), on = (i) => text.filter((t) => Math.floor(t.top / 1143) === i);
+      return {
+        breaks: ends.length, two: ends.every((l) => l.length === 2),
+        across: ends.flat().every((l) => Math.abs(l.left - all.left) < 3 && Math.abs(l.right - all.right) < 3),
+        covered: ends.flat().filter((l) => bands.some((b) => b.top < l.bottom && b.bottom > l.top)).length,
+        above: Math.round(Math.max(...ends.map(([, open]) => (open ? open.bottom - Math.min(...text.filter((t) => t.top > open.top - 60).map((t) => t.top)) : 99))) * 10) / 10,
+        row: Math.round(trs.filter((tr) => !tr.hasAttribute('data-page-break-spacer'))[5].getBoundingClientRect().height / z * 100) / 100,
+        foot: Math.round(Math.max(0, ...Array.from({ length: pages }, (_, i) => i * 1143 + 1047 - Math.max(...on(i).map((t) => t.bottom))))),
+      };
+    });
+    g.ok = g.breaks > 0 && g.two && g.across && !g.covered && g.above < 0.8 && (!height || (Math.abs(g.row - height) < 0.12 && g.foot < 40));
+  }
+  check(Object.values(got).every((g) => g.ok), `the lines at a page cut beside cells spanning rows (${JSON.stringify(got)})`);
+}
+
 // Per table row in a section: its column fragments, and whether it is taller than a column.
 export async function tableRowColumns(tab) {
   return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap > .columns-node')].map((sec) => {
