@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { Fragment, Slice } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
-import { CellSelection, TableMap, __pastedCells, cellAround, handlePaste, isInTable, selectionCell } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, __pastedCells, cellAround, handlePaste, isInTable, selectionCell, type Rect } from '@tiptap/pm/tables';
 import { PASTED_CELLS, selectedRect, selectedTableNode } from './tableSelection';
 import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
+import { resetOuterLines } from './tableEdges';
 
 // Whole rows and columns on the clipboard, as both word processors treat them: Cut takes
 // them out of the table, and rows pasted at a caret go in above its row. A cell range
@@ -66,6 +67,24 @@ function cut(editor: Editor, view: EditorView, event: ClipboardEvent): boolean {
   return true;
 }
 
+// The frame stays around the table: pasted cells bring the lines of the place they came from.
+function keepFrame(tr: Transaction, was: PMNode, pos: number): Transaction {
+  const table = tr.doc.nodeAt(pos), sel = tr.selection;
+  if (table?.type !== was.type || !(sel instanceof CellSelection)) return tr;
+  const map = TableMap.get(table), old = TableMap.get(was), start = pos + 1;
+  const put = map.rectBetween(sel.$anchorCell.pos - start, sel.$headCell.pos - start);
+  const grown = map.width > old.width || map.height > old.height;
+  // A merged cell the paste split left parts within the table.
+  const split = (at: Rect) => {
+    const was = old.findCell(old.map[at.top * old.width + at.left]);
+    return was.bottom - was.top !== at.bottom - at.top || was.right - was.left !== at.right - at.left;
+  };
+  for (const axis of ['row', 'column'] as const) {
+    resetOuterLines(tr, was, pos, axis, (at) => grown || split(at) || (at.top < put.bottom && at.bottom > put.top && at.left < put.right && at.right > put.left));
+  }
+  return tr;
+}
+
 // Rows pasted at a caret in a table as wide as they are go in above the caret's row. With
 // a merged cell crossing that line the paste is refused: rows put there would split it.
 function paste(view: EditorView, slice: Slice): boolean {
@@ -83,17 +102,22 @@ function paste(view: EditorView, slice: Slice): boolean {
   if (crossed(map, 'row', row)) return true;
   let pos = tableStart;
   for (let r = 0; r < row; r++) pos += table.child(r).nodeSize;
-  view.dispatch(state.tr.insert(pos, rows).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
+  const tr = state.tr.insert(pos, rows), end = row + rows.childCount;
+  resetOuterLines(tr, table, tableStart - 1, 'row', (at) => (at.top >= row && at.top < end) || at.top === end);
+  view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
   return true;
 }
 
 // prosemirror-tables puts the cells it splits off a row-spanning one at a place counted from
-// the table, not the document (isolateHorizontal): such a paste runs on the table alone.
-function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
+// the table, not the document (isolateHorizontal): there a paste of cells runs on the table alone.
+function pasteCells(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
   const { state } = view, sel = state.selection;
   if (!isInTable(state) || sel instanceof NodeSelection) return false;
   const $cell = selectionCell(state), start = $cell.start(-1), doc = $cell.node(-1);
-  if (!TableMap.get(doc).map.some((pos) => doc.nodeAt(pos)!.attrs.rowspan > 1)) return false;
+  if (!TableMap.get(doc).map.some((pos) => doc.nodeAt(pos)!.attrs.rowspan > 1)) {
+    const paste = (tr: Transaction) => view.dispatch(keepFrame(tr, doc, start - 1).setMeta(PASTED_CELLS, true));
+    return handlePaste({ state, dispatch: paste } as EditorView, event, slice);
+  }
   const own = (pos: number) => pos - start;
   const selection = sel instanceof CellSelection ? CellSelection.create(doc, own(sel.$anchorCell.pos), own(sel.$headCell.pos)) : TextSelection.create(doc, own(sel.from), own(sel.to));
   let edit: Transaction | undefined;
@@ -101,7 +125,8 @@ function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): 
   if (!edit) return false;
   const tr = state.tr, shift = new Mapping([StepMap.offset(start)]), cells = edit.selection as CellSelection;
   for (const step of edit.steps) tr.step(step.map(shift)!);
-  view.dispatch(tr.setSelection(CellSelection.create(tr.doc, start + cells.$anchorCell.pos, start + cells.$headCell.pos)).setMeta(PASTED_CELLS, true));
+  tr.setSelection(CellSelection.create(tr.doc, start + cells.$anchorCell.pos, start + cells.$headCell.pos));
+  view.dispatch(keepFrame(tr, doc, start - 1).setMeta(PASTED_CELLS, true));
   return true;
 }
 
@@ -111,8 +136,7 @@ function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): 
 function pasteOverCells(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
   const { state } = view, sel = state.selection;
   if (!(sel instanceof CellSelection)) return false;
-  const paste = (tr: Transaction) => view.dispatch(tr.setMeta(PASTED_CELLS, true));
-  if (__pastedCells(slice)) return pasteOverSpans(view, event, slice) || handlePaste({ state, dispatch: paste } as EditorView, event, slice);
+  if (__pastedCells(slice)) return pasteCells(view, event, slice);
   const empty = state.schema.nodes.tableCell.createAndFill()!;
   const fit = EditorState.create({ doc: empty, selection: TextSelection.create(empty, 1) }).tr;
   // Whole blocks stand in the cell as they are, with no empty paragraph above a table.
@@ -123,7 +147,7 @@ function pasteOverCells(view: EditorView, event: ClipboardEvent, slice: Slice): 
     tr.replaceWith(at + 1, at + cell.nodeSize - 1, content);
     if (cell.attrs.formula) tr.setNodeAttribute(at, 'formula', null);
   });
-  paste(tr);
+  view.dispatch(tr.setMeta(PASTED_CELLS, true));
   return true;
 }
 
@@ -131,7 +155,7 @@ export function tableClipboardPlugin(editor: Editor): Plugin {
   return new Plugin({
     key: tableClipboardKey,
     props: {
-      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverCells(view, event, slice) || pasteOverSpans(view, event, slice),
+      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverCells(view, event, slice) || pasteCells(view, event, slice),
       transformCopied: (slice, view) => {
         if (wholeColumns(view.state)) return wholeState(view.state).selection.content();
         const node = selectedTableNode(view.state.selection);

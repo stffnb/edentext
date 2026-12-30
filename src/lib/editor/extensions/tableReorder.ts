@@ -36,14 +36,14 @@ declare module '@tiptap/core' {
 type Axis = 'row' | 'column';
 type Rect = ReturnType<typeof selectedRect>;
 
-// Whether a merged cell crosses the grid line before row (column) `line`.
-export function crossed(map: TableMap, axis: Axis, line: number): boolean {
+// Whether a merged cell crosses the grid line before row (column) `line`, one of `but` aside.
+export function crossed(map: TableMap, axis: Axis, line: number, but?: Set<number>): boolean {
   const n = axis === 'row' ? map.height : map.width;
   if (line <= 0 || line >= n) return false;
   const across = axis === 'row' ? map.width : map.height;
   for (let k = 0; k < across; k++) {
     const at = (i: number) => (axis === 'row' ? map.map[i * map.width + k] : map.map[k * map.width + i]);
-    if (at(line - 1) === at(line)) return true;
+    if (at(line - 1) === at(line) && !but?.has(at(line))) return true;
   }
   return false;
 }
@@ -64,38 +64,42 @@ function headerFixed(table: PMNode, map: TableMap, axis: Axis): boolean {
   return true;
 }
 
+type Plan = { lo: number; hi: number; nlo: number; nhi: number };
+const ends = ({ lo, hi, nlo, nhi }: Plan): [number, number] => [Math.min(lo, nlo), Math.max(hi, nhi)];
+
+// The merged cells over both bands: they stay where they are as the rest trades places.
+function spanning(map: TableMap, axis: Axis, plan: Plan): Set<number> {
+  const [from, to] = ends(plan);
+  return new Set(map.map.filter((pos) => {
+    const r = map.findCell(pos);
+    return axis === 'row' ? r.top <= from && r.bottom >= to : r.left <= from && r.right >= to;
+  }));
+}
+
 // The band [lo, hi) to move and the neighbour band it trades places with, or null.
-export function reorderPlan(rect: Rect, axis: Axis, dir: -1 | 1): { lo: number; hi: number; nlo: number; nhi: number } | null {
+export function reorderPlan(rect: Rect, axis: Axis, dir: -1 | 1): Plan | null {
   const { map, table } = rect;
   const lo = axis === 'row' ? rect.top : rect.left;
   const hi = axis === 'row' ? rect.bottom : rect.right;
   const n = axis === 'row' ? map.height : map.width;
-  if (crossed(map, axis, lo) || crossed(map, axis, hi)) return null;
-  let nlo = lo, nhi = hi;
-  if (dir < 0) {
-    if (lo === 0) return null;
-    nhi = lo;
-    nlo = lo - 1;
-    while (crossed(map, axis, nlo)) nlo--;
-  } else {
-    if (hi === n) return null;
-    nlo = hi;
-    nhi = hi + 1;
-    while (crossed(map, axis, nhi)) nhi++;
+  for (let size = 1; dir < 0 ? size <= lo : hi + size <= n; size++) {
+    const plan = dir < 0 ? { lo, hi, nlo: lo - size, nhi: lo } : { lo, hi, nlo: hi, nhi: hi + size };
+    const stay = spanning(map, axis, plan);
+    if ([lo, hi, plan.nlo, plan.nhi].some((line) => crossed(map, axis, line, stay))) continue;
+    return ends(plan)[0] === 0 && headerFixed(table, map, axis) ? null : plan;
   }
-  if (Math.min(lo, nlo) === 0 && headerFixed(table, map, axis)) return null;
-  return { lo, hi, nlo, nhi };
+  return null;
 }
 
 // Where a grid slot of the band or its neighbour lands after the swap.
-function shifted(i: number, p: { lo: number; hi: number; nlo: number; nhi: number }): number {
+function shifted(i: number, p: Plan): number {
   if (i >= p.lo && i < p.hi) return p.nlo < p.lo ? i - (p.nhi - p.nlo) : i + (p.nhi - p.nlo);
   if (i >= p.nlo && i < p.nhi) return p.nlo < p.lo ? i + (p.hi - p.lo) : i - (p.hi - p.lo);
   return i;
 }
 
 // The same for a formula's references.
-function bandMoves(map: TableMap, axis: Axis, plan: { lo: number; hi: number; nlo: number; nhi: number }): RefMoves {
+function bandMoves(map: TableMap, axis: Axis, plan: Plan): RefMoves {
   const slots = (n: number, own: Axis) => Array.from({ length: n }, (_, i) => (own === axis ? shifted(i, plan) : i));
   return { rows: slots(map.height, 'row'), cols: slots(map.width, 'column'), moved: (own, i) => own === axis && i >= plan.lo && i < plan.hi };
 }
@@ -130,6 +134,26 @@ export function remapSelection(tr: Transaction, before: EditorState, rect: Rect,
   tr.setSelection(TextSelection.create(tr.doc, from, to));
 }
 
+// A merged cell over all moved rows stands in the first one, whichever that is now.
+function hoistSpanning(tr: Transaction, { map, table, tableStart }: Rect, plan: Plan): void {
+  const [first] = ends(plan), old = shifted(first, plan);
+  const cols = [...spanning(map, 'row', plan)].map((pos) => map.findCell(pos)).filter((r) => r.top === first).map((r) => r.left);
+  if (!cols.length) return;
+  // By column: a row's cells with the grid column each starts at.
+  const cellsOf = (r: number) => [...new Set(map.map.slice(r * map.width, (r + 1) * map.width))]
+    .filter((pos) => map.findCell(pos).top === r).map((pos) => ({ cell: table.nodeAt(pos)!, col: map.findCell(pos).left }));
+  const from = plan.nlo < plan.lo ? plan.lo : plan.nlo;
+  const staying = cellsOf(first).filter((c) => cols.includes(c.col));
+  const refill = (at: number, cells: { cell: PMNode; col: number }[]) => {
+    let pos = tableStart;
+    const now = tr.doc.nodeAt(tableStart - 1)!;
+    for (let k = 0; k < at; k++) pos += now.child(k).nodeSize;
+    tr.replaceWith(pos + 1, pos + now.child(at).nodeSize - 1, cells.sort((a, b) => a.col - b.col).map((c) => c.cell));
+  };
+  refill(old, cellsOf(first).filter((c) => !cols.includes(c.col)));
+  refill(first, [...cellsOf(from), ...staying]);
+}
+
 // Rows are nodes: lift the band out and put it back past its neighbour.
 export function moveTableRow(state: EditorState, dir: -1 | 1, dispatch?: (tr: Transaction) => void): boolean {
   if (!isInTable(state)) return false;
@@ -146,6 +170,7 @@ export function moveTableRow(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tr
   const rows = state.doc.slice(from, to).content;
   const tr = state.tr.delete(from, to);
   tr.insert(dir < 0 ? rowPos(plan.nlo) : rowPos(plan.nhi) - (to - from), rows);
+  hoistSpanning(tr, rect, plan);
   keepOuterLines(tr, rect.table, rect.tableStart - 1, 'row');
   moveRefs(tr, rect.tableStart - 1, rect.table, bandMoves(rect.map, 'row', plan));
   remapSelection(tr, state, rect, (r, c) => [shifted(r, plan), c]);
@@ -162,7 +187,13 @@ export function moveTableColumn(state: EditorState, dir: -1 | 1, dispatch?: (tr:
   if (!plan) return false;
   if (!dispatch) return true;
   const { map, table, tableStart } = rect;
-  const tr = state.tr;
+  const tr = state.tr, stay = spanning(map, 'column', plan);
+  // The column widths of a merged cell over both bands trade places inside it.
+  const inside = (cell: PMNode, left: number) => {
+    const was = cell.attrs.colwidth as number[] | null, colwidth = was?.slice();
+    was?.forEach((w, i) => { colwidth![shifted(left + i, plan) - left] = w; });
+    return was ? cell.type.create({ ...cell.attrs, colwidth }, cell.content, cell.marks) : cell;
+  };
   // From the last row up, so the positions of the rows above stay as they were.
   const rowStarts: number[] = [];
   let pos = tableStart;
@@ -171,11 +202,11 @@ export function moveTableColumn(state: EditorState, dir: -1 | 1, dispatch?: (tr:
     const row = table.child(r);
     const cells: { cell: PMNode; col: number }[] = [];
     row.forEach((cell, offset) => {
-      const col = map.findCell(rowStarts[r] + 1 + offset - tableStart).left;
-      cells.push({ cell, col: shifted(col, plan) });
+      const at = rowStarts[r] + 1 + offset - tableStart, col = map.findCell(at).left;
+      cells.push(stay.has(at) ? { cell: inside(cell, col), col } : { cell, col: shifted(col, plan) });
     });
     const sorted = [...cells].sort((a, b) => a.col - b.col);
-    if (sorted.every((c, i) => c === cells[i])) continue;
+    if (sorted.every((c, i) => c.cell === row.child(i))) continue;
     tr.replaceWith(rowStarts[r] + 1, rowStarts[r] + row.nodeSize - 1, Fragment.from(sorted.map((c) => c.cell)));
   }
   keepOuterLines(tr, table, tableStart - 1, 'column');

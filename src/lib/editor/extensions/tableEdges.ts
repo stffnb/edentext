@@ -20,10 +20,10 @@ const width = (value: unknown) => {
 };
 
 /** Puts the outer lines of `was` back at the edges of the table now at `pos`, its rows (below
- *  the header) or columns in a new order. Cells merged along the axis leave all as it is. */
+ *  the header) or columns in a new order. With merged cells the places tell. */
 export function keepOuterLines(tr: Transaction, was: PMNode, pos: number, axis: Axis): void {
-  const span = axis === 'row' ? 'rowspan' : 'colspan';
-  if (was.attrs.tableStyle || was.children.some((row) => row.children.some((c) => (c.attrs[span] ?? 1) > 1))) return;
+  if (was.attrs.tableStyle) return;
+  if (was.children.some((row) => row.children.some((c) => (c.attrs.rowspan ?? 1) > 1 || (c.attrs.colspan ?? 1) > 1))) return resetOuterLines(tr, was, pos, axis, () => true);
   const head = axis === 'row' ? Math.max(was.firstChild?.firstChild?.type.name === 'tableHeader' ? 1 : 0, headerRowCount(was.attrs.repeatHeader, was.childCount)) : 0;
   const units = axis === 'row' ? was.children.slice(head).map((row) => row.children)
     : was.firstChild!.children.map((_c, i) => was.children.map((row) => row.child(i)));

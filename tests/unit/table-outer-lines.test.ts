@@ -98,6 +98,31 @@ describe('the outer line of a table', () => {
     expect(wrong(e.state.doc)).toEqual([]);
   });
 
+  it('stays around it when rows or columns move past merged cells', () => {
+    for (const [html, text, move] of [
+      [TALL, 'a', (e) => e.commands.moveRow(1)], [TALL, 'c', (e) => e.commands.moveColumn('left')],
+      [framed([['a', 'b', 'c'], ['d', { text: 'e', cols: 2 }]]), 'c', (e) => e.commands.moveColumn('left')],
+    ] as [string, string, (e: Editor) => boolean][]) {
+      const e = open(html), before = e.getJSON();
+      caret(e, text);
+      expect(move(e)).toBe(true);
+      expect([text, wrong(e.state.doc)]).toEqual([text, []]);
+      e.commands.undo();
+      expect(e.getJSON()).toEqual(before);
+    }
+  });
+
+  it('stays around it when its own cells are pasted elsewhere in it', () => {
+    for (const html of [GRID, TALL]) for (const [from, to, text] of [[0, 0, 'i'], [2, 2, 'd'], [0, 2, 'd'], [2, 2, 'a'], [0, 1, 'g'], [0, 0, 'e']] as const) {
+      const e = open(html);
+      cells(from, to)(e);
+      const { dom } = e.view.serializeForClipboard(e.state.selection.content());
+      caret(e, text);
+      e.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+      expect([from, to, text, wrong(e.state.doc)]).toEqual([from, to, text, []]);
+    }
+  });
+
   it('stays around a table cut at a page, seen as the one it is', () => {
     for (const [text, command] of [['h', 'addRowAfter'], ['h', 'deleteRow'], ['a', 'addRowBefore'], ['b', 'deleteRow'], ['i', 'addColumnAfter'], ['a', 'deleteColumn']] as const) {
       const e = open(GRID), json = e.getJSON(), table = json.content![1];

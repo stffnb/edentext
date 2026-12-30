@@ -63,7 +63,7 @@ and it stays selected. Else the caret goes into the first new line, in the colum
 in, as in Word; Tab past the last cell goes to the new row's first cell.
 
 Lines set on the cells keep standing around the table (`resetOuterLines`, `tableEdges.ts`):
-inserting, deleting, merging, splitting and joining give the outermost cells the outer line
+inserting, deleting, merging, splitting, joining, moving and pasting cells give the outermost cells the outer line
 and those now inside the inner one. A line on one side alone is no outer line and stays put.
 
 ## Convert text to table and table to text

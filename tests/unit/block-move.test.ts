@@ -133,7 +133,11 @@ describe('moving table rows and columns', () => {
     expect(grid()).toEqual(['ab', 'ef', 'mc', 'md']);
     caretAt('c');
     expect(editor.commands.moveRow(-1)).toBe(false);
-    expect(editor.can().moveRow(1)).toBe(false);
+    expect(editor.can().moveRow(1)).toBe(true);
+    caretAt('e');
+    expect(editor.commands.moveRow(1)).toBe(true);
+    caretAt('d');
+    expect(editor.commands.moveRow(1)).toBe(false);
   });
 
   it('keeps a header row first', () => {
@@ -155,7 +159,24 @@ describe('moving table rows and columns', () => {
     expect(grid()).toEqual(['cab', 'xwidewide']);
     expect(revisions(editor.state.doc)).toEqual([]);
     caretAt('a');
-    expect(editor.commands.moveColumn('right')).toBe(false);
+    expect(editor.commands.moveColumn('right')).toBe(true);
+    expect(grid()).toEqual(['cba', 'xwidewide']);
+  });
+
+  it('trades rows or columns under a cell merged over both, which stays where it is', () => {
+    open(`<table>${row(td('t'), td('a'), td('b'))}${row(td('u'), td('all', ' colspan="2" colwidth="20,30"'))}${row(td('v'), td('c'), td('d'))}</table>`);
+    caretAt('b');
+    expect(editor.commands.moveColumn('left')).toBe(true);
+    expect(grid()).toEqual(['tba', 'uallall', 'vdc']);
+    editor.state.doc.descendants((n) => { if (n.attrs.colspan === 2) expect(n.attrs.colwidth).toEqual([30, 20]); });
+
+    open(`<table>${row(td('h'), td('i'))}${row(td('side', ' rowspan="3"'), td('a'))}${row(td('b'))}${row(td('c'))}</table>`);
+    for (const [text, dir, order] of [['c', -1, 'acb'], ['c', 1, 'abc'], ['a', 1, 'bac'], ['a', -1, 'abc']] as const) {
+      caretAt(text);
+      expect(editor.commands.moveRow(dir)).toBe(true);
+      expect(grid()).toEqual(['hi', ...[...order].map((c) => `side${c}`)]);
+      expect(editor.state.selection.$from.parent.textContent).toBe(text);
+    }
   });
 });
 
