@@ -238,10 +238,10 @@ const isListNode = (n: ProseMirrorNode) => n.type.name === 'bulletList' || n.typ
  * outermost list, and return the position between the two outer parts (null where no
  * table may stand) — where a table goes, as neither format keeps one in a list item. The second part counts on: its
  * outer list by `continueNumbering`, a deeper level through the item without a label
- * it now opens with (listStarts).
+ * it now opens with (listStarts). With `keepEmpty` an empty item goes to the second part.
  */
-export function splitListAt(tr: Transaction, $from: ResolvedPos, itemDepth: number): number | null {
-  const cut = listCut($from, itemDepth);
+export function splitListAt(tr: Transaction, $from: ResolvedPos, itemDepth: number, keepEmpty = false): number | null {
+  const cut = listCut($from, itemDepth, keepEmpty);
   if (!cut) return null;
   const { pos, depth, top } = cut;
   if (depth < top) return pos;
@@ -261,7 +261,7 @@ export function splitListAt(tr: Transaction, $from: ResolvedPos, itemDepth: numb
 
 /** Where `splitListAt` cuts, before it does (the drop cursor shows it there): the
  *  position behind the item's text, the deepest level left to split and the outermost list. */
-export function listCut($from: ResolvedPos, itemDepth: number): { pos: number; depth: number; top: number } | null {
+export function listCut($from: ResolvedPos, itemDepth: number, keepEmpty = false): { pos: number; depth: number; top: number } | null {
   let top = itemDepth - 1;
   while (top > 1 && $from.node(top - 1).type.name === 'listItem') top -= 2;
   // A columns section holds no table.
@@ -269,6 +269,12 @@ export function listCut($from: ResolvedPos, itemDepth: number): { pos: number; d
   if (!$from.node(top - 1).canReplaceWith(after, after, $from.doc.type.schema.nodes.table)) return null;
   // The item's further paragraphs stay with it: a part opening with one would number it.
   const item = $from.node(itemDepth);
+  if (keepEmpty && item.childCount === 1 && item.firstChild!.isTextblock && !item.firstChild!.content.size) {
+    let pos = $from.before(itemDepth), depth = itemDepth - 1;
+    while (depth >= top && pos === $from.start(depth)) pos = $from.before(depth--);
+    // Right behind a table a second one would run into it, so the item stays between them.
+    if (depth >= top || $from.doc.resolve(pos).nodeBefore?.type.name !== 'table') return { pos, depth, top };
+  }
   let index = $from.index(itemDepth) + 1;
   while (index < item.childCount && item.child(index).isTextblock) index++;
   let pos = $from.start(itemDepth);

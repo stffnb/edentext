@@ -651,7 +651,7 @@ function indexPlace(tr: Transaction, $from: ResolvedPos, type: NodeType): number
     if (node.type.name === 'table' || node.isInline) return $from.after(c + 1);
     if (node.type.name === 'listItem' && !item) item = d;
   }
-  return (item && splitListAt(tr, $from, item)) ?? $from.after(c + 1);
+  return (item && splitListAt(tr, $from, item, true)) ?? $from.after(c + 1);
 }
 
 const INDEX_UPDATE = 'pm-index-update';

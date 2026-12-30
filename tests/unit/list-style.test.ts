@@ -10,6 +10,7 @@ import ListItem from '@tiptap/extension-list-item';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { OrderedList } from '../../src/lib/editor/extensions/orderedList';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { listNumberAt, numberingAt, setNumberingValue } from '../../src/lib/editor/extensions/listStyle';
 import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { numberFormatAt, setNumberFormat } from '../../src/lib/editor/numberingValue';
@@ -537,6 +538,52 @@ describe('a table inserted in a list', () => {
     expect(numberOf(ed, 'a2')).toBe('1.b');
     expect(numberOf(ed, 'B')).toBe('2');
     expect(() => ed.state.doc.check()).not.toThrow();
+  });
+
+  // The empty item goes on below the table, its number and those after it unchanged.
+  const empty = { type: 'listItem', content: [{ type: 'paragraph' }] };
+  const ul = (...items: object[]) => ({ type: 'bulletList', content: items });
+  const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell')] }] }] };
+  it.each<[string, object[], string, Record<string, string>]>([
+    ['the last item', [ol(li(p('one')), empty)], 'ol[one] table ol[·]', { '·': '2' }],
+    ['an item between two', [ol(li(p('one')), empty, li(p('three')))], 'ol[one] table ol[·,three]', { '·': '2', three: '3' }],
+    ['the first item', [ol(empty, li(p('two')))], 'table ol[·,two]', { '·': '1', two: '2' }],
+    ['a bullet', [ul(li(p('one')), empty, li(p('three')))], 'ul[one] table ul[·,three]', {}],
+    ['a later sub-item', [ol(li(p('A'), ol(li(p('a1')), empty, li(p('a3')))), li(p('B')))], 'ol[A,a1] table ol[·,a3,B]', { '·': '1.b', a3: '1.c', B: '2' }],
+    ['the first sub-item', [ol(li(p('A'), ol(empty, li(p('a2')))), li(p('B')))], 'ol[A] table ol[·,a2,B]', { '·': '1.a', a2: '1.b', B: '2' }],
+    ['a sub-bullet', [ol(li(p('A'), ul(empty)), li(p('B')))], 'ol[A] table ol[·,B]', { B: '2' }],
+    ['the first item below a table', [cell, ol(empty, li(p('two')))], 'table ol[·] table ol[two]', { two: '2' }],
+  ])('%s, being empty, goes on below it', async (_what, content, want, numbers) => {
+    for (const recording of [false, true]) {
+      const ed = open(content);
+      const before = ed.getJSON();
+      setRecordChanges(recording);
+      let at = -1;
+      ed.state.doc.descendants((n, pos) => { if (n.type.name === 'paragraph' && !n.content.size && at < 0) at = pos + 1; });
+      ed.commands.setTextSelection(at);
+      expect(ed.commands.insertTable({ rows: 1, cols: 1, withHeaderRow: false })).toBe(true);
+      expect(ed.isActive('table')).toBe(true);
+      const shape = (doc: PmNode) => doc.content.content.filter((n) => n.type.name !== 'paragraph').map((n) => {
+        const texts: string[] = [];
+        n.descendants((b) => { if (b.isTextblock) texts.push(b.textContent || '·'); });
+        return n.type.name === 'table' ? 'table' : `${n.type.name === 'orderedList' ? 'ol' : 'ul'}[${texts}]`;
+      }).join(' ');
+      expect(shape(ed.state.doc)).toBe(want);
+      const check = (doc: PmNode) => doc.descendants((n, pos) => {
+        const text = n.isTextblock ? n.textContent || '·' : '';
+        if (numbers[text] && doc.resolve(pos).parent.type.name === 'listItem') expect(listNumberAt(doc, pos + 1, builtinStyleSheet())?.parts.join('.'), text).toBe(numbers[text]);
+      });
+      check(ed.state.doc);
+      if (!recording) for (const back of [importDocx(await buildDocx(ed.getJSON() as never)), importOdt(await buildOdt(ed.getJSON() as never))]) {
+        const doc = ed.schema.nodeFromJSON(back.content);
+        expect(shape(doc)).toBe(want);
+        check(doc);
+      }
+      ed.commands.undo();
+      expect(ed.getJSON()).toEqual(before);
+      setRecordChanges(false);
+      ed.destroy();
+    }
   });
 
   // An index is block-only content too: it cuts a list as a table does, and goes after the

@@ -534,7 +534,7 @@ export const extensions = [
           return true;
         }
         const { tr, state } = props;
-        const at = splitListAt(tr, $from, item);
+        const at = splitListAt(tr, $from, item, true);
         if (at == null) return false;
         tr.insert(at, createTable(state.schema, options?.rows ?? 3, options?.cols ?? 3, options?.withHeaderRow ?? true));
         tr.setSelection(TextSelection.near(tr.doc.resolve(at + 1))).scrollIntoView();
