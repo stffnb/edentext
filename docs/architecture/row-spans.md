@@ -45,6 +45,18 @@ down, the 20 lines within 1px of LibreOffice's place (WebKit fits a row more, it
 taller), the 80 aligned in the room below their 36th line. Chromium draws a 0.5pt line 1px
 wide, so its one-line rows are 0.3px taller than LibreOffice's and that room is 15px, not 4.
 
+## Turned text
+
+A cell of turned text (`data-text-flow`) is no flow of lines down the page, so no walk enters it
+(`flowCells`, `spanEnds`); a row of nothing else is one leaf at its top. The placement reads the
+cell's part on each page (`turnedParts`) and the text stands whole in the first one it fits, else
+in the tallest (`turnedParts.ts`, measured on a copy), its lines as long as that part, `btLr` up
+from its foot (`--row-part`, `--row-lead`). LibreOffice always takes the first part, where a
+few px hide the text. In a row without a height turned text is never longer than a page. Firefox
+gives the block no auto margin and gets it moved up instead (`--row-rest`). The engine of the
+vector PDF cuts no turned cell: `boxTurned` (`printLooks.ts`) puts the text in a turned box of the
+part's height in a level cell.
+
 ## What the break draws
 
 A spacer row inside a span bridges only the row's own columns (`spanReach`): the cells from

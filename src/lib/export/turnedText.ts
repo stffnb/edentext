@@ -41,6 +41,8 @@ function levelCss(el: HTMLElement): Css {
     for (const k of ['width', 'style', 'color']) css.push([`border-${to}-${k}`, get(`border-${from}-${k}`)]);
   }
   if (cs.display !== 'inline') css.push(['width', get('inline-size')], ['height', get('block-size')], ['min-width', '0'], ['min-height', '0'], ['max-width', 'none']);
+  // What stands moved up its cell (editor.css) is moved along its level line.
+  if (cs.position === 'relative' && cs.writingMode === 'sideways-lr') css.push(['left', `${-parseFloat(cs.top) || 0}px`], ['top', '0']);
   return css;
 }
 

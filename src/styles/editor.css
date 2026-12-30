@@ -2433,6 +2433,8 @@ html:is(.shape-drawing, .table-drawing) .editor {
   --edge-pad-b: initial;
   --edge-over-t: initial;
   --row-text: initial;
+  --row-part: initial;
+  --row-lead: initial;
 }
 
 /* A cell set not to wrap asks for its whole line while an autofit table is measured. */
@@ -2454,6 +2456,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
    on the right, below on the left, both ways up (probed in LibreOffice). */
 .paper .tiptap :is(td, th)[data-text-flow] > * {
   inline-size: calc(var(--row-text, auto) - var(--ind, 0px) - var(--ind-r, 0px));
+  max-inline-size: calc(var(--row-part, 99999px) - var(--ind, 0px) - var(--ind-r, 0px));
   margin-right: var(--space-before, 0px) !important;
   margin-left: var(--space-after, 0px) !important;
   margin-inline: var(--ind, 0px) var(--ind-r, 0px) !important;
@@ -2461,6 +2464,26 @@ html:is(.shape-drawing, .table-drawing) .editor {
 }
 .paper .tiptap :is(td, th)[data-text-flow] > :is(ol, ul) {
   padding-inline: 1.27cm 0 !important;
+}
+/* In a cell a page cuts, the text stands in one part of it (turnedParts.ts): from that part's
+   top down, or up from its foot. */
+.paper .tiptap :is(td, th)[data-row-part] > * {
+  inline-size: calc(var(--row-part) - var(--ind, 0px) - var(--ind-r, 0px));
+  margin-top: calc(var(--row-lead, 0px) + var(--ind, 0px)) !important;
+  margin-bottom: auto !important;
+}
+.paper .tiptap [data-row-part][data-text-flow='btLr'] > * {
+  margin-top: calc(var(--row-lead, 0px) + var(--ind-r, 0px)) !important;
+}
+/* Firefox gives such a block no auto margin and leaves it at the cell's foot. */
+@supports (-moz-appearance: none) {
+  .paper .tiptap [data-row-part][data-text-flow='btLr'] > * {
+    margin-inline: var(--ind, 0px) var(--ind-r, 0px) !important;
+    margin-left: var(--space-after, 0px) !important;
+    margin-right: var(--space-before, 0px) !important;
+    position: relative;
+    top: calc(-1 * var(--row-rest, 0px));
+  }
 }
 
 /* Header-row cells (tableHeaderRow.ts toggle): bold rendered presentationally so all

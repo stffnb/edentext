@@ -1651,6 +1651,11 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper .tiptap table { margin: 0; }
 .paper .tiptap > table { width: calc(100% - var(--sec-inset-left, 0px) - var(--sec-inset-right, 0px)); margin: 0 var(--sec-inset-right, 0px) 0 var(--sec-inset-left, 0px); }
 .paper .tiptap :is(tr:not(.print-parts), thead) { break-inside: avoid; }
+/* The turned text of a cell a page cuts (takeCellMeasures), set as editor.css sets it. */
+.paper .tiptap .print-turned { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; writing-mode: vertical-rl; overflow: hidden; break-inside: avoid; }
+.paper .tiptap .print-turned[data-flow="btLr"] { writing-mode: sideways-lr; }
+.paper .tiptap .print-turned > * { flex: none; margin-right: var(--space-before, 0px) !important; margin-left: var(--space-after, 0px) !important; margin-inline: var(--ind, 0px) var(--ind-r, 0px) !important; padding-inline: 0 !important; }
+.paper .tiptap .print-turned > :is(ol, ul) { padding-inline: 1.27cm 0 !important; }
 /* A row breaks at any line. */
 .paper .tiptap .print-parts > :is(td, th) { orphans: 1; widows: 1; }
 .paper .tiptap thead { break-after: avoid; }

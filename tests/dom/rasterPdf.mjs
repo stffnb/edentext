@@ -481,6 +481,34 @@ export async function checkTurnedCells({ page: tab, check }) {
   check(printed.join('|') === want, `and in the vector PDF as on the page (${printed.join('|')})`);
 }
 
+// Turned text in a cell a page cuts, by its rows, by its neighbour's lines or in one tall row,
+// stands whole in the cell's part on the first page, or on the next where that is too short.
+export async function checkTurnedAcrossPages({ page: tab, check }) {
+  const p = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }), cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content });
+  const row = (rowHeight, ...content) => ({ type: 'tableRow', attrs: { rowHeight }, content });
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const span = (textFlow, verticalAlign) => list(60, (r) => row(22, ...(r ? [] : [cell({ textFlow, verticalAlign, rowspan: 60 }, p('Turned text'))]), cell({}, p(`r${r}`))));
+  const beside = (textFlow, h, lines) => [row(h, cell({ textFlow }, p('Turned text')), cell({}, ...list(lines, (i) => p(`l${i}`))))];
+  const cases = { up: [20, span('btLr')], down: [20, span('tbRl', 'middle')], header: [20, [row(null, cell({}, p('Head')), cell({}, p('B'))), ...span('btLr', 'bottom')], 1],
+    low: [51, span('btLr')], lines: [20, beside('tbRl', null, 60)], tall: [20, beside('btLr', 1500, 1)] };
+  const got = {};
+  for (const [name, [lead, content, repeatHeader = null]] of Object.entries(cases)) {
+    await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), { type: 'doc', content: [...list(lead, (i) => p(`P${i}`)), { type: 'table', attrs: { repeatHeader }, content }, p('After')] });
+    await settle(tab, true, 60_000, 1000);
+    got[name] = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange();
+      const td = root.querySelector('[data-text-flow]'), box = td.getBoundingClientRect();
+      range.selectNodeContents(td.querySelector('p'));
+      const r = range.getBoundingClientRect(), y = [(r.top - o.top) / z, (r.bottom - o.top) / z];
+      const page = Math.floor(y[0] / 1143), inside = r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      const after = [...root.querySelectorAll('p')].at(-1).getBoundingClientRect();
+      return { page: page + 1, shown: inside && r.height > 50 && y[1] - page * 1143 < 1123 - 75 && y[0] - page * 1143 > 75, clean: !td.querySelector('[data-page-break-spacer]'), pages: Math.floor((after.top - o.top) / z / 1143) + 1 };
+    });
+  }
+  const ok = Object.entries(got).every(([name, g]) => g.shown && g.clean && g.page === (name === 'low' ? 2 : 1) && g.pages === (name === 'low' ? 3 : 2));
+  check(ok, `turned text in a cell a page cuts stands whole in one part of it (${JSON.stringify(got)})`);
+}
+
 // A frame out of the text line stands on the print page where the page shows it, measured
 // from its anchor paragraph: in the line (a turned picture too), wrapped at either side, across, free, and a group's members.
 export async function checkVectorFrames({ page: tab, check }) {

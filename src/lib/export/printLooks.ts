@@ -131,6 +131,20 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
+// The engine cuts no turned cell, so one a page cuts is level here and holds its text in a turned
+// box as long as its part; `data-row-part` is the height of the parts before it, less page gaps.
+function boxTurned(td: HTMLElement, live: HTMLElement): void {
+  const box = td.ownerDocument.createElement('div'), align = td.style.verticalAlign;
+  box.className = 'print-turned';
+  box.dataset.flow = live.dataset.textFlow;
+  box.style.cssText = `height:${live.style.getPropertyValue('--row-part')};margin-top:${live.dataset.rowPart}px;justify-content:${align === 'middle' ? 'center' : align === 'bottom' ? 'flex-end' : 'flex-start'}`;
+  box.append(...Array.from(td.childNodes));
+  td.append(box);
+  td.removeAttribute('data-text-flow');
+  td.style.verticalAlign = 'top';
+  td.parentElement!.classList.add('print-parts');
+}
+
 /** What an exact row's cells hold beyond its height and how long a turned cell's lines run,
     measured in the live view (tableRow.ts). */
 export function takeCellMeasures(host: HTMLElement): void {
@@ -138,9 +152,10 @@ export function takeCellMeasures(host: HTMLElement): void {
   const live = cells(livePage()), copies = cells(host);
   if (live.length !== copies.length) return;
   copies.forEach((td, i) => {
-    for (const name of ['--exact-over', '--row-text']) {
+    for (const name of ['--exact-over', '--row-text', '--row-part']) {
       const value = live[i].style.getPropertyValue(name);
       if (value) td.style.setProperty(name, value);
     }
+    if (live[i].dataset.rowPart !== undefined) boxTurned(td, live[i]);
   });
 }

@@ -19,6 +19,7 @@ import { parseBorderAttr } from './tableCellBorders';
 import { headerRowCount } from '../../utils/headerRows';
 import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
+import { type CellPart, cellChrome, turnedPart } from './turnedParts';
 
 export type PageBreakDebugSnapshot = {
   timestamp: string;
@@ -1533,6 +1534,10 @@ function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean; u
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.reach?.left}:${p.row.reach?.right}|${p.row.header?.html ?? ''}`;
 }
 
+// A cell of turned text, and what of it a page has to hold for its row to begin there.
+const TURNED_CELL = ':is(td, th)[data-text-flow]';
+const MIN_TURNED_PX = 16;
+
 type Leaf = {
   el: HTMLElement;
   kind: 'atomic' | 'splittable';
@@ -2577,9 +2582,14 @@ export const PageBreaks = Extension.create({
         const spaceAboveIsMargin = () =>
           editorView.dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max';
 
+        // The cells of turned text the last walk met: the rows each spans, its top as measured, the
+        // page's room there and whether a repeated header stands above its later parts.
+        let turnedCells: { cell: HTMLElement; rows: HTMLElement[]; wrapperEl: HTMLElement; top: number; room: number; repeats: boolean }[] = [];
+
         function collectLeaves(textHeight: (section: number) => number, scaleFactor: number): Leaf[] {
           let section = 0;
           let contentHeight = textHeight(0);
+          turnedCells = [];
           const dom = editorView.dom;
           const marginModel = spaceAboveIsMargin();
           const leaves: Leaf[] = [];
@@ -2648,7 +2658,9 @@ export const PageBreaks = Extension.create({
               for (const sp of spacers) {
                 if (sp.compareDocumentPosition(ref) & Node.DOCUMENT_POSITION_FOLLOWING) above += boxHeight(sp);
               }
-              return { id: ref.dataset.noteRef ?? '', dy: topWithin(ref) - base - above };
+              // Turned text stands in its cell as a whole, so its notes count from the cell's top.
+              const turned = ref.closest<HTMLElement>(TURNED_CELL);
+              return { id: ref.dataset.noteRef ?? '', dy: topWithin(turned && el.contains(turned) ? turned : ref) - base - above };
             });
           }
 
@@ -2743,6 +2755,11 @@ export const PageBreaks = Extension.create({
               for (const cell of Array.from(tr.children) as HTMLElement[]) {
                 const span = Number(cell.dataset.rowspan) || (cell as HTMLTableCellElement).rowSpan || 1;
                 const last = Math.min(realRows.length, i + span) - 1;
+                // Turned text is no flow of lines down the page: it takes one part (turnedParts.ts).
+                if (cell.matches(TURNED_CELL)) {
+                  turnedCells.push({ cell, rows: realRows.slice(i, last + 1), wrapperEl, top: 0, room: contentHeight, repeats: i >= headerRowCount(tableEl?.dataset.repeatHeader) });
+                  continue;
+                }
                 if (last <= i || leaderIdx[last] === leaderIdx[i]) continue;
                 spanCells.add(cell);
                 spanEnds.set(realRows[last], [...spanEnds.get(realRows[last]) ?? [], { cell, rows: realRows.slice(i, last + 1) }]);
@@ -2783,6 +2800,7 @@ export const PageBreaks = Extension.create({
                 && !tr.style.height && realRow >= headerRows;
               const rowTop = naturalTopOf(tr);
               rowAbove.set(tr, [cumulativeSpacerHeight, cumulativeDropped]);
+              for (const t of turnedCells) if (t.rows[0] === tr) t.top = naturalTopOf(t.cell);
               // A row taller than a page breaks in its cells; so did one the last pass
               // broke, whose cells hold spacers only their own walk takes back out.
               const [start, above] = [leaves.length, cumulativeSpacerHeight];
@@ -2867,7 +2885,7 @@ export const PageBreaks = Extension.create({
           // consumes the tallest cell's spacers.
           function flowCells(tr: HTMLElement, repeatWrapper?: HTMLElement, spanCells?: Set<HTMLElement>) {
             const cells = (Array.from(tr.children) as HTMLElement[])
-              .filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && !spanCells?.has(c));
+              .filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && !spanCells?.has(c) && !c.matches(TURNED_CELL));
             const baseline = cumulativeSpacerHeight;
             // The row grows by what its lowest cell does, not by the most any one was moved.
             let [foot, drawnFoot] = [-Infinity, -Infinity];
@@ -2899,6 +2917,19 @@ export const PageBreaks = Extension.create({
                 foot = Math.max(foot, end);
                 drawnFoot = Math.max(drawnFoot, end + cumulativeSpacerHeight - baseline - lead);
               }
+            }
+            cumulativeSpacerHeight = baseline;
+            // The turned cells' notes, and a row of nothing else, ride a leaf at the row's top.
+            const turned = (Array.from(tr.children) as HTMLElement[]).filter((c) => c.matches(TURNED_CELL));
+            const refs = turned.flatMap((c) => refsWithin(c));
+            if (turned.length && (!rowStartSet || refs.length)) {
+              leaves.push({
+                el: turned[0], kind: 'atomic', naturalTop: naturalTopOf(turned[0]), naturalHeight: Math.min(MIN_TURNED_PX, turned[0].offsetHeight),
+                inTableCell: true, ofRow: tr, cellStart: true, rowStart: !rowStartSet, repeatWrapper, refs,
+              });
+              if (!rowStartSet) foot = drawnFoot = footOf(leaves[leaves.length - 1]);
+              rowStartSet = true;
+              rowLastLeafIdx = leaves.length - 1;
             }
             cumulativeSpacerHeight = baseline + (rowStartSet ? Math.max(0, drawnFoot - foot) : 0);
             if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
@@ -4235,6 +4266,32 @@ export const PageBreaks = Extension.create({
                 alignLead = 0;
               }
             }
+            const turnedParts = turnedCells.flatMap(({ cell, rows, wrapperEl, top: naturalTop, room, repeats }) => {
+              const from = docPosBeforeElement(cell), node = from !== null ? editorView.state.doc.nodeAt(from) : null;
+              if (from === null || !node) return [];
+              const chrome = cellChrome(cell);
+              // An uncut row's text is never longer than a page, whatever its own row's height.
+              let part: CellPart & { above?: number; rest?: number } = { lead: 0, height: room - chrome - 1 };
+              const placed = rows.flatMap((r) => {
+                const at = rowsAt.get(r);
+                return at ? [{ ...at, bottom: r.style.height ? Math.max(at.bottom, at.top + r.offsetHeight) : at.bottom }] : [];
+              });
+              if (placed.length) {
+                const top = naturalTop + placed[0].shift, bottom = Math.max(...placed.map((r) => r.bottom));
+                const [first, last] = [grid.pageAt(top), grid.pageAt(bottom - 0.5)];
+                const parts: Required<typeof part>[] = [];
+                for (let q = first, sum = 0; q <= last && last > first; q++) {
+                  const start = q === first ? top : grid.contentTopOf(q) + (repeats && headerOf(wrapperEl) ? headerOn(wrapperEl, q, () => 0) : 0);
+                  const notes = claimed.get(q) ?? 0, foot = grid.contentBottomOf(q) - (notes && notes + sepSpace);
+                  const end = Math.min(foot, Math.max(start, ...placed.filter((r) => r.top < foot).map((r) => r.bottom)));
+                  parts.push({ lead: start - top, height: end - start - chrome, above: sum, rest: bottom - end });
+                  sum += end - start;
+                }
+                if (parts.length) part = turnedPart(cell, parts, dom.parentElement!);
+              }
+              const round = (v: number) => Math.max(0, Math.floor(v * 10) / 10);
+              return [{ from, to: from + node.nodeSize, height: round(part.height), lead: round(part.lead), above: part.above, rest: round(part.rest ?? 0) }];
+            });
             // A page of a section aligned other than at the top moves its blocks down into the
             // room left below them, out of the flow (`pb-valign`, a translate the pass's own
             // measurement switches off). Only a page whose blocks all start and end on it.
@@ -4265,7 +4322,7 @@ export const PageBreaks = Extension.create({
             }
             return {
               anchorPages, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-              pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
+              pageTopBlocks, topCells, turnedParts, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
             };
           }
 
@@ -4304,7 +4361,7 @@ export const PageBreaks = Extension.create({
           noteAnchorPages.set(editorView, placed.anchorPages);
           const {
             maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
-            pageTopBlocks, topCells, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
+            pageTopBlocks, topCells, turnedParts, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
           } = placed;
 
           // Stack each page's notes up from its content end, in anchor order. The top
@@ -4410,6 +4467,7 @@ export const PageBreaks = Extension.create({
             (collapsedTrailing ? `|c${collapsedTrailing.from}` : '') +
             pageTopBlocks.map((b) => `|t${b.from}`).join('') +
             topCells.map((c) => `|a${c.from}`).join('') +
+            turnedParts.map((t) => `|r${t.from}:${t.height}:${t.lead}:${t.above}:${t.rest}`).join('') +
             Array.from(sectionInsets, ([f, s]) => `|i${f}:${s.left}:${s.right}:${s.mirror}`).join('') +
             sectionTops.map((t) => `|o${t.from}:${t.px}`).join('') +
             columnDirs.map((c) => `|d${c.from}:${c.dir}`).join('') +
@@ -4536,6 +4594,11 @@ export const PageBreaks = Extension.create({
               decoArray.push(s.inline ? Decoration.inline(s.from, s.to, attrs, { inclusiveEnd: !!s.end, inline: `${attrs.style}${s.end ? '|end' : ''}` }) : blockDeco(s.from, s.to, attrs));
             }
             for (const c of topCells) decoArray.push(blockDeco(c.from, c.to, { class: 'pb-cell-top' }));
+            for (const t of turnedParts) {
+              decoArray.push(blockDeco(t.from, t.to, t.above === undefined
+                ? { style: `--row-part:${t.height}px` }
+                : { 'data-row-part': String(Math.round(t.above)), style: `--row-part:${t.height}px;--row-lead:${t.lead}px;--row-rest:${t.rest}px` }));
+            }
             for (const v of vShifts) decoArray.push(blockDeco(v.from, v.to, { class: 'pb-valign', style: `--pb-valign:${v.dy}px` }));
             for (const b of pageTopBlocks) {
               decoArray.push(blockDeco(b.from, b.to, { 'data-page-top': '', style: 'padding-top:var(--pad-top,0px);margin-top:0;--frame-lift:0px' }));

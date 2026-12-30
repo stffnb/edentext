@@ -24,7 +24,7 @@ import { quickPartsUi } from './quickPartsUi.mjs';
 import { libraryFoldersUi } from './libraryFoldersUi.mjs';
 import { textLibraryUi } from './textLibraryUi.mjs';
 import { sweepValues } from './values.mjs';
-import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRasterTurned, checkRtfFormulaPicture, checkTextBothSides, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
+import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRasterTurned, checkRtfFormulaPicture, checkTextBothSides, checkTurnedAcrossPages, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
 import { checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnTables, checkSpanAcrossPages } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
@@ -4580,6 +4580,7 @@ try {
     await page.waitForSelector('.tiptap');
     await checkVectorPage({ page, check });
     await checkTurnedCells({ page, check });
+    await checkTurnedAcrossPages({ page, check });
     await checkVectorIndex({ page, check });
     await checkVectorFrames({ page, check });
     await checkTextBothSides({ page, check, mod: MOD });
