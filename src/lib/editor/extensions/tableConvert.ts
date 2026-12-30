@@ -76,7 +76,7 @@ function tableBlocks(schema: Schema, table: PMNode, separator: TableSeparator): 
           out.push(block);
           return;
         }
-        if (sep && j === 0 && k > 0 && line) line = line.copy(line.content.addToEnd(sep).append(block.content));
+        if (sep && j === 0 && k > 0 && line) line = line.copy(line.content.append(Fragment.from(sep)).append(block.content));
         else if (sep && j === 0 && k > 0) line = block.copy(Fragment.from(sep).append(block.content));
         else { if (line) out.push(line); line = block; }
       });

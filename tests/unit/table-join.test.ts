@@ -271,6 +271,8 @@ describe('convert text and tables', () => {
     expect(bold).toBe(true);
     expect(editor.commands.tableToText('semicolon')).toBe(true);
     expect(shape()).toEqual(['p:a;b;c', 'p:d;e;', 'p:z']);
+    // Runs that look the same are one text node, as an undo of a later edit would leave them.
+    expect(editor.getJSON()).toEqual(editor.schema.nodeFromJSON(editor.getJSON()).toJSON());
   });
 
   it('paragraphs fill the given number of columns row by row', () => {

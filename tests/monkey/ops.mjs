@@ -398,7 +398,12 @@ export function monkeyOn(page) {
   // The schema's own check of the document after every op — a command may leave a node
   // with content its spec rejects, which nothing else reports.
   const docCheck = () => ed(() => {
-    try { document.querySelector('.tiptap-host .tiptap').editor.state.doc.check(); return null; } catch (e) { return String(e); }
+    const { doc } = document.querySelector('.tiptap-host .tiptap').editor.state;
+    try { doc.check(); } catch (e) { return String(e); }
+    // Neighbouring text with the same marks is one node: every later edit there would join it.
+    let split = null;
+    doc.descendants((n) => { n.forEach((c, _o, i) => { if (i && c.isText && n.child(i - 1).sameMarkup(c)) split ??= `"${n.child(i - 1).text}" and "${c.text}"`; }); });
+    return split && `one run in two text nodes: ${split}`;
   });
 
   const saveAs = async (ext, retry = true) => {
