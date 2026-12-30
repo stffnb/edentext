@@ -241,6 +241,49 @@ describe('ODF page break export', () => {
   });
 });
 
+// The break outlasts the blocks it stands before: cut, deleted or dragged from their start
+// on, what follows them opens the page.
+describe('blocks cut from a page\'s start on', () => {
+  const p = (text: string, attrs: N = {}): N => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const table: N = { type: 'table', attrs: { breakBefore: 'page' }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell')] }] }] };
+  const item = (text: string, attrs?: N): N => ({ type: 'listItem', content: [p(text, attrs)] });
+  const openers = (ed: Editor) => {
+    const out: string[] = [];
+    ed.state.doc.descendants((n) => { if (n.attrs.breakBefore === 'page') out.push(n.textContent); });
+    return out;
+  };
+  const at = (ed: Editor, text: string) => {
+    let pos = -1;
+    ed.state.doc.descendants((n, o) => { if (pos < 0 && n.isTextblock && n.textContent === text) pos = o + 1; });
+    return pos;
+  };
+  const make = (...content: N[]) => new Editor({ extensions: fullExtensions, content: { type: 'doc', content } });
+  const cut = (from: string, to: string) => (ed: Editor) => ed.chain().setTextSelection({ from: at(ed, from), to: at(ed, to) }).deleteSelection().run();
+  const page = p('two', { breakBefore: 'page' });
+
+  it.each<[string, N[], (ed: Editor) => unknown, string[]]>([
+    ['a paragraph', [p('one'), page, p('three'), p('four')], cut('two', 'three'), ['three']],
+    ['several', [p('one'), page, p('three'), p('four')], cut('two', 'four'), ['four']],
+    ['a list item', [{ type: 'bulletList', content: [item('one'), item('two', { breakBefore: 'page' }), item('three')] }],
+      (ed) => ed.commands.command(({ tr }) => { const $p = tr.doc.resolve(at(ed, 'two')); tr.delete($p.before(-1), $p.after(-1)); return true; }), ['three']],
+    ['a table', [p('one'), table, p('three')], (ed) => { ed.commands.setTextSelection(at(ed, 'cell')); ed.commands.deleteTable(); }, ['three']],
+    ['the next page kept', [p('one'), page, p('three', { breakBefore: 'page' })], cut('two', 'three'), ['three']],
+    ['the break among them', [p('one'), p('two'), page, p('four')], cut('one', 'four'), []],
+    ['moved with its break', [p('one'), page, p('three')], (ed) => ed.commands.command(({ tr }) => {
+      const pos = at(ed, 'two') - 1, node = tr.doc.nodeAt(pos)!;
+      tr.delete(pos, pos + node.nodeSize).insert(tr.doc.content.size, node);
+      return true;
+    }), ['two']],
+  ])('%s', (_, content, act, expected) => {
+    const ed = make(...content), before = openers(ed);
+    act(ed);
+    expect(openers(ed)).toEqual(expected);
+    ed.commands.undo();
+    expect(openers(ed)).toEqual(before);
+    ed.destroy();
+  });
+});
+
 // Backspace before a break (Delete from the block above) takes the break and leaves the
 // two paragraphs apart; the section whose break went merges by Word's rule.
 describe('removing a break', () => {

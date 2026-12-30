@@ -14,6 +14,7 @@ import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
 import { textAlignAfterSplit } from './formula';
 import { blockStyleName, blockStyleOf, breaksBefore } from './paragraphStyle';
 import { keepEdgeSpacing } from '../edgeSpacing';
+import { RECORDING } from './trackChanges';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { emptyMarkRun, markRunAsBlock, type MarkJson } from '../../utils/markRun';
 import { applyMarkChange, emptyMarkOf, setEmptyMark } from '../emptyMark';
@@ -152,8 +153,22 @@ export function takeBreak(tr: Transaction, pos: number): void {
     .setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore, sectionBreak });
 }
 
-// What goes in place of an empty block a break stands before (a table, an index, pasted
-// blocks) stands after that break too: its first block takes it.
+const carriers = (doc: PMNode): number => {
+  let n = 0;
+  doc.descendants((node) => { if (carriesBreak(node)) n++; return !node.isTextblock; });
+  return n;
+};
+
+// The block or list part at `pos` whose own attributes hold a break there.
+function breakHolder(doc: PMNode, pos: number): { node: PMNode; pos: number } | null {
+  let node = doc.nodeAt(pos);
+  while (node && !carriesBreak(node) && [...LIST_PARTS, 'columns'].includes(node.type.name)) { node = node.firstChild; pos++; }
+  return node && 'breakBefore' in node.attrs ? { node, pos } : null;
+}
+
+// A break outlasts the block it stands before: what goes in place of an empty one (a table,
+// pasted blocks) takes it, as does what follows blocks deleted from their start on. One moved
+// elsewhere takes its break along; one refused with its recorded block is gone.
 function carryBreaks(trs: readonly Transaction[], state: EditorState): Transaction | null {
   const maps = trs.flatMap((t) => t.mapping.maps);
   const out = state.tr;
@@ -162,15 +177,14 @@ function carryBreaks(trs: readonly Transaction[], state: EditorState): Transacti
     const skip = isUndoRedo(tr) || !!tr.getMeta(ySyncPluginKey);
     tr.steps.forEach((step, i) => {
       done++;
-      if (skip || !(step instanceof ReplaceStep) || step.to !== step.from + 2 || !step.slice.size || step.slice.openStart) return;
-      const doc = tr.docs[i];
-      const old = doc.nodeAt(step.from);
-      if (!old?.isTextblock || old.content.size || !carriesBreak(old) || doc.content.size === old.nodeSize) return;
-      let pos = maps.slice(done).reduce((p, m) => m.map(p, -1), step.from);
-      let node = out.doc.nodeAt(pos);
-      while (node && !carriesBreak(node) && [...LIST_PARTS, 'columns'].includes(node.type.name)) { node = node.firstChild; pos++; }
-      if (!node || carriesBreak(node) || !('breakBefore' in node.attrs)) return;
-      out.setNodeMarkup(pos, undefined, { ...node.attrs, breakBefore: old.attrs.breakBefore, sectionBreak: old.attrs.sectionBreak });
+      if (skip || !(step instanceof ReplaceStep) || step.slice.openStart || step.to < step.from + 2) return;
+      const doc = tr.docs[i], filled = step.slice.size > step.slice.openEnd;
+      const held = breakHolder(doc, step.from), old = held?.node;
+      if (!held || !old || !carriesBreak(old) || step.to < held.pos + old.nodeSize || step.to - step.from === doc.content.size) return;
+      if (filled ? step.to !== step.from + 2 || !old.isTextblock : tr.getMeta(RECORDING) || old.attrs.sectionBreak || carriers(state.doc) >= carriers(doc)) return;
+      const next = breakHolder(out.doc, maps.slice(done).reduce((p, m) => m.map(p, -1), step.from));
+      if (!next || carriesBreak(next.node)) return;
+      out.setNodeMarkup(next.pos, undefined, { ...next.node.attrs, breakBefore: old.attrs.breakBefore, sectionBreak: old.attrs.sectionBreak });
     });
   }
   return out.steps.length ? out : null;
