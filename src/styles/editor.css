@@ -2391,18 +2391,17 @@ html:is(.shape-drawing, .table-drawing) .editor {
   overflow: hidden;
 }
 
-/* Word measures a cell's margin from the grid line, and the border takes nothing from the
-   text (its PDF centres a line in exactly width − margins); the collapsed border puts half
-   a painted pixel inside each side that draws one. Assumes 1px lines, a thick
-   one still costs, and reads the cell's own side, not the facing one. */
-.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th) {
+/* A cell's margin is measured from the grid line and the border takes nothing from the text,
+   in Word as in LibreOffice; the collapsed border puts half a painted pixel inside each side
+   that draws one. Assumes 1px lines, a thick one still costs, and the cell's own side. */
+.paper .tiptap :is(td, th) {
   --cell-trim-l: 0.5px;
   --cell-trim-r: 0.5px;
   padding-left: calc(var(--cell-pad-l, 0.19cm) - var(--cell-trim-l));
   padding-right: calc(var(--cell-pad-r, 0.19cm) - var(--cell-trim-r));
 }
-.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
-.paper:is([data-spacing-model='max'], [data-rules-outside]) .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
+.paper .tiptap :is(td, th)[data-border-left='none'] { --cell-trim-l: 0px; }
+.paper .tiptap :is(td, th)[data-border-right='none'] { --cell-trim-r: 0px; }
 
 /* The font's default ligatures, as print, the PDF and LibreOffice draw them: ProseMirror's
    own sheet turns them off for the caret's sake, which every engine now places inside one. */

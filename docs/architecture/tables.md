@@ -180,18 +180,17 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
   cell padding rides four custom properties rather than one shorthand. 0.25mm a row, a page over the Math Guide's length. A default line (0.5pt, painted 1px) has its excess too — the
   CSS fallback of `--border-over`, so an explicit bottom border always sets the variable — and what the paddings cannot take (Word's cells have none above or below) a negative margin on
   the cell's `::after` does: measured, a 20pt row is 20.5pt in both word processors, not 20.75.
-- **In a Word document the cell margin is measured from the grid line.** Word's PDF centres a
-  line in exactly cell width − left − right margin, the border taking nothing; LibreOffice
-  reserves one declared border width per cell, and Chromium's collapsed 1px line half a pixel
-  per side. A Word layout (`WORD_LAYOUT`) takes that half pixel back off the side paddings,
-  which is what fits a cell line that fills its cell to within half a point (measured: 144pt of
-  text in a 144.5pt cell, one line in both word processors, two before); a side that draws no line (`data-border-*="none"`) keeps its whole margin, as there is no half pixel to take back (measured: a 61.7pt line in a borderless-sided 61.2pt cell wraps in LibreOffice and now here).
-  **Here the geometry follows Word, not LibreOffice**, even though LibreOffice is the reference
-  elsewhere: its author laid the document out in Word, and LibreOffice reserves the border
-  even when it opens the DOCX. No file setting decides between the two, and switching on the
-  source format would re-lay a document saved as ODT and reopened. The cost is a cell line
-  filled to within the border width: it wraps in LibreOffice and not here (measured: one cell
-  in the corpus, 4 → 12 reports, against 40 → 17 and two pages for a Word-authored form).
+- **The cell margin is measured from the grid line, in every layout.** Word's PDF centres a
+  line in exactly cell width − left − right margin, the border taking nothing, and LibreOffice
+  gives the same room to a table with the collapsing border model, ODT or DOCX, at any border
+  width (probed with left and right aligned lines in a 214.2px cell: 199.8px for 0 to 6pt).
+  Chromium's collapsed 1px line puts half a pixel inside each side, so `editor.css` takes that
+  back off the side paddings: with it left in, a line filling its cell to within a pixel wrapped
+  in a new document or ODT and not in the DOCX saved from it. A side that draws no line
+  (`data-border-*="none"`) keeps its whole margin, as there is no half pixel to take back
+  (measured: a 61.7pt line in a borderless-sided 61.2pt cell wraps in LibreOffice and here).
+  A thicker line still costs the excess of its painted width. The margin shown in Table
+  Properties and written to the file is the stated one.
 - **Facing cell borders are one line, and the ODT says so.** The editor draws a table with CSS `border-collapse`; LibreOffice does the same only for a table whose style, or the table default style, carries `table:border-model="collapsing"` — its own files do. A table that does not say so gets a line per cell: each row is one border width taller and the text sits half a width further in (probed: 70 one-line rows at 0.5pt pitch 14.8pt against 14.3pt, 48 rows on the first page for the editor's 49). LibreOffice ignores the default style of a file it did not write, so the export sets the attribute on every table's own style (`collapseTableBorders`, `export/odt.ts`). The import does not read it: a `separating` table is still drawn collapsed.
 - **`<th>` carries no UA defaults.** A repeating header row imports as plain cells (the repeat
   is the row property `repeatHeader` alone, as in both word processors); a `tableHeader` still

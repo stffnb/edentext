@@ -375,7 +375,7 @@ const bandLayout = () => {
   return { places: [of(host.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect()), ...lines], pages: sheets.length,
     out: lines.filter((l) => l[2] < head - 3 || l[3] > foot + 5).length + starts.slice(2).filter((y) => y > head + 5).length };
 };
-async function bandsReopened(page, port, check) {
+function filing(page, port) {
   const fresh = async (model) => {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.evaluate((m) => { localStorage.clear(); if (m) localStorage.setItem('edentext-spacing-model', m); }, model);
@@ -391,6 +391,16 @@ async function bandsReopened(page, port, check) {
     return readFile(await file.path());
   };
   const calm = () => settle(page, true, 60_000, 800);
+  const open = async (format, buffer, word) => {
+    await fresh();
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `reopened.${format}`, mimeType: 'application/octet-stream', buffer });
+    await page.waitForFunction((w) => document.querySelector('.tiptap-host .tiptap')?.textContent.includes(w), word);
+    await calm();
+  };
+  return { fresh, save, calm, open };
+}
+async function bandsReopened(page, port, check) {
+  const { fresh, save, calm, open } = filing(page, port);
   for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add'], ['image', 'beside', 'max']]) {
     await fresh(model);
     await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, place));
@@ -410,10 +420,7 @@ async function bandsReopened(page, port, check) {
     const was = await page.evaluate(bandLayout), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
     if (was.out || was.places[0][0] !== 2) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}`);
     for (const format of ['docx', 'odt']) for (const round of [1, 2]) {
-      await fresh();
-      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: `band.${format}`, mimeType: 'application/octet-stream', buffer: files[format] });
-      await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Lorem'));
-      await calm();
+      await open(format, files[format], 'Lorem');
       const now = await page.evaluate(bandLayout);
       const at = now.places.length === was.places.length ? was.places.findIndex((a, i) => a.some((v, k) => Math.abs(v - now.places[i][k]) > 1)) : 0;
       if (at >= 0 || now.out) off.push(`${format} ${round}: ${at ? `line ${at}` : 'the frame'} ${now.places[at]?.map(Math.round)} for ${was.places[at]?.map(Math.round)}`);
@@ -421,6 +428,40 @@ async function bandsReopened(page, port, check) {
     }
     check(!off.length, `a frame ${{ hung: "at a page's foot, hung from its paragraph", placed: "at a page's foot, placed on the page", top: "at a page's top", beside: 'set beside the text of a later page' }[place]} (${type}, spaces ${model}) leaves the text in its area and stands there reopened${off.length ? ` (${off.join('; ')})` : ''}`);
   }
+}
+
+// A pasted table over three pages, its cells filled to within half a pixel: every line, the
+// repeated header's too, stands after saving and opening where it stood before.
+async function tablesReopened(page, port, check) {
+  const { fresh, save, calm, open } = filing(page, port);
+  const text = (n) => `P${n} ${'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore '.repeat(3)}`;
+  const rows = Array.from({ length: 16 }, (_, i) => `<tr><td>${text(2 * i)}</td><td>${text(2 * i + 1)}</td></tr>`).join('');
+  const lines = () => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), out = [];
+    for (const p of document.querySelectorAll('.tiptap-host td p, .tiptap-host th p')) {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      for (const top of new Set([...range.getClientRects()].filter((r) => r.width > 1).map((r) => r.top))) {
+        const own = [...range.getClientRects()].filter((r) => r.top === top), i = sheets.findIndex((s) => top >= s.top - 1 && top < s.bottom);
+        out.push([i + 1, Math.min(...own.map((r) => r.left)) - sheets[i]?.left, top - sheets[i]?.top, Math.max(...own.map((r) => r.right)) - sheets[i]?.left]);
+      }
+    }
+    return out;
+  };
+  await fresh();
+  await page.evaluate((html) => document.querySelector('.tiptap-host .tiptap').editor.view.pasteHTML(html),
+    `<table><thead><tr><th>Name</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table>`);
+  await calm();
+  const was = await page.evaluate(lines), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
+  const heads = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host table')].filter((t) => t.textContent.startsWith('Name')).length);
+  if (heads !== was.at(-1)[0] || heads < 3) off.push(`${heads} headers on ${was.at(-1)[0]} pages`);
+  for (const format of ['docx', 'odt']) {
+    await open(format, files[format], 'Lorem');
+    const now = await page.evaluate(lines);
+    const at = was.findIndex((a, i) => !now[i] || a.some((v, k) => Math.abs(v - now[i][k]) > 1));
+    if (at >= 0 || now.length !== was.length) off.push(`${format}: ${now.length} lines for ${was.length}, line ${at} ${now[at]?.map(Math.round)} for ${was[at]?.map(Math.round)}`);
+  }
+  check(!off.length, `a pasted table stands after saving and opening where it stood before${off.length ? ` (${off.join('; ')})` : ''}`);
 }
 
 export async function docxPlaces(browser, port, check, pageErrors, only = null) {
@@ -446,6 +487,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
     await c.then?.(page, check);
   }
   if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
+  if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);
   await page.close();
 }
 
