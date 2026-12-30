@@ -1707,6 +1707,9 @@ ${drawn.size ? numberStyle() : ''}
 @page { size: ${size}; }
 ${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right, over[0], widths[0])}
 ${m.mirrored ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends, over, widths)}
+/* Every fill and light colour as on the page, whatever the print dialog's background option says;
+   both names, as older engines know the prefixed one alone. */
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* As high as its text: a page's height and the first block's space above would take a second sheet. */
 html, body { height: auto; margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }

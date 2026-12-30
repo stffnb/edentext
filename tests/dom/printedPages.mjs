@@ -6,6 +6,7 @@
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/printedPages.mjs`.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
@@ -35,6 +36,41 @@ export const printedPagesDocx = () => {
 
 const CONTENTS = 'Preface ii, Thanks iii, Chapter 1, Next 2, Annex 1';
 const INDEX = 'apple ii, iii, 1, 1; see also pear | pear 2 | quince see pear';
+
+// The print dialog's "Background graphics", off as browsers have it, leaves out nothing of the
+// document: fills, shading, highlights and light text print as with it on.
+async function printedColours(browser, page, check) {
+  await page.evaluate(() => {
+    const text = (t, ...marks) => ({ type: 'text', text: t, marks }), p = (attrs, ...content) => ({ type: 'paragraph', attrs, content });
+    const box = (attrs) => ({ type: 'textBox', attrs: { width: 120, height: 40, ...attrs }, content: [p({}, text('Box'))] });
+    const fillGradient = { angle: 90, stops: [{ pos: 0, color: '#ff8800' }, { pos: 1, color: '#0088ff' }] }, at = (wrapOffset) => ({ wrap: 'through', wrapOffset, wrapOffsetY: 0 });
+    const cell = (attrs) => ({ type: 'tableCell', attrs, content: [p({}, text('Cell'))] });
+    document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [
+      p({}, text('Light title', { type: 'textStyle', attrs: { color: '#ffe066' } })), p({ backgroundColor: '#ddeeff' }, text('Shaded')), p({}, text('Marked', { type: 'highlight', attrs: { color: '#ffff00' } })),
+      p({}, box({ fillColor: '#228833' })), p({}, box({ fillGradient })), p({}, box({ fillGradient, shapeKind: 'ellipse' })),
+      p({}, { type: 'frameGroup', attrs: { width: 300, height: 40 }, content: [box({ fillColor: '#cc4400', ...at(0) }), box({ fillColor: '#88bb44', ...at(4) })] }),
+      { type: 'table', content: [{ type: 'tableRow', content: [cell({ backgroundColor: '#ddeecc' }), cell({ diagonalDown: '1pt solid #ff0000' })] }] },
+    ] });
+  });
+  await settle(page, true);
+  const html = await vectorHtml(page), sheet = await browser.newPage();
+  await sheet.setContent(html, { waitUntil: 'load' });
+  const dropped = await sheet.evaluate(() => [...document.querySelectorAll('.tiptap *')].filter((e) => getComputedStyle(e).printColorAdjust !== 'exact').length);
+  check(dropped === 0, `the vector PDF keeps every colour whatever the print dialog says (${dropped} elements left to it)`);
+  // Only Chromium prints to a file: what the pages draw, their streams unpacked.
+  if (browser.browserType().name() === 'chromium') {
+    const drawn = async (printBackground) => {
+      const pdf = await sheet.pdf({ preferCSSPageSize: true, printBackground }), out = [];
+      for (let at = 0; (at = pdf.indexOf('stream\n', at)) >= 0; at += 7) {
+        try { out.push(inflateSync(pdf.subarray(at + 7), { finishFlush: 2 }).toString('latin1')); } catch { /* the word in endstream, or not packed */ }
+      }
+      return out.filter((t) => / rg$/m.test(t)).join('\n');
+    };
+    const on = await drawn(true), off = await drawn(false);
+    check(on.length > 0 && on === off, `its pages draw the same without background graphics (${on.length} and ${off.length} characters)`);
+  }
+  await sheet.close();
+}
 
 export async function printedPages(browser, port, check, pageErrors) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
@@ -73,6 +109,7 @@ export async function printedPages(browser, port, check, pageErrors) {
     const lines = rtf.split('\\par').filter((l) => l.includes('\\tab '));
     const written = lines.map((l) => l.replace(/^[\s\S]*\\tx\d+ /, '').replace(/^\{\\field.*\\fldrslt\{([^{}]*)\}+/, '$1').replace('\\tab ', ' '));
     check(written.join(' | ') === printed.join(' | ') && lines.every((l) => /\\tqr(\\tl\w+)?\\tx\d+ /.test(l)), `the RTF too, each page column on a right tab (${written.join(' | ')})`);
+    await printedColours(browser, page, check);
   } finally {
     await page.close();
   }

@@ -73,6 +73,10 @@ and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by th
   removes the `pm-hidden*` classes and gives a hiding style's element a shown run, which the
   style's rule (`styleSheet.ts`, `hiddenRules`) spares.
 
+## Colours in the vector print
+
+`printCss` sets `print-color-adjust: exact` on the whole print page, so fills, shading, highlights and light text print whatever the browser's "Background graphics" option says (off by default in Chromium). The page colour and the page's pictures are an SVG behind the text and print either way.
+
 ## Print markup off
 
 Off, every printout is the text as No markup shows it, whatever the mode:
