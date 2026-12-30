@@ -96,11 +96,9 @@ export function wrapInPlace(view: EditorView, pos: number, choice: WrapChoice, s
     const r = outlineOf(el).getBoundingClientRect(), land = landingAt(view, pos, r, true, { picked: mode, here: true });
     set(land ? { wrapOffset: land.attrs.wrapOffset, wrapOffsetY: land.attrs.wrapOffsetY } : {});
   } else {
-    const to = shownAt(view, el)!;
-    set();
     // The paragraph of its own a page-placed picture has took no room (setFrameAnchor); a tool's
     // paragraph numbers need it.
-    return landWrapped(view, pos, to, group, !atOnce && typeof a!.anchorPage === 'number');
+    return landWrapped(view, pos, mode, set, group, !atOnce && typeof a!.anchorPage === 'number');
   }
   return pos;
 }

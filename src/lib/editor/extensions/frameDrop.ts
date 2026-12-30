@@ -11,7 +11,7 @@ import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
 import { atomAttrTr, clamp, liftCm, shownRoomPx, type WrapMode } from './image';
-import { bandRise, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
+import { FORCE_PAGE_RECALC, bandRise, isPaginating, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
 
 type Point = { left: number; top: number };
 type Landing = Point & { at: number; attrs: Record<string, unknown> };
@@ -88,6 +88,13 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   let k = i < 0 || over ? -1 : seek(i, -1);
   const away = (n: number) => top > blocks[n].bottom && pageOf(blocks[n].bottom) !== pageOf(top + 1);
   if (k < 0 || away(k)) { const next = seek(Math.max(0, i + 1), 1); k = next >= 0 ? next : k >= 0 ? k : seek(i, -1); }
+  // Under its paragraph's first line at the page's foot that line, left alone, would take the band
+  // to the next page: it hangs from the text before, reaching past its end.
+  if (!here && grid && k >= 0 && a.wrap === 'topBottom') {
+    const b = blocks[k], line = (parseFloat(getComputedStyle(b.el).lineHeight) || 0) * zoom, foot = (grid.contentBottomOf(pageOf(top + 1)) - origin) * zoom;
+    const before = top >= b.top + line && top < b.top + 2 * line && b.bottom - b.top > 1.5 * line && foot - top - now.height < line ? seek(k - 1, -1) : -1;
+    if (before >= 0 && pageOf(blocks[before].bottom - 1) === pageOf(top + 1)) k = before;
+  }
   if (here) k = blocks.findIndex((b) => b.el === el.closest(BLOCKS));
   if (k < 0) return null;
   const block = blocks[k], start = startOf(view, block.el)!, end = doc.resolve(start).end();
@@ -103,7 +110,12 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
       const mid = (lo + hi) >> 1, line = coordsAt(view, mid);
       if (band ? pageOf(line.top + 1) >= page : line.bottom > top + 1) hi = mid; else lo = mid + 1;
     }
-    if (band && lo < end) lo++;
+    // Behind that line's first word: a frame inside it lets WebKit set the letters before it on the page before.
+    if (band && lo < end) {
+      let w = lo;
+      for (let n = doc.nodeAt(w); n?.isText && w < end && w < lo + 60 && !/\s/.test(doc.textBetween(w, w + 1)); n = doc.nodeAt(w)) w++;
+      lo = w < end && doc.nodeAt(w)?.isText && w < lo + 60 ? w + 1 : lo + 1;
+    }
     at = pos >= start && pos < end && Math.abs(lo - pos) <= 1 ? pos : lo;
   }
   const turn = Math.max(0, now.height - rotor.offsetHeight * zoom) / 2;
@@ -181,10 +193,24 @@ function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: 
   return pos;
 }
 
-/** Lands the frame at `pos`, now wrapped by a picked mode, near `to` (px in the editor), where it
- *  showed before; `group` is the history's, `whole` as putFrame's. A selection elsewhere stays. Its new position. */
-export function landWrapped(view: EditorView, pos: number, to: Point, group: object | undefined, whole: boolean): number {
+/** Wraps the free frame at `pos` by `mode` (`set`), landing it where it shows; `group` is the
+ *  history's, `whole` as putFrame's. A selection elsewhere stays. Its new position. */
+export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: (place?: Record<string, unknown>) => void, group: object | undefined, whole: boolean): number {
   const { from, to: end } = view.state.selection, select = from >= pos && end <= pos + (view.state.doc.nodeAt(pos)?.nodeSize ?? 0);
+  const host = view.dom.getBoundingClientRect(), r = outlineOf(view.nodeDOM(pos) as HTMLElement).getBoundingClientRect(), z = drawnZoom(view.dom);
+  const to = { left: (r.left - host.left) / z, top: (r.top - host.top) / z };
+  // Read while the frame takes no room: the text above its place stays as it is then.
+  const first = inColumns(view, r, pos) ? null : landingAt(view, pos, r, true, { picked: mode });
+  // Counted from the page it keeps its anchor meanwhile (leadBandsPlugin).
+  if (first) {
+    const { wrap, wrapAlign, wrapOffset, wrapOffsetY, wrapFromPage, wrapFromBody, wrapFromCarrier } = first.attrs;
+    set({ wrapFromBody: true });
+    const node = view.state.doc.nodeAt(pos);
+    if (!node) return pos;
+    pos = putFrame(view, pos, { ...first, attrs: { ...node.attrs, wrap, wrapAlign, wrapOffset, wrapOffsetY, wrapFromPage, wrapFromBody, wrapFromCarrier } }, group, false, false, whole, select);
+    if (mode === 'topBottom') return pos;
+    whole = false;
+  } else set();
   for (let i = 0; i < 4; i++) {
     const h = view.dom.getBoundingClientRect(), zoom = drawnZoom(view.dom), node = view.state.doc.nodeAt(pos);
     if (!node) return pos;
@@ -194,6 +220,25 @@ export function landWrapped(view: EditorView, pos: number, to: Point, group: obj
     pos = putFrame(view, pos, land, group, false, false, whole && !i, select);
   }
   return pos;
+}
+
+// A band dropped on another page moves the page breaks its place was read by: once the pages
+// stand it is landed again at `to` (px in the editor), until it holds or the document changes.
+function settleBand(view: EditorView, pos: number, to: Point, group: object, left = 4): void {
+  const { doc } = view.state;
+  let frames = 0;
+  // At once, not after an edit's pause.
+  view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
+  const wait = (): void => {
+    if (view.isDestroyed || !view.state.doc.eq(doc)) return;
+    if (++frames < 120 && (frames < 3 || isPaginating(view))) { requestAnimationFrame(wait); return; }
+    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), at = { left: h.left + to.left * z, top: h.top + to.top * z };
+    const land = inColumns(view, at, pos) ? null : landingAt(view, pos, at, true), a = doc.nodeAt(pos)?.attrs;
+    if (!land || !a || (land.at === pos && sameAttrs(a, land.attrs))) return;
+    const next = putFrame(view, pos, land, group, false);
+    if (left > 1) settleBand(view, next, to, group, left - 1);
+  };
+  requestAnimationFrame(wait);
 }
 
 /** Drags the wrapped frame at `pos` by the mouse: the text makes room as it goes, the frame
@@ -261,10 +306,13 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     win.cancelAnimationFrame(raf);
     win.removeEventListener('mousemove', move);
     win.removeEventListener('mouseup', finish);
+    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled;
+    const held = { left: (r.left + (Math.abs(dx) >= Math.max(4, Math.min(16, Math.abs(dy) / 2)) ? dx : 0) - h.left) / z, top: (r.top + last.y - from.y - h.top) / z };
     for (let i = 0; i < 4 && round(false); i++);
     if (shown) shown.style.translate = '';
     const { state } = view;
     if (state.doc.nodeAt(pos)?.type === type && state.selection.from !== pos) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
+    if (!first && state.doc.nodeAt(pos)?.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group);
   };
   win.addEventListener('mousemove', move);
   win.addEventListener('mouseup', finish);

@@ -115,6 +115,50 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!off.length, `another wrap keeps the ${type} where it shows, one undo each (${off.join('; ') || 'all'})`);
   }
 
+  // Top and bottom picked for a frame over a later page, or a band dragged there, stands where it showed:
+  // moved into the page's text area, or under the page's first line. Any spacing, whatever ran before.
+  for (const type of ['image', 'textBox']) {
+    const off = [];
+    for (const [lineHeight, spaceAfter] of type === 'image' ? [['1', 0], ['1.15', 0], ['1.5', 0], ['1', 8], ['1.15', 8], ['1.5', 8]] : [['1.15', 0], ['1.5', 8]]) {
+      for (const drag of [false, true]) for (const [lead, y] of drag ? [[30, 500]] : [[34, 14], [36, 18], [38, 14]]) {
+        const spaced = (n) => ({ ...n, attrs: { lineHeight, spaceBefore: 0, spaceAfter } });
+        await load({ type: 'doc', content: [...Array(lead).fill(spaced(para('x'))), spaced(para('Lorem ipsum dolor sit amet '.repeat(16))), spaced({ type: 'paragraph', content: [
+          { type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width: 160, height: 120, ...(drag ? { wrap: 'topBottom', wrapOffset: 3 } : { wrap: 'through', inFront: true, wrapOffset: 3, wrapOffsetY: y }) }, ...(type === 'image' ? {} : { content: [para('Box')] }) },
+          { type: 'text', text: 'Beside the frame '.repeat(160) }] }), ...Array(3).fill(spaced(para('Lorem ipsum dolor sit amet '.repeat(16))))] });
+        const rotor = `.${type === 'image' ? 'image' : 'textbox'}-rotor`;
+        const top = () => ed(`return ed.view.dom.querySelector('${rotor}').getBoundingClientRect().top - ed.view.dom.getBoundingClientRect().top;`);
+        const was = await json();
+        let b = await top();
+        if (drag) {
+          // Clear of the pane's edges, where a drag scrolls along.
+          await ed(`const pane = ed.view.dom.closest('.editor'); pane.scrollTop += ed.view.dom.querySelector('${rotor}').getBoundingClientRect().top - pane.getBoundingClientRect().top - 60;`);
+          await quiet();
+          const r = await page.locator(`.tiptap ${rotor}`).first().boundingBox();
+          const x = r.x + 80, at = type === 'image' ? r.y + 60 : r.y + 1;
+          await page.mouse.move(x, at);
+          await page.mouse.down();
+          await page.mouse.move(x, at + y, { steps: 10 });
+          await page.mouse.up();
+          b += y;
+        } else {
+          await ed(`let p; ed.state.doc.descendants((n, q) => { if (n.type.name === '${type}') p = q; }); ed.chain().focus().setNodeSelection(p).run();`);
+          await quiet(150);
+          const menu = page.locator('.image-toolbar, .tb-toolbar').locator('[data-cmd="wrapMenu"]');
+          if (!(await menu.count())) await page.locator('.bar-tab').click();
+          await menu.click();
+          await page.locator('.island-menu [data-cmd="wrap-topBottom"]').click();
+        }
+        await quiet(drag ? 1000 : 600);
+        // A portrait A4 page with 2cm margins, and one line's height under a page's top.
+        const now = await top(), page0 = Math.floor((b + 60 + 10) / 1143) * 1143, first = page0 + 75.6, last = page0 + 1047.4 - 120;
+        const want = Math.max(first, Math.min(b, last)), room = b < first + 30 ? 32 : 3;
+        await undoAll(1);
+        if (now < want - 3 || now > want + room || (await json()) !== was) off.push(`${lineHeight}/${spaceAfter} ${drag ? 'drag' : `${lead}/${y}`}: ${Math.round(now)} for ${Math.round(want)}`);
+      }
+    }
+    check(!off.length, `a band on a later page stands where the ${type} showed, at any spacing (${off.join('; ') || 'all'})`);
+  }
+
   // A picture dragged away and back by the mouse stays under the box lying over it.
   {
     await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)), { type: 'paragraph', content: [
