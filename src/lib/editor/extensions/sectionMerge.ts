@@ -14,6 +14,9 @@ import { takeStateSteps } from './stateHistory';
 export const MOVED_BLOCKS = 'movedBlocks';
 export type MovedBlocks = { from: number; to: number; into?: number };
 
+/** Meta of an edit that opens a section and sets its page setup itself. */
+export const SECTION_SETUP = 'sectionSetup';
+
 /** One section after a move: whose page setup it shows, whether it was cut off that section
  *  (it counts on, without a first page of its own), and whether it stood after the one before already. */
 export type SectionPart = { section: number; copy: boolean; beside: boolean };
@@ -49,6 +52,20 @@ const cutsText = (tr: Transaction, old: EditorState) => !skipped(tr) && tr.steps
   tr.docs[i].nodesBetween(step.from, step.to, (node) => { found ||= node.isInline || node.isAtom; return !found; });
   return found;
 });
+
+// A section opened inside another one: a part of it, with the page setup it has.
+function split(trs: readonly Transaction[], state: EditorState, was: Section[], onMoved: Options['onMoved']): Transaction | null {
+  const maps = new Mapping(trs.flatMap((tr) => tr.mapping.maps));
+  const kept = was.map((s) => (s.opener ? maps.mapResult(s.from, 1) : null));
+  const parts: SectionPart[] = [{ section: 0, copy: false, beside: true }];
+  for (const { top } of sectionOpeners(state.doc)) {
+    const own = kept.findIndex((k) => !!k && !k.deleted && k.pos === top);
+    parts.push({ section: own < 0 ? kept.findLastIndex((k) => !k || k.pos <= top) : own, copy: own < 0, beside: true });
+  }
+  const out = state.tr;
+  for (const step of [...onMoved(parts, was.length, false).steps, ...takeStateSteps()]) out.step(step);
+  return out.steps.length ? out : null;
+}
 
 // Puts a marker exactly where two neighbours' sections differ, each block in the section it
 // was in, and has the app bring the page setups into that order.
@@ -122,8 +139,8 @@ function rearrange(trs: readonly Transaction[], state: EditorState, was: Section
 }
 
 // The page setups are a list by section, so an edit that deletes a section break, takes a
-// section out, deletes text across a break or moves blocks across one has the app change that list. Its steps ride the
-// edit as an appended transaction: one undo step brings back text, setup and zones.
+// section out, opens one, deletes text across a break or moves blocks across one has the
+// app change that list. Its steps ride the edit as an appended transaction: one undo step brings back text, setup and zones.
 export const SectionMerge = Extension.create<Options>({
   name: 'sectionMerge',
   // After the page break plugin, which moves the break of a replaced block onto the new one.
@@ -141,7 +158,12 @@ export const SectionMerge = Extension.create<Options>({
         const mover = trs.find((tr) => tr.getMeta(MOVED_BLOCKS) && !skipped(tr));
         const opensFirst = !!state.doc.firstChild && !!sectionOpenerIn(state.doc.firstChild, 0);
         const count = sectionOpeners(trs[0].before).length;
-        if (!count || (!mover && !opensFirst && sectionOpeners(state.doc).length >= count)) return null;
+        const now = sectionOpeners(state.doc).length;
+        if (!count || (!mover && !opensFirst && now === count)) return null;
+        if (!mover && now > count) {
+          const brings = trs.some((tr) => tr.docChanged && (skipped(tr) || tr.getMeta('preventUpdate') !== undefined || tr.getMeta(SECTION_SETUP)));
+          return brings ? null : split(trs, state, sectionsOf(trs[0].before), onMoved);
+        }
         if (mover) return rearrange(trs, state, sectionsOf(trs[0].before), mover, true, onMoved);
         const root = trs[0], was = sectionsOf(root.before);
         const gone = skipped(root) ? [] : emptied(root, was);

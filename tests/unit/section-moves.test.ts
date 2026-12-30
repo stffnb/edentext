@@ -7,6 +7,7 @@ import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
 import { insertAutoTextEntry } from '../../src/lib/editor/autoTextContent';
 import { fitPastedSlice } from '../../src/lib/editor/paste';
+import { insertAtCursor } from '../../src/lib/ai/commands';
 import { outline } from '../../src/lib/editor/extensions/outline';
 import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
 import { StateStep, watchState } from '../../src/lib/editor/extensions/stateHistory';
@@ -219,6 +220,8 @@ const EDITS: [string, () => unknown, Record<string, string>, number][] = [
   ['text typed over a section break', () => { select('Water', 'Bed', 2, 1); editor.view.dispatch(editor.state.tr.insertText('X')); }, { WaXed: 'Water' }, 3],
   ['chapters pasted over a section break', () => { select('Water', 'Bed', 2, 1); paste('<p>one</p><p>two</p><p>three</p>'); }, { Waone: 'Water', two: 'Water', threeed: 'Water' }, 3],
   ['a recorded deletion across a section break, accepted', async () => { setRecordChanges(true); select('Water', 'Bed', 2, 1); cut(); await Promise.resolve(); setRecordChanges(false); editor.commands.acceptRevisions(true); }, { Waed: 'Water' }, 3],
+  ['a section written by the assistant', () => { select('Soil text', 'Soil text', 9); editor.commands.splitBlock(); insertAtCursor(editor, foreign); }, { Other: 'Soil', 'Other text': 'Soil', More: 'Soil', 'More text': 'Soil' }, 5],
+  ['a section break set on a paragraph', () => { select('Bed text', 'Bed text'); editor.commands.updateAttributes('paragraph', { sectionBreak: true }); }, {}, 4],
   ['everything deleted', () => { editor.commands.selectAll(); editor.commands.deleteSelection(); }, { '': 'Soil' }, 1],
 ];
 

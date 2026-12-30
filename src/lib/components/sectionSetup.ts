@@ -5,7 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
-import type { SectionPart } from '../editor/extensions/sectionMerge';
+import { SECTION_SETUP, type SectionPart } from '../editor/extensions/sectionMerge';
 import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
@@ -325,7 +325,7 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
   // Shown once pagination has moved the caret's block to the new section's page.
   editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
     ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
-  }).scrollIntoView());
+  }).setMeta(SECTION_SETUP, true).scrollIntoView());
   let out = sections;
   if (out.length >= index) {
     out = out.slice();
