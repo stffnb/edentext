@@ -42,7 +42,18 @@ const cellsOf = (map: TableMap): number[] => [...new Set(map.map)];
 
 type Place = { table: number; row: number; col: number; pos: number; width: number };
 
+// Whether an edit went beyond one paragraph's text, which alone moves no cell.
+const mayMove = (tr: Transaction): boolean => tr.steps.some((step, i) => {
+  let beyond = false;
+  step.getMap().forEach((from, to) => {
+    const $from = tr.docs[i].resolve(from);
+    beyond ||= !$from.parent.isTextblock || to > $from.end();
+  });
+  return beyond;
+});
+
 function followed(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  if (!trs.some(mayMove)) return null;
   const tables = tablesOf(old.doc, hasRefs);
   if (!tables.length) return null;
   const mapping = new Mapping();
