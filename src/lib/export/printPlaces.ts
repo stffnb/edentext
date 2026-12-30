@@ -23,6 +23,13 @@ function boxSpots(host: ParentNode, boxes: El[]): Map<El, El> {
   return new Map(boxes.flatMap((b) => { const s = left.get(outer(b))?.shift(); return s ? [[b, s] as const] : []; }));
 }
 
+/** The BR an empty paragraph's line stands on, named as the page's, which the page's rules go by. */
+export function emptyLine(): HTMLElement {
+  const br = document.createElement('br');
+  br.className = 'ProseMirror-trailingBreak';
+  return br;
+}
+
 /** Takes the boxes' stand-ins out: each box prints as a block after its paragraph. */
 export function dropBoxSpots(host: ParentNode): void {
   boxSpots(host, Array.from(host.querySelectorAll<El>('div[data-textbox]'))).forEach(dropSpot);
@@ -32,7 +39,7 @@ function dropSpot(spot: El, box: El): void {
   const line = spot.parentElement;
   spot.remove();
   if (!line || line.firstChild) return;
-  line.appendChild(document.createElement('br'));
+  line.appendChild(emptyLine());
   if (box.dataset.wrap || box.dataset.shape === 'line') return;
   // The box alone was the paragraph's line: it takes its place, space and alignment.
   const { marginBottom, textAlign } = line.style;
@@ -195,7 +202,8 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     if (el.hasAttribute('data-wrap-both') && !move) out.setAttribute('data-wrap-both', '');
     s.width = el.style.width;
     s.height = px(high);
-    s.zIndex = el.style.zIndex;
+    // A wrapped frame stands over the blocks after its own, whose rules and shading run under it (editor.css).
+    s.zIndex = el.style.zIndex || (el.dataset.wrap ? '1' : '');
     // A box's wrapper is a block, whose place out of the flow is the line's start, not the text's end.
     if (cs.position === 'absolute' || (cs.float !== 'none' && inMargin(el))) {
       s.position = 'absolute';
@@ -298,7 +306,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
       art.push(drawn);
       placed = true;
       spot.remove();
-      if (!line.firstChild) line.appendChild(document.createElement('br'));
+      if (!line.firstChild) line.appendChild(emptyLine());
       return;
     } else if (el.dataset.wrap || el.dataset.anchorPage || el.dataset.frameCut !== undefined || mark.matches('div, [data-rotation]')) {
       // A turned picture in the line takes the turned size too, which its own copy does not hold.
@@ -335,9 +343,13 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
   return placed;
 }
 
-/** A placed frame's rules; isolated, the sheet shows a frame that stands behind the text. */
+/** A placed frame's rules; isolated, the sheet shows a frame that stands behind the text.
+ *  In columns a frame stays whole, as on the page (editor.css). */
 export const PLACES_CSS = `
 .paper { isolation: isolate; }
 .print-frame { position: relative; }
 .print-frame > :is(img, div) { max-width: none; }
+@supports not (-webkit-nbsp-mode: space) {
+  .columns-node .print-frame:is([style*="float:"], [style*="position: absolute"]) { contain: size; }
+}
 `;

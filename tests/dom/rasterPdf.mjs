@@ -439,6 +439,57 @@ export async function checkVectorFrames({ page: tab, check }) {
   });
   check(!got.cut && got.live.length === 10 && got.printed.length === 10 && got.live.every((f, i) => f.every((v, j) => Math.abs(v - got.printed[i][j]) <= 2)),
     `the vector PDF places each wrapped, free and grouped frame, box and turned picture in the line as the page does (${JSON.stringify(got)})`);
+  await checkFrameLayers(tab, check);
+}
+
+// Rules and shading of the blocks beside a frame: over or under it as on the page, whichever
+// way it wraps, and each empty paragraph as high, after a band and in columns too.
+async function checkFrameLayers(tab, check) {
+  await tab.evaluate(() => {
+    const src = 'data:image/gif;base64,R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+    const pic = (attrs) => ({ type: 'image', attrs: { src, width: 90, height: 64, ...attrs } });
+    const box = (attrs) => ({ type: 'textBox', attrs: { width: 90, height: 64, ...attrs }, content: [{ type: 'paragraph' }] });
+    const block = (...frames) => [{ type: 'paragraph', content: [...frames, { type: 'text', text: 'Task' }] },
+      ...Array.from({ length: 4 }, () => ({ type: 'paragraph', attrs: { borderBottom: '1pt solid #000000', borderJoin: false } }))];
+    const members = [pic({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 })];
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [
+      ...block(pic({ wrap: 'right' }), box({ wrap: 'left' })), ...block(box({ wrap: 'right', shapeKind: 'ellipse' })),
+      ...block(pic({ wrap: 'through', wrapOffset: 4, wrapOffsetY: 0 }), box({ wrap: 'through', inFront: true, wrapOffset: 9, wrapOffsetY: 0 })),
+      ...block({ type: 'frameGroup', attrs: { wrap: 'right', width: 90, height: 64 }, content: members }), ...block(pic({ wrap: 'topBottom' })),
+      { type: 'columns', attrs: { count: 2 }, content: [...block(pic({ wrap: 'right' })), ...block(box({ wrap: 'left' }))] }, { type: 'paragraph', content: [{ type: 'text', text: 'End' }] },
+    ] });
+  });
+  await settle(tab, true);
+  const html = await vectorHtml(tab);
+  const got = await tab.evaluate(async (html) => {
+    // Which of the rules crossing a frame it covers, and each paragraph's place, down to the columns, and height.
+    const read = (root, frames, zoom = 1) => {
+      const doc = root.ownerDocument, ps = [...root.querySelectorAll('p')].filter((p) => !p.closest('.textbox-node, .print-frame'));
+      const covers = [...root.querySelectorAll(frames)].map((f) => {
+        f.scrollIntoView({ block: 'center' });
+        const r = f.getBoundingClientRect(), x = (r.left + r.right) / 2;
+        return ps.map((p) => p.getBoundingClientRect()).filter((b) => b.left < x && b.right > x && b.bottom > r.top + 4 && b.bottom < r.bottom - 4)
+          .map((b) => +f.contains(doc.elementFromPoint(x, b.bottom - 0.4 * zoom))).join('');
+      });
+      const top = ps[0].getBoundingClientRect().top;
+      return { covers, places: ps.map((p) => [p.matches('.columns-node *, .columns-node ~ *') ? 0 : p.getBoundingClientRect().top - top, p.getBoundingClientRect().height].map((v) => Math.round(v / zoom))) };
+    };
+    const paper = document.querySelector('.paper'), live = document.querySelector('.tiptap-host .tiptap');
+    const page = read(live, '.image-node:not(.frame-members *), .textbox-node', paper.getBoundingClientRect().width / paper.offsetWidth);
+    const frame = document.createElement('iframe');
+    frame.style.cssText = `position:fixed; left:0; top:0; width:${paper.offsetWidth}px; height:1200px; border:0`;
+    document.body.appendChild(frame);
+    frame.contentDocument.open(); frame.contentDocument.write(html); frame.contentDocument.close();
+    await frame.contentDocument.fonts.ready;
+    await new Promise((r) => setTimeout(r, 300));
+    const printed = read(frame.contentDocument.querySelector('.tiptap'), '.print-frame:not(.print-frame *)');
+    frame.remove();
+    return { page, printed };
+  }, html);
+  check(got.page.covers.join().includes('1') && got.page.covers.join().includes('0') && JSON.stringify(got.page.covers) === JSON.stringify(got.printed.covers),
+    `the vector PDF draws each frame over or under the rules beside it as the page does (${JSON.stringify([got.page.covers, got.printed.covers])})`);
+  const off = got.page.places.map((b, i) => [i, b, got.printed.places[i]]).filter(([, b, p]) => b.some((v, j) => !(Math.abs(v - p?.[j]) <= 3)));
+  check(got.page.places.length === got.printed.places.length && !off.length, `and sets the empty paragraphs after a band as low and in columns as high as the page does (${JSON.stringify(off)})`);
 }
 
 // Text on both sides of a frame (wrapBothSides.ts): both sides hold words, none lies under the

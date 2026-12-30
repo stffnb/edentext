@@ -44,7 +44,7 @@ import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
 import { inkFills, pageLooks, PrintLook, settleAtoms, takeExactRows, takeLoneRows, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
-import { blankPages, BOX_SPOT, dropBoxSpots, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
+import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -1207,7 +1207,7 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
   // generateHTML omits ProseMirror's trailing <br>, so empty textblocks collapse to zero
   // height and blank lines vanish in print. Re-add a break so each keeps a line.
   host.querySelectorAll(TEXT_BLOCKS).forEach((el) => {
-    if (!el.firstChild) el.appendChild(document.createElement('br'));
+    if (!el.firstChild) el.appendChild(emptyLine());
   });
   if (!spots) dropBoxSpots(host);
   printTargets(host);
