@@ -49,8 +49,9 @@ export type ParaProps = {
   // Only the sides that draw a border take it.
   // One figure, or 'top right bottom left' where they differ (borderPads).
   borderPadding?: number | string;
-  // false: like neighbours of the style keep a box each (ODF join-border, DOCX w:between).
-  borderJoin?: false;
+  // false: like neighbours of the style keep a box each (ODF join-border, DOCX w:between);
+  // true only where the parent says false.
+  borderJoin?: boolean;
   // No space above or below where the neighbour has the same style (both formats' flag).
   contextualSpacing?: boolean;
   indentRight?: number; // cm
@@ -867,8 +868,8 @@ export function styleCss(sheet: StyleSheet): string {
       rules.push(`.paper[data-rules-outside] .tiptap .tableWrapper:has(:is(td, th) ${attr}) {\n  overflow: visible;\n}`);
     }
     if (p.borderJoin !== false && [p.borderTop, p.borderRight, p.borderBottom, p.borderLeft].some((b) => b && b !== 'none')) {
-      // A block with rules of its own is joined by paragraphBox.ts, or stands alone.
-      const like = `${attr}:not([data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left])`;
+      // A block with rules of its own is joined by paragraphBox.ts, or stands alone, as one that says so does.
+      const like = `${attr}:not([data-pborder-top], [data-pborder-right], [data-pborder-bottom], [data-pborder-left], [data-border-join="false"])`;
       rules.push(`.paper .tiptap ${like}:has(+ ${like}) {\n  border-bottom-style: none;\n  padding-bottom: 0;\n}`,
         `.paper .tiptap ${like} + ${like} {\n  border-top-style: none;\n  padding-top: 0;\n}`,
         // The space between stays inside the box where it is padding (editor.css data-pjoin-prev).
@@ -934,6 +935,8 @@ export function propsFromBlock(node: BlockNode, marks: BlockMark[] = []): Resolv
     const v = a[side];
     if (typeof v === 'string' && v) para[side] = v;
   }
+  if (typeof a.borderPadding === 'number' || typeof a.borderPadding === 'string') para.borderPadding = a.borderPadding;
+  if (typeof a.borderJoin === 'boolean') para.borderJoin = a.borderJoin;
 
   const text: TextProps = {};
   // The paragraph-mark size sizes the block itself; a run's own size wins below.

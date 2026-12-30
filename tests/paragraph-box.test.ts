@@ -13,7 +13,8 @@ import { extensions } from '../src/lib/editor/extensions';
 import { setStyleSheet } from '../src/lib/styles/sheet.svelte';
 import { rtfDocument } from '../src/lib/export/rtf';
 import { docxOf } from './docxFixture';
-import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
+import { builtinStyleSheet, styleCss } from '../src/lib/styles/styleSheet';
+import { SHEET_CHANGED } from '../src/lib/editor/extensions/listMarker';
 import { setRecordChanges } from '../src/lib/storage/trackChanges.svelte';
 
 type N = { type: string; attrs?: any; content?: N[] };
@@ -255,6 +256,57 @@ describe('a paragraph keeps its own formatting wherever it stands', () => {
       expect(lost).toEqual([]);
     });
   }
+});
+
+describe('whether like neighbours share one box', () => {
+  const K = '1pt solid #000000', R = '1pt solid #FF0000';
+  const sheet = (join?: boolean, inherited = false) => {
+    const styles = builtinStyleSheet(), box = { borderBottom: K, borderPadding: 1, ...(join == null ? {} : { borderJoin: join }) };
+    const style = (name: string, parent: string, para: object) => { styles.paragraph[name] = { name, parent, next: null, para, text: {} }; };
+    style('Base', 'Standard', inherited ? box : {});
+    style('Ruled', 'Base', inherited ? {} : box);
+    return styles;
+  };
+  const rows = (attrs: object) => [1, 2, 3].map((i) => ({ type: 'paragraph', attrs: { styleName: 'Ruled', ...attrs }, content: [{ type: 'text', text: `row ${i}` }] }));
+  const open = (content: any) => new Editor({ element: document.createElement('div'), extensions, content });
+  // What the editor joins itself, and what it leaves to the sheet's sibling rules.
+  const drawn = (e: Editor, styles = sheet()) => [...e.view.dom.children].slice(0, 2).every((p) => p.hasAttribute('data-pjoin-next')
+    || (styleCss(styles).includes('data-style="Ruled"]:not(') && p.matches('[data-style="Ruled"]:not([data-pborder-bottom], [data-border-join="false"])')));
+
+  it.each<[string, boolean | undefined, object, boolean]>([
+    ['a style that keeps its lines, a line of the block\'s own', false, { borderBottom: R, borderPadding: 1 }, false],
+    ['a style that keeps its lines, the block told to join', false, { borderJoin: true }, true],
+    ['the same with a line of its own', false, { borderBottom: R, borderPadding: 1, borderJoin: true }, true],
+    ['a joining style, a line of the block\'s own', undefined, { borderBottom: R, borderPadding: 1 }, true],
+    ['a joining style, the block told to keep its lines', undefined, { borderJoin: false }, false],
+  ])('%s, on screen and through the files', async (_name, join, attrs, want) => {
+    for (const inherited of [false, true]) {
+      const styles = sheet(join, inherited), doc = { type: 'doc', content: [...rows(attrs), { type: 'paragraph' }] };
+      setStyleSheet(styles);
+      const e = open(doc);
+      expect(drawn(e, styles)).toBe(want);
+      e.destroy();
+      const args = [DEFAULT_MARGINS, 'portrait', undefined, null, 'A4', styles] as const;
+      for (const back of [importDocx(await buildDocx(doc as any, ...args as any)), importOdt(await buildOdt(doc as any, ...args as any))] as any[]) {
+        setStyleSheet(back.styles);
+        const again = open(back.content);
+        expect(drawn(again, back.styles)).toBe(want);
+        again.destroy();
+      }
+    }
+    setStyleSheet(builtinStyleSheet());
+  });
+
+  it('follows a style changed while the document is open', () => {
+    setStyleSheet(sheet());
+    const e = open({ type: 'doc', content: rows({ borderBottom: R }) });
+    expect(drawn(e)).toBe(true);
+    setStyleSheet(sheet(false));
+    e.view.dispatch(e.state.tr.setMeta(SHEET_CHANGED, true));
+    expect(drawn(e, sheet(false))).toBe(false);
+    e.destroy();
+    setStyleSheet(builtinStyleSheet());
+  });
 });
 
 describe('Enter in a paragraph with lines and shading', () => {

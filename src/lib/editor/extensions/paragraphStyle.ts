@@ -28,7 +28,7 @@ import { recordChanges } from '../../storage/trackChanges.svelte';
 const DIRECT_ATTRS = [
   'textAlign', 'lineHeight', 'spaceBefore', 'spaceAfter', 'fontSize', 'markRun',
   'indent', 'indentChars', 'indentRight', 'indentRightChars', 'indentFirst', 'indentFirstChars',
-  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'contextualSpacing', 'dropCap', 'tabStops', 'docxParaRaw',
+  'backgroundColor', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderPadding', 'borderJoin', 'contextualSpacing', 'dropCap', 'tabStops', 'docxParaRaw',
 ];
 
 // A block in these renders by its level alone and carries no style name, so an outline
@@ -445,7 +445,7 @@ function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleShee
       if (prev?.style === style && on(prev)) below = 0;
       const box = look(node, style);
       // Blocks of one ruled style in a row are one box, the space between inside it (styleSheet.ts).
-      const joined = prev?.style === style && box.borderJoin !== false && RULES.some((k) => drawn(looks.get(style)![k]));
+      const joined = prev?.style === style && box.borderJoin !== false && look(prev.node, style).borderJoin !== false && RULES.some((k) => drawn(looks.get(style)![k]));
       if (Number(box.spaceBefore) > 0 && drawsBox(box) && !joined) {
         decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-box-space', style: `--after-above: ${below}pt` }));
       }

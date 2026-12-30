@@ -3099,6 +3099,7 @@ function ownPara(resolved: ParaProps, parent: ParaProps): ParaProps {
   const out = ownProps(resolved, parent);
   if (out.backgroundColor === 'transparent' && !parent.backgroundColor) delete out.backgroundColor;
   for (const side of RULE_SIDES) if (out[side] === 'none' && !parent[side]) delete out[side];
+  if (parent.borderJoin === false && resolved.borderJoin == null && RULE_SIDES.some((s) => (resolved[s] ?? 'none') !== 'none')) out.borderJoin = true;
   return out;
 }
 
@@ -4117,6 +4118,7 @@ function blockAttrs(paraProps: PropMap, textProps: PropMap, defaults: BlockDefau
   for (const [k, v] of Object.entries(box)) if (defaults.box[k] !== v) attrs[k] = v;
   if (defaults.box.backgroundColor && !box.backgroundColor) attrs.backgroundColor = 'transparent';
   for (const side of RULE_SIDES) if (defaults.box[side] && !box[side]) attrs[side] = 'none';
+  if (defaults.box.borderJoin === false && box.borderJoin == null && RULE_SIDES.some((s) => box[s])) attrs.borderJoin = true;
 
   return attrs;
 }

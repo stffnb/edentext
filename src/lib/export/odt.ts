@@ -2465,7 +2465,7 @@ type ParaStyle = {
   borderLeft: string | null;
   // pt between the text and its rules, on the ruled sides (fo:padding-*).
   borderPadding: number | string | null;
-  borderJoin: false | null; // style:join-border="false" (paragraphBox.ts)
+  borderJoin: boolean | null; // style:join-border="false" (paragraphBox.ts)
   // The block's own base direction (textDirection.ts); null inherits the page's.
   dir: 'ltr' | 'rtl' | null;
   // Left/first-line/right indents in cm — cell blocks only: a list item's indent
@@ -2606,7 +2606,7 @@ function paraStyleFromAttrs(attrs: TiptapNode['attrs'], withIndents = true): Par
     borderBottom: rules.borderBottom ?? null,
     borderLeft: rules.borderLeft ?? null,
     borderPadding: borderPads(rules.borderPadding).some(Boolean) ? rules.borderPadding! : null,
-    borderJoin: attrs?.borderJoin === false ? false : null,
+    borderJoin: typeof attrs?.borderJoin === 'boolean' ? attrs.borderJoin : null,
     dir: attrs?.dir === 'rtl' || attrs?.dir === 'ltr' ? attrs.dir : null,
     indent: withIndents ? cm(attrs?.indent) : null,
     indentFirst: withIndents ? cm(attrs?.indentFirst) : null,
@@ -2665,7 +2665,7 @@ function paraStyleProps(style: ParaStyle): string[] {
     if (v) props.push(`fo:border-${side}="${v}"`);
     if (v && v !== 'none' && style.borderPadding != null) props.push(`fo:padding-${side}="${padOn(style.borderPadding, attr)}pt"`);
   }
-  if (style.borderJoin === false) props.push('style:join-border="false"');
+  if (style.borderJoin != null) props.push(`style:join-border="${style.borderJoin}"`);
   const wm = writingModeOf(style.dir);
   if (wm) props.push(`style:writing-mode="${wm}"`);
   if (style.contextual !== null) props.push(`style:contextual-spacing="${style.contextual}"`);
@@ -3475,10 +3475,10 @@ function paraBoxSpec(attrs: TiptapNode['attrs']): string {
   const langAsian = s.langAsian ?? '';
   const contextual = typeof attrs?.contextualSpacing === 'boolean' ? (attrs.contextualSpacing ? 'c1' : 'c0') : '';
   const dropCap = dropCapSpec(attrs?.dropCap);
-  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && !widow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual && !dropCap) return '';
+  if (!s.background && !s.borderTop && !s.borderRight && !s.borderBottom && !s.borderLeft && s.borderJoin == null && !widow && !right && !keepNext && !keepLines && !wm && !noHyphen && !lang && !langAsian && !noSnap && !chars && !leftChars && !contextual && !dropCap) return '';
   return [s.background, s.borderTop, s.borderRight, s.borderBottom, s.borderLeft]
     .map((v) => v ?? '')
-    .concat(widow, right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines, wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin === false ? 'j0' : '', contextual, dropCap).join('|');
+    .concat(widow, right, keepNext ? (attrs?.keepNext ? 'k1' : 'k0') : '', keepLines, wm ?? '', noHyphen ? 'h0' : '', lang, langAsian, noSnap ? 's0' : '', chars ? `${chars}ic` : '', leftChars ? `${leftChars}ic` : '', s.borderPadding != null ? `${s.borderPadding}pt` : '', s.borderJoin == null ? '' : s.borderJoin ? 'j1' : 'j0', contextual, dropCap).join('|');
 }
 
 // A drop cap's slot of the box spec: lines, length (0 the first word), distance in cm and
@@ -3512,7 +3512,7 @@ function boxSpecToProps(spec: string): string {
     if (v) props.push(`fo:border-${side}="${v}"`);
     if (v && v !== 'none' && pad) props.push(`fo:padding-${side}="${padOn(pad.slice(0, -2), `border${side[0].toUpperCase()}${side.slice(1)}` as RuleSide)}pt"`);
   }
-  if (join === 'j0') props.push('style:join-border="false"');
+  if (join) props.push(`style:join-border="${join === 'j1'}"`);
   // LibreOffice writes 0/0 for "off"; the default style carries the 2 of "on".
   if (widow === 'w0') props.push('fo:orphans="0"', 'fo:widows="0"');
   if (widow === 'w1') props.push('fo:orphans="2"', 'fo:widows="2"');
@@ -3600,8 +3600,8 @@ function ownStyleAttrs(style: { para: Record<string, unknown>; text: Record<stri
     if (v === 'none') continue;
     // The gap to the rule, on the ruled sides only — fo:padding would ring the block.
     if (rules.borderPadding != null) para[`fo:padding-${side}`] = `${padOn(rules.borderPadding, key)}pt`;
-    if (style.para.borderJoin === false) para['style:join-border'] = 'false';
   }
+  if (style.para.borderJoin != null) para['style:join-border'] = String(style.para.borderJoin);
   const contextual = (style.para as ParaProps).contextualSpacing;
   if (typeof contextual === 'boolean') para['style:contextual-spacing'] = String(contextual);
   const own = style.para as ParaProps;

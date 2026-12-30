@@ -2165,6 +2165,13 @@ function ownProps<T extends object>(resolved: T, parent: T): T {
   return out;
 }
 
+// A ruled style that joins its paragraphs' boxes over a parent that does not says so.
+function ownPara(resolved: ParaProps, parent: ParaProps): ParaProps {
+  const out = ownProps(resolved, parent);
+  if (parent.borderJoin === false && resolved.borderJoin == null && PARA_BORDER_SIDES.some(([, attr]) => (resolved[attr] ?? 'none') !== 'none')) out.borderJoin = true;
+  return out;
+}
+
 function stylePara(ctx: Ctx, id: string | null): ParaProps {
   if (!id) return {};
   const out: ParaProps = {};
@@ -2448,7 +2455,7 @@ function collectStyleSheet(ctx: Ctx): StyleSheet {
       next: def.next ? ctx.styleNames.get(def.next) ?? def.next : builtin?.next ?? null,
       builtin: builtin?.builtin,
       ...(ctx.styles.isHidden(id) && !builtin && !ctx.usedStyles.has(id) ? { hidden: true } : {}),
-      para: ownProps(stylePara(ctx, id), stylePara(ctx, parentId)),
+      para: ownPara(stylePara(ctx, id), stylePara(ctx, parentId)),
       text: ownProps(styleText(ctx, id), styleText(ctx, parentId)),
     };
     // A w:eastAsianLayout switching one half on switches the parent's other half off.
@@ -3302,6 +3309,12 @@ function readParaBox(ppr: Element | null, ctx: Ctx): Record<string, string | num
     const pad = packPads(pads);
     if (pad) out.borderPadding = pad;
     if (group) out.borderJoin = false;
+    // No between line where the style draws one: the like neighbours are one box again.
+    else if (fc(pBdr, 'between')) {
+      const levels = ctx.styles.paragraphBorders(fc(ppr, 'pStyle')?.getAttributeNS(W, 'val') ?? ctx.styles.defaultParagraphStyle());
+      const near = (side: string) => paraBorderAttr([pBdr, ...levels].map((b) => fc(b, side)).find(Boolean) ?? null);
+      if (paraBorderAttr(levels.map((b) => fc(b, 'between')).find(Boolean) ?? null) && PARA_BORDER_SIDES.some(([side]) => near(side))) out.borderJoin = true;
+    }
   }
   return out;
 }

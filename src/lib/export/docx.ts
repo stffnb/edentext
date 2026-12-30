@@ -62,7 +62,7 @@ import { indexKindOf, indexStyleDirs, INDEX_TITLES, INDEX_COLUMN_GAP_CM, type In
 import { bibSources, citationText, DOCX_BIB_FIELD, DOCX_SOURCE_TYPE, type BibSource } from '../editor/extensions/bibliographyEntry';
 import { docxBibStyle, isCitationStyle, type CitationStyle, type CiteBrackets } from '../utils/citationStyle';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
-import { padOn, parseBorderAttr, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
+import { padOn, parseBorderAttr, RULE_SIDES, type BorderLine, type BorderSide } from '../editor/extensions/tableCellBorders';
 import { parseCellPadding, DEFAULT_CELL_PADDING } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
 import { formatTabStops, parseTabStops, type TabAlign } from '../editor/extensions/tabStops';
@@ -2360,7 +2360,7 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
 // (pBdr, shd, bidi, spacing, ind, jc) — mirrors what paragraphToDocx hands the package.
 function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number): string {
   const out: string[] = [];
-  const borders = paraBordersOf(attrs);
+  const borders = paraBordersOf(attrs, resolveStyle(exportSheet, (attrs?.styleName as string) || DEFAULT_STYLE).para);
   if (borders) {
     const side = (name: string, b?: IBorderOptions) =>
       b ? `<w:${name} w:val="${b.style}" w:sz="${b.size}" w:space="${b.space ?? 0}" w:color="${b.color}"/>` : '';
@@ -5041,6 +5041,12 @@ function runBorderOf(attrs: TiptapNode['attrs']): (IBorderOptions & { space: num
 // `above`: what the block's or style's own style gives it.
 function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
   const out: { top?: IBorderOptions; left?: IBorderOptions; bottom?: IBorderOptions; right?: IBorderOptions; between?: IBorderOptions } = {};
+  // A block set apart from its neighbours against its style's word states the style's rules
+  // too: readers compare the borders a paragraph names itself.
+  if (attrs?.borderJoin === false && above && above.borderJoin !== false) {
+    const own = attrs, lent = [...RULE_SIDES, 'borderPadding' as const].filter((k) => own[k] == null && above[k] != null && above[k] !== 'none');
+    attrs = { ...own, ...Object.fromEntries(lent.map((k) => [k, above[k]])) };
+  }
   for (const [attr, side] of [['borderTop', 'top'], ['borderLeft', 'left'], ['borderBottom', 'bottom'], ['borderRight', 'right']] as const) {
     const b = parseBorderAttr(attrs?.[attr] as string | null);
     // w:space is the gap to the rule in points; the editor draws none unless one is set.
@@ -5050,12 +5056,16 @@ function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
   // An unmerged block's top rule, else its bottom one, is its w:between too: like neighbours
   // then draw it between them instead of merging into one box.
   const drawn = (attr: 'borderTop' | 'borderBottom', p = attrs) => p?.[attr] != null && p[attr] !== 'none';
-  if (attrs?.borderJoin === false) {
-    const line = drawn('borderTop') ? out.top : drawn('borderBottom') ? out.bottom : undefined;
-    if (line) out.between = line;
+  const none = { style: BorderStyle.NONE, size: 0, color: 'auto', space: 0 };
+  // A between line of the style's own file, or one like the style's top rule, stands as it is.
+  const styled = attrs?.borderJoin == null && above?.borderJoin === false;
+  const kept = styled && (paraRawHas(above.docxParaRaw, 'pBdr/between') || (attrs?.borderTop == null && drawn('borderTop', above)));
+  if (attrs?.borderJoin === true && above?.borderJoin === false) out.between = none;
+  else if ((attrs?.borderJoin === false || styled) && !kept && (drawn('borderTop') || drawn('borderBottom'))) {
+    out.between = drawn('borderTop') ? out.top : out.bottom;
   } else if ((out.top || out.bottom) && above?.borderJoin === false && !paraRawHas(above.docxParaRaw, 'pBdr/between')
     // The style's rules switched off take the between line it is written with along.
-    && (['borderTop', 'borderBottom'] as const).every((a) => !drawn(a) && (attrs?.[a] === 'none' || !drawn(a, above)))) out.between = { style: BorderStyle.NONE, size: 0, color: 'auto', space: 0 };
+    && (['borderTop', 'borderBottom'] as const).every((a) => !drawn(a) && (attrs?.[a] === 'none' || !drawn(a, above)))) out.between = none;
   return Object.keys(out).length ? out : undefined;
 }
 

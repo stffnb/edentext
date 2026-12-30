@@ -9,6 +9,7 @@ import { borderPads, borderValue, cssBorder, padOn, paintedRulePx, parseBorderAt
 import { normalizeColor } from '../../utils/color';
 import { blockStyleName, blockStyleOf } from './paragraphStyle';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
+import { SHEET_CHANGED } from './listMarker';
 
 // Paragraph/heading background ("colored field") + borders ("rule line"), as in
 // Word/LibreOffice letterheads. Border attrs share table cells' canonical
@@ -159,11 +160,12 @@ export const ParagraphBox = Extension.create({
             },
           },
           // false: the block never merges its rules with a like neighbour (ODF style:join-border;
-          // DOCX w:between, whose groups LibreOffice draws this way).
+          // DOCX w:between, whose groups LibreOffice draws this way); true: it does, whatever its
+          // style says; null follows the style.
           borderJoin: {
             default: null,
-            parseHTML: (element: HTMLElement) => (element.getAttribute('data-border-join') === 'false' ? false : null),
-            renderHTML: (attributes: Record<string, unknown>) => (attributes.borderJoin === false ? { 'data-border-join': 'false' } : {}),
+            parseHTML: (element: HTMLElement) => ({ false: false, true: true } as Record<string, boolean>)[element.getAttribute('data-border-join') ?? ''] ?? null,
+            renderHTML: (attributes: Record<string, unknown>) => (typeof attributes.borderJoin === 'boolean' ? { 'data-border-join': String(attributes.borderJoin) } : {}),
           },
         },
       },
@@ -175,13 +177,17 @@ export const ParagraphBox = Extension.create({
   // the last (LibreOffice's "merge with next paragraph", on by default).
   addProseMirrorPlugins() {
     const types = new Set(this.options.types as string[]);
-    const inner = new WeakMap<PMNode, BlockDeco[]>();
+    let inner = new WeakMap<PMNode, BlockDeco[]>();
     return [
       new Plugin({
         key: new PluginKey('paragraphBoxJoin'),
         state: {
           init: (_, state) => joinDecorations(state.doc, types, inner),
-          apply: (tr, set) => (tr.docChanged ? joinDecorations(tr.doc, types, inner) : set),
+          apply: (tr, set) => {
+            const restyled = tr.getMeta(SHEET_CHANGED);
+            if (restyled) inner = new WeakMap();
+            return tr.docChanged || restyled ? joinDecorations(tr.doc, types, inner) : set;
+          },
         },
         props: { decorations(state) { return this.getState(state); } },
       }),
@@ -248,8 +254,13 @@ export const ParagraphBox = Extension.create({
 });
 
 const JOIN_KEYS = [...BORDER_SIDES, 'borderPadding', 'indent', 'indentRight'] as const;
-// 'none' stands over a style's rule, whose other sides may still draw.
-const ruledBlock = (node: PMNode) => BORDER_SIDES.some((s) => node.attrs[s]) && !BORDER_SIDES.every((s) => node.attrs[s] === 'none');
+const shownAttr = (node: PMNode, key: (typeof JOIN_KEYS)[number]) => node.attrs[key] ?? blockStyleOf(node).para[key] ?? null;
+// Whether a block's rules merge with a like neighbour's: its own word, else its style's.
+const joinsRules = (node: PMNode) => (node.attrs.borderJoin ?? blockStyleOf(node).para.borderJoin) !== false;
+// The blocks joined here: with rules of their own, or joined against their style's word. The
+// sheet joins the others (styleSheet.ts).
+const ruledBlock = (node: PMNode) => (BORDER_SIDES.some((s) => node.attrs[s]) || node.attrs.borderJoin === true)
+  && BORDER_SIDES.some((s) => (shownAttr(node, s) ?? 'none') !== 'none') && joinsRules(node);
 
 // The joins among a parent's children, positions counted from `start`.
 function joinsIn(parent: PMNode, start: number, types: Set<string>, out: BlockDeco[], deep: boolean): void {
@@ -258,7 +269,7 @@ function joinsIn(parent: PMNode, start: number, types: Set<string>, out: BlockDe
     const pos = start + offset;
     const cur = types.has(node.type.name) && ruledBlock(node) ? { node, pos } : null;
     const last = prev;
-    if (cur && last && cur.node.attrs.borderJoin !== false && last.node.attrs.borderJoin !== false && JOIN_KEYS.every((k) => (last.node.attrs[k] ?? null) === (cur.node.attrs[k] ?? null))) {
+    if (cur && last && JOIN_KEYS.every((k) => shownAttr(last.node, k) === shownAttr(cur.node, k))) {
       out.push({ from: last.pos, to: last.pos + last.node.nodeSize, attrs: { 'data-pjoin-next': '' } });
       out.push({ from: pos, to: pos + node.nodeSize, attrs: { 'data-pjoin-prev': '' } });
     }

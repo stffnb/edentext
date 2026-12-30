@@ -27,7 +27,7 @@ import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
-import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
@@ -826,10 +826,13 @@ class RtfWriter {
 
   paraProps(n: PMNode): string {
     const frame = this.inShape ? null : normalizeFramePr(n.attrs.framePr);
-    return this.blockProps(n.attrs) + (frame ? frameWords(frame) : '');
+    const above = this.sheet ? resolveStyle(this.sheet, n.attrs.styleName ?? (n.type.name === 'heading' ? this.headingStyle(n.attrs.level) : null)).para : {};
+    // The style's word on its between line holds for a rule of the block's own as well.
+    const ruled = n.attrs.borderTop || n.attrs.borderBottom;
+    return this.blockProps({ ...n.attrs, borderJoin: n.attrs.borderJoin ?? (ruled ? above.borderJoin : null) }, above) + (frame ? frameWords(frame) : '');
   }
 
-  blockProps(a: Record<string, unknown>): string {
+  blockProps(a: Record<string, unknown>, above: ParaProps = {}): string {
     let out = '';
     const align = ({ left: '\\ql', start: '\\ql', center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
     if (align) out += align;
@@ -868,8 +871,10 @@ class RtfWriter {
       if (line) out += `\\brdr${word}${line}${pad ? `\\brsp${pad}` : ''}`;
     }
     // Unmerged like neighbours draw their top rule, else the bottom one, between them, as in DOCX.
-    const between = a.borderJoin === false && (this.border(a.borderTop) || this.border(a.borderBottom));
+    const between = a.borderJoin === false && (this.border(a.borderTop ?? above.borderTop) || this.border(a.borderBottom ?? above.borderBottom));
     if (between) out += `\\brdrbtw${between}`;
+    // Joined against its style's word: LibreOffice keeps the stylesheet's line unless told.
+    else if (a.borderJoin === true) out += '\\brdrbtw\\brdrnone';
     // The block's own font and size render its unmarked text: they open its runs.
     if (typeof a.fontFamily === 'string' && a.fontFamily) out += `\\f${this.font(a.fontFamily)}`;
     out += this.asianFont(a.fontFamilyAsian) + languages(a);
@@ -963,6 +968,7 @@ class RtfWriter {
     }
     // LibreOffice takes a fill away only where the style's own is not repeated before it.
     if (n.attrs.backgroundColor === 'transparent') style = style.replace(/\\cbpat\d+/g, '');
+    if (n.attrs.borderJoin === true) style = style.replace(/\\brdrbtw(\\brdr(s|db|dot|dash|w\d+|cf\d+)(?![a-z]))*/g, '');
     // These two words know no "off": a paragraph without them is not kept.
     if (n.attrs.keepNext === false) style = style.replace(/\\keepn(?![a-z])/g, '');
     if (n.attrs.keepLines === false) style = style.replace(/\\keep(?![a-z])/g, '');
