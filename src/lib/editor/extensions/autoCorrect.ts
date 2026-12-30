@@ -163,7 +163,7 @@ function inAddress(before: string, at: number): boolean {
 
 export function autoCorrectFix(
   before: string, opts: AutoCorrectOptions, lang = 'en', entries: AutoCorrectEntry[] = [],
-  lists: AutoCorrectLists = DEFAULT_AUTOCORRECT_LISTS,
+  lists: AutoCorrectLists = DEFAULT_AUTOCORRECT_LISTS, startsSentence = true,
 ): AutoFix | null {
   // The user's own entries, on the character that finishes the word. One that changes a
   // built-in entry fires where that one does, below.
@@ -183,6 +183,7 @@ export function autoCorrectFix(
     if (rule.entry) text = entries.find((e) => e.from === rule.entry)?.to ?? text;
     if (text.startsWith('\0')) text = quotesFor(lang)[text.slice(1) as keyof ReturnType<typeof quotesFor>];
     if (rule.text === '\0closeOne' && APOSTROPHE_LANGS.test(lang) && isApostrophe(before.slice(0, span[0]), quotesFor(lang))) text = '’';
+    if (rule.option === 'capitalize' && !startsSentence && span[0] === 0) continue;
     if (rule.option === 'capitalize' && afterAbbreviation(before, m.indices[0]![0], lists.abbreviations)) continue;
     if (!(typeof rule.text === 'string' && rule.text.startsWith('\0')) && inAddress(before, span[0])) continue;
     if (text === before.slice(span[0], span[1])) continue;
@@ -234,17 +235,31 @@ function joinedLead($from: ResolvedPos): string {
   return lead;
 }
 
+// The language of what is typed after `before` at `$from`.
+function typedLang($from: ResolvedPos, before: string, stored?: readonly Mark[] | null): string {
+  const main = tagForLanguage(spellController.getLanguage());
+  const run = runLangs(stored ?? $from.marks());
+  const after = $from.doc.textBetween($from.pos, $from.end(), undefined, ' ');
+  return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
+}
+
+// Whether the paragraph starts a sentence. German writes on small after the comma of a
+// salutation, empty paragraphs between them or not.
+function startsSentence($from: ResolvedPos, before: string, stored?: readonly Mark[] | null): boolean {
+  if (!$from.depth) return true;
+  const siblings = $from.node(-1);
+  let i = $from.index(-1) - 1;
+  while (i >= 0 && siblings.child(i).isTextblock && !siblings.child(i).content.size) i--;
+  const prev = i >= 0 ? siblings.child(i) : null;
+  return !prev?.isTextblock || !/,\s*$/.test(prev.textContent) || !/^de\b/i.test(typedLang($from, before, stored));
+}
+
 // The correction `typed` brings after `$from`, its offset counted from the block's start.
 function fixFor($from: ResolvedPos, typed: string, stored?: readonly Mark[] | null): AutoFix | null {
   const lead = joinedLead($from);
   const before = lead + typedText($from) + typed;
-  const langAt = () => {
-    const main = tagForLanguage(spellController.getLanguage());
-    const run = runLangs(stored ?? $from.marks());
-    const after = $from.doc.textBetween($from.pos, $from.end(), undefined, ' ');
-    return quoteLang(before, after, run, blockLangs($from.parent), { main, ...documentLangs(spellController.getLanguage(), loadDocumentLanguageOther()) });
-  };
-  const fix = autoCorrectFix(before, autoCorrect(), /["']/.test(typed) ? langAt() : 'en', autoCorrectEntries(), autoCorrectLists());
+  const lang = /["']/.test(typed) ? typedLang($from, before, stored) : 'en';
+  const fix = autoCorrectFix(before, autoCorrect(), lang, autoCorrectEntries(), autoCorrectLists(), startsSentence($from, before, stored));
   // A fix in the part before the cut is not this keystroke's.
   return fix && fix.offset >= lead.length ? { ...fix, offset: fix.offset - lead.length } : null;
 }
@@ -335,7 +350,8 @@ function pendingFix(state: EditorState): Pending | null {
   const lead = joinedLead($from);
   // The key stands for the character that ends the word, which only the rules waiting for
   // a finished word take: a quote or an arrow was corrected as it was typed.
-  const fix = autoCorrectFix(`${lead}${typedText($from)}\n`, autoCorrect(), 'en', autoCorrectEntries(), autoCorrectLists());
+  const before = `${lead}${typedText($from)}\n`;
+  const fix = autoCorrectFix(before, autoCorrect(), 'en', autoCorrectEntries(), autoCorrectLists(), startsSentence($from, before));
   if (!fix || fix.offset < lead.length) return null;
   const from = $from.start() + fix.offset - lead.length;
   const to = from + fix.length;

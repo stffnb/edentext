@@ -112,6 +112,7 @@ describe('autoCorrectFix', () => {
     expect(typed('WOrd ')).toBe('Word ');
     expect(typed('the WOrd.')).toBe('the Word.');
     expect(typed('ABC ')).toBe('ABC ');
+    expect(typed('19 % USt.')).toBe('19 % USt.');
     expect(typed('Word ')).toBe('Word ');
   });
 
@@ -221,6 +222,22 @@ describe('typed lists and emphasis', () => {
     expect(own.state.doc.textContent).toContain('Grow tail');
     ed.destroy();
     own.destroy();
+  });
+
+  it('writes on small after a German salutation, and starts a sentence everywhere else', () => {
+    const typedAfter = (lang: string, ...lines: string[]) => {
+      const content = [...lines, ''].map((text) => ({ type: 'paragraph', attrs: { lang }, content: text ? [{ type: 'text', text }] : [] }));
+      const ed = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content } });
+      ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+      type(ed, 'vielen Dank. gern ');
+      const text = ed.state.doc.lastChild!.textContent;
+      ed.destroy();
+      return text;
+    };
+    expect(typedAfter('de-DE', 'Guten Tag,')).toBe('vielen Dank. Gern ');
+    expect(typedAfter('de-AT', 'Guten Tag,', '')).toBe('vielen Dank. Gern ');
+    expect(typedAfter('de-DE', 'Guten Tag')).toBe('Vielen Dank. Gern ');
+    expect(typedAfter('en-US', 'Dear all,')).toBe('Vielen Dank. Gern ');
   });
 
   it('makes a list of a typed marker on Enter only, and goes on with the list before', () => {
