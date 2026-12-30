@@ -2077,7 +2077,9 @@ type TextBoxDocx = {
 function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const emu = (cm: unknown) => Math.round((typeof cm === 'number' ? cm : 0) * EMU_PER_CM);
   const desc = textBoxDocxDescriptor({ type: 'textBox', attrs: { ...node.attrs, shapeKind: 'textbox' }, marks: node.marks, content: [] });
-  desc.group = (node.content ?? []).filter((m) => m.type === 'textBox' || m.type === 'image').map((m) => ({
+  // A wpg:wgp stacks its members in the order they stand, the last on top.
+  desc.group = (node.content ?? []).filter((m) => m.type === 'textBox' || m.type === 'image')
+    .sort((m, n) => frameRank(m.attrs?.zIndex) - frameRank(n.attrs?.zIndex)).map((m) => ({
     x: emu(m.attrs?.wrapOffset), y: emu(m.attrs?.wrapOffsetY),
     ...(m.type === 'textBox' ? { box: textBoxDocxDescriptor(m) } : { pic: m }),
   }));

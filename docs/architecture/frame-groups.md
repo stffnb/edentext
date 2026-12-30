@@ -86,7 +86,7 @@ Nested groups flatten into one level (both word processors keep them; the gain i
   (`unnestBoxes`), as a box in a box does.
 - **Export.** DOCX writes `wpg:wgp` through the box path (`groupDocxDescriptor`,
   `groupXml`): `grpSpPr` with `a:chOff`/`a:chExt` equal to `a:off`/`a:ext`, so a member's
-  `a:off` is its EMU offset from the corner; a box is a `wps:wsp` (with `wps:cNvPr`), a
+  `a:off` is its EMU offset from the corner, and the members stand by rank, their stacking order there; a box is a `wps:wsp` (with `wps:cNvPr`), a
   picture a `pic:pic` whose media relationship the part mints. ODT has no group transform:
   `replaceGroups` writes the members as run-through frames in the group's space between
   GRP marks, before a clear picture placed as the group; `applyGroups` turns that picture's

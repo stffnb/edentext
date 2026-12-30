@@ -435,6 +435,16 @@ describe('a group of frames', () => {
       expect(groups[0].content[0].content[0].content[0].text).toBe('in the group');
     }
   });
+
+  // Overlapping members lie over each other as before: by rank, then as they stand in the group.
+  it.each([['by rank', [2, 0, 1], 'BCA'], ['as they stand', [0, 0, 0], 'ABC']])('keeps which member lies over which, %s', async (_, ranks, order) => {
+    const members = ['A', 'B', 'C'].map((name, i) => ({ ...box, attrs: { ...box.attrs, wrapOffset: i, zIndex: ranks[i] }, content: [{ type: 'paragraph', content: [{ type: 'text', text: name }] }] }));
+    const d = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'frameGroup', attrs: { wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 1, width: px(5), height: px(2) }, content: members }] }] };
+    const painted = (x: N) => [...groupsOf(x)[0].content].sort((m: N, n: N) => (m.attrs.zIndex ?? 0) - (n.attrs.zIndex ?? 0)).map((m: N) => m.content[0].content[0].text).join('');
+    for (const [name, x] of [['odt', await toOdt(d)], ['docx', await toDocx(d)], ['odt-docx', await toDocx(await toOdt(d))], ['docx-odt', await toOdt(await toDocx(d))]] as const) {
+      expect([name, painted(x)]).toEqual([name, order]);
+    }
+  });
 });
 
 // Kinds of drawing the editor has no model for: what they hold must still open and be saved.
