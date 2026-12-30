@@ -277,7 +277,8 @@ export async function styleMenu(page, check) {
   }), 3000);
   check(color, 'Update from selection gives the style the caret’s formatting');
   await typed('updating a style', 'Chqqerry');
-  // The menu key brings the same menu, for the arrow keys.
+  // The menu key brings the same menu, for the arrow keys. The command before it gives the text its focus late.
+  await page.waitForTimeout(300);
   await tile.focus();
   await tile.dispatchEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 });
   await until(() => page.evaluate(() => !!document.activeElement?.closest('.pin-menu')), 3000);
