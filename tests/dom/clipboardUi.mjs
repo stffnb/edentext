@@ -319,10 +319,12 @@ export async function pictureRoutes(main, check) {
       await input.waitFor({ state: 'attached' });
       await input.setInputFiles(file('a.heic'));
       await is('Replace picture names the unreadable file', 'Here<old>', NAMED);
-      const look = () => ed('const a = ed.state.doc.nodeAt(5).attrs; return [a.wrap, a.width, a.rotation, ed.state.doc.nodeAt(5).marks.length].join();');
+      const look = () => ed('const p = ed.state.doc.nodeAt(5).attrs; return [p.wrap, p.width, p.rotation, ed.state.doc.nodeAt(5).marks.length].join();');
       for (const [alt, want] of [['A written description', 'A written description'], ['old.png', 'b.png']]) {
         const old = image(alt);
         await set([para(text('Here'), { ...old, attrs: { ...old.attrs, wrap: 'left', width: 60, rotation: 90 }, marks: [{ type: 'link', attrs: { href: 'https://example.com/' } }] })], 'ed.chain().focus().setNodeSelection(5).run()');
+        await tab('pictureFormat');
+        await input.waitFor({ state: 'attached' });
         const had = await look();
         await page.evaluate(() => { window.__said = []; });
         await input.setInputFiles(file('b.png'));
@@ -438,13 +440,13 @@ export async function pictureRoutes(main, check) {
       await page.waitForSelector(BODY);
       await prepare();
       await tab('review');
-      await set([para(text('Here'), image('old'), text('after'))], 'ed.chain().focus().setNodeSelection(5).run()');
+      await set([para(text('Here'), image('first.png'), text('after'))], 'ed.chain().focus().setNodeSelection(5).run()');
       await page.locator('[data-cmd="trackChanges"]').first().click();
       await ed('ed.chain().focus().setNodeSelection(5).run()');
       await fire('paste', ['b.png', 'd.png']);
       await until(async () => (await shown()).includes('d.png'), 3000);
       const marks = await ed('const o = []; ed.state.doc.descendants((n) => { if (n.isInline) o.push((n.attrs.alt || n.text) + ":" + n.marks.map((m) => m.type.name)); }); return o.join(" ");');
-      check(['old:deletion', 'b.png:insertion', 'd.png:insertion', 'Here:', 'after:'].every((m) => marks.split(' ').includes(m)), `picture routes: while recording, the old picture is struck and both new ones are insertions (${marks})`);
+      check(['first.png:deletion', 'b.png:insertion', 'd.png:insertion', 'Here:', 'after:'].every((m) => marks.split(' ').includes(m)), `picture routes: while recording, the old picture is struck and both new ones are insertions (${marks})`);
       await page.locator('[data-cmd="trackChanges"]').first().click();
     });
 
