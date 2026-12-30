@@ -7,8 +7,11 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { freeDragX, isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
-import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, shownFloatY, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { landWrapped, landingAt, outlineOf } from '../editor/extensions/frameDrop';
 import { FRAME_PLACED } from '../editor/frameOrder';
+import { closeGroup } from '../editor/undo';
+import { recordChanges } from '../storage/trackChanges.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
@@ -57,11 +60,39 @@ export function wrapIcon(choice: WrapChoice): (typeof WRAP_KEY)[keyof typeof WRA
   return WRAP_KEY[choice as keyof typeof WRAP_KEY] ?? 'wrapTopBottom';
 }
 
-/** Picking a mode by hand drops the offsets of the one it replaces. */
+/** Picks a wrap mode. A frame out of the line stays where it shows, or as near as the text it
+ *  then wraps leaves room; one on the other side of a picked side goes to that one's edge. */
 export function setFrameWrap(editor: Editor | null, kind: FrameKind, choice: WrapChoice, current: WrapMode): void {
   const mode: WrapMode = choice === 'behind' || choice === 'front' ? 'through' : choice;
-  if (kind === 'picture') editor?.chain().focus().setImageWrap(mode, choice === 'front').run();
-  else editor?.chain().focus().setTextBoxAttrs({ wrap: mode, ...droppedFrameAttrs(mode, choice === 'front', current) }).run();
+  const view = editor?.view, sel = editor?.state.selection;
+  const pos = !editor ? null : kind === 'picture' ? (sel instanceof NodeSelection ? sel.from : null) : findTextBox(editor.state)?.pos ?? null;
+  const a = pos == null ? null : view!.state.doc.nodeAt(pos)!.attrs, free = !!a && (a.wrap === 'through' || typeof a.anchorPage === 'number');
+  const shown = view && pos != null && (free || a!.wrap !== mode) ? frameOffsets(view, pos) : null;
+  const group = {}; // history merges transactions sharing a composition value
+  const set = (place: Record<string, unknown> = {}) => {
+    const chain = editor?.chain().focus().setMeta('composition', group).command(({ tr }) => { closeGroup(tr); return true; });
+    if (kind === 'picture') chain?.setImageWrap(mode, choice === 'front', place).run();
+    else chain?.setTextBoxAttrs({ wrap: mode, ...droppedFrameAttrs(mode, choice === 'front', current), ...place }).run();
+  };
+  // Of a header's or footer's own frames a side only names the edge it stands at.
+  const zone = !!(view?.dom as HTMLElement | undefined)?.closest('.hf-zone');
+  if (!shown || mode === 'inline' || (mode === 'through' ? a!.wrap === 'through' : zone)) { set(); return; }
+  const el = view!.nodeDOM(pos!) as HTMLElement;
+  if (mode === 'through') {
+    keepInPlace(view!, pos!, () => set({ wrapOffset: shown.x, wrapOffsetY: free ? shown.y : shownFloatY(view!, el, 'paragraph') }), group);
+  } else if (!free) {
+    const { wrapOffsetY, wrapFromPage, wrapFromBody } = a!, x = shown.x, half = (x < shown.room / 2) === (mode === 'left');
+    set({ wrapOffset: mode === 'topBottom' || (half && x > 0 && x < shown.room) ? x : null, wrapOffsetY, wrapFromPage, wrapFromBody });
+  } else if (recordChanges()) {
+    // Recorded, the frame keeps its anchor: one change to track, no move.
+    const r = outlineOf(el).getBoundingClientRect(), land = landingAt(view!, pos!, r, true, { picked: mode, here: true });
+    set(land ? { wrapOffset: land.attrs.wrapOffset, wrapOffsetY: land.attrs.wrapOffsetY } : {});
+  } else {
+    const to = shownAt(view!, el)!;
+    set();
+    // The paragraph of its own a page-placed picture has took no room (setFrameAnchor).
+    landWrapped(view!, pos!, to, group, typeof a!.anchorPage === 'number');
+  }
 }
 
 // Over or under the other free frames; only those overlap, so a frame in the flow has none.
@@ -355,7 +386,7 @@ export function setFrameFrom(editor: Editor | null, from: FrameFrom): void {
   if (!f || !editor || frameFrom(f.node.attrs) === from) return;
   const float = floatFrom(editor.view, f.pos, from);
   if (float) setFrameAttrs(editor, float);
-  else if (f.node.attrs.wrap === 'through') keepInPlace(editor, editor.view, f.pos, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' });
+  else if (f.node.attrs.wrap === 'through') keepInPlace(editor.view, f.pos, () => setFrameAttrs(editor, { wrapFromPage: from === 'page', wrapFromBody: from === 'margin' }));
 }
 export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   const f = selectedFrame(editor), view = editor?.view;
@@ -364,7 +395,7 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
   if (to === 'char') { setFrameWrap(editor, kind, 'inline', f.node.attrs.wrap as WrapMode); return; }
   if (to === 'paragraph') {
     // Off its page the frame stands at its anchor; out of the line it wraps on the left, as a new float does.
-    if (typeof f.node.attrs.anchorPage === 'number') keepInPlace(editor, view, f.pos, { anchorPage: null });
+    if (typeof f.node.attrs.anchorPage === 'number') keepInPlace(view, f.pos, () => setFrameAttrs(editor, { anchorPage: null }));
     else setFrameWrap(editor, kind, 'left', f.node.attrs.wrap as WrapMode);
     return;
   }
@@ -398,30 +429,34 @@ export function setFrameAnchor(editor: Editor | null, to: FrameAnchor): void {
 // Re-anchors a frame placed by its offsets where it stands: the new origin is read off the frame
 // once placed (a page-placed one a frame later), and the offsets take the difference back, which
 // the history merges into the same undo step.
-function keepInPlace(editor: Editor | null, view: EditorView, pos: number, attrs: Record<string, unknown>): void {
-  const at = () => {
-    const el = view.nodeDOM(pos), host = view.dom as HTMLElement;
-    if (!(el instanceof HTMLElement)) return null;
-    // Against the editor, not the window: the setFrameAttrs dispatch may scroll the view in between.
-    const r = el.getBoundingClientRect(), h = host.getBoundingClientRect(), zoom = h.width / host.offsetWidth || 1;
-    return { x: (r.left - h.left) / zoom, y: (r.top - h.top) / zoom };
-  };
+function keepInPlace(view: EditorView, pos: number, apply: () => void, group?: object): void {
+  // Against the editor, not the window: applying it may scroll the view in between.
+  const at = () => shownAt(view, view.nodeDOM(pos));
   const was = at();
-  setFrameAttrs(editor, attrs);
+  apply();
   const frame = view.state.doc.nodeAt(pos);
   if (!was || isPageless(view)) return;
   requestAnimationFrame(() => {
     const now = at(), a = view.state.doc.nodeAt(pos)?.attrs;
     if (!now || !a || view.state.doc.nodeAt(pos) !== frame) return;
     const cm = (v: unknown, px: number) => Math.round(((typeof v === 'number' ? v : 0) + (px * 2.54) / 96) * 1000) / 1000;
-    const dx = was.x - now.x, dy = was.y - now.y;
+    const dx = was.left - now.left, dy = was.top - now.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     const picked = view.state.selection instanceof NodeSelection && view.state.selection.from === pos;
     const el = view.nodeDOM(pos) as HTMLElement, noted = el.dataset.xFrom != null;
     const x = noted && Math.abs(dx) < 1 ? a.wrapOffset : cm(noted ? freeDragX(view, el, a.wrapOffset) : a.wrapOffset, dx);
     const tr = view.state.tr.setNodeMarkup(pos, null, { ...a, wrapOffset: x, wrapOffsetY: cm(a.wrapOffsetY, dy) });
+    if (group) tr.setMeta('composition', group);
     view.dispatch(picked ? tr.setSelection(NodeSelection.create(tr.doc, pos)) : tr);
   });
+}
+
+// The top left corner of a drawn frame's outline in the editor, in its unscaled px (a
+// picture's band is as wide as its column).
+function shownAt(view: EditorView, el: Node | null): { left: number; top: number } | null {
+  if (!(el instanceof HTMLElement)) return null;
+  const host = view.dom as HTMLElement, r = outlineOf(el).getBoundingClientRect(), h = host.getBoundingClientRect(), zoom = h.width / host.offsetWidth || 1;
+  return { left: (r.left - h.left) / zoom, top: (r.top - h.top) / zoom };
 }
 
 // A line's or an open outline's arrow heads. A line's are its kind (its head is always at

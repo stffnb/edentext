@@ -69,6 +69,46 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!off.length, `a wrapped ${type} lands where its outline is dropped, one undo back (${off.join('; ') || 'all'})`);
   }
 
+  // Another wrap keeps a frame where it shows, over the text and back beside it, as near as a wrapped
+  // one can stand; a side picked against its place takes that side's edge. One undo each.
+  for (const type of ['image', 'textBox']) {
+    const doc = (attrs) => ({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(16)), { type: 'paragraph', content: [
+      { type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width: 160, height: 120, ...attrs }, ...(type === 'image' ? {} : { content: [para('Box')] }) },
+      { type: 'text', text: 'Beside the frame '.repeat(20) }] }, ...Array(3).fill(para('Lorem ipsum dolor sit amet '.repeat(16)))] });
+    // In the editor, which a selection may scroll.
+    const outline = () => ed(`const h = ed.view.dom.getBoundingClientRect(), r = ed.view.dom.querySelector('.${type === 'image' ? 'image' : 'textbox'}-rotor').getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top };`);
+    const off = [], free = { wrap: 'through', inFront: true };
+    for (const [attrs, ...picks] of [
+      [{ wrap: 'right' }, 'front', 'right', 'behind', 'topBottom'],
+      [{ wrap: 'topBottom', wrapOffsetY: 0.5 }, 'front', 'topBottom'],
+      [{ wrap: 'right', wrapOffsetY: 1, rotation: 30 }, 'front', 'right'],
+      [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'left', 'behind'],
+      [{ ...free, wrapOffset: 3, wrapOffsetY: -2 }, 'topBottom', 'front'],
+      [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'right!'],
+      ...(type === 'image' ? [[{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left']] : []),
+    ]) {
+      await load(doc(attrs));
+      const b = await outline();
+      for (const pick of picks) {
+        const was = await json(), choice = pick.replace('!', '');
+        await ed(`let p; ed.state.doc.descendants((n, q) => { if (n.type.name === '${type}') p = q; }); ed.chain().focus().setNodeSelection(p).run();`);
+        await quiet(150);
+        const menu = page.locator('.image-toolbar, .tb-toolbar').locator('[data-cmd="wrapMenu"]');
+        if (!(await menu.count())) await page.locator('.bar-tab').click();
+        await menu.click();
+        await page.locator(`.island-menu [data-cmd="wrap-${choice}"]`).click();
+        await quiet(300);
+        const now = await outline(), then = await json(), dx = now.x - b.x;
+        await undoAll(1);
+        const undone = (await json()) === was;
+        await page.keyboard.press(`${MOD}+Shift+z`);
+        await quiet();
+        if ((pick === choice ? Math.abs(dx) > 3 : dx < 100) || Math.abs(now.y - b.y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - b.y)} undo ${undone}`);
+      }
+    }
+    check(!off.length, `another wrap keeps the ${type} where it shows, one undo each (${off.join('; ') || 'all'})`);
+  }
+
   // A picture dragged away and back by the mouse stays under the box lying over it.
   {
     await load({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(8)), { type: 'paragraph', content: [

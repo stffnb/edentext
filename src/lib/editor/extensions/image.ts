@@ -51,7 +51,7 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     image: {
       setImage: (attrs: { src: string; alt?: string; width?: number | null; height?: number | null; rotation?: number; wrap?: WrapMode }) => ReturnType;
-      setImageWrap: (wrap: WrapMode, inFront?: boolean) => ReturnType;
+      setImageWrap: (wrap: WrapMode, inFront?: boolean, place?: Record<string, unknown>) => ReturnType;
       setImageAttrs: (attrs: Record<string, unknown>) => ReturnType;
       restackFrame: (to: 'forward' | 'backward' | 'front' | 'back') => ReturnType;
       arrangeFrames: (how: FrameAlign | FrameSpread) => ReturnType;
@@ -1158,7 +1158,7 @@ export const Image = Node.create({
 
       // Set the wrap mode on the selected image, or group of frames (frameGroup.ts).
       setImageWrap:
-        (wrap: WrapMode, inFront = false) =>
+        (wrap: WrapMode, inFront = false, place = {}) =>
         ({ state, dispatch }) => {
           const sel = state.selection;
           if (!(sel instanceof NodeSelection) || (sel.node.type.name !== this.name && sel.node.type.name !== 'frameGroup')) return false;
@@ -1167,7 +1167,7 @@ export const Image = Node.create({
           const wrapDist = wrap === 'inline' ? sel.node.attrs.wrapDist : sel.node.attrs.wrapDist ?? PICTURE_WRAP_GAP;
           if (dispatch) {
             const tr = atomAttrTr(state, sel.from,
-              { ...sel.node.attrs, wrap, wrapDist, ...droppedFrameAttrs(wrap, inFront, sel.node.attrs.wrap) });
+              { ...sel.node.attrs, wrap, wrapDist, ...droppedFrameAttrs(wrap, inFront, sel.node.attrs.wrap), ...place });
             // Leaving the line it comes to lie over the others.
             dispatch(sel.node.attrs.wrap && sel.node.attrs.wrap !== 'inline' ? tr : tr.setMeta(FRAME_PLACED, true));
           }

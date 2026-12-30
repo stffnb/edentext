@@ -10,14 +10,14 @@ import { FRAME_PLACED, isFrame } from '../frameOrder';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
-import { atomAttrTr, clamp, liftCm, shownRoomPx } from './image';
+import { atomAttrTr, clamp, liftCm, shownRoomPx, type WrapMode } from './image';
 import { bandRise, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
 
 type Point = { left: number; top: number };
 type Landing = Point & { at: number; attrs: Record<string, unknown> };
 
 const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
-const outlineOf = (el: HTMLElement): HTMLElement => el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor') ?? el;
+export const outlineOf = (el: HTMLElement): HTMLElement => el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor') ?? el;
 const HOMES = 'td, th, .textbox-content, .note';
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, table';
 
@@ -52,12 +52,13 @@ function startOf(view: EditorView, block: HTMLElement): number | null {
 }
 
 /** Where the frame at `pos` lands with its outline's top left corner at `to` (screen px): the
- *  anchor and the attributes. Without `across` it keeps its side and x. */
-export function landingAt(view: EditorView, pos: number, to: Point, across: boolean): Landing | null {
+ *  anchor and the attributes. Without `across` it keeps its side and x; it takes the wrap
+ *  `picked` and its side, and with `here` keeps its anchor. */
+export function landingAt(view: EditorView, pos: number, to: Point, across: boolean, { picked, here = false }: { picked?: WrapMode; here?: boolean } = {}): Landing | null {
   const { doc } = view.state, node = doc.nodeAt(pos), el = view.nodeDOM(pos), dom = view.dom as HTMLElement;
   if (!node || !(el instanceof HTMLElement)) return null;
-  const a = node.attrs, zoom = drawnZoom(dom), rotor = outlineOf(el), now = rotor.getBoundingClientRect();
-  const home = homeAt(view, node, el, new DOMRect(to.left, to.top, now.width, now.height));
+  const a = picked ? { ...node.attrs, wrap: picked } : node.attrs, zoom = drawnZoom(dom), rotor = outlineOf(el), now = rotor.getBoundingClientRect();
+  const home = here ? el.closest<HTMLElement>(HOMES) ?? dom : homeAt(view, node, el, new DOMRect(to.left, to.top, now.width, now.height));
   const inBody = home === dom && !isPageless(view), grid = inBody ? readVerticalMargins(dom).grid : null;
   const origin = topInEditor(view, dom.firstElementChild as HTMLElement) - dom.firstElementChild!.getBoundingClientRect().top / zoom;
   const pageOf = (y: number) => (grid ? grid.pageAt(y / zoom + origin) : 0);
@@ -87,12 +88,14 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   let k = i < 0 || over ? -1 : seek(i, -1);
   const away = (n: number) => top > blocks[n].bottom && pageOf(blocks[n].bottom) !== pageOf(top + 1);
   if (k < 0 || away(k)) { const next = seek(Math.max(0, i + 1), 1); k = next >= 0 ? next : k >= 0 ? k : seek(i, -1); }
+  if (here) k = blocks.findIndex((b) => b.el === el.closest(BLOCKS));
   if (k < 0) return null;
   const block = blocks[k], start = startOf(view, block.el)!, end = doc.resolve(start).end();
   // A paragraph's start, behind the frames leading it; its line there where it began on an earlier page.
   let at = start;
   for (let n = doc.nodeAt(at); n && at !== pos && at < end && isFrame(n.type.name) && n.attrs.wrap !== 'inline'; n = doc.nodeAt(at)) at += n.nodeSize;
-  if (grid && pageOf(block.top + 1) !== pageOf(top + 1)) {
+  if (here) at = pos;
+  else if (grid && pageOf(block.top + 1) !== pageOf(top + 1)) {
     let lo = at, hi = end;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -107,18 +110,20 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   const edge = home.getBoundingClientRect().left + (parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)) * zoom;
   const moves = (across || !home.contains(el)) && !(!room && home.closest('.paper[data-phone-flow]'));
   const x = clamp((to.left - edge) / zoom, 0, room);
-  const attrs = { ...a, ...(moves ? xAt(node, x, room) : {}),
+  const attrs = { ...a, ...(moves ? xAt(node, a, x, room, !!picked) : {}),
     wrapOffsetY: Math.round((cm(y) + liftCm(el)) * 1000) / 1000, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false };
   return { at, attrs, left: moves ? edge + x * zoom : to.left, top: block.top + (y - bandRise(block.el)) * zoom - turn };
 }
 
 // The side of the column the frame's middle lies on (its gaps swap with it) and its x there, flush
-// within 4px; a band's x along its band, centred within 4px of the middle.
-function xAt(node: PMNode, x: number, room: number): Record<string, unknown> {
-  const a = node.attrs, mid = Math.abs(x - room / 2) < 4;
+// within 4px; a band's x along its band, centred within 4px of the middle. A side `picked`
+// holds, flush where the frame's middle lies on the other one.
+function xAt(node: PMNode, a: Record<string, unknown>, x: number, room: number, picked: boolean): Record<string, unknown> {
+  const mid = Math.abs(x - room / 2) < 4;
   // Without an x a picture's band is centred, a box's stands at the left.
   if (a.wrap === 'topBottom') return { wrapAlign: mid && node.type.name === 'textBox' ? 'center' : null, wrapOffset: mid ? null : cm(x) };
   const side = x < room / 2 ? 'left' : 'right', d = a.wrapDist as { left: number; right: number } | null;
+  if (picked && side !== a.wrap) return { wrap: a.wrap, wrapAlign: null, wrapOffset: null };
   return { wrapAlign: null, wrap: side, wrapOffset: (side === 'left' ? x : room - x) < 4 ? null : cm(x),
     ...(side !== a.wrap && d && typeof d === 'object' ? { wrapDist: { ...d, left: d.right, right: d.left } } : {}) };
 }
@@ -148,6 +153,40 @@ function lineAt(view: EditorView, pos: number, to: Point): Landing | null {
 }
 
 const sameAttrs = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(b).every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
+// Gives the frame at `pos` the landing's anchor and attributes; its new position. With `whole`
+// a paragraph holding it alone goes with it.
+function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: object, first: boolean, copy = false, whole = false): number {
+  const node = view.state.doc.nodeAt(pos)!, made = node.type.create(attrs, node.content, node.marks);
+  let tr = view.state.tr;
+  if (at === pos && !copy) tr = atomAttrTr(view.state, pos, attrs, node.marks);
+  else {
+    const $pos = tr.doc.resolve(pos), alone = whole && $pos.parent.childCount === 1 && $pos.node(-1).childCount > 1;
+    if (alone) tr.delete($pos.before(), $pos.after());
+    else if (!copy) tr.delete(pos, pos + node.nodeSize);
+    pos = tr.mapping.map(at);
+    tr.insert(pos, made).setSelection(NodeSelection.create(tr.doc, pos));
+  }
+  if (first) closeGroup(tr);
+  view.dispatch(tr.setMeta('composition', group).setMeta(FRAME_PLACED, true));
+  // A recorded move keeps the original in the text, which puts the frame elsewhere.
+  const { doc } = view.state;
+  if (doc.nodeAt(pos)?.attrs !== made.attrs) doc.descendants((n, p) => { if (n.attrs === made.attrs) pos = p; });
+  return pos;
+}
+
+/** Lands the frame at `pos`, now wrapped by a picked mode, near `to` (px in the editor), where it
+ *  showed before; `group` is the history's, `whole` as putFrame's. */
+export function landWrapped(view: EditorView, pos: number, to: Point, group: object, whole: boolean): void {
+  for (let i = 0; i < 4; i++) {
+    const h = view.dom.getBoundingClientRect(), zoom = drawnZoom(view.dom), node = view.state.doc.nodeAt(pos);
+    if (!node) return;
+    const at = { left: h.left + to.left * zoom, top: h.top + to.top * zoom };
+    const land = inColumns(view, at, pos) ? lineAt(view, pos, at) : landingAt(view, pos, at, true, { picked: node.attrs.wrap });
+    if (!land || (land.at === pos && sameAttrs(node.attrs, land.attrs))) return;
+    pos = putFrame(view, pos, land, group, false, false, whole && !i);
+  }
+}
 
 /** Drags the wrapped frame at `pos` by the mouse: the text makes room as it goes, the frame
  *  stays under the pointer and lands where it shows; one undo step, `copy` leaves the original. */
@@ -179,21 +218,8 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     // Recorded, each move would be a change of its own: only the release moves the frame.
     const stays = live && recordChanges() ? true : at === pos && !copy && (live ? a.wrap === attrs.wrap && near('wrapOffset') && near('wrapOffsetY') : sameAttrs(a, attrs));
     if (!stays) {
-      let tr = view.state.tr;
-      const made = type.create(attrs, node.content, node.marks);
-      if (at === pos && !copy) tr = atomAttrTr(view.state, pos, attrs, node.marks);
-      else {
-        if (!copy) tr.delete(pos, pos + node.nodeSize);
-        const to = tr.mapping.map(at);
-        tr.insert(to, made).setSelection(NodeSelection.create(tr.doc, to));
-        pos = to;
-      }
-      if (first) closeGroup(tr);
+      pos = putFrame(view, pos, land, group, first, copy);
       first = copy = false;
-      view.dispatch(tr.setMeta('composition', group).setMeta(FRAME_PLACED, true));
-      // A recorded move keeps the original in the text, which puts the frame elsewhere.
-      const { doc } = view.state;
-      if (doc.nodeAt(pos)?.attrs !== made.attrs) doc.descendants((n, p) => { if (n.attrs === made.attrs) pos = p; });
     }
     const drawn = view.nodeDOM(pos);
     if (live && drawn instanceof HTMLElement) {
