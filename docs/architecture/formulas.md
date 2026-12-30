@@ -163,13 +163,9 @@ Import: `m:oMath`/`m:oMathPara` sit **beside** the `w:r` runs in their own names
 formula in a Word document was silently dropped before this feature. `m:oMathPara` →
 `display: true`, and its `m:jc` (else `settings.xml` `m:defJc`, else centered) becomes the
 paragraph's alignment, over its `w:jc` — as LibreOffice converts it (probed; LibreOffice itself
-ignores `m:defJc`). A display formula **renders at its paragraph's alignment** (`editor.css`),
-which is also where LibreOffice puts a formula alone in an ODF paragraph; inserting one into an
+ignores `m:defJc`). A display formula **renders at its paragraph's alignment** (`editor.css`), which is also where LibreOffice puts a formula alone in an ODF paragraph; inserting one into an
 empty paragraph, or switching one alone in its paragraph to display, centers the paragraph.
-The centring is the formula's, so the formula's `textAlign` keeps what the text had (`''`: none
-of its own; null: the paragraph's is the text's): Enter beside it, in a list too
-(`textAlignAfterSplit`), and switching it back to inline give that back. It is the paragraph's
-`w:jc` in the file, read back where the `m:jc` differs from it; ODF has one alignment only.
+The centring is the formula's, so the formula's `textAlign` keeps what the text had (`''`: none of its own; null: the paragraph's is the text's): Enter beside it, in a list too (`textAlignAfterSplit`), and switching it back to inline give that back. It is the paragraph's `w:jc` in the file, read back where the `m:jc` differs from it; ODF has one alignment only.
 Word stores no size for a formula, and neither do we. An `m:nary` without `m:limLoc` takes
 `settings.xml` `m:intLim`/`m:naryLim` (integrals beside, others under by default); a run's
 `w:rPr/w:color` is its colour. LibreOffice's OMML writer drops both (a LibreOffice bug).
