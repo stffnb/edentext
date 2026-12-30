@@ -79,7 +79,7 @@
   import type { SectionPart } from './lib/editor/extensions/sectionMerge';
   import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
@@ -2713,7 +2713,8 @@
     // Macros left out are said at every such save: the file is missing what the document had.
     if (macrosLeft) lossNotice = t().macros.leftOut;
     if (lossNoticed) return;
-    const losses = formatLosses(json as never, format, styleSheet());
+    const zones = [hfSetOfState(), ...extraHfSections].map(zonesInPlay).flatMap((set) => HF_ZONE_KEYS.map((key) => set[key]));
+    const losses = formatLosses(json as never, format, styleSheet(), zones as never);
     if (!losses.length) return;
     lossNoticed = true;
     const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss };

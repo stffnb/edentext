@@ -40,8 +40,9 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'boxDropCaps', formats: ['docx', 'dotx'], node: (n) => n.type === 'textBox' && hasDropCap(n) },
 ];
 
-/** The features of `doc` (and its styles) that a file of `format` drops, in rule order. */
-export function formatLosses(doc: Json, format: string, sheet?: StyleSheet): FormatLoss[] {
+/** The features of `doc`, its header and footer `zones` and its styles that a file of
+ *  `format` drops, in rule order. */
+export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zones: (Json | null | undefined)[] = []): FormatLoss[] {
   const rules = RULES.filter((r) => r.formats.includes(format));
   const keys = [...new Set(rules.map((r) => r.key))];
   const found = new Set<FormatLoss>();
@@ -52,6 +53,6 @@ export function formatLosses(doc: Json, format: string, sheet?: StyleSheet): For
     for (const m of n.marks ?? []) for (const r of rules) if (m.type === 'textStyle' && m.attrs && r.text?.(m.attrs)) found.add(r.key);
     if (found.size < keys.length) n.content?.forEach(walk);
   };
-  walk(doc);
+  for (const part of [doc, ...zones]) if (part) walk(part);
   return keys.filter((k) => found.has(k));
 }

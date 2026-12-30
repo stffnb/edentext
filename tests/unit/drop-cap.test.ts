@@ -58,10 +58,17 @@ describe('drop caps', () => {
   });
 
   it('names a cap DOCX drops: one in a text box, not one in the text or a table', async () => {
+    const empty = { type: 'doc', content: [para('Text')] };
     const boxed = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 100 }, content: [doc.content[0]] }] }] };
     for (const [source, lost] of [[doc, false], [boxed, true]] as const) {
       expect(JSON.stringify(importDocx(await buildDocx(source)).content).includes('"lines":')).toBe(!lost);
       expect(formatLosses(source, 'docx')).toEqual(lost ? ['boxDropCaps'] : []);
+      // The same in a header, whose file part is another one.
+      const back = JSON.stringify(importDocx(await buildDocx(empty, margins, 'portrait', { header: source } as N)));
+      expect(back).toContain('ord');
+      expect(back.includes('"lines":')).toBe(!lost);
+      expect(formatLosses(empty, 'docx', undefined, [source])).toEqual(lost ? ['boxDropCaps'] : []);
+      expect(JSON.stringify(importOdt(await buildOdt(empty, margins, 'portrait', { header: source } as N))).includes('"lines":')).toBe(true);
     }
   });
 
