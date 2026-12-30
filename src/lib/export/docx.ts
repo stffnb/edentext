@@ -16,7 +16,7 @@ import {
 import { clampColumnCount, sameColumns } from '../editor/extensions/columns';
 import { columnWidthsAttr, columnWidthsFor } from '../utils/columnWidths';
 import type { IParagraphPropertiesOptions, IRunOptions } from 'docx';
-import { blockFormat, columnThroughMerged, sameBlockFormat, sameLevel, type ListLevel, type RevFormat } from '../editor/extensions/trackChanges';
+import { blockFormat, columnThroughMerged, sameBlockFormat, sameLevel, type FormerCell, type ListLevel, type RevFormat } from '../editor/extensions/trackChanges';
 import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, includeTextInstr } from '../utils/linkedSections';
 import type { TiptapNode } from 'odf-kit';
@@ -5468,23 +5468,40 @@ const FORMULA_CELL = '__formula_cell__';
 
 const hasFormulaCell = (value: unknown): boolean => !!value && typeof value === 'object' && (Array.isArray(value) ? value
   : Object.entries(value).filter(([key]) => key !== 'attrs').map(([, v]) => v)).some(hasFormulaCell)
-  || !!(value as TiptapNode | null)?.attrs?.formula;
+  || !!((value as TiptapNode | null)?.attrs?.formula || formerCell(value as TiptapNode)?.formula);
 
 const FORMULA_CELL_MARKS = new Set(['charStyle', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'highlight']);
 // The cell's blocks with its first paragraph replaced by that field, or null when the
-// cell carries no formula. Everything the paragraph itself sets is kept.
+// cell carries no formula. Everything the paragraph itself sets is kept. The struck result of
+// a formula replaced since is a deleted field, ahead of what took its place.
 function formulaCellContent(cell: TiptapNode): TiptapNode[] | null {
   const formula = typeof cell.attrs?.formula === 'string' ? cell.attrs.formula : '';
-  const first = (cell.content ?? [])[0];
-  if (!formula || !first || (first.type !== 'paragraph' && first.type !== 'heading')) return null;
-  const text = (first.content ?? []).map(function textOf(n: TiptapNode): string {
-    return n.type === 'text' ? n.text ?? '' : (n.content ?? []).map(textOf).join('');
-  }).join('');
-  const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
-  const marks = (first.content ?? []).find((n) => n.type === 'text')?.marks?.filter((m) => FORMULA_CELL_MARKS.has(m.type));
-  const field: TiptapNode = { type: FORMULA_CELL, attrs: { formula, text, format }, ...(marks?.length ? { marks } : {}) };
-  return [{ ...first, content: [field] }, ...(cell.content ?? []).slice(1)];
+  const blocks = cell.content ?? [], isText = (b?: TiptapNode) => b?.type === 'paragraph' || b?.type === 'heading';
+  const field = (runs: TiptapNode[], formula: string, format: unknown, kept: (type: string) => boolean): TiptapNode => {
+    const text = runs.map(function textOf(n: TiptapNode): string {
+      return n.type === 'text' ? n.text ?? '' : (n.content ?? []).map(textOf).join('');
+    }).join('');
+    const marks = runs.find((n) => n.type === 'text')?.marks?.filter((m) => kept(m.type));
+    return { type: FORMULA_CELL, attrs: { formula, text, format: isCellFormat(format) ? format : null }, ...(marks?.length ? { marks } : {}) };
+  };
+  const looks = (type: string) => FORMULA_CELL_MARKS.has(type);
+  let live = !!formula, found = false;
+  const out = blocks.map((block, i) => {
+    if (!isText(block)) return block;
+    const runs = [...(block.content ?? [])], content: TiptapNode[] = [];
+    while (runs.length && formerCell(runs[0])) {
+      const cell = formerCell(runs[0]), same = [runs.shift()!];
+      while (cell!.formula && runs.length && JSON.stringify(formerCell(runs[0])) === JSON.stringify(cell)) same.push(runs.shift()!);
+      content.push(...(cell!.formula ? [field(same, cell!.formula, cell!.cellFormat, (type) => looks(type) || type === 'deletion' || type === 'insertion')] : same));
+    }
+    const last = !blocks.slice(i + 1).some((b) => isText(b) && b.content?.length);
+    if (live && (runs.length || !content.length || last)) { content.push(field(runs, formula, cell.attrs?.cellFormat, looks)); live = false; } else content.push(...runs);
+    found ||= content.some((n) => n.type === FORMULA_CELL);
+    return { ...block, content };
+  });
+  return found ? out : null;
 }
+const formerCell = (run?: TiptapNode | null) => run?.marks?.find?.((m) => m.type === 'deletion')?.attrs?.cell as FormerCell | null | undefined;
 
 // A table kept with the next block is Word's every paragraph in it kept with the next,
 // list items included; a nested table keeps its own.

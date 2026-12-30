@@ -8,6 +8,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { cutTables, realPos, wholeTable } from './tableParts';
 import { movedRefs, type RefMoves } from '../../utils/tableFormula';
 import { isUndoRedo } from '../undo';
+import { formerCellOf } from './trackChanges';
 
 // A formula names cells by their place, so an edit that moves cells writes the formulas
 // reading them anew, in the same undo step. An edit that knows where each row and column
@@ -20,9 +21,29 @@ type Table = { node: PMNode; map: TableMap; real: (off: number) => number };
 
 export const hasRefs = (table: PMNode): boolean => {
   let found = false;
-  table.forEach((row) => row.forEach((cell) => { if (/\d/.test((cell.attrs.formula as string | null) ?? '')) found = true; }));
+  table.forEach((row) => row.forEach((cell) => { found ||= [...formulasOf(cell)].some((f) => /\d/.test(f)); }));
   return found;
 };
+
+// What a cell counts by, and what the struck text in it says it counted by.
+function formulasOf(cell: PMNode): Set<string> {
+  const out = new Set<string>();
+  if (cell.attrs.formula) out.add(cell.attrs.formula as string);
+  cell.descendants((node) => { const former = formerCellOf(node)?.formula; if (former) out.add(former); });
+  return out;
+}
+
+// Writes those of the cell at `pos` that are in `known` anew.
+function rewriteFormulas(tr: Transaction, pos: number, known: Set<string>, anew: (formula: string) => string): void {
+  const cell = tr.doc.nodeAt(pos)!, own = cell.attrs.formula as string | null;
+  if (own && known.has(own) && anew(own) !== own) tr.setNodeAttribute(pos, 'formula', anew(own));
+  cell.descendants((node, offset) => {
+    const former = formerCellOf(node), from = pos + 1 + offset, text = former?.formula && known.has(former.formula) ? anew(former.formula) : null;
+    if (text === null || text === former!.formula) return;
+    const mark = node.marks.find((m) => m.type.name === 'deletion')!;
+    tr.removeMark(from, from + node.nodeSize, mark).addMark(from, from + node.nodeSize, mark.type.create({ ...mark.attrs, cell: { ...former, formula: text } }));
+  });
+}
 
 // The document's tables, one cut at a page as the one it is.
 function tablesOf(doc: PMNode, pick: (table: PMNode) => boolean): Table[] {
@@ -105,11 +126,10 @@ function followed(trs: readonly Transaction[], old: EditorState, state: EditorSt
       return made;
     };
     for (const [off, place] of kept) {
-      const cell = node.nodeAt(off)!, formula = cell.attrs.formula as string | null, now = state.doc.nodeAt(place.pos);
-      if (!formula || now?.attrs.formula !== formula) continue;
+      const known = formulasOf(node.nodeAt(off)!);
+      if (!known.size) continue;
       const { top, left } = map.findCell(off);
-      const text = movedRefs(formula, movesIn(place.table), { row: top, col: left });
-      if (text !== formula) tr.setNodeAttribute(place.pos, 'formula', text);
+      rewriteFormulas(tr, place.pos, known, (formula) => movedRefs(formula, movesIn(place.table), { row: top, col: left }));
     }
   }
   return tr.docChanged ? tr : null;
@@ -122,12 +142,11 @@ export function moveRefs(tr: Transaction, pos: number, before: PMNode, moves: Re
   if (!hasRefs(before)) return;
   const was = TableMap.get(before), table = tr.doc.nodeAt(pos)!, map = TableMap.get(table);
   for (const off of cellsOf(was)) {
-    const formula = before.nodeAt(off)!.attrs.formula as string | null;
-    if (!formula) continue;
+    const known = formulasOf(before.nodeAt(off)!);
+    if (!known.size) continue;
     const { top, left } = was.findCell(off), row = moves.rows[top], col = moves.cols[left];
     if (row == null || col == null) continue;
-    const text = movedRefs(formula, moves, { row: top, col: left });
-    if (text !== formula) tr.setNodeAttribute(pos + 1 + map.map[row * map.width + col], 'formula', text);
+    rewriteFormulas(tr, pos + 1 + map.map[row * map.width + col], known, (formula) => movedRefs(formula, moves, { row: top, col: left }));
   }
 }
 

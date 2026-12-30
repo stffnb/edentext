@@ -71,6 +71,8 @@ export type Revision = {
 };
 
 export type RevisionAttrs = { id: string; author: string; date: string; moveId?: string; comment?: string };
+/** What a cell counted by before an edit replaced its content, null for none. */
+export type FormerCell = { formula: string | null; cellFormat: string | null };
 export type RevMark = { insertion?: RevisionAttrs; deletion?: RevisionAttrs };
 /** One list around a block, outermost first. */
 export type ListLevel = { type: string; attrs: Record<string, unknown> };
@@ -169,7 +171,29 @@ export function mergeRevisionVersions(tr: Transaction): boolean {
 }
 
 export const Insertion = revisionMark('insertion', 'data-insertion');
-export const Deletion = revisionMark('deletion', 'data-deletion');
+/** A deletion's record of the cell its text stood in, read from JSON; null for anything else. */
+export function readFormerCell(json: string | null | undefined): FormerCell | null {
+  try {
+    const cell = JSON.parse(json || 'null') as Record<string, unknown> | null;
+    const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    return cell && typeof cell === 'object' ? { formula: text(cell.formula), cellFormat: text(cell.cellFormat) } : null;
+  } catch { return null; }
+}
+export const formerCellOf = (node: PMNode): FormerCell | null => (node.marks.find((m) => m.type.name === 'deletion')?.attrs.cell as FormerCell | null | undefined) ?? null;
+
+// The struck content of a cell says what the cell counted by, so rejecting brings it back.
+export const Deletion = revisionMark('deletion', 'data-deletion').extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      cell: {
+        default: null,
+        parseHTML: (el) => readFormerCell(el.getAttribute('data-rev-cell')),
+        renderHTML: (a) => (a.cell ? { 'data-rev-cell': JSON.stringify(a.cell) } : {}),
+      },
+    };
+  },
+});
 
 // `old` is the marks the text had, as JSON; null when the file does not say (ODF).
 export const FormatChange = revisionMark('formatChange', 'data-format-change').extend({
@@ -518,6 +542,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
     if (r.kind === drop) tr.delete(from, to);
     else {
       if (r.kind === 'formatChange' && !accept) restoreFormat(tr, from, to);
+      if (r.kind === 'deletion') restoreCell(tr, from, to);
       tr.removeMark(from, to, tr.doc.type.schema.marks[r.kind]);
     }
   }
@@ -597,6 +622,18 @@ function restoreFormat(tr: Transaction, from: number, to: number): void {
     for (const old of (change?.attrs.old ?? []) as Record<string, unknown>[]) if (schema.marks[String(old.type)]) tr.addMark(a, b, schema.markFromJSON(old));
     return false;
   });
+}
+
+// Gives the cell around struck text the formula and number format it had with that text.
+function restoreCell(tr: Transaction, from: number, to: number): void {
+  let former: FormerCell | null = null;
+  tr.doc.nodesBetween(from, to, (node) => { former ??= formerCellOf(node); });
+  const $from = tr.doc.resolve(from);
+  for (let d = $from.depth; former && d > 0; d--) {
+    if (partOf($from.node(d)) !== 'cell') continue;
+    for (const [attr, value] of Object.entries(former)) tr.setNodeAttribute($from.before(d), attr, value);
+    return;
+  }
 }
 
 function settleBlockFormat(tr: Transaction, { pos: at, deleted }: MapResult, accept: boolean): void {
@@ -1883,6 +1920,7 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
         const pasted = marked.doc.nodeAt(at)!.content;
         marked.replaceWith(at + 1, at + 1 + pasted.size, gone.content);
         editCell(marked, at, pasted, attrs, attrs);
+        recordFormerCell(marked, at, gone, attrs.id);
       }
     }
     // A position in what the step put in maps to its copy in the marked document (mirror).
@@ -1951,10 +1989,21 @@ function editCells(tr: Transaction, state: EditorState, author: string): Transac
     const steps = marked.steps.length, end = editCell(marked, at, left.content, gone, fresh);
     caret = Math.max(caret < 0 ? caret : marked.mapping.slice(steps).map(caret), end);
     if (left.attrs.formula !== marked.doc.nodeAt(at)!.attrs.formula) marked.setNodeAttribute(at, 'formula', left.attrs.formula);
+    recordFormerCell(marked, at, state.doc.nodeAt(pos)!, gone.id);
   }
   if (caret >= 0) marked.setSelection(TextSelection.near(marked.doc.resolve(caret), -1));
   if (tr.scrolledIntoView) marked.scrollIntoView();
   return marked;
+}
+
+// Notes on the text struck as `id` in the cell at `at` what `before` counted by, where that changed.
+function recordFormerCell(tr: Transaction, at: number, before: PMNode, id: string): void {
+  const former: FormerCell = { formula: before.attrs.formula || null, cellFormat: before.attrs.cellFormat || null }, cell = tr.doc.nodeAt(at)!;
+  if (former.formula === (cell.attrs.formula || null) && former.cellFormat === (cell.attrs.cellFormat || null)) return;
+  cell.descendants((node, offset) => {
+    const mark = node.isText && node.marks.find((m) => m.type.name === 'deletion' && m.attrs.id === id), pos = at + 1 + offset;
+    if (mark) tr.removeMark(pos, pos + node.nodeSize, mark).addMark(pos, pos + node.nodeSize, mark.type.create({ ...mark.attrs, cell: former }));
+  });
 }
 
 // The content of the cell at `at` struck through as `gone`, `left` put behind it as `fresh`:

@@ -515,6 +515,7 @@ const SCHEMA: Record<string, Entry> = {
   'mark:insertion.date': same('mark:insertion'),
   'mark:insertion.moveId': na('a move is the user\'s: the assistant replaces text, it does not carry it over'),
   'mark:deletion.moveId': same('mark:insertion.moveId'),
+  'mark:deletion.cell': na('what a cell counted by, recorded with a paste over it: the assistant pastes over no cell'),
   'mark:formatChange.moveId': same('mark:insertion.moveId'),
   'mark:insertion.comment': na('a reviewer\'s note beside the change, written in the card'),
   'mark:deletion.comment': same('mark:insertion.comment'),

@@ -18,7 +18,7 @@ import {
 import { cellValue, commonCellFormat, formatCellValue, isCellFormat, parseCellValue, type CellFormat } from '../../utils/cellFormat';
 import { numberRecognition, tableLanguage, tableNumberLocale } from '../../storage/tableOptions.svelte';
 import { t } from '../../i18n/i18n.svelte';
-import { liveText, UNRECORDED } from './trackChanges';
+import { formerCellOf, liveText, UNRECORDED, type RevMark } from './trackChanges';
 
 // A cell's formula, on the cell itself — which is where ODF puts it
 // (`table:formula`), Word keeping it in a field inside the cell instead. The
@@ -142,8 +142,7 @@ function cellPosOf($pos: ResolvedPos): number | null {
   return null;
 }
 
-// Replace a cell's text with `text`, keeping the first run's marks — a formula cell
-// carries the formatting of the cell it was set in, as a field would.
+// Replace a cell's text with `text`, keeping the first run's marks.
 function setCellText(tr: Transaction, cellPos: number, cell: PMNode, text: string): void {
   const first = cell.firstChild;
   if (!first || !first.isTextblock) return;
@@ -154,9 +153,38 @@ function setCellText(tr: Transaction, cellPos: number, cell: PMNode, text: strin
 }
 
 type Edit = { pos: number; cell: PMNode; text: string };
+// `gone`: in a struck row or column.
+type Result = Edit & { gone: boolean };
 
-function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
-  const edits: Edit[] = [];
+const struck = (node: PMNode) => node.marks.some((m) => m.type.name === 'deletion');
+
+// Where a formula cell shows its result: in its first block, or the next one where what the
+// formula replaced stands struck there, behind that. Null where the cell has no text block.
+function resultPlace(cell: PMNode): { from: number; to: number; runs: PMNode[] } | null {
+  let place: { from: number; to: number; runs: PMNode[] } | null = null;
+  cell.forEach((block, offset) => {
+    if (!block.isTextblock || (place && (place.runs.length || place.from === 1))) return;
+    const runs = [...block.children];
+    let from = offset + 1;
+    while (runs.length && formerCellOf(runs[0])) from += runs.shift()!.nodeSize;
+    if (!place || runs.length) place = { from, to: offset + 1 + block.content.size, runs };
+  });
+  return place;
+}
+
+// The result in its place, without a strike of its own: a result typed over or deleted is
+// calculated again. In a struck row or column it goes with that.
+function writeResult(tr: Transaction, { pos, cell, text, gone }: Result): void {
+  const place = resultPlace(cell);
+  if (!place) return;
+  const from = pos + 1 + place.from, to = pos + 1 + place.to;
+  const marks = place.runs[0]?.marks.filter((m) => gone || m.type.name !== 'deletion');
+  if (text) tr.replaceWith(from, to, tr.doc.type.schema.text(text, marks));
+  else if (to > from) tr.delete(from, to);
+}
+
+function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Result[] {
+  const edits: Result[] = [];
   const cut = cutTables(doc);
   doc.descendants((node, pos) => {
     // This runs on every edit, so the walk stops at the blocks a table cannot be in —
@@ -169,7 +197,10 @@ function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
     const table = parts ? wholeTable(parts) : node, real = parts ? realPos(parts) : (p: number) => p;
     for (const [off, text] of evaluateTable(table, loc, t().table.formulaError, lang)) {
       const cell = table.nodeAt(off);
-      if (cell && cell.textContent !== text) edits.push({ pos: real(pos + 1 + off), cell, text });
+      const place = cell && resultPlace(cell);
+      if (!place) continue;
+      const line = table.resolve(off).parent, gone = [line, cell].some((n) => !!(n.attrs.revMark as RevMark | null)?.deletion);
+      if (place.runs.map((n) => n.textContent).join('') !== text || (!gone && place.runs.some(struck))) edits.push({ pos: real(pos + 1 + off), cell, text, gone });
     }
     return false; // a table holds no table
   });
@@ -179,7 +210,7 @@ function formulaEdits(doc: PMNode, loc: NumberLocale, lang: string): Edit[] {
 // From the last cell up, so the positions of the others hold: the results come in the order
 // they are calculated in, a formula behind the ones it reads.
 function writeResults(tr: Transaction): void {
-  for (const { pos, cell, text } of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).sort((a, b) => b.pos - a.pos)) setCellText(tr, pos, cell, text);
+  for (const edit of formulaEdits(tr.doc, tableNumberLocale(), tableLanguage()).sort((a, b) => b.pos - a.pos)) writeResult(tr, edit);
 }
 
 // The number in a cell the cursor left, written in the cell's own format, or in the document's

@@ -931,15 +931,15 @@ const asksForOwnIndex = (doc: Document): boolean => Array.from(doc.getElementsBy
   && /^ (TOC|INDEX|BIBLIOGRAPHY)\b/.test(c.parentElement?.nextElementSibling?.textContent ?? ''));
 
 // A recorded deletion keeps a field's instruction in w:delInstrText, read the same.
-const instrTextOf = (el: Element): string =>
-  Array.from(el.getElementsByTagNameNS(W, '*')).filter(i => i.localName === 'instrText' || i.localName === 'delInstrText')
+const instrTextOf = (el: Element, pick: (instr: Element) => boolean = () => true): string =>
+  Array.from(el.getElementsByTagNameNS(W, '*')).filter(i => (i.localName === 'instrText' || i.localName === 'delInstrText') && pick(i))
     .map(i => i.textContent ?? '').join('');
 
 // A cell's own formula field: `=SUM(ABOVE)`, written either way a field can be. Its
 // picture switch is the number format (`\@` for a date), not part of the formula.
-function cellFormulaOf(tc: Element, signs: FormulaSigns): { formula: string; format: CellFormat | null } {
+function cellFormulaOf(tc: Element, signs: FormulaSigns, pick?: (instr: Element) => boolean): { formula: string; format: CellFormat | null } {
   const instrs = [
-    instrTextOf(tc),
+    instrTextOf(tc, pick),
     ...Array.from(tc.getElementsByTagNameNS(W, 'fldSimple')).map(f => f.getAttributeNS(W, 'instr') ?? ''),
   ];
   const found = instrs.find(i => /^\s*=\s*\S/.test(i));
@@ -949,6 +949,28 @@ function cellFormulaOf(tc: Element, signs: FormulaSigns): { formula: string; for
     formula: fromWordFormula(found.replace(/\\[#@]\s*"[^"]*"/, ''), signs),
     format: picture ? cellFormatFromCode(picture[1]) : null,
   };
+}
+
+// The recorded deletion around an element of a cell.
+function deletionAround(el: Element): Element | null {
+  for (let e = el.parentElement; e && e.localName !== 'tc'; e = e.parentElement) if (e.namespaceURI === W && (e.localName === 'del' || e.localName === 'moveFrom')) return e;
+  return null;
+}
+
+// A formula deleted while recording is what the cell counted by: its struck result says so.
+function markFormerFormula(tc: Element, blocks: Node[], signs: FormulaSigns): void {
+  const { formula, format } = cellFormulaOf(tc, signs, (i) => !!deletionAround(i));
+  const del = formula && Array.from(tc.getElementsByTagNameNS(W, 'delInstrText')).map(deletionAround).find(Boolean);
+  if (!del) return;
+  const id = del.getAttributeNS(W, 'id') ?? '', author = del.getAttributeNS(W, 'author') ?? '', date = docxTime(del);
+  const walk = (node: Node): void => {
+    for (const mark of node.type === 'text' ? node.marks ?? [] : []) {
+      const a = mark.attrs ?? {};
+      if (mark.type === 'deletion' && (a.id === id || (a.author === author && a.date === date))) mark.attrs = { ...a, cell: { formula, cellFormat: format } };
+    }
+    node.content?.forEach(walk);
+  };
+  blocks.forEach(walk);
 }
 
 // `closedAt` is the index of the run whose end closes the TOC field: the runs after it
@@ -6541,7 +6563,10 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       if (useWeights) attrs.colwidth = useWeights.slice(col, col + colspan);
       // A `= …` field in the cell is Word's table formula; its cached result is already
       // the cell's text, so only the formula itself moves onto the cell.
-      const { formula, format } = cellFormulaOf(tc, ctx.formulaSigns);
+      // In a struck row the formula goes with that, and stays the cell's own until then.
+      const rowGone = !!fc(fc(tr, 'trPr'), 'del');
+      const { formula, format } = cellFormulaOf(tc, ctx.formulaSigns, rowGone ? undefined : (i) => !deletionAround(i));
+      if (!rowGone) markFormerFormula(tc, blocks, ctx.formulaSigns);
       const raw = readTableRaw('cell', tcPr).filter((e) => e.n !== 'shd' || drawsShading(e) || (tableShaded && !bg)).filter((e) => e.n !== THEME_NOTE);
       // What a table style or the table itself gives the cell keeps its link to the theme too.
       const fillLink = bg && !ownShd ? [...areas.map((a) => fc(fc(a.el, 'tcPr'), 'shd')).reverse(), styleShd]

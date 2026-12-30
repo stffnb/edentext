@@ -156,6 +156,82 @@ describe('recorded edits of a table', () => {
   });
 });
 
+// What takes a formula's place goes with the formula it replaced: as recorded, beside other
+// changes, and after a reload.
+describe('a recorded change of a cell that counts', () => {
+  const SUMS = '<p>top</p><table><tbody><tr><td><p>x</p></td><td><p>2</p></td></tr><tr><td><p>y</p></td><td><p>5</p></td></tr><tr><td><p>z</p></td><td data-formula="SUM(B1:B2)"><p>7</p></td></tr></tbody></table><p>zum</p>';
+  const COUNTS = '<table><tbody><tr><td data-formula="B1*3"><p>6</p></td></tr></tbody></table>', ONE = '<table><tbody><tr><td><p>P</p></td></tr></tbody></table>';
+  const above = at('y', (e) => e.commands.addRowBefore());
+  const last = (e: Editor) => { let cell = e.state.doc; e.state.doc.descendants((n) => { if (n.type.spec.tableRole === 'cell') cell = n; }); return cell; };
+  const count = at('2', (e) => e.view.dispatch(e.state.tr.insertText('4', e.state.selection.from, e.state.selection.from + 1)));
+  // Name, edits, the cell's formula and text once accepted.
+  it.each<[string, Act[], string | null, string]>([
+    ['text pasted over it', [over(5, 5, paste('<p>new</p>'))], null, 'new'],
+    ['a list pasted over it', [over(5, 5, paste('<ul><li><p>new</p></li></ul>'))], null, 'new'],
+    ['a cell pasted over it', [over(5, 5, paste(ONE))], null, 'P'],
+    ['a cell pasted at the caret', [at('7', paste(ONE))], null, 'P'],
+    ['another formula pasted over it', [over(5, 5, paste(COUNTS))], 'B1*3', '6'],
+    ['two pastes', [over(5, 5, paste(COUNTS)), over(5, 5, paste('<p>new</p>'))], null, 'new'],
+    ['a paste, then a row above', [over(5, 5, paste('<p>new</p>')), above], null, 'new'],
+  ])('%s', async (_name, steps, formula, text) => {
+    const run = await record(SUMS, steps);
+    expect(run.errors).toEqual([]);
+    expect(run.rejected).toEqual(run.before);
+
+    const e = open(SUMS);
+    setRecordChanges(true);
+    await edit(e, steps);
+    setRecordChanges(false);
+    expect(revisions(e.state.doc).filter((r) => r.kind === 'formatChange')).toEqual([]);
+    const doc = e.getJSON() as never;
+    const files = [doc, (await importDocx(await buildDocx(doc, DEFAULT_MARGINS))).content, (await importOdt(await buildOdt(doc, DEFAULT_MARGINS))).content];
+    for (const [i, content] of files.entries()) {
+      e.commands.setContent(content as never);
+      const read = e.getJSON();
+      e.commands.acceptRevisions(true);
+      expect([last(e).attrs.formula, last(e).textContent], `accepted ${i}`).toEqual([formula, text]);
+      e.commands.setContent(read);
+      // The cell's change alone: a new row stays, and the sum reads past it.
+      e.commands.rejectRevision(revisions(e.state.doc).filter((r) => !r.table).map((r) => r.id));
+      count(e);
+      expect(last(e).textContent, `rejected ${i}`).toBe('9');
+    }
+  });
+
+  it.each<[string, Act]>([
+    ['typing over the result', at('7', (e) => e.view.dispatch(e.state.tr.insertText('new', e.state.selection.from, e.state.selection.from + 1)))],
+    ['deleting the result', at('7', (e) => e.commands.deleteRange({ from: e.state.selection.from, to: e.state.selection.from + 1 }))],
+    ['emptying the cell', over(5, 5, (e) => e.commands.deleteSelection())],
+  ])('%s only calculates it again', async (_name, act) => {
+    const run = await record(SUMS, [act]);
+    expect(run.accepted).toBe('topx2y5z7zum');
+    expect(run.rejected).toEqual(run.before);
+    const e = open(SUMS);
+    setRecordChanges(true);
+    await edit(e, [act]);
+    expect(revisions(e.state.doc)).toEqual([]);
+  });
+
+  it('a result in a struck row stays struck', async () => {
+    const e = open(SUMS);
+    setRecordChanges(true);
+    await edit(e, [at('z', deleteRow), count]);
+    expect(revisions(e.state.doc).filter((r) => r.kind === 'deletion').map((r) => r.text)).toEqual(['2', 'z9']);
+  });
+
+  it('undo and redo find each state again', async () => {
+    const e = open(SUMS), states = [e.getJSON()];
+    setRecordChanges(true);
+    for (const step of [over(5, 5, paste('<p>new</p>')), above, (x: Editor) => x.commands.rejectRevisions(true)]) {
+      e.view.dispatch(closeHistory(e.state.tr));
+      await edit(e, [step]);
+      states.push(e.getJSON());
+    }
+    for (const state of states.slice(0, -1).reverse()) { e.commands.undo(); expect(e.getJSON()).toEqual(state); }
+    for (const state of states.slice(1)) { e.commands.redo(); expect(e.getJSON()).toEqual(state); }
+  });
+});
+
 // Settled after a reload as before it: a column no word processor could reject under a merged
 // cell, and a merged cell cells were pasted over.
 describe('lines and spans of merged cells through files', () => {

@@ -84,7 +84,7 @@ import { levelLooks, ownLevelTabs, rowFormatOf, rowsDir, rowTabs, type IndexKind
 import { tocMarkCode, tocMarkOf } from '../editor/extensions/tocEntryField';
 import { carriedSwitches, keptSwitches } from './docxTocField';
 import { cleanIndexEntry, EDENTEXT_NS, pagePrint, parseIndexPages } from '../editor/extensions/indexEntry';
-import { UNFORMATTED_MARKS, type BlockFormat, type RevFormat, type RevMark } from '../editor/extensions/trackChanges';
+import { readFormerCell, UNFORMATTED_MARKS, type BlockFormat, type FormerCell, type RevFormat, type RevMark } from '../editor/extensions/trackChanges';
 import { isBibType } from '../editor/extensions/bibliographyEntry';
 import { citationStyleFromTemplate } from '../utils/citationStyle';
 import { pictureMarkScale, readMark, type MarkSet, type PageDecor, type PageMark } from '../storage/pageDecor';
@@ -4309,7 +4309,7 @@ function odfRecordChanges(body: Element): boolean {
   return !!registry && registry.getAttributeNS(NS.text, 'track-changes') !== 'false';
 }
 
-type OdfRevision = { kind: 'insertion' | 'deletion' | 'formatChange'; author: string; date: string; moveId?: string; comment?: string; text: string; paras: Element[]; old?: Record<string, unknown>[] | null; under?: { author: string; date: string; comment?: string } };
+type OdfRevision = { kind: 'insertion' | 'deletion' | 'formatChange'; author: string; date: string; moveId?: string; comment?: string; cell?: FormerCell | null; text: string; paras: Element[]; old?: Record<string, unknown>[] | null; under?: { author: string; date: string; comment?: string } };
 
 // The attrs of a change's mark; what its paragraphs share goes on the paragraph marks too.
 const revisionAttrs = (id: string, { author, date, moveId, comment }: OdfRevision) =>
@@ -4348,6 +4348,7 @@ function odfRevisions(body: Element): Map<string, OdfRevision> {
       ...(move ? { moveId: move } : {}),
       text: paras.map((n) => n.textContent ?? '').join('\n'),
       paras,
+      ...(kindEl.localName === 'deletion' ? { cell: readFormerCell(kindEl.getAttributeNS(EDENTEXT_NS, 'cell')) } : {}),
       ...(kindEl.localName === 'format-change' ? { old: ownMarks(kindEl.getAttributeNS(EDENTEXT_NS, 'old')) } : {}),
       ...(under ? { under: who(under) } : {}),
     });
@@ -4930,7 +4931,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             const id = e.getAttributeNS(NS.text, 'change-id');
             const rev = id ? ctx.revisions.get(id) : undefined;
             if (id && rev?.kind === 'deletion' && (rev.paras.length || rev.text)) {
-              const del = [{ type: 'deletion', attrs: revisionAttrs(id, rev) },
+              const del = [{ type: 'deletion', attrs: { ...revisionAttrs(id, rev), ...(rev.cell ? { cell: rev.cell } : {}) } },
                 ...(rev.under ? [{ type: 'insertion', attrs: { id: `${id}-ins`, ...rev.under } }] : [])];
               if (!rev.paras.length) {
                 out.push({ type: 'text', text: rev.text, marks: [...marksFor(props, ctx.resolver, defaults), ...del] });

@@ -966,6 +966,8 @@ type RevisionExport = { kind: 'insertion' | 'deletion' | 'formatChange' | 'block
   /** Shared by a move's two halves. */
   moveId?: string;
   comment?: string;
+  /** What the cell of struck content counted by, as JSON: an attribute of ours on the deletion. */
+  cell?: string;
   /** The insertion a deletion struck through, which LibreOffice stacks in the same region. */
   under?: { author: string; date: string; comment?: string };
   /** The outline level of the heading a deletion was cut from. */
@@ -1127,7 +1129,7 @@ function revisionOwner(a: Record<string, unknown>): { author: string; date: stri
 }
 
 function revisionEntry(kind: RevisionExport['kind'], id: string, a: Record<string, unknown>, block: TiptapNode): RevisionExport {
-  return { kind, id, ...revisionOwner(a), text: '', nodes: [], ...(a.moveId ? { moveId: String(a.moveId) } : {}), ...(block.type === 'heading' ? { level: Number(block.attrs?.level ?? 1) } : {}) };
+  return { kind, id, ...revisionOwner(a), text: '', nodes: [], ...(a.moveId ? { moveId: String(a.moveId) } : {}), ...(a.cell ? { cell: JSON.stringify(a.cell) } : {}), ...(block.type === 'heading' ? { level: Number(block.attrs?.level ?? 1) } : {}) };
 }
 
 const REV_LIST_NODES = new Set(['listItem', 'bulletList', 'orderedList']);
@@ -1352,7 +1354,7 @@ function applyRevisions(odtBytes: Uint8Array, list: Map<string, RevisionExport>,
         ? `<text:h text:style-name="Heading_20_${r.level}" text:outline-level="${r.level}">${runs}</text:h>`
         : `<text:p text:style-name="Standard">${runs}</text:p>`;
     const body = r.kind === 'deletion'
-      ? `<text:deletion>${info(r)}${block}</text:deletion>`
+      ? `<text:deletion${r.cell ? ` edentext:cell="${escapeXml(r.cell)}"` : ''}>${info(r)}${block}</text:deletion>`
         + (r.under ? `<text:insertion>${info(r.under)}</text:insertion>` : '')
       : r.kind === 'formatChange' ? `<text:format-change${r.own ? ` edentext:old="${escapeXml(r.own)}"` : ''}>${info(r)}</text:format-change>`
       : `<text:insertion>${info(r)}</text:insertion>`;

@@ -23,6 +23,8 @@ Blocks taking an empty block's place go in front of it, which is where the plain
 
 A table cutting a paragraph records the split as a mark in front of it, which no file can hold: LibreOffice's reject and ours after a reload keep the two halves. The list cut of a table inserted in a list is not recorded.
 
+A formula a paste replaces is part of the change: the struck text's `deletion` mark holds what the cell counted by (`cell`: `formula`, `cellFormat`), rejecting puts it back on the cell (`restoreCell`), and rows and columns that move rewrite its references too (`tableRefs.ts`). It is no format change, so the review lists none. ODF: JSON in `edentext:cell` on the `text:deletion`; DOCX: the field itself deleted (`w:delInstrText`), its number format along, that of a plain cell not. Typing over a result or deleting it records nothing: the cell calculates again (`writeResult`), as it does unrecorded; in a struck row or column the result stays struck. A shared session does not rewrite a struck formula's references for two clients' concurrent row edits (`yjsFormulas.ts`).
+
 ## Notes and text boxes
 
 A note anchor and a text box take a change as an atom does: `revisions()` treats a recorded box as one inline piece with everything in it, and a mark step never reaches a box, so `markRange` sets it with `setNodeMarkup`. The note's body follows its anchor through the notes' own repair. In ODF a deletion's registry block holds the whole `text:note` or frame, and a region around a frame says nothing about the paragraphs in it.
