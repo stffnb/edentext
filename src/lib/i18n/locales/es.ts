@@ -2520,6 +2520,7 @@ const es: Messages = {
     wholeDocument: 'Todo el documento',
     likeDocument: 'Como el documento',
     vAlign: 'Alineación vertical',
+    vAlignLoss: 'Este formato no admite la alineación vertical de la página. Al volver a abrir el archivo, el texto empieza en la parte superior de la página.',
     vAlignHint: 'Dónde se coloca el texto en las páginas de esta sección, entre el margen superior y el inferior',
     vAlignTop: 'Superior',
     vAlignCenter: 'Centrada',

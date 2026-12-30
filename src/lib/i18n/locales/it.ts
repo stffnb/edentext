@@ -2517,6 +2517,7 @@ const it: Messages = {
     wholeDocument: 'Intero documento',
     likeDocument: 'Come il documento',
     vAlign: 'Allineamento verticale',
+    vAlignLoss: 'Questo formato non prevede l’allineamento verticale della pagina. Alla riapertura del file il testo inizia in cima alla pagina.',
     vAlignHint: 'Dove si trova il testo nelle pagine di questa sezione, tra il margine superiore e quello inferiore',
     vAlignTop: 'In alto',
     vAlignCenter: 'Al centro',

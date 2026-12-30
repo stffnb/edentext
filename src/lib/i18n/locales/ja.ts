@@ -2521,6 +2521,7 @@ const ja: Messages = {
     wholeDocument: '文書全体',
     likeDocument: '文書と同じ',
     vAlign: '垂直方向の配置',
+    vAlignLoss: 'この形式ではページの垂直方向の配置を保存できません。ファイルを開き直すと、文字列はページの上端から始まります。',
     vAlignHint: 'このセクションのページで、上余白と下余白の間のどこに文字を置くか',
     vAlignTop: '上寄せ',
     vAlignCenter: '中央寄せ',

@@ -2536,6 +2536,7 @@ const nl: Messages = {
     wholeDocument: 'Hele document',
     likeDocument: 'Zoals het document',
     vAlign: 'Verticaal uitlijnen',
+    vAlignLoss: 'Deze indeling kent geen verticale uitlijning van de pagina. Als je het bestand opnieuw opent, begint de tekst boven aan de pagina.',
     vAlignHint: 'Waar de tekst op de pagina\'s van deze sectie staat, tussen de boven- en ondermarge',
     vAlignTop: 'Boven',
     vAlignCenter: 'Centreren',

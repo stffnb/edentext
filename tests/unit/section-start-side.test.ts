@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
+import { formatLosses } from '../../src/lib/export/formatLosses';
 import { importOdt } from '../../src/lib/import/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
@@ -58,6 +59,16 @@ describe('the side a section opens on', () => {
     if (process.env.DUMP_VALIGN) (await import('node:fs')).writeFileSync(process.env.DUMP_VALIGN, bytes);
     expect((importDocx(bytes).hfSections ?? []).map((s: N) => s.vAlign ?? null)).toEqual(['center', 'both']);
     expect((importDocx(await buildDocx(doc, margins, 'portrait', hf as never)).hfSections ?? []).map((s: N) => s.vAlign ?? null)).toEqual([null, null]);
+  });
+
+  it.each([['docx', buildDocx, importDocx], ['odt', buildOdt, importOdt]] as const)('names the vertical alignment as lost where %s drops it', async (format, build, read) => {
+    for (const at of [0, 1]) for (const vAlign of ['center', 'bottom', 'both'] as const) {
+      const sections = hf.sections.map((s, i) => (i === at ? { ...s, vAlign } : s));
+      const back = await read(await build(doc, margins, 'portrait', { ...hf, sections } as never));
+      const kept = ((back.hfSections ?? []) as N[])[at]?.vAlign === vAlign;
+      expect(formatLosses(doc as never, format, undefined, [], sections)).toEqual(kept ? [] : ['pageVAlign']);
+    }
+    expect(formatLosses(doc as never, format, undefined, [], hf.sections)).toEqual([]);
   });
 
   it('leaves a section that takes any side alone', async () => {

@@ -2520,6 +2520,7 @@ const zhHant: Messages = {
     wholeDocument: '整份文件',
     likeDocument: '與文件相同',
     vAlign: '垂直對齊方式',
+    vAlignLoss: '此格式不支援頁面垂直對齊。重新開啟檔案後，文字會從頁面頂端開始。',
     vAlignHint: '本節各頁的文字在上下邊界之間的位置',
     vAlignTop: '靠上',
     vAlignCenter: '置中',

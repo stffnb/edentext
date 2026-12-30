@@ -8,8 +8,9 @@ import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps';
+export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'pageVAlign';
 type Attrs = Record<string, unknown>;
+type Section = { vAlign?: string | null };
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
 // A chart kept from one format (utils/embeddedObject.ts) goes to the other as its picture,
@@ -23,7 +24,7 @@ const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' &
 
 const hasDropCap = (n: Json): boolean => !!normalizeDropCap(n.attrs?.dropCap) || !!n.content?.some(hasDropCap);
 
-const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean }[] = [
+const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean; section?: (s: Section) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
   { key: 'textEffects', formats: ['odt', 'ott'], text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
   { key: 'charts', formats: ['odt', 'ott'], node: keptChart('docx') },
@@ -38,16 +39,19 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'hiddenParagraphs', formats: ['docx', 'dotx'], node: (n) => n.type === 'hiddenParagraph' },
   // Word's drop cap is a frame (w:framePr), which a text box cannot hold.
   { key: 'boxDropCaps', formats: ['docx', 'dotx'], node: (n) => n.type === 'textBox' && hasDropCap(n) },
+  // ODF aligns text vertically in cells and frames, not on the page.
+  { key: 'pageVAlign', formats: ['odt', 'ott'], section: (s) => !!s.vAlign && s.vAlign !== 'top' },
 ];
 
-/** The features of `doc`, its header and footer `zones` and its styles that a file of
+/** The features of `doc`, its header and footer `zones`, its styles and its `sections` that a file of
  *  `format` drops, in rule order. */
-export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zones: (Json | null | undefined)[] = []): FormatLoss[] {
+export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zones: (Json | null | undefined)[] = [], sections: Section[] = []): FormatLoss[] {
   const rules = RULES.filter((r) => r.formats.includes(format));
   const keys = [...new Set(rules.map((r) => r.key))];
   const found = new Set<FormatLoss>();
   const styles = sheet ? [...Object.values(sheet.paragraph), ...Object.values(sheet.character)] : [];
   for (const r of rules) if (r.text && styles.some((s) => r.text!(s.text))) found.add(r.key);
+  for (const r of rules) if (r.section && sections.some(r.section)) found.add(r.key);
   const walk = (n: Json) => {
     for (const r of rules) if (r.node?.(n)) found.add(r.key);
     for (const m of n.marks ?? []) for (const r of rules) if (m.type === 'textStyle' && m.attrs && r.text?.(m.attrs)) found.add(r.key);

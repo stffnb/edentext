@@ -2540,6 +2540,7 @@ const pl: Messages = {
     wholeDocument: 'Cały dokument',
     likeDocument: 'Jak dokument',
     vAlign: 'Wyrównanie w pionie',
+    vAlignLoss: 'Ten format nie obsługuje wyrównania strony w pionie. Po ponownym otwarciu pliku tekst zaczyna się u góry strony.',
     vAlignHint: 'Gdzie stoi tekst na stronach tej sekcji, między górnym a dolnym marginesem',
     vAlignTop: 'Do góry',
     vAlignCenter: 'Do środka',

@@ -2518,6 +2518,7 @@ const pt: Messages = {
     wholeDocument: 'Todo o documento',
     likeDocument: 'Como o documento',
     vAlign: 'Alinhamento vertical',
+    vAlignLoss: 'Este formato não suporta o alinhamento vertical da página. Quando voltar a abrir o ficheiro, o texto começa no topo da página.',
     vAlignHint: 'Onde o texto fica nas páginas desta secção, entre a margem superior e a inferior',
     vAlignTop: 'Superior',
     vAlignCenter: 'Centro',

@@ -2538,6 +2538,7 @@ const de: Messages = {
     wholeDocument: 'Gesamtes Dokument',
     likeDocument: 'Wie das Dokument',
     vAlign: 'Vertikale Ausrichtung',
+    vAlignLoss: 'Dieses Format kennt keine vertikale Seitenausrichtung. Nach dem erneuten Öffnen beginnt der Text oben auf der Seite.',
     vAlignHint: 'Wo der Text auf den Seiten dieses Abschnitts zwischen oberem und unterem Rand steht',
     vAlignTop: 'Oben',
     vAlignCenter: 'Zentriert',

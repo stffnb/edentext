@@ -2538,6 +2538,7 @@ const en = {
     wholeDocument: 'Whole document',
     likeDocument: 'Like the document',
     vAlign: 'Vertical Alignment',
+    vAlignLoss: 'This format has no vertical page alignment. When you open the file again, the text starts at the top of the page.',
     vAlignHint: 'Where the text sits on the pages of this section, between the top and bottom margin',
     vAlignTop: 'Top',
     vAlignCenter: 'Center',

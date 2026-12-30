@@ -2516,6 +2516,7 @@ const id: Messages = {
     wholeDocument: 'Seluruh dokumen',
     likeDocument: 'Seperti dokumen',
     vAlign: 'Perataan vertikal',
+    vAlignLoss: 'Format ini tidak mendukung perataan vertikal halaman. Saat file dibuka lagi, teks dimulai dari bagian atas halaman.',
     vAlignHint: 'Letak teks di halaman bagian ini, di antara margin atas dan bawah',
     vAlignTop: 'Atas',
     vAlignCenter: 'Tengah',

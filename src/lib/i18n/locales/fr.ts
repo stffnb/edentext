@@ -2528,6 +2528,7 @@ const fr: Messages = {
     wholeDocument: 'Tout le document',
     likeDocument: 'Comme le document',
     vAlign: 'Alignement vertical',
+    vAlignLoss: 'Ce format ne connaît pas l’alignement vertical de la page. À la réouverture du fichier, le texte commence en haut de la page.',
     vAlignHint: 'Position du texte sur les pages de cette section, entre la marge du haut et celle du bas',
     vAlignTop: 'Haut',
     vAlignCenter: 'Centré',

@@ -2519,6 +2519,7 @@ const zhHans: Messages = {
     wholeDocument: '整篇文档',
     likeDocument: '与文档相同',
     vAlign: '垂直对齐方式',
+    vAlignLoss: '此格式不支持页面垂直对齐。重新打开文件后，文本会从页面顶部开始。',
     vAlignHint: '本节各页的文字在上下页边距之间的位置',
     vAlignTop: '顶端对齐',
     vAlignCenter: '居中',
