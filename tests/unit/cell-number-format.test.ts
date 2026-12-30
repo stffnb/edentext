@@ -276,6 +276,21 @@ describe('the format a formula takes from the cells it reads', () => {
     editor.destroy();
   });
 
+  it('a total is in error with the formula it reads, in the file too, and right once that is corrected', async () => {
+    const editor = open(['5', '7', ''], 'en');
+    editor.commands.setCellFormula(sum);
+    const [, , middle, last] = cellsOf(editor);
+    editor.chain().setTextSelection(middle.pos + 2).setCellFormula('SUM(').run();
+    expect(cellsOf(editor).at(-1)!.node.textContent).toBe(cellsOf(editor)[2].node.textContent);
+    // The range of the direction takes the cell in error in, so the reader's total is one too.
+    const xml = strFromU8(unzipSync(await buildOdt(editor.getJSON(), margins, 'portrait'))['content.xml']);
+    expect(xml).toContain('ooow:sum &lt;A1:A3&gt;');
+    editor.commands.setCellFormula(sum);
+    expect(cellsOf(editor).slice(2).map((c) => c.node.textContent)).toEqual(['12', '24']);
+    expect(last.node.attrs.formula).toBe(sum);
+    editor.destroy();
+  });
+
   it('keeps the format a cell already has', () => {
     const editor = open(['1.850,00', '620,00'], 'de');
     editor.commands.setCellNumberFormat('int');

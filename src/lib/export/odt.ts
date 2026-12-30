@@ -6554,6 +6554,7 @@ type CellGridJson = {
   cols: number;
   text: (ref: CellRef) => string;
   format: (ref: CellRef) => unknown;
+  cellAt: (ref: CellRef) => { formula: boolean } | undefined;
 };
 
 function cellText(node: TiptapNode): string {
@@ -6563,7 +6564,7 @@ function cellText(node: TiptapNode): string {
 }
 
 function tableGridJson(rows: TiptapNode[]): CellGridJson {
-  const slots: ({ text: string; format: unknown } | undefined)[][] = [];
+  const slots: ({ text: string; format: unknown; formula: boolean } | undefined)[][] = [];
   const at = new Map<TiptapNode, CellRef>();
   rows.forEach((row, r) => {
     slots[r] ??= [];
@@ -6572,7 +6573,7 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
       if (cell.type !== 'tableCell' && cell.type !== 'tableHeader') continue;
       while (slots[r][c] !== undefined) c++;
       at.set(cell, { row: r, col: c });
-      const slot = { text: cellText(cell), format: cell.attrs?.cellFormat };
+      const slot = { text: cellText(cell), format: cell.attrs?.cellFormat, formula: !!cell.attrs?.formula };
       const colspan = (cell.attrs?.colspan as number) ?? 1;
       const rowspan = (cell.attrs?.rowspan as number) ?? 1;
       for (let dr = 0; dr < rowspan; dr++) {
@@ -6588,6 +6589,7 @@ function tableGridJson(rows: TiptapNode[]): CellGridJson {
     cols: Math.max(0, ...slots.map((s) => s.length)),
     text: (ref) => slots[ref.row]?.[ref.col]?.text ?? '',
     format: (ref) => slots[ref.row]?.[ref.col]?.format,
+    cellAt: (ref) => slots[ref.row]?.[ref.col],
   };
 }
 
@@ -6598,7 +6600,9 @@ function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, 
   const format = isCellFormat(cell.attrs?.cellFormat) ? cell.attrs.cellFormat : null;
   const self = grid.at.get(cell);
   if ((!formula && !format) || !self) return null;
-  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt: (ref: CellRef) => cellValue(grid.text(ref), grid.format(ref), loc, lang) };
+  // A formula in error does not end the range of a direction: the total reading it is one too.
+  const valueAt = (ref: CellRef) => cellValue(grid.text(ref), grid.format(ref), loc, lang) ?? (grid.cellAt(ref)?.formula ? 0 : null);
+  const ctx = { rows: grid.rows, cols: grid.cols, self, valueAt, cellAt: grid.cellAt };
   // A formatted text (a currency, a date) reads back as its value.
   const value = cellValue(grid.text(self), format, loc, lang);
   return { formula: formula ? toWriterFormula(formula, ctx) : '', value, format };

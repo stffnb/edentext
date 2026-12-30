@@ -152,6 +152,12 @@ describe('translating to and from LibreOffice', () => {
     expect(fromWriterFormula(' =sum (A1:A3)')).toBe('SUM(A1:A3)');
   });
 
+  it('keeps a formula in error one', () => {
+    for (const bad of ['SUM(', 'SUM(A1:A3', '(A1+A2', 'A1+A2)']) {
+      expect(evalFormula(fromWriterFormula(`ooow:${toWriterFormula(bad, ctx)}`), ctx), bad).toBeNull();
+    }
+  });
+
   it('names a cell the way a formula refers to it', () => {
     expect(colName(0)).toBe('A');
     expect(colName(26)).toBe('AA');
@@ -173,9 +179,26 @@ describe('evaluateTable', () => {
     expect([...evaluateTable(t, EN, ERR).values()]).toEqual(['4', '12']);
   });
 
-  it('does not loop on a formula that reads itself', () => {
-    const t = table([cell('', 'A2')], [cell('', 'A1')]);
-    expect([...evaluateTable(t, EN, ERR).values()]).toEqual(['0', '0']);
+  // One column: a formula starts with `=`; the results in the order of the rows.
+  it.each([
+    ['a reference', ['1', '=SUM(', '=A1+A2', '=A3*2', '=A1*2'], [ERR, ERR, ERR, '2']],
+    ['a direction', ['1', '=A1/0', '3', '=SUM(ABOVE)'], [ERR, ERR]],
+    ['a direction a text ends before the error', ['=SUM(', 'x', '3', '=SUM(ABOVE)'], [ERR, '3']],
+    ['a range', ['1', '=NOPE(A1)', '=COUNT(A1:A2)', '=MAX(A1,A2)'], [ERR, ERR, ERR]],
+    ['a formula above the one it reads', ['=A2+1', '=A3', '=MOD(5,0)'], [ERR, ERR, ERR]],
+    ['a result no number holds', ['=ROUND(1,400)', '=A1'], [ERR, ERR]],
+    ['a cycle and what reads it', ['=A2', '=A1', '=A1+1', '=SUM(1,2)'], [ERR, ERR, ERR, '3']],
+    ['a range holding its own cell', ['1', '=SUM(A1:A2)'], [ERR]],
+  ])('passes an error on: %s', (_, texts, want) => {
+    const t = table(...texts.map((s) => [s[0] === '=' ? cell('', s.slice(1)) : cell(s)]));
+    const results = evaluateTable(t, EN, ERR);
+    expect([...results.keys()].sort((a, b) => a - b).map((k) => results.get(k))).toEqual(want);
+  });
+
+  it('a direction from a merged cell starts beside it', () => {
+    const wide = (formula: string): N => ({ ...cell('', formula), attrs: { ...cell('').attrs, colspan: 2, formula } });
+    const t = table([wide('SUM(RIGHT)'), cell('4')], [cell('1'), cell('', 'B1'), cell('')]);
+    expect([...evaluateTable(t, EN, ERR).values()]).toEqual(['4', '4']);
   });
 
   it('counts a merged cell once', () => {

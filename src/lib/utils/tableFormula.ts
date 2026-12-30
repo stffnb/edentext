@@ -53,7 +53,8 @@ export type FormulaCtx = {
   rows: number;
   cols: number;
   self: CellRef;
-  // null = the cell holds no number, which stops a directional walk.
+  // null = the cell holds no number, which stops a directional walk. Throws for a formula
+  // in error, which the one reading it then is too.
   valueAt: (ref: CellRef) => number | null;
   // The cell a place belongs to: a merged one covers several and counts once.
   cellAt?: (ref: CellRef) => unknown;
@@ -92,7 +93,7 @@ const FUNCS: Record<string, (v: number[]) => number> = {
   ABS: (v) => Math.abs(v[0] ?? 0),
   INT: (v) => Math.trunc(v[0] ?? 0),
   SIGN: (v) => Math.sign(v[0] ?? 0),
-  MOD: (v) => (v[1] ? (v[0] ?? 0) % v[1] : 0),
+  MOD: (v) => (v[0] ?? 0) % (v[1] ?? 0),
   ROUND: (v) => {
     const f = 10 ** Math.trunc(v[1] ?? 0);
     return Math.round((v[0] ?? 0) * f) / f;
@@ -278,7 +279,9 @@ function walk(dir: Direction, ctx: FormulaCtx): CellRef[] {
   else if (dir === 'BELOW') for (let r = row + 1; r < ctx.rows; r++) out.push({ row: r, col });
   else if (dir === 'LEFT') for (let c = col - 1; c >= 0; c--) out.push({ row, col: c });
   else for (let c = col + 1; c < ctx.cols; c++) out.push({ row, col: c });
-  return out;
+  // A merged cell is not beside itself.
+  const own = ctx.cellAt?.(ctx.self);
+  return ctx.cellAt ? out.filter((ref) => ctx.cellAt!(ref) !== own) : out;
 }
 
 // A typed formula in the stored form: where the language writes a decimal comma, `0,19` is one
@@ -295,12 +298,13 @@ export function shownFormula(formula: string, loc: NumberLocale): string {
   return formula.replace(/(?<![\w.])(\d*)\.(\d+)|,/g, (m, whole, part) => (m === ',' ? ';' : `${whole || '0'},${part}`));
 }
 
-// null = the formula does not parse, which both word processors print as an error.
+// null = an error: the formula does not parse, has no finite result or reads a cell in error.
 export function evalFormula(formula: string, ctx: FormulaCtx): number | null {
   const toks = tokenize(formula.replace(/^=/, '').replace(/[<>]/g, ''));
   if (!toks || toks.length === 0) return null;
   try {
-    return new Parser(toks, ctx).parse();
+    const value = new Parser(toks, ctx).parse();
+    return Number.isFinite(value) ? value : null;
   } catch {
     return null;
   }
@@ -345,10 +349,14 @@ export function toWriterFormula(formula: string, ctx: FormulaCtx): string {
       out += `${WRITER_FUNC[t.value] ?? t.value.toLowerCase()} `;
       if (opAt(toks, i + 1, '(')) { i++; swallowed.push(true); }
     } else if (t.value === '(') { swallowed.push(false); out += '('; }
-    else if (t.value === ')') { if (!swallowed.pop()) out += ')'; }
+    else if (t.value === ')') {
+      // Brackets that do not match stay as typed: without them LibreOffice reads a result.
+      if (!swallowed.length) return formula;
+      if (!swallowed.pop()) out += ')';
+    }
     else out += t.value === ',' ? '|' : t.value;
   }
-  return out.trim();
+  return swallowed.length ? formula : out.trim();
 }
 
 // The reverse, for both foreign legs: LibreOffice's `ooow:sum <A1:A3>` and Word's

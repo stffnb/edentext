@@ -57,15 +57,11 @@ export function cellGrid(table: PMNode): CellGrid {
 }
 
 // Every formula cell's result text, keyed by the cell's offset in the table. A
-// reference to another formula resolves through it, so a chain settles in one pass;
-// a cycle yields the error text rather than looping.
+// reference to another formula resolves through it, so a chain settles in one pass; an
+// error passes on to every formula reading the cell, and a cycle is one.
 export function evaluateTable(table: PMNode, loc: NumberLocale, error: string, lang = 'en'): Map<number, string> {
-  const { grid, valueOf, results } = tableReader(table, loc, error, lang);
-  for (let row = 0; row < grid.map.height; row++) {
-    for (let col = 0; col < grid.map.width; col++) {
-      if (grid.nodeAt({ row, col })?.attrs.formula) valueOf({ row, col });
-    }
-  }
+  const { grid, resultOf, results } = tableReader(table, loc, error, lang);
+  for (const off of new Set(grid.map.map)) if (table.nodeAt(off)?.attrs.formula) resultOf(off);
   return results;
 }
 
@@ -79,13 +75,19 @@ function tableReader(table: PMNode, loc: NumberLocale, error: string, lang: stri
     const off = grid.offsetAt(ref);
     const node = off == null ? null : table.nodeAt(off);
     if (off == null || !node) return null;
+    if (!node.attrs.formula) return cellValue(liveText(node), node.attrs.cellFormat, loc, lang);
+    const value = resultOf(off);
+    if (value == null) throw new Error('cell');
+    return value;
+  };
+  // A formula cell's value, null for an error.
+  const resultOf = (off: number): number | null => {
     if (cache.has(off)) return cache.get(off) ?? null;
-    const formula = node.attrs.formula as string | null;
-    if (!formula) return cellValue(liveText(node), node.attrs.cellFormat, loc, lang);
     if (busy.has(off)) return null;
     busy.add(off);
-    const value = evalFormula(formula, {
-      rows: grid.map.height, cols: grid.map.width, self: ref, valueAt: valueOf, cellAt: grid.offsetAt,
+    const node = table.nodeAt(off)!, { top, left } = grid.map.findCell(off);
+    const value = evalFormula(node.attrs.formula, {
+      rows: grid.map.height, cols: grid.map.width, self: { row: top, col: left }, valueAt: valueOf, cellAt: grid.offsetAt,
     });
     busy.delete(off);
     cache.set(off, value);
@@ -93,7 +95,7 @@ function tableReader(table: PMNode, loc: NumberLocale, error: string, lang: stri
     results.set(off, value == null ? error : formatCellValue(value, format, loc, lang));
     return value;
   };
-  return { grid, valueOf, results };
+  return { grid, valueOf, resultOf, results };
 }
 
 // What keeps the unit and the decimals of the cells it reads; a count or a product does not.
