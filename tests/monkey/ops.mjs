@@ -677,7 +677,9 @@ export function monkeyOn(page) {
       const set = (a) => Object.entries(a ?? {}).filter(([, v]) => v != null);
       const worn = (m) => (last ?? []).some((l) => l.type === m.type && set(m.attrs).every(([k, v]) =>
         !['fontSize', 'fontFamily', 'fontFamilyAsian'].includes(k) && JSON.stringify(l.attrs?.[k]) === JSON.stringify(v)));
-      if (run?.every(worn)) n.attrs = { ...n.attrs, markRun: null };
+      // An attribute at null says what its absence does.
+      const said = (m) => (set(m.attrs).length ? { ...m, attrs: Object.fromEntries(set(m.attrs)) } : { type: m.type });
+      if (run) n.attrs = { ...n.attrs, markRun: run.every(worn) ? null : run.map(said) };
       (n.content ?? []).forEach(ownMarks);
       return n;
     };
