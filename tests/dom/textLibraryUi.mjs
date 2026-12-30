@@ -135,6 +135,7 @@ async function inPage(context, url, check, shots) {
     if (await page.evaluate(() => document.querySelectorAll('.tiptap').length > 1)) {
       await row('Opening').click();
       await is(inZone, 'text library: an entry goes into the open header');
+      await page.waitForFunction(() => document.activeElement?.closest('.hf-zone'));
       await page.keyboard.press('Escape'); // the header's bar lies over the first lines
       await is(() => page.evaluate(() => document.activeElement === document.querySelector('.tiptap')), 'text library: the body has the keys again');
     } else check(false, 'text library: the header did not open');
