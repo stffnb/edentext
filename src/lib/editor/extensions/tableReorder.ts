@@ -7,9 +7,11 @@ import { NodeSelection, TextSelection, type EditorState, type Transaction } from
 import { CellSelection, TableMap, cellAround } from '@tiptap/pm/tables';
 import { isInTable, selectedRect } from './tableSelection';
 import { onTableParts, selectColumns } from './tableParts';
+import { moveRefs } from './tableRefs';
 import { REBUILDING } from './trackChanges';
 import { selectionTableRtl } from './tableView';
 import { closeGroup } from '../undo';
+import type { RefMoves } from '../../utils/tableFormula';
 import { headerRowCount } from '../../utils/headerRows';
 
 // Rows and columns moved past their neighbour, and the table's parts selected whole.
@@ -92,6 +94,12 @@ function shifted(i: number, p: { lo: number; hi: number; nlo: number; nhi: numbe
   return i;
 }
 
+// The same for a formula's references.
+function bandMoves(map: TableMap, axis: Axis, plan: { lo: number; hi: number; nlo: number; nhi: number }): RefMoves {
+  const slots = (n: number, own: Axis) => Array.from({ length: n }, (_, i) => (own === axis ? shifted(i, plan) : i));
+  return { rows: slots(map.height, 'row'), cols: slots(map.width, 'column'), moved: (own, i) => own === axis && i >= plan.lo && i < plan.hi };
+}
+
 // The selection after the move: each end in the same cell, now at its new grid slot.
 export function remapSelection(tr: Transaction, before: EditorState, rect: Rect, slot: (r: number, c: number) => [number, number]) {
   const table = tr.doc.nodeAt(rect.tableStart - 1);
@@ -139,6 +147,7 @@ export function moveTableRow(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tr
   const tr = state.tr.delete(from, to);
   tr.insert(dir < 0 ? rowPos(plan.nlo) : rowPos(plan.nhi) - (to - from), rows);
   keepOuterLines(tr, rect.table, rect.tableStart - 1, 'row');
+  moveRefs(tr, rect.tableStart - 1, rect.table, bandMoves(rect.map, 'row', plan));
   remapSelection(tr, state, rect, (r, c) => [shifted(r, plan), c]);
   closeGroup(tr);
   dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());
@@ -170,6 +179,7 @@ export function moveTableColumn(state: EditorState, dir: -1 | 1, dispatch?: (tr:
     tr.replaceWith(rowStarts[r] + 1, rowStarts[r] + row.nodeSize - 1, Fragment.from(sorted.map((c) => c.cell)));
   }
   keepOuterLines(tr, table, tableStart - 1, 'column');
+  moveRefs(tr, tableStart - 1, table, bandMoves(map, 'column', plan));
   remapSelection(tr, state, rect, (r, c) => [r, shifted(c, plan)]);
   closeGroup(tr);
   dispatch(tr.setMeta(REBUILDING, true).scrollIntoView());

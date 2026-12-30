@@ -6,6 +6,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
+import { tableRefsPlugin } from './tableRefs';
 import { cutTables, realPos, wholeState, wholeTable } from './tableParts';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import {
@@ -270,6 +271,7 @@ export const TableFormula = Extension.create({
 
   addProseMirrorPlugins() {
     return [
+      tableRefsPlugin(), // ahead of the recount, which reads the formulas
       new Plugin({
         key,
         appendTransaction(trs, oldState, newState) {

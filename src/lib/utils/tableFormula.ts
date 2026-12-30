@@ -130,6 +130,59 @@ export function parseRef(s: string): CellRef | null {
 
 export const refName = (r: CellRef): string => `${colName(r.col)}${r.row + 1}`;
 
+/** Where each row and column of a table went, null for one that is gone. */
+export type RefMoves = {
+  rows: (number | null)[];
+  cols: (number | null)[];
+  /** The rows (columns) that were moved past the others; all of them in a sort. */
+  moved?: (axis: 'row' | 'column', index: number) => boolean;
+};
+
+const LOST = '#REF!';
+
+// The rows (columns) `from`..`to` read after the move: with what came in between, without
+// what is gone or was moved out.
+function movedSpan(from: number, to: number, places: (number | null)[], moved: (i: number) => boolean, own: number | null): [number, number] | null {
+  const kept: { at: number; stays: boolean }[] = [];
+  for (let i = from; i <= Math.min(to, places.length - 1); i++) {
+    const at = places[i];
+    if (at != null) kept.push({ at, stays: !moved(i) });
+  }
+  if (!kept.length) return null;
+  const span = (of: { at: number }[]): [number, number] => [Math.min(...of.map((k) => k.at)), Math.max(...of.map((k) => k.at))];
+  let [lo, hi] = span(kept);
+  if (hi - lo + 1 !== kept.length && kept.some((k) => !k.stays)) {
+    const stay = kept.filter((k) => k.stays);
+    if (!stay.length) return [from, to];
+    [lo, hi] = span(stay);
+  }
+  // The sum moved in among its own amounts reads those on the longer side.
+  if (own != null && own >= lo && own <= hi) {
+    const sides = [kept.filter((k) => k.at < own), kept.filter((k) => k.at > own)].sort((a, b) => b.length - a.length);
+    if (sides[0].length) [lo, hi] = span(sides[0]);
+  }
+  // A range beyond the table's end stays open.
+  return [lo, to >= places.length ? Math.max(to, hi) : hi];
+}
+
+/** `formula`, in the cell that was at `self`, reading the same cells after a move. */
+export function movedRefs(formula: string, { rows, cols, moved = () => false }: RefMoves, self: CellRef): string {
+  return formula.replace(/(?<![\w.#])([A-Z]+\d+)(?:(\s*:\s*)([A-Z]+\d+))?(?![\w(])/gi, (text, first: string, colon?: string, last?: string) => {
+    const a = parseRef(first), b = last ? parseRef(last) : a;
+    if (!a || !b) return text;
+    const [top, bottom] = [Math.min(a.row, b.row), Math.max(a.row, b.row)], [left, right] = [Math.min(a.col, b.col), Math.max(a.col, b.col)];
+    if (top >= rows.length || left >= cols.length) return text;
+    const inRows = self.row >= top && self.row <= bottom, inCols = self.col >= left && self.col <= right;
+    const own = (inside: boolean, across: boolean, at: number | null) => (last && across && !inside ? at : null);
+    const down = movedSpan(top, bottom, rows, (i) => moved('row', i), own(inRows, inCols, rows[self.row]));
+    const over = movedSpan(left, right, cols, (i) => moved('column', i), own(inCols, inRows, cols[self.col]));
+    if (!down || !over) return LOST;
+    if (down[0] === top && down[1] === bottom && over[0] === left && over[1] === right) return text;
+    const from = refName({ row: down[0], col: over[0] });
+    return last ? `${from}${colon}${refName({ row: down[1], col: over[1] })}` : from;
+  });
+}
+
 const DIRECTIONS = ['ABOVE', 'BELOW', 'LEFT', 'RIGHT'] as const;
 type Direction = (typeof DIRECTIONS)[number];
 

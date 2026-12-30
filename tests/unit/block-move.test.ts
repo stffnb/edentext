@@ -645,8 +645,8 @@ describe('sorting in random documents', () => {
     const plain = (json: any): any => (json.type === 'noteRef' ? { type: 'noteRef', id: json.attrs.id }
       : { ...json, attrs: { ...json.attrs, revMark: null, spaceBefore: null, spaceAfter: null, breakBefore: null }, content: json.content?.map(plain) });
     doc.descendants((n) => {
-      // A formula's result is the place's: it may read other cells there, or its own.
-      if (n.attrs.formula) { out.push(n.attrs.formula); return false; }
+      // A formula names the cells it reads by their new places, and may read others there.
+      if (n.attrs.formula) { out.push('formula'); return false; }
       if (n.isTextblock) out.push(JSON.stringify(n.type.name === 'note' ? { id: n.attrs.id, content: n.content } : plain(n.toJSON())));
       return !n.isTextblock;
     });

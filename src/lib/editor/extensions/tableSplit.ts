@@ -7,6 +7,7 @@ import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { columnWeightsFromRow } from './tableView';
+import { moveRefs } from './tableRefs';
 
 // "Split Cells…": divide the current cell (or a clean rectangular cell selection) into
 // `cols` × `rows` sub-cells; prosemirror-tables only ships splitCell (un-merge). Reads
@@ -208,6 +209,8 @@ export function splitCellInto(colsArg: number, rowsArg: number) {
     const tablePos = tableStart - 1;
     const tableEnd = tablePos + table.nodeSize;
     tr.replaceWith(tablePos, tableEnd, newTable);
+    const after = (n: number, edge: number, add: number) => Array.from({ length: n }, (_, i) => (i < edge ? i : i + add));
+    moveRefs(tr, tablePos, table, { rows: after(H, rBottom, addRows), cols: after(W, rRight, addCols) });
 
     // Caret into the first sub-cell.
     const newMap = TableMap.get(newTable);

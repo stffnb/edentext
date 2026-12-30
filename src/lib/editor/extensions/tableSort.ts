@@ -9,6 +9,7 @@ import { selectedRect, isInTable, onCellsAll } from './tableSelection';
 import { cellGrid } from './tableFormula';
 import { wholeState } from './tableParts';
 import { remapSelection } from './tableReorder';
+import { moveRefs } from './tableRefs';
 import { closeGroup } from '../undo';
 import { headerRowCount } from '../../utils/headerRows';
 import { liveText } from './trackChanges';
@@ -175,8 +176,10 @@ export const TableSort = Extension.create({
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             tr.replaceWith(from, from + rect.table.nodeSize, table);
             keepOuterLines(tr, rect.table, from, 'row');
+            const places = Array.from({ length: rows.length }, (_, r) => rows.indexOf(rect.table.child(r)));
+            moveRefs(tr, from, rect.table, { rows: places, cols: Array.from({ length: rect.map.width }, (_, c) => c), moved: () => true });
             // The caret or the selected cells go along with their row.
-            remapSelection(tr, state, rect, (r, c) => [rows.indexOf(rect.table.child(r)), c]);
+            remapSelection(tr, state, rect, (r, c) => [places[r], c]);
             closeGroup(tr); // an undo step of its own, whatever was typed just before
             dispatch(tr);
           }

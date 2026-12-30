@@ -123,15 +123,15 @@ describe('the outer line of a table', () => {
 });
 
 describe('a row or column inserted beside a formula', () => {
-  it('leaves the formula, which names the old row\'s cells, where it is', () => {
-    for (const command of ['addRowBefore', 'addRowAfter', 'addColumnBefore', 'addColumnAfter'] as const) {
+  it('copies no formula, and the old one reads the same cells', () => {
+    for (const [command, want] of [['addRowBefore', 'A3*A3'], ['addRowAfter', 'A2*A2'], ['addColumnBefore', 'A2*A2'], ['addColumnAfter', 'A2*A2']] as const) {
       const e = open('<table><tbody><tr><td><p>2</p></td><td><p>3</p></td></tr><tr><td><p>4</p></td><td><p>x</p></td></tr></tbody></table>');
       caret(e, 'x');
       e.commands.setCellFormula('A2*A2');
       e.commands[command]();
       const formulas: string[] = [];
       e.state.doc.descendants((n) => { if (n.attrs.formula) formulas.push(n.attrs.formula); });
-      expect([command, formulas]).toEqual([command, ['A2*A2']]);
+      expect([command, formulas]).toEqual([command, [want]]);
     }
   });
 });
