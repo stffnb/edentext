@@ -44,6 +44,13 @@ function pairAll(live: El, host: El): Iterable<readonly [El, El | undefined]> {
   return blocks.length === copies.length ? blocks.map((b, i) => [b, copies[i]] as const) : pairBlocks(live, host);
 }
 
+// Those in text boxes, where both have as many.
+function pairFramed(live: El, host: El): (readonly [El, El])[] {
+  const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => b.closest('.textbox-content, [data-textbox]'));
+  const blocks = of(live), copies = of(host);
+  return blocks.length === copies.length ? blocks.map((b, i) => [b, copies[i]] as const).filter(([b, c]) => b.textContent === c.textContent) : [];
+}
+
 /** What a paragraph's style says of the page's end, as the editor decorates it: kept with the
  *  next, its lines kept together, no widow control. */
 export function takeFlowFlags(host: El): void {
@@ -59,7 +66,7 @@ export function takeFlowFlags(host: El): void {
 export function takeNeighbourLooks(host: El): void {
   const live = livePage();
   if (!live?.querySelector([...JOINS.map((a) => `[${a}]`), ...SPACES.map((c) => `.${c}`)].join())) return;
-  for (const [block, copy] of pairAll(live, host)) {
+  for (const [block, copy] of [...pairAll(live, host), ...pairFramed(live, host)]) {
     if (!copy) continue;
     for (const a of JOINS) if (block.hasAttribute(a)) copy.setAttribute(a, '');
     for (const c of SPACES) if (block.classList.contains(c)) copy.classList.add(c);

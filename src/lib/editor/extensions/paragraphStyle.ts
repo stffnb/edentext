@@ -383,6 +383,13 @@ function lastTextblock(node: PMNode): PMNode | null {
   return at;
 }
 
+// The text boxes of a paragraph, each with its place in it.
+function framesIn(node: PMNode): [PMNode, number][] {
+  const out: [PMNode, number][] = [];
+  node.forEach((n, at) => { if (!n.isText && !n.isLeaf) out.push([n, at]); });
+  return out;
+}
+
 // Siblings in one parent (the doc, a columns section, a cell or a frame), and the paragraphs
 // of lists standing one after the other, whatever their level. Text beside a list is no
 // neighbour: an item carries no style name, so the importers settle that side.
@@ -396,7 +403,7 @@ function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleShee
   let any = Object.keys(sheet.paragraph).some((name) => styled(name) || drawsBox(resolveStyle(sheet, name).para));
   if (!any) doc.descendants((n) => {
     if (types.has(n.type.name) && (n.attrs.contextualSpacing === true || drawsBox(n.attrs))) any = true;
-    return !any && !n.isTextblock;
+    return !any && (!n.isTextblock || framesIn(n).length > 0);
   });
   if (!any) return DecorationSet.empty;
   const decos: Decoration[] = [];
@@ -446,6 +453,7 @@ function contextualDecorations(doc: PMNode, types: Set<string>, sheet: StyleShee
       const box = look(node, style);
       // Blocks of one ruled style in a row are one box, the space between inside it (styleSheet.ts).
       const joined = prev?.style === style && box.borderJoin !== false && look(prev.node, style).borderJoin !== false && RULES.some((k) => drawn(looks.get(style)![k]));
+      for (const [frame, at] of framesIn(node)) walk(frame, pos + 1 + at + 1);
       if (Number(box.spaceBefore) > 0 && drawsBox(box) && !joined) {
         decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'pm-box-space', style: `--after-above: ${below}pt` }));
       }

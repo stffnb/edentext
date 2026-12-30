@@ -1633,7 +1633,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
 }
 /* Shading and rules start below the space above, so a block that draws them takes it as a
    margin; the margin holds the space below the block above too, as the two add up. */
-.paper:not([data-spacing-model='max']) .tiptap .pm-box-space:not([data-pjoin-prev], .columns-node *, :is(td, th) > :first-child) {
+.paper:not([data-spacing-model='max']) .tiptap .pm-box-space:not([data-pjoin-prev], .columns-node *, :is(td, th) > :first-child):not(:where(.textbox-content > :first-child, .print-frame > [data-textbox] > :is(:first-child, .textbox-outline + *))) {
   padding-top: var(--pad-top, 0px);
   margin-top: calc(var(--space-before) + var(--after-above, 0pt));
 }

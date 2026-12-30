@@ -933,7 +933,7 @@ try {
     // compressed one is squeezed into one em.
     const rot = (t, more = {}) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { textRotation: 90, ...more } }] });
     for (const model of ['max', 'add']) {
-      await page.evaluate((m) => localStorage.setItem('edentext-spacing-model', m), model);
+      await page.evaluate((m) => { localStorage.setItem('edentext-spacing-model', m); localStorage.removeItem('edentext-rules-outside'); }, model);
       await storeDoc({ type: 'doc', content: [block(words('Mid '), rot('ABCdef'), words(' end')), block(words('Fit '), rot('ABCdef', { textRotationFit: true }), words(' end'))] });
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('.tiptap', { timeout: 15_000 });
@@ -960,7 +960,7 @@ try {
     const mark = (t, e) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { emphasis: e } }] });
     const emphMixed = { type: 'paragraph', content: [1, 2, 3].flatMap((i) => [...(i > 1 ? [{ type: 'hardBreak' }] : []), mark(`Zeile ${i} `, 'dot above'), mark('unten', 'dot below')]) };
     for (const model of ['max', 'add']) {
-      await page.evaluate((m) => localStorage.setItem('edentext-spacing-model', m), model);
+      await page.evaluate((m) => { localStorage.setItem('edentext-spacing-model', m); localStorage.removeItem('edentext-rules-outside'); }, model);
       await storeDoc({ type: 'doc', content: [emph(null), emph('dot above'), emph('dot below'), emph(null, '1.5'), emph('circle above', '1.5'), emph(null, '10pt'), emph('dot above', '10pt'), emphCell, emphMixed, block(words('end'))] });
       await page.reload({ waitUntil: 'load' });
       await page.waitForSelector('.tiptap', { timeout: 15_000 });

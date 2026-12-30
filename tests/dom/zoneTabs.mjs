@@ -96,11 +96,11 @@ export async function zoneTabs(browser, port, check, pageErrors) {
     }
     // In any other document a stop past the line end is drawn at it.
     await page.waitForTimeout(1500);
-    await page.evaluate(() => localStorage.setItem('edentext-spacing-model', 'add'));
+    await page.evaluate(() => { localStorage.setItem('edentext-spacing-model', 'add'); localStorage.removeItem('edentext-rules-outside'); });
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => /^P1/.test(document.querySelector('.tiptap-host .tiptap')?.textContent ?? ''), null, { timeout: 30_000 });
     await settle(page, true);
-    check(await page.evaluate(() => !document.querySelector('[data-spacing-model="max"]')), 'the document counts as no Word document');
+    check(await page.evaluate(() => !document.querySelector('[data-spacing-model="max"], [data-rules-outside]')), 'the document counts as no Word document');
     await compare('from another document');
   } finally { await context.close(); }
 }
