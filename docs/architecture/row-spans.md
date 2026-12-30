@@ -66,6 +66,16 @@ and opens it at the next page's top. The spanning cell's box still crosses the g
 break masks it (`TableBreakBand`): only between the spacer's two lines (`cut`, `end`), which
 the spacer draws, not from the page's text end, which drew a second line under the cut.
 
+## The vector PDF
+
+The print page ends each table where the page does and goes on in a second one (`putFoot`,
+`export/printNotes.ts`). A cell spanning that place is parted first (`partSpans`): its `rowspan`
+ends at the cut, and the row below takes a cell with the rest of it in the same grid column, the
+text from the editor's own spacer on, set to the top. Cut inside a row, that row's own cells are
+parted (`partRow`) and the cells beside them take both halves in, then part as above. Turned text
+moves whole to the part the page shows it in. Every part draws its lines at the cut, as the page
+does. `checkVectorSpans` in `tests/dom/rasterPdf.mjs` checks page, column, shading and lines.
+
 ## Not covered
 
 In a columns section a table is cut by the column plan, not by the page placement; a span

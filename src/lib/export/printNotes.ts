@@ -16,8 +16,9 @@ type El = HTMLElement;
 export type Sheet = { size: string; width: number; height: number; first: number; spare: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
-// A page's end in a row: the place in each of its cells, none in one whose text ends before.
-type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot> };
+// A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
+// there, none in one whose text ends before.
+type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot>; between?: boolean };
 type Item = { copy: El; height: number; page: number };
 
 const SPACER = 'data-page-break-spacer';
@@ -66,7 +67,7 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
 const INDEX_ROW = '.toc-entry[style*="margin-top"]';
 
 // The spacers the editor's pages end at, each with the page it ends and, in a row, those in its other cells.
-// An index has none: the row its next page opens with stands for it.
+// An index has none: the row its next page opens with stands for it. Beside a cell spanning rows it may be a row.
 function pageSpacers(live: El): { spacer: El; page: number; beside: El[] }[] {
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: { spacer: El; page: number; beside: El[] }[] = [];
   let page = 1;
@@ -74,7 +75,7 @@ function pageSpacers(live: El): { spacer: El; page: number; beside: El[] }[] {
     if (spacer.closest('.note-section, .textbox-node')) continue;
     const box = spacer.getBoundingClientRect(), next = grid.pageAt(((spacer.matches(INDEX_ROW) ? box.top : box.bottom) - base.top) / k + 1);
     if (next <= page) {
-      if (spacer.closest('td, th') && !spacer.dataset.cellLead) out.find((o) => o.page === next - 1)?.beside.push(spacer);
+      if (spacer.closest('tr') && !spacer.dataset.cellLead) out.find((o) => o.page === next - 1)?.beside.push(spacer);
       continue;
     }
     out.push({ spacer, page, beside: [] });
@@ -186,7 +187,11 @@ const outerCell = (el: El): El | null => {
   return cell;
 };
 
-// Whether a row can be parted here: none a page repeats or a cell spans into.
+// The cells of the rows above that span into a row.
+const spansInto = (row: HTMLTableRowElement): HTMLTableCellElement[] => Array.from(row.closest('table')!.rows).slice(0, row.rowIndex)
+  .flatMap((r) => Array.from(r.cells).filter((c) => r.rowIndex + c.rowSpan > row.rowIndex));
+
+// Whether a limit can part a row here: none a page repeats or a cell spans into.
 const parts = (row: HTMLTableRowElement) => !row.closest('thead') && !Array.from(row.closest('table')!.rows).slice(0, row.rowIndex + 1)
   .some((r) => Array.from(r.cells).some((c) => c.rowSpan > 1 && r.rowIndex + c.rowSpan > row.rowIndex));
 
@@ -208,7 +213,7 @@ function beforeFrame(spacer: El, block: El, copy: El): Spot['text'] | null {
 }
 
 // Where the editor ends its pages, in the print page's own elements; null where a page ends in
-// what cannot be parted here, a column or a row a cell spans into.
+// what cannot be parted here, a column for one.
 function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
   const pair = pairBlocks(live, host), tableOf = pairTables(live, host);
   // A cell's paragraphs, which the body's own leave out.
@@ -246,56 +251,106 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
     while (el?.matches('li, li > :is(ul, ol)') && !el.previousElementSibling && !el.closest('td, th, .columns-node')) el = el.parentElement;
     return el && !el.closest('thead') ? { before: el } : null;
   };
-  return pageSpacers(live).map(({ spacer, beside }) => {
+  const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live), range = document.createRange();
+  return pageSpacers(live).map(({ spacer, page, beside }) => {
     if (spacer.closest('.columns-node')) return null;
-    const row = outerCell(spacer)?.parentElement;
-    if (!row) return spotOf(spacer);
-    const copy = rowIn(tableOf(row.closest('table')!), row);
-    if (!copy || !parts(copy)) return null;
+    const all = [spacer, ...beside], between = all.find((s) => s.tagName === 'TR' && !outerCell(s));
+    if (!between && !outerCell(spacer)) return spotOf(spacer);
     const cells = new Map<El, Spot>();
-    for (const at of [spacer, ...beside]) {
+    let row = between ? spotOf(between)?.before : undefined;
+    for (const at of all) {
       const cell = outerCell(at);
+      if (!cell) continue;
       pairCell(cell);
-      const spot = cell?.parentElement === row ? spotOf(at) : null, into = spot && outerCell(spot.before);
-      if (into && !cells.has(into)) cells.set(into, spot);
+      const spot = spotOf(at), into = spot && outerCell(spot.before) as HTMLTableCellElement | null;
+      if (!into || cells.has(into)) continue;
+      cells.set(into, spot);
+      if (into.rowSpan === 1) row ??= into.parentElement!;
     }
-    return cells.size ? { row: copy, cells } : null;
+    if (!(row instanceof HTMLTableRowElement) || row.closest('thead')) return null;
+    // Turned text stands whole in one part of its cell, moved there by the end of the page before.
+    const rows = Array.from(spacer.closest('.tiptap > .tableWrapper')?.querySelectorAll<HTMLTableRowElement>(`:scope > table > * > tr:not([${SPACER}])`) ?? []);
+    for (const cell of [...spansInto(row), ...(between ? [] : Array.from(row.cells))]) {
+      const box = cell.querySelector<El>(':scope > .print-turned'), own = rows[(cell.parentElement as HTMLTableRowElement).rowIndex]?.cells[cell.cellIndex];
+      if (!box || !own) continue;
+      range.selectNodeContents(own);
+      const { top, bottom } = range.getBoundingClientRect();
+      if (grid.pageAt(((top + bottom) / 2 - base) / k) === page + 1) cells.set(cell, { before: box });
+    }
+    return between || cells.size ? { row, cells, between: !!between } : null;
   });
+}
+
+// Parts a cell at a place in it, or leaves its later part empty.
+function partCell(cell: HTMLTableCellElement, spot?: Spot): HTMLTableCellElement {
+  const rest = cell.cloneNode(false) as HTMLTableCellElement;
+  if (!spot) return rest;
+  const { before, text, hyphen } = spot, range = document.createRange(), chain: El[] = [];
+  for (let el = text ? before : before.parentElement!; el !== cell; el = el.parentElement!) chain.unshift(el);
+  if (text) range.setStart(text.node, text.at);
+  else {
+    range.setStartBefore(before);
+    if (before.matches(`${BLOCK}, .print-turned`)) before.style.marginTop = before.style.paddingTop = '0';
+    for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+  }
+  range.setEnd(cell, cell.childNodes.length);
+  const items = chain.map((el) => (el.matches('ol') ? Array.from(el.children).findIndex((li) => range.comparePoint(li, 0) >= 0 || li.contains(range.startContainer)) : -1));
+  rest.append(range.extractContents());
+  let at: El = rest;
+  chain.forEach((el, i) => {
+    at = at.firstElementChild as El;
+    at.removeAttribute('id');
+    if (items[i] > 0) at.setAttribute('start', String((el as HTMLOListElement).start + items[i]));
+    if (el.matches('li') && el.firstElementChild) at.classList.add('print-goes-on');
+    if (el === before) partText(el, at, hyphen);
+  });
+  return rest;
+}
+
+// The first column of each of a table's cells.
+function columnsOf(table: HTMLTableElement): Map<Element, number> {
+  const taken: boolean[][] = [], out = new Map<Element, number>();
+  Array.from(table.rows).forEach((row, r) => {
+    let at = 0;
+    for (const cell of Array.from(row.cells)) {
+      while (taken[r]?.[at]) at++;
+      out.set(cell, at);
+      for (let i = r; i < r + cell.rowSpan; i++) for (let j = at; j < at + cell.colSpan; j++) (taken[i] ??= [])[j] = true;
+    }
+  });
+  return out;
+}
+
+// Parts the cells spanning into a row a page opens with: each goes on in a cell of that row, its text from the
+// place it has there, so the table can end between the rows (putFoot).
+function partSpans({ row, cells }: RowSpot): Spot {
+  const spans = spansInto(row), columns = spans.length ? columnsOf(row.closest('table')!) : null;
+  for (const cell of spans) {
+    const spot = cells.get(cell), rest = partCell(cell, spot), above = row.rowIndex - (cell.parentElement as HTMLTableRowElement).rowIndex;
+    rest.rowSpan = cell.rowSpan - above;
+    cell.rowSpan = above;
+    // The text that goes on does so from the top, however the cell sets it.
+    if (spot && !(spot.before.matches('.print-turned'))) rest.style.verticalAlign = 'top';
+    const column = columns!.get(cell)!;
+    row.insertBefore(rest, Array.from(row.cells).find((c) => columns!.get(c)! > column) ?? null);
+    columns!.set(rest, column);
+  }
+  return { before: row };
 }
 
 // Parts a row where a page of the editor ends in it, its later part becoming a row of its own.
 function partRow({ row, cells }: RowSpot): Spot {
-  const later = row.cloneNode(false) as HTMLTableRowElement;
-  for (const cell of Array.from(row.cells)) {
-    const spot = cells.get(cell), rest = later.appendChild(cell.cloneNode(false) as El);
-    if (spot) {
-      const { before, text, hyphen } = spot, range = document.createRange(), chain: El[] = [];
-      for (let el = text ? before : before.parentElement!; el !== cell; el = el.parentElement!) chain.unshift(el);
-      if (text) range.setStart(text.node, text.at);
-      else {
-        range.setStartBefore(before);
-        if (before.matches(BLOCK)) before.style.marginTop = before.style.paddingTop = '0';
-        for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
-      }
-      range.setEnd(cell, cell.childNodes.length);
-      const items = chain.map((el) => (el.matches('ol') ? Array.from(el.children).findIndex((li) => range.comparePoint(li, 0) >= 0 || li.contains(range.startContainer)) : -1));
-      rest.append(range.extractContents());
-      let at: El = rest;
-      chain.forEach((el, i) => {
-        at = at.firstElementChild as El;
-        at.removeAttribute('id');
-        if (items[i] > 0) at.setAttribute('start', String((el as HTMLOListElement).start + items[i]));
-        if (el.matches('li') && el.firstElementChild) at.classList.add('print-goes-on');
-        if (el === before) partText(el, at, hyphen);
-      });
-    }
+  const later = row.cloneNode(false) as HTMLTableRowElement, own = Array.from(row.cells).filter((c) => c.rowSpan === 1);
+  for (const cell of [...spansInto(row), ...Array.from(row.cells)]) if (!own.includes(cell)) cell.rowSpan++;
+  for (const cell of own) {
+    const rest = later.appendChild(partCell(cell, cells.get(cell)));
     for (const el of [cell, rest]) el.style.height = '';
   }
   for (const el of [row, later]) el.style.height = '';
   later.style.breakBefore = '';
   partBox(row, later);
   row.after(later);
-  return { before: later };
+  return partSpans({ row: later, cells });
 }
 
 // A plain box of blocks, a table of contents for one: neither columns nor a frame.
@@ -497,8 +552,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     section.style.height = '0';
     section.style.overflow = 'hidden';
     // From the end, so the places found in the text still stand; the rows of later pages are the engine's.
-    const spots = found.map((s) => (s && 'row' in s ? null : s));
-    for (let i = Math.min(found.length, needed) - 1; i >= 0; i--) { const s = found[i]; if (s && 'row' in s) spots[i] = partRow(s); }
+    const spots = found.map((s) => (s && 'row' in s ? (s.between ? { before: s.row } : null) : s));
+    for (let i = Math.min(found.length, needed) - 1; i >= 0; i--) { const s = found[i]; if (s && 'row' in s) spots[i] = s.between ? partSpans(s) : partRow(s); }
     // In one length, a frame hanging below its page would push the next one's text aside.
     const opening = [...forced, ...spots.flatMap((s) => (s && !s.text && s.before.tagName !== 'TR' ? [s.before] : []))];
     for (const el of opening) withHoles(el).classList.add('print-opens');
@@ -708,8 +763,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
 }
 
 export const NOTES_CSS = `
-.paper .tiptap .print-cut:not(table), .paper .tiptap tr.print-cut > :is(td, th) { border-bottom: 0 !important; }
-.paper .tiptap .print-rest:not(table), .paper .tiptap tr.print-rest > :is(td, th) { border-top: 0 !important; }
+.paper .tiptap .print-cut:not(table) { border-bottom: 0 !important; }
+.paper .tiptap .print-rest:not(table) { border-top: 0 !important; }
 .paper .tiptap tr.print-cut > :is(td, th) { padding-bottom: 0 !important; }
 .paper .tiptap tr.print-rest > :is(td, th) { padding-top: 0 !important; }
 .paper .tiptap .print-goes-on > ::before { content: none !important; }
