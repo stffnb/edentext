@@ -92,27 +92,31 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   if (k < 0) return null;
   const block = blocks[k], start = startOf(view, block.el)!, end = doc.resolve(start).end();
   // A paragraph's start, behind the frames leading it; its line there where it began on an earlier page.
+  // A band counts from its paragraph's start, so there it hangs in the page's first line, placed on the page.
+  const page = pageOf(top + 1), later = !here && !!grid && pageOf(block.top + 1) !== page, band = later && a.wrap === 'topBottom';
   let at = start;
   for (let n = doc.nodeAt(at); n && at !== pos && at < end && isFrame(n.type.name) && n.attrs.wrap !== 'inline'; n = doc.nodeAt(at)) at += n.nodeSize;
   if (here) at = pos;
-  else if (grid && pageOf(block.top + 1) !== pageOf(top + 1)) {
+  else if (later) {
     let lo = at, hi = end;
     while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (coordsAt(view, mid).bottom > top + 1) hi = mid; else lo = mid + 1;
+      const mid = (lo + hi) >> 1, line = coordsAt(view, mid);
+      if (band ? pageOf(line.top + 1) >= page : line.bottom > top + 1) hi = mid; else lo = mid + 1;
     }
+    if (band && lo < end) lo++;
     at = pos >= start && pos < end && Math.abs(lo - pos) <= 1 ? pos : lo;
   }
   const turn = Math.max(0, now.height - rotor.offsetHeight * zoom) / 2;
-  const y = Math.max(0, (top + turn - block.top) / zoom + bandRise(block.el));
+  const from = band ? (grid!.contentTopOf(page) - origin) * zoom : block.top, rise = band ? 0 : bandRise(block.el);
+  const y = Math.max(0, (top + turn - from) / zoom + rise);
   // The column's left edge and the room a frame has in it; within them it follows the pointer.
   const cs = getComputedStyle(home), room = Math.max(0, shownRoomPx(home) - now.width / zoom);
   const edge = home.getBoundingClientRect().left + (parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)) * zoom;
   const moves = (across || !home.contains(el)) && !(!room && home.closest('.paper[data-phone-flow]'));
   const x = clamp((to.left - edge) / zoom, 0, room);
   const attrs = { ...a, ...(moves ? xAt(node, a, x, room, !!picked) : {}),
-    wrapOffsetY: Math.round((cm(y) + liftCm(el)) * 1000) / 1000, wrapFromPage: false, wrapFromBody: false, wrapFromCarrier: false };
-  return { at, attrs, left: moves ? edge + x * zoom : to.left, top: block.top + (y - bandRise(block.el)) * zoom - turn };
+    wrapOffsetY: Math.round((cm(y) + liftCm(el)) * 1000) / 1000, wrapFromPage: false, wrapFromBody: band, wrapFromCarrier: false };
+  return { at, attrs, left: moves ? edge + x * zoom : to.left, top: from + (y - rise) * zoom - turn };
 }
 
 // The side of the column the frame's middle lies on (its gaps swap with it) and its x there, flush

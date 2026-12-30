@@ -11,7 +11,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
   const quiet = (ms = 200) => page.waitForTimeout(ms);
   const json = () => ed('return JSON.stringify(ed.getJSON())');
-  const load = async (doc) => { await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run()`, doc); await quiet(500); };
+  const load = async (doc) => { await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run(); ed.view.dom.closest('.editor').scrollTop = 0;`, doc); await quiet(500); };
   const para = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
   const escape = async () => { await page.keyboard.press('Escape'); await quiet(100); };
   // As many undos as steps were taken, each its own key press.
@@ -74,11 +74,12 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // Another wrap keeps a frame where it shows, over the text and back beside it, as near as a wrapped
-  // one can stand; a side picked against its place takes that side's edge. One undo each.
+  // one can stand, on a later page than its paragraph starts on too (`lead` lines above it); a side
+  // picked against its place takes that side's edge. One undo each, which shows it where it was.
   for (const type of ['image', 'textBox']) {
-    const doc = (attrs) => ({ type: 'doc', content: [para('Lorem ipsum dolor sit amet '.repeat(16)), { type: 'paragraph', content: [
+    const doc = ({ lead = 0, ...attrs }) => ({ type: 'doc', content: [...Array(lead).fill(para('x')), para('Lorem ipsum dolor sit amet '.repeat(16)), { type: 'paragraph', content: [
       { type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width: 160, height: 120, ...attrs }, ...(type === 'image' ? {} : { content: [para('Box')] }) },
-      { type: 'text', text: 'Beside the frame '.repeat(20) }] }, ...Array(3).fill(para('Lorem ipsum dolor sit amet '.repeat(16)))] });
+      { type: 'text', text: 'Beside the frame '.repeat(lead ? 160 : 20) }] }, ...Array(3).fill(para('Lorem ipsum dolor sit amet '.repeat(16)))] });
     // In the editor, which a selection may scroll.
     const outline = () => ed(`const h = ed.view.dom.getBoundingClientRect(), r = ed.view.dom.querySelector('.${type === 'image' ? 'image' : 'textbox'}-rotor').getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top };`);
     const off = [], free = { wrap: 'through', inFront: true };
@@ -89,12 +90,13 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'left', 'behind'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: -2 }, 'topBottom', 'front'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'right!'],
+      [{ ...free, wrapOffset: 3, wrapOffsetY: 14, lead: 38 }, 'topBottom'],
       ...(type === 'image' ? [[{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left']] : []),
     ]) {
       await load(doc(attrs));
       const b = await outline();
       for (const pick of picks) {
-        const was = await json(), choice = pick.replace('!', '');
+        const was = await json(), choice = pick.replace('!', ''), stood = await outline();
         await ed(`let p; ed.state.doc.descendants((n, q) => { if (n.type.name === '${type}') p = q; }); ed.chain().focus().setNodeSelection(p).run();`);
         await quiet(150);
         const menu = page.locator('.image-toolbar, .tb-toolbar').locator('[data-cmd="wrapMenu"]');
@@ -104,7 +106,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         await quiet(300);
         const now = await outline(), then = await json(), dx = now.x - b.x;
         await undoAll(1);
-        const undone = (await json()) === was;
+        const back = await outline(), undone = (await json()) === was && Math.hypot(back.x - stood.x, back.y - stood.y) < 2;
         await page.keyboard.press(`${MOD}+Shift+z`);
         await quiet();
         if ((pick === choice ? Math.abs(dx) > 3 : dx < 100) || Math.abs(now.y - b.y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - b.y)} undo ${undone}`);
