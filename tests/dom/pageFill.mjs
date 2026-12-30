@@ -757,12 +757,47 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallRowAtPageEnd(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
+    await captionedPictures(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();
     if (server) process.kill(-server.pid);
   }
   if (failures.length) { console.log(`\n${failures.length} failed`); process.exit(1); }
+}
+
+// A caption stands under its picture in every section of a document whose pages differ in width.
+export async function captionedPictures(browser, port, check, pageErrors) {
+  const src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const shown = (attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'image', attrs: { src, width: 300, height: 100 } }] });
+  const content = [shown(), shown({ textAlign: 'center' }), shown(opens), shown({ textAlign: 'center' }), shown(opens), shown({ textAlign: 'right' })];
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  collectErrors(page, pageErrors, 'captioned pictures: ');
+  await page.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, {
+    'edentext-doc': JSON.stringify({ type: 'doc', content }), 'edentext-page-margins': '{"top":2,"bottom":2,"left":2,"right":2}',
+    'edentext-hf-sections': '[{"orientation":"landscape"},{"orientation":"portrait"}]',
+  });
+  try {
+    await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+    await settle(page, true, 60_000, 800);
+    await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      const at = [];
+      editor.state.doc.descendants((node, pos) => { if (node.type.name === 'image') at.push(pos); });
+      for (const pos of at.reverse()) editor.chain().setNodeSelection(pos).insertCaption({ category: 'figure', text: 'A' }).run();
+    });
+    await settle(page, true, 60_000, 800);
+    const off = await page.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .image-node img')].map((img) => {
+      const range = document.createRange();
+      range.selectNodeContents(img.closest('p').nextElementSibling);
+      const picture = img.getBoundingClientRect(), text = range.getBoundingClientRect();
+      return Math.round(Math.min(Math.abs(text.left - picture.left), Math.abs(text.left + text.right - picture.left - picture.right) / 2));
+    }));
+    check(off.length === 6 && off.every((px) => px <= 3), `each caption stands under its picture on portrait, landscape and portrait pages (${JSON.stringify(off)})`);
+  } finally {
+    await context.close();
+  }
 }
 
 // The paper stays unpainted until the editor is in it: Chromium pays for one first painted

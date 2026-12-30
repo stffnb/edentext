@@ -233,6 +233,15 @@ export function captionPlacement(leftCm: number, rightCm: number): CaptionPlacem
   };
 }
 
+// The text column in the host's layout px, from its padding edge: where pages differ in width
+// a narrower section's blocks stand in from it (`--sec-inset-*`, set per top-level block).
+function columnOf(host: HTMLElement, block: Element): { left: number; width: number } {
+  const cs = getComputedStyle(host), own = getComputedStyle(block);
+  const px = (style: CSSStyleDeclaration, name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+  const inset = px(own, '--sec-inset-left'), padding = px(cs, 'padding-left');
+  return { left: padding + inset, width: host.clientWidth - padding - px(cs, 'padding-right') - inset - px(own, '--sec-inset-right') };
+}
+
 // The frame's span in the text column, in cm from each edge — measured, since a frame's
 // place comes from its wrap, its offset and the column it is in, not from one attr.
 function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left: number; right: number } | null {
@@ -250,13 +259,13 @@ function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left:
   const dom = view.nodeDOM(framePos);
   const frame = dom instanceof HTMLElement ? dom.querySelector('.image-rotor, .textbox-rotor') ?? dom : null;
   if (!frame) return null;
-  const cs = getComputedStyle(host);
-  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const blockDom = view.nodeDOM(blockPos);
+  const column = columnOf(host, blockDom instanceof Element ? blockDom : host);
   const hostRect = host.getBoundingClientRect();
   // The zoom transform scales the rects but not the layout, so take it back out.
   const scale = hostRect.width / host.offsetWidth;
-  const columnLeft = hostRect.left + padLeft * scale;
-  const columnWidth = host.clientWidth - padLeft - (parseFloat(cs.paddingRight) || 0);
+  const columnLeft = hostRect.left + column.left * scale;
+  const columnWidth = column.width;
   const rect = frame.getBoundingClientRect();
   const left = (rect.left - columnLeft) / scale;
   const right = columnWidth - (rect.right - columnLeft) / scale;
@@ -493,12 +502,8 @@ export type FrameDebugEntry = {
 export function getFrameDebug(view: EditorView): FrameDebugEntry[] {
   const host = view.dom as HTMLElement;
   if (typeof getComputedStyle !== 'function' || !host.offsetWidth) return [];
-  const cs = getComputedStyle(host);
-  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const hostLeft = host.getBoundingClientRect().left;
   const scale = host.getBoundingClientRect().width / host.offsetWidth;
-  const originX = host.getBoundingClientRect().left + padLeft * scale;
-  const span = (r: DOMRect): [number, number] =>
-    [Math.round((r.left - originX) / scale), Math.round((r.right - originX) / scale)];
   const textSpan = (el: HTMLElement): DOMRect => {
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -511,6 +516,11 @@ export function getFrameDebug(view: EditorView): FrameDebugEntry[] {
     const dom = view.nodeDOM(pos);
     const rotor = dom instanceof HTMLElement ? dom.querySelector('.image-rotor, .textbox-rotor') : null;
     const { src: _src, ...attrs } = node.attrs as Record<string, unknown>;
+    const top = view.nodeDOM(view.state.doc.resolve(pos).before(1));
+    const column = columnOf(host, top instanceof Element ? top : host);
+    const originX = hostLeft + column.left * scale;
+    const span = (r: DOMRect): [number, number] =>
+      [Math.round((r.left - originX) / scale), Math.round((r.right - originX) / scale)];
     // The block after the picture's own, which is where a caption below it lands.
     const after = view.state.doc.resolve(pos).after(1);
     const next = after <= view.state.doc.content.size ? view.state.doc.nodeAt(after) : null;
@@ -518,7 +528,7 @@ export function getFrameDebug(view: EditorView): FrameDebugEntry[] {
     out.push({
       pos,
       attrs,
-      columnWidth: Math.round(host.clientWidth - padLeft - (parseFloat(cs.paddingRight) || 0)),
+      columnWidth: Math.round(column.width),
       frame: rotor ? span(rotor.getBoundingClientRect()) : null,
       caption: next && nextDOM instanceof HTMLElement && next.attrs.styleName === CAPTION_STYLE
         ? {
