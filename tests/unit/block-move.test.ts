@@ -645,15 +645,22 @@ describe('sorting in random documents', () => {
     const plain = (json: any): any => (json.type === 'noteRef' ? { type: 'noteRef', id: json.attrs.id }
       : { ...json, attrs: { ...json.attrs, revMark: null, spaceBefore: null, spaceAfter: null, breakBefore: null }, content: json.content?.map(plain) });
     doc.descendants((n) => {
+      // A formula's result is the place's: it may read other cells there, or its own.
+      if (n.attrs.formula) { out.push(n.attrs.formula); return false; }
       if (n.isTextblock) out.push(JSON.stringify(n.type.name === 'note' ? { id: n.attrs.id, content: n.content } : plain(n.toJSON())));
       return !n.isTextblock;
     });
     return out.sort();
   };
+  const results = (doc: PMNode) => {
+    const out: string[] = [];
+    doc.descendants((n) => { if (n.attrs.formula) out.push(n.textContent); });
+    return out.sort().join('|');
+  };
   // The space or break each text states; a sort may only trade it at the two ends.
   const spacing = (doc: PMNode, side: string) => {
     const out: string[] = [];
-    doc.descendants((n) => { if (n.isTextblock) out.push(`${n.textContent}|${n.attrs[side] ?? ''}`); return !n.isTextblock; });
+    doc.descendants((n) => { if (n.isTextblock) out.push(`${n.textContent}|${n.attrs[side] ?? ''}`); return !n.isTextblock && !n.attrs.formula; });
     return out.sort();
   };
   const values = (list: string[]) => list.map((x) => x.slice(x.lastIndexOf('|'))).sort();
@@ -687,7 +694,9 @@ describe('sorting in random documents', () => {
           expect(is.filter((x, i) => x !== was[i]).length, `${side}: ${where}`).toBeLessThanOrEqual(2);
         }
         editor.commands.sortParagraphs(options);
-        expect(editor.state.doc.eq(after), `sorted twice: ${where}`).toBe(true);
+        // A row moved into what its own formula reads sorts by another result the next time.
+        if (results(after) === results(before)) expect(editor.state.doc.eq(after), `sorted twice: ${where}`).toBe(true);
+        else if (!editor.state.doc.eq(after)) editor.commands.undo();
         editor.commands.undo();
         expect(editor.getJSON(), `undone: ${where}`).toEqual(before.toJSON());
       }
