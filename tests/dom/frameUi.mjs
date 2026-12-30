@@ -341,7 +341,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // The floating table bar sits where it covers no line with content: above the table where
-  // that is free, else under it where that is free and in view, else above.
+  // that is free, else under it where that is free and in view, else above, shown there while
+  // the pointer is on the table.
   {
     const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
     const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('x'), cell('y')] }] };
@@ -361,6 +362,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await load({ type: 'doc', content });
       await page.evaluate(() => document.querySelector('.tiptap table').scrollIntoView({ block: 'center' }));
       await ed(`let p = 0; ed.state.doc.descendants((n, pos) => { if (!p && n.type.name === 'tableCell') p = pos + 2; }); ed.chain().focus().setTextSelection(p).run();`);
+      await page.locator('.tiptap table td').first().hover();
       await page.waitForSelector('.table-toolbar', { timeout: 3000 }).catch(() => {});
       await quiet(300);
       const got = await page.evaluate(() => {
@@ -386,6 +388,51 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     }
     await page.keyboard.press('Escape');
     check(!bad.length, `the table bar sits on the side where it covers no text (${bad.join('; ') || `${cases.length} cases`})`);
+  }
+
+  // With text on both sides the table's and the text box's bar lie over the line above only while
+  // the pointer is on the object or the bar, or a press in it was the last thing done; where
+  // they cover nothing they stay as one types.
+  {
+    const cell = (t) => ({ type: 'tableCell', content: [para(t)] });
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('x'), cell('y')] }] };
+    const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 240, height: 60 }, content: [para('x')] }] };
+    const got = {};
+    for (const [name, object, bar, menu] of [['table', table, '.table-toolbar', '[aria-haspopup]'], ['box', box, '.tb-toolbar', '[aria-haspopup]']]) {
+      const shown = async () => { await quiet(500); return +!!(await page.locator(bar).count()); };
+      const inside = page.locator('.tiptap-host .tiptap :is(td, .textbox-node) p').first();
+      const above = page.locator('.tiptap-host .tiptap p', { hasText: 'Above' }).first();
+      const steps = [];
+      await load({ type: 'doc', content: [para('First'), para('Above the object'), object, para('Below')] });
+      await inside.click();
+      steps.push(await shown());
+      await page.keyboard.type('t');
+      steps.push(await shown());
+      const at = await above.boundingBox(), from = await inside.boundingBox();
+      await page.mouse.move(from.x + 5, from.y + 5);
+      steps.push(await shown());
+      // Onto the bar and into a menu of it, which stays with the pointer elsewhere.
+      const b = await page.locator(bar).boundingBox();
+      await page.mouse.move(b.x + 40, b.y + b.height / 2, { steps: 10 });
+      steps.push(await shown());
+      const trigger = await page.locator(bar).locator(menu).last().elementHandle();
+      await trigger.click();
+      await page.mouse.move(at.x + 300, at.y - 80, { steps: 3 });
+      steps.push(await shown());
+      // Closed by its own button: Escape in a text box would go on to select the box.
+      await trigger.click();
+      await page.mouse.move(at.x + 310, at.y - 80);
+      steps.push(await shown());
+      await page.mouse.click(at.x + 30, at.y + at.height / 2);
+      steps.push(await ed('return ed.state.selection.$head.parent.textContent'));
+      await load({ type: 'doc', content: [para('Intro'), ...Array(4).fill({ type: 'paragraph' }), object, para('Below')] });
+      await inside.click();
+      await page.keyboard.type('t');
+      steps.push(await shown());
+      got[name] = steps.join();
+    }
+    const want = '1,0,1,1,1,0,Above the object,1';
+    check(got.table === want && got.box === want, `a table's and a text box's bar give the line above free (${JSON.stringify(got)})`);
   }
 
   // A document that begins with a table opens without the bar, which would lie over the
@@ -579,6 +626,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       for (const [name, node, inside, bar, tab] of objects) {
         await ed(`let p = -1; ed.state.doc.descendants((n, pos) => { if (p < 0 && n.type.name === a[0]) p = pos; });
           if (a[1]) ed.chain().focus().setTextSelection(p + a[1]).run(); else ed.chain().focus().setNodeSelection(p).run();`, [node, inside]);
+        if (inside) await page.locator(node === 'textBox' ? '.tiptap-host .tiptap .textbox-node p' : '.tiptap-host .tiptap td').first().hover();
         await quiet(400);
         out.push(`${name}: ${await page.locator(bar).count() ? 'bar' : 'no bar'}, ${await page.locator(`.ribbon-tab[data-tab="${tab}"]`).count() ? 'tab' : 'no tab'}`);
       }

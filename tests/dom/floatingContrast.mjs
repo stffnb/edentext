@@ -166,6 +166,7 @@ export async function floatingContrast(browser, port, check, pageErrors) {
       }
 
       await ed(`ed.chain().focus('end').insertTable({ rows: 2, cols: 2 }).run()`);
+      await page.locator('.tiptap-host .tiptap td').last().hover();
       await page.waitForSelector('.table-toolbar', { timeout: 3000 }).catch(() => {});
       await measure(`${theme} table toolbar`, '.table-toolbar');
       await reset();
