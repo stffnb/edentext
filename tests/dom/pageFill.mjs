@@ -759,6 +759,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);
     await spacedBlocksAtPageEnd(browser, port, check, pageErrors);
+    await recordedViews(browser, port, check, pageErrors);
     check(pageErrors.length === 0, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();
@@ -801,6 +802,58 @@ export async function spacedBlocksAtPageEnd(browser, port, check, pageErrors) {
     check(!past.length, `no line of a paragraph with space above stands past its page's text area (${past.join(', ') || 'none'})`);
   } finally {
     await close();
+  }
+}
+
+// A view without markup shows the page as the settled document has it, also after more typing:
+// a struck paragraph, row, list item or note leaves no gap; the original view, inserted ones.
+export async function recordedViews(browser, port, check, pageErrors) {
+  const long = 'and a few more words '.repeat(20);
+  const line = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const table = { type: 'table', content: Array.from({ length: 6 }, (_, i) => ({ type: 'tableRow', content: [0, 1].map((j) => ({ type: 'tableCell', content: [line(`row ${i}.${j}`)] })) })) };
+  const list = { type: 'bulletList', content: Array.from({ length: 4 }, (_, i) => ({ type: 'listItem', content: [line(`item ${i}`)] })) };
+  const noted = { type: 'paragraph', content: [{ type: 'text', text: 'noted' }, { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote', text: '1' } }] };
+  const notes = { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote', text: '1' }, content: [{ type: 'text', text: 'the note' }] }] };
+  const content = [...Array.from({ length: 5 }, (_, i) => line(`Block ${i} ${long}`)), table, list, noted, ...Array.from({ length: 14 }, (_, i) => line(`Later ${i} ${long}`)), notes];
+  const lines = () => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), out = [];
+    for (const el of document.querySelectorAll('.tiptap-host .tiptap :is(p, .note)')) {
+      const { top, bottom, height } = el.getBoundingClientRect(), i = sheets.findLastIndex((s) => s.top <= top);
+      if (height) out.push(`${el.innerText.slice(0, 9)} p${i + 1} ${Math.round(top - sheets[i]?.top)}-${Math.round(bottom - sheets[i]?.top)}`);
+    }
+    return out;
+  };
+  for (const [mode, settling] of [['none', 'acceptRevisions'], ['original', 'rejectRevisions']]) {
+    const { page, close } = await opened(browser, port, pageErrors, `recorded, ${mode}`, content, { 'edentext-markup-mode': mode, 'edentext-user-name': 'Tester' });
+    // One edit at a time: the recorder answers each after the event.
+    const edit = async (from, to, then) => {
+      await page.evaluate(([from, to, then]) => {
+        const { editor } = document.querySelector('.tiptap-host .tiptap'), at = {};
+        editor.state.doc.descendants((n, pos) => { for (const w of [from, to]) if (n.isText && n.text.startsWith(w)) at[w] ??= pos; });
+        const chain = editor.chain().focus().setTextSelection({ from: at[from], to: at[to] });
+        then.reduce((c, [name, ...args]) => c[name](...args), chain).run();
+      }, [from, to, then]);
+      await page.waitForTimeout(100);
+    };
+    try {
+      await page.click('[data-tab="review"]');
+      await page.locator('.ribbon-body [data-cmd="trackChanges"]').first().click();
+      await edit('Block 1', 'Block 3', [['deleteSelection']]);
+      await edit('row 2.0', 'row 2.0', [['deleteRow']]);
+      await edit('item 1', 'item 2', [['deleteSelection']]);
+      await edit('noted', 'Later 0', [['deleteSelection']]);
+      await edit('Later 2', 'Later 2', [['insertContent', 'New words'], ['splitBlock']]);
+      await edit('row 4.0', 'row 4.0', [['addRowAfter']]);
+      for (let i = 0; i < 3; i++) await edit('Block 0', 'Block 0', [['insertContent', 'x']]);
+      await settle(page, true, 60_000, 500);
+      const shown = await page.evaluate(lines);
+      await page.evaluate((name) => document.querySelector('.tiptap-host .tiptap').editor.commands[name](true), settling);
+      await settle(page, true, 60_000, 500);
+      const settled = await page.evaluate(lines), i = settled.findIndex((l, n) => l !== shown[n]);
+      check(settled.length > 30 && i < 0 && shown.length === settled.length, `the ${mode} view places every block as the settled document does (${i < 0 ? `${shown.length} for ${settled.length} blocks` : `${shown[i]} for ${settled[i]}`})`);
+    } finally {
+      await close();
+    }
   }
 }
 

@@ -2656,6 +2656,10 @@ export const PageBreaks = Extension.create({
           let seenCollected = false;
           let domTop: number | undefined;
           const boxHeight = (el: HTMLElement) => subPixel(el.offsetHeight, el.getBoundingClientRect().height / scaleFactor);
+          // What a review view takes off the page (editor.css) has no box: measured, it would
+          // stand at the document's top and push the block after it further down every pass.
+          const hides = !!dom.closest('.paper[data-hide-deletions], .paper[data-hide-insertions]');
+          const undrawn = (el: HTMLElement) => hides && !el.getClientRects().length;
 
           // The leading below a lifted block's last line (2 × lift) may hang past the page
           // end, an in-line atom on that line may not: it is drawn `lift` above its flow place.
@@ -2700,7 +2704,7 @@ export const PageBreaks = Extension.create({
           // naturalTopOf already carries everything above it.
           function refsWithin(el: HTMLElement, skip?: Set<HTMLElement>): NoteAnchor[] {
             const refs = Array.from(el.querySelectorAll<HTMLElement>('.note-ref[data-note-kind="footnote"]'))
-              .filter((ref) => !skip?.size || ![...skip].some((cell) => cell.contains(ref)));
+              .filter((ref) => !undrawn(ref) && (!skip?.size || ![...skip].some((cell) => cell.contains(ref))));
             if (!refs.length) return [];
             const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'));
             const base = topWithin(el) - boxSpace(el, true) + (leadBelow.get(el) ?? 0);
@@ -2744,7 +2748,7 @@ export const PageBreaks = Extension.create({
               : wrapperEl.querySelector('table')) as HTMLElement | null;
             const tbody = tableEl?.querySelector('tbody') as HTMLElement | null;
             const rowEls = tbody
-              ? (Array.from(tbody.children) as HTMLElement[])
+              ? (Array.from(tbody.children) as HTMLElement[]).filter((r) => !undrawn(r))
               : [];
             const realRows = rowEls.filter(r => r.tagName === 'TR' && !r.dataset?.pageBreakSpacer);
             const spacerHeight = rowEls
@@ -3035,6 +3039,7 @@ export const PageBreaks = Extension.create({
               if (container === dom && (sectionOpenerEl(child) || child.querySelector(':scope > table[data-section-break="true"]'))) {
                 contentHeight = textHeight(++section);
               }
+              if (undrawn(child)) continue;
               // TipTap renders tables inside a <div class="tableWrapper"> node
               // view (see extensions.ts Table config), so the top-level child is
               // the wrapper DIV, not the TABLE. Break the table into per-row leaves.

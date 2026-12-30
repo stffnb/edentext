@@ -810,13 +810,19 @@ function removeParagraphMark(tr: Transaction, pos: number, undoing = false): voi
 // The blocks nothing of which is left once a kind of change is out: all their text belongs
 // to it, and so does a paragraph mark on either end. The page drops them in a view that
 // hides the kind; a block with text left beside such a mark stays a block of its own.
+// A note goes with its anchor.
 function goneBlocks(doc: PMNode): { pos: number; size: number; kind: RevisionKind }[] {
   const out: { pos: number; size: number; kind: RevisionKind }[] = [];
+  const goneNotes = new Set<string>();
   let before: RevMark | null = null;
   doc.descendants((node, pos) => {
     const line = tableLine(node);
     if (line) for (const kind of KINDS) {
       if ((node.attrs.revMark as RevMark | null)?.[kind]) out.push({ pos, size: node.nodeSize, kind });
+    }
+    if (node.type.name === 'noteRef') for (const m of node.marks) goneNotes.add(`${m.type.name} ${node.attrs.id}`);
+    if (node.type.name === 'note') for (const kind of KINDS) {
+      if (goneNotes.has(`${kind} ${node.attrs.id}`)) out.push({ pos, size: node.nodeSize, kind });
     }
     if (!hasParagraphMark(node)) return true;
     const rev = node.attrs.revMark as RevMark | null;

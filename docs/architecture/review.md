@@ -99,7 +99,7 @@ Word counts (`shownStats`), index rows, the navigator and references (`blockText
 
 A change the view hides, such as a deletion under simple markup, keeps its card beside where it stands, as its bar does; a comment on hidden text has none.
 
-"No markup" and "Original" hide a kind of change with CSS. A block with nothing left, all its text and a paragraph mark on either end being of that kind, goes too (`goneBlocks`, the classes `pm-gone-*`), with a list item holding only it.
+"No markup" and "Original" hide a kind of change with CSS. A block with nothing left, all its text and a paragraph mark on either end being of that kind, goes too (`goneBlocks`, the classes `pm-gone-*`), with a list item holding only it. A note goes with its anchor, though the numbers still count it. Pagination leaves out what has no box in such a view (`undrawn`), so the page is laid out as the settled document's.
 
 A merge whose two sides keep text stays two lines on the page: `display: inline` on both blocks loses alignment, indents and spacing, which belong to the block, and cannot join list items. Accepting and rejecting are right regardless, and the print path really merges: it prints `settledDoc`. The raster PDF copies the page and shows what the page shows.
 
