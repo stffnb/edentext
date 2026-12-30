@@ -199,6 +199,9 @@ export const CrossReference = Node.create({
         apply: (tr, n) => (tr.docChanged && !tr.getMeta(LAYOUT_ANSWER) ? n + 1 : n),
       },
       view: () => {
+        // The references of a document the editor starts with came before its view, and no
+        // round could be scheduled for them.
+        batches.get(editor)?.schedule();
         let timer: ReturnType<typeof setTimeout> | null = null;
         return {
           update(view, prev) {

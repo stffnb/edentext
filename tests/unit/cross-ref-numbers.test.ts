@@ -3,7 +3,7 @@
 // The numbers a cross-reference can point at are drawn by CSS counters on the page, so
 // nothing can read them back off the DOM — headingNumbers and listNumberAt recount them.
 import { describe, it, expect } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { Editor, getSchema } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
@@ -143,4 +143,17 @@ describe('list numbers', () => {
     ]));
     expect(numberAt(doc, 'b')?.parts).toEqual(['b']);
   });
+});
+
+it('refreshes the references of the document the editor starts with', async () => {
+  const text = (t: string, name?: string) => ({ type: 'text', text: t, ...(name ? { marks: [{ type: 'bookmark', attrs: { name } }] } : {}) });
+  const editor = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions, content: { type: 'doc', content: [
+    { type: 'orderedList', content: ['one', 'two'].map((t) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [text(t, t)] }] })) },
+    { type: 'paragraph', content: [{ type: 'crossRef', attrs: { name: 'two', format: 'number', text: '9' } }] },
+  ] } });
+  await new Promise((r) => setTimeout(r, 100));
+  let shown: unknown;
+  editor.state.doc.descendants((n) => { if (n.type.name === 'crossRef') shown = n.attrs.text; });
+  expect(shown).toBe('2');
+  editor.destroy();
 });
