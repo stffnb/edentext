@@ -6,6 +6,7 @@ import { isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { resetOuterLines } from './tableEdges';
 import { partsAt } from './tableParts';
+import { editedCells } from './tableSelection';
 import { CellSelection, TableMap, removeColumn, removeRow } from '@tiptap/pm/tables';
 import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, liftTarget, type Step, type StepMap } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
@@ -1121,7 +1122,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           // Taking back one's own pending text goes as it is (appendTransaction marks what
           // replaces it): a replay a microtask later would break an IME's running composition.
           if (ownOnly(tr, author)) return true;
-          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? clearCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
+          const marked = markJoin(tr, state, author) ?? pasteCells(tr, state, author) ?? editCells(tr, state, author) ?? replayFittedDrop(tr, state, author) ?? replaceCutTable(tr, state, author) ?? replayTracked(tr, state, author)
             ?? replaceSelection(tr, state, author) ?? markPureDelete(tr, state, author) ?? (tr.getMeta('uiEvent') === 'paste' ? strikeSelection(tr, state, author) : null);
           // What passes and removes content only moves or rebuilds it (a sort, merged
           // cells): its output is no insertion either. A paste may reopen the block it goes into.
@@ -1874,14 +1875,11 @@ function pasteCells(tr: Transaction, state: EditorState, author: string): Transa
         marked.removeMark(at + 1, end, deletion).removeMark(at + 1, end, insertion).addMark(at + 1, end, insertion.create(attrs));
         // The cell still stands in an inserted or struck column.
         if (gone?.attrs.revMark) marked.setNodeAttribute(at, 'revMark', gone.attrs.revMark);
-        let inline = false;
-        gone?.descendants((n) => { inline ||= n.isInline; return !inline; });
-        if (!gone || !inline) continue;
+        if (!gone) continue;
         // The struck text runs on into the pasted paragraph, as typing over it would.
-        const open = gone.lastChild?.isTextblock && marked.doc.nodeAt(at)!.firstChild?.isTextblock ? 1 : 0;
-        const from = marked.steps.length;
-        marked.replace(at + 1, at + 1 + open, new Slice(gone.content, 0, open));
-        markDeleted(marked, at + 1, marked.mapping.slice(from).map(at + 1 + open, 1), attrs);
+        const pasted = marked.doc.nodeAt(at)!.content;
+        marked.replaceWith(at + 1, at + 1 + pasted.size, gone.content);
+        editCell(marked, at, pasted, attrs, attrs);
       }
     }
     // A position in what the step put in maps to its copy in the marked document (mirror).
@@ -1932,21 +1930,52 @@ function recordPastedCells(marked: Transaction, state: EditorState, attrs: Revis
   }
 }
 
-// Delete over a cell selection empties each cell: its text and objects are struck through
-// instead, and a cell with nothing in it stays as it is.
-function clearCells(tr: Transaction, state: EditorState, author: string): Transaction | null {
+// Delete or text over a cell selection empties each cell: what it holds is struck through, and
+// the text goes on behind it in the cell's last block, so accepting leaves no empty line above
+// it. A cell ending in a list gets a paragraph below, the list's last mark going with either.
+function editCells(tr: Transaction, state: EditorState, author: string): Transaction | null {
   const sel = state.selection;
   if (!(sel instanceof CellSelection)) return null;
-  // At most an empty paragraph goes in: a picture or a table put over the cells is no clearing.
-  if (!tr.steps.every((s) => s instanceof ReplaceStep && s.to > s.from && s.slice.content.content.every((n) => n.isTextblock && !n.content.size))) return null;
-  // Deleting rows, columns or the table takes the cells themselves away: another change.
-  if (tr.steps.some((s, i) => tr.docs[i].resolve((s as ReplaceStep).from).depth <= sel.$anchorCell.depth)) return null;
-  const marked = state.tr, attrs = revisionAttrs(author);
-  sel.forEachCell((cell, pos) => {
-    const from = marked.mapping.map(pos + 1), to = marked.mapping.map(pos + cell.nodeSize - 1);
-    if (to > from) markDeleted(marked, from, to, attrs);
-  });
+  // A deleted row, a picture or a table put over the cells is another change.
+  const edited = editedCells(tr, sel);
+  if (!edited) return null;
+  const marked = state.tr, gone = revisionAttrs(author), fresh = revisionAttrs(author);
+  let caret = -1;
+  for (const pos of edited) {
+    const left = tr.doc.nodeAt(tr.mapping.map(pos));
+    if (!left?.childCount || !left.children.every((n) => n.isTextblock)) return null;
+    caret = Math.max(caret, editCell(marked, marked.mapping.map(pos), left.content, gone, fresh));
+  }
+  if (caret >= 0) marked.setSelection(TextSelection.near(marked.doc.resolve(caret), -1));
+  if (tr.scrolledIntoView) marked.scrollIntoView();
   return marked;
+}
+
+// The content of the cell at `at` struck through as `gone`, `left` put behind it as `fresh`:
+// in the cell's last block, or below a list or before one, that end's own mark going with either
+// answer. Returns where the new text ends, -1 where the cell is only emptied.
+function editCell(tr: Transaction, at: number, left: Fragment, gone: RevisionAttrs, fresh: RevisionAttrs): number {
+  const inside = () => at + tr.doc.nodeAt(at)!.nodeSize - 1;
+  const ends = [tr.doc.nodeAt(at)!.lastChild!, left.firstChild!, left.lastChild!];
+  const depth = ends.every((n) => n.isTextblock) ? 1 : 0, text = left.childCount > 1 || left.firstChild!.content.size > 0;
+  markDeleted(tr, at + 1, inside(), gone);
+  if (!text && depth) return -1;
+  const behind = depth ? null : lastBlock(tr.doc, at);
+  const end = insertTracked(tr, inside() - depth, new Slice(left, depth, depth), fresh);
+  if (behind !== null) {
+    // The cell's last mark is no change in a file: the old one stands for both.
+    const both = tr.doc.nodeAt(behind)!.content.size > 0;
+    tr.setNodeAttribute(behind, 'revMark', { ...(both ? { insertion: fresh } : {}), deletion: gone });
+    if (both) tr.setNodeAttribute(lastBlock(tr.doc, at)!, 'revMark', null);
+  }
+  return text ? end : -1;
+}
+
+// Where the last paragraph in the node at `pos` stands.
+function lastBlock(doc: PMNode, pos: number): number | null {
+  let last: number | null = null;
+  doc.nodeAt(pos)!.descendants((node, at) => { if (hasParagraphMark(node)) last = pos + 1 + at; return !node.isTextblock; });
+  return last;
 }
 
 // Typing, Enter or a paste over a selection reaching across list items or cells: one

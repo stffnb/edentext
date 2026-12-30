@@ -60,10 +60,32 @@ export const cells = (from: number, to: number): Act => (e) => {
   e.state.doc.descendants((n, pos) => { if (n.type.spec.tableRole === 'cell') at.push(pos); });
   e.view.dispatch(e.state.tr.setSelection(CellSelection.create(e.state.doc, at[from], at[to])));
 };
+// What a key press puts over a selection, and a paste of text or HTML.
+export const type = (text: string): Act => (e) => e.view.dispatch(e.state.tr.insertText(text).scrollIntoView());
+const paste = (html: string): Act => (e) => e.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
 const IMG = `<img src="${PIC}">`;
 const merge: Act[] = [(e) => e.commands.mergeCells()];
 
 const field: Act = (e) => e.commands.insertContent({ type: 'pageNumber' });
+// A triple click in a cell selects the cell; its content by kind, and what is done to it.
+const HELD: [string, string][] = [
+  ['text', '<p>a1</p>'], ['nothing', '<p></p>'], ['two paragraphs', '<p style="text-align:center"><b>a1</b></p><p>a2</p>'], ['a figure aligned right', '<p style="text-align:right">1,200</p>'],
+  ['a heading', '<h2>a</h2>'], ['a list', '<ul><li><p>l1</p></li><li><p>l2</p></li></ul>'], ['text and a list', '<p>a</p><ul><li><p>l1</p></li></ul>'], ['a list and text', '<ul><li><p>l1</p></li></ul><p>a</p>'],
+  ['a picture', IMG], ['a picture between text', `<p>a</p>${IMG}<p>c</p>`], ['a table', '<table><tbody><tr><td><p>n</p></td></tr></tbody></table><p>t</p>'],
+];
+const clearCells: Act = (e) => deleteCellSelection(e.state, e.view.dispatch);
+const OVER: [string, Act[]][] = [
+  ['typed over', [type('X'), type('Y')]], ['emptied', [clearCells]], ['emptied, then typed in', [clearCells, type('X')]],
+  ['a paragraph pasted over', [paste('<p>P</p>')]], ['two paragraphs pasted over', [paste('<p>P</p><p>Q</p>')]], ['a list pasted over', [paste('<p>o</p><ul><li>P</li><li>Q</li></ul>')]],
+  ['a cell pasted over', [paste('<table><tr><td><p>P</p></td></tr></table>')]],
+];
+export const CELL_CASES: [string, string, Act[]][] = [
+  ...HELD.flatMap(([held, html]) => OVER.map(([done, steps]): [string, string, Act[]] => [`a cell of ${held}, ${done}`, `<table><tbody><tr><td>${html}</td><td><p>b</p></td></tr></tbody></table><p>tail</p>`, [cells(0, 0), ...steps]])),
+  ...OVER.flatMap(([done, steps]): [string, string, Act[]][] => [[`two cells, ${done}`, TABLE, [cells(0, 1), ...steps]], [`cells selected backwards, ${done}`, TABLE, [cells(3, 0), ...steps]],
+    [`a paragraph, ${done}`, THREE, [(e) => select(e, 7, 11), ...steps.map((s) => (s === clearCells ? (e: Editor) => e.commands.deleteSelection() : s))]],
+    [`a list item, ${done}`, LIST, [(e) => select(e, 3, 6), ...steps.map((s) => (s === clearCells ? (e: Editor) => e.commands.deleteSelection() : s))]]]),
+];
+
 const table: Act = (e) => e.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: false });
 const BLANK = '<p>aaaa</p><p></p><p>cccc</p>';
 
@@ -111,8 +133,6 @@ export const LIST_FIT_CASES: [string, string, Act[]][] = [
   ['a sub-list lifted by Delete after one\'s own text', NESTED_DEEP, [(e) => select(e, 8), (e) => e.commands.insertContent(' xx'), liftSubList(12, 36)]],
 ];
 
-// A paste as the clipboard brings it.
-const paste = (html: string): Act => (e) => e.view.pasteHTML(html, new Event('paste') as ClipboardEvent);
 const key = (name: string): Act => (e) => e.commands.keyboardShortcut(name);
 const TWO = '<p>PP</p><p>QQ</p>';
 const TWO_ITEMS = '<ul><li><p>LL</p></li><li><p>MM</p></li></ul>';
@@ -294,6 +314,8 @@ export const CASES: [string, string, Act[]][] = [
   ['typing, Enter and Backspace ahead of a page break', '<p>aa</p><h1 data-page-break-before="page">Head</h1>', [(e) => select(e, 5), (e) => e.commands.insertContent('new'), (e) => e.commands.splitBlock(), (e) => e.commands.joinBackward()]],
   ['typing and Enter ahead of a page break', '<p>aa</p><h1 data-page-break-before="page">Head</h1>', [(e) => select(e, 5), (e) => e.commands.insertContent('new'), (e) => e.commands.splitBlock()]],
   ['cells cleared, one of them empty', grid(['a', ''], ['c', 'd']), [cells(0, 1), (e) => deleteCellSelection(e.state, (tr) => e.view.dispatch(tr))]],
+  ['a cell typed over', grid(['a', 'b'], ['c', 'd']), [cells(0, 0), type('X')]],
+  ['a cell of two paragraphs typed over', '<table><tbody><tr><td><p>a</p><p>b</p></td><td><p>c</p></td></tr></tbody></table><p>tail</p>', [cells(0, 0), type('X')]],
   ['Enter at a paragraph end, then text', THREE, [...enter(5), (e) => e.commands.insertContent('new')]],
   ['a checklist box, then Enter behind it', '<h1>Bullets</h1><p>two</p>', [(e) => select(e, 1), (e) => e.commands.toggleChecklist(), (e) => e.commands.keyboardShortcut('Enter')]],
   ['two Enters', THREE, [...enter(3), ...enter(4)]],

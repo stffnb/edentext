@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
@@ -435,7 +435,7 @@ describe('recording keeps its promise', () => {
     expect(revisions(e.state.doc)).toEqual([]);
   });
 
-  it.each(REPLACE_CASES)('%s', async (_name, html, steps) => {
+  it.each([...REPLACE_CASES, ...CELL_CASES])('%s', async (_name, html, steps) => {
     const plain = open(html);
     await edit(plain, steps);
     setRecordChanges(true);
@@ -449,6 +449,19 @@ describe('recording keeps its promise', () => {
     e.commands.acceptRevisions(true);
     expect(revisions(e.state.doc)).toEqual([]);
     expect(shape(e)).toEqual(shape(plain));
+  });
+
+  it('a figure typed over stays aligned right, recorded or not, and undo takes it back in one step', async () => {
+    for (const recording of [false, true]) {
+      setRecordChanges(recording);
+      const e = open('<table><tbody><tr><td><p style="text-align:right">1,200</p></td><td><p>b</p></td></tr></tbody></table><p>t</p>'), before = e.getJSON();
+      await edit(e, [cells(0, 0), type('9')]);
+      const cell = e.state.doc.firstChild!.firstChild!.firstChild!;
+      expect([cell.childCount, cell.firstChild!.attrs.textAlign]).toEqual([1, 'right']);
+      e.commands.undo();
+      expect(e.getJSON()).toEqual(before);
+      setRecordChanges(false);
+    }
   });
 
   it.each([false, true])('puts a table over selected cells, the caret in it (recording: %s)', async (recording) => {

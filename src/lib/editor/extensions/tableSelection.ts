@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { NodeSelection, TextSelection, type EditorState, type Selection } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Selection, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap, isInTable as cellsInTable, selectedRect as cellsRect } from '@tiptap/pm/tables';
+import { ReplaceStep } from '@tiptap/pm/transform';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { isUndoRedo } from '../undo';
 import { Extension, commands as core, type CommandProps } from '@tiptap/core';
 import { onTableParts } from './tableParts';
 
@@ -64,12 +67,55 @@ export function onCellsAll<T extends Record<string, (...args: never[]) => Comman
   return Object.fromEntries(Object.entries(commands).map(([name, make]) => [name, (...args: never[]) => onCells(make(...args))])) as T;
 }
 
+/** The selected cells whose content the edit replaces, by position before it; null where a step
+ *  does anything else (a deleted row, merged cells). */
+export function editedCells(tr: Transaction, sel: CellSelection): Set<number> | null {
+  const cells: number[] = [], edited = new Set<number>();
+  sel.forEachCell((_node, pos) => cells.push(pos));
+  for (const [i, step] of tr.steps.entries()) {
+    if (!(step instanceof ReplaceStep)) return null;
+    const cell = cells.find((pos) => {
+      const at = tr.mapping.slice(0, i).map(pos), now = tr.docs[i].nodeAt(at);
+      return /cell/.test(now?.type.spec.tableRole ?? '') && step.from > at && step.to > step.from && step.to < at + now!.nodeSize;
+    });
+    if (cell === undefined) return null;
+    edited.add(cell);
+  }
+  return edited;
+}
+
+/** On a paste over selected cells: it replaces the cells themselves. */
+export const PASTED_CELLS = 'pastedCells';
+
+// Emptied or written over, a cell keeps the format of its last paragraph, as its end mark does
+// in both word processors: a column of figures stays aligned right. prosemirror-tables leaves
+// a default paragraph; pasted text with a format of its own keeps that.
+function keepCellFormat(transactions: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const sel = old.selection, edit = transactions.find((t) => t.docChanged);
+  if (!(sel instanceof CellSelection) || !edit || edit.before !== old.doc || transactions.some((t) => isUndoRedo(t) || t.getMeta(ySyncPluginKey))) return null;
+  if (!edit.getMeta(PASTED_CELLS) && !editedCells(edit, sel)) return null;
+  const before = sel.$anchorCell.node(-1), start = sel.$anchorCell.start(-1), table = state.doc.nodeAt(start - 1);
+  if (table?.type !== before.type) return null;
+  const was = TableMap.get(before), map = TableMap.get(table), tr = state.tr;
+  sel.forEachCell((cell, pos) => {
+    const { left, top } = was.findCell(pos - start), last = cell.lastChild!;
+    if (left >= map.width || top >= map.height || !last.isTextblock) return;
+    const at = start + map.map[top * map.width + left] + 1, now = tr.doc.nodeAt(at);
+    // Only text goes on in that paragraph: a list or a picture's frame stands on its own.
+    if (now?.type.name !== 'paragraph' || !tr.doc.nodeAt(at - 1)!.lastChild!.isTextblock || !now.hasMarkup(now.type, now.type.create().attrs)) return;
+    const attrs = { ...last.attrs, revMark: null, revFormat: null };
+    if (!now.hasMarkup(last.type, attrs)) tr.setNodeMarkup(at, last.type, attrs);
+  });
+  return tr.docChanged ? tr : null;
+}
+
 /** The ribbon's and menus' pickers save the selection's `from`/`to` and put it back before
  *  they apply. For cells selected (or a table selected whole) that is one cell, and a caret
  *  set anew loses its stored marks (a bold switched on), so the same range given back keeps
  *  the selection as it is. */
 export const KeepCellSelection = Extension.create({
   name: 'keepCellSelection',
+  addProseMirrorPlugins: () => [new Plugin({ appendTransaction: keepCellFormat })],
   addCommands() {
     return {
       setTextSelection: (position) => (props) => {

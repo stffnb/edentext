@@ -6,7 +6,7 @@ import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Tran
 import { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { CellSelection, TableMap, cellAround, handlePaste, isInTable, selectionCell } from '@tiptap/pm/tables';
-import { selectedRect, selectedTableNode } from './tableSelection';
+import { PASTED_CELLS, selectedRect, selectedTableNode } from './tableSelection';
 import { partsAt, wholeColumns, wholeState, wholeTable } from './tableParts';
 import { crossed } from './tableReorder';
 
@@ -101,15 +101,22 @@ function pasteOverSpans(view: EditorView, event: ClipboardEvent, slice: Slice): 
   if (!edit) return false;
   const tr = state.tr, shift = new Mapping([StepMap.offset(start)]), cells = edit.selection as CellSelection;
   for (const step of edit.steps) tr.step(step.map(shift)!);
-  view.dispatch(tr.setSelection(CellSelection.create(tr.doc, start + cells.$anchorCell.pos, start + cells.$headCell.pos)));
+  view.dispatch(tr.setSelection(CellSelection.create(tr.doc, start + cells.$anchorCell.pos, start + cells.$headCell.pos)).setMeta(PASTED_CELLS, true));
   return true;
+}
+
+// prosemirror-tables' own paste, told apart from every other edit over selected cells.
+function pasteOverCells(view: EditorView, event: ClipboardEvent, slice: Slice): boolean {
+  const { state } = view;
+  return state.selection instanceof CellSelection
+    && handlePaste({ state, dispatch: (tr: Transaction) => view.dispatch(tr.setMeta(PASTED_CELLS, true)) } as EditorView, event, slice);
 }
 
 export function tableClipboardPlugin(editor: Editor): Plugin {
   return new Plugin({
     key: tableClipboardKey,
     props: {
-      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverSpans(view, event, slice),
+      handlePaste: (view, event, slice) => paste(view, slice) || pasteOverSpans(view, event, slice) || pasteOverCells(view, event, slice),
       transformCopied: (slice, view) => {
         if (wholeColumns(view.state)) return wholeState(view.state).selection.content();
         const node = selectedTableNode(view.state.selection);
