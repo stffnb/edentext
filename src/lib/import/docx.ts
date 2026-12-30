@@ -6500,6 +6500,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     const tr = trs[ri];
     // w:tblHeader is a row property only (the table's `repeatHeader`): its cells stay plain.
     const cells: Node[] = [];
+    const reaching: Node[] = []; // merged cells from above, one entry per cell of this row they cover
     const lead = Math.min(gridSkip(tr, 'gridBefore'), gridCols - 1);
     // A row's first and last cell take the table's left and right border, where
     // w:gridBefore/w:gridAfter leave grid columns empty too (probed in LibreOffice).
@@ -6512,7 +6513,7 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
       const vMerge = vMergeEl ? wVal(vMergeEl) ?? 'continue' : null;
       if (vMerge && vMerge !== 'restart') {
         const origin = pending[col];
-        if (origin) origin.attrs!.rowspan = ((origin.attrs!.rowspan as number) || 1) + 1;
+        if (origin) { origin.attrs!.rowspan = ((origin.attrs!.rowspan as number) || 1) + 1; reaching.push(origin); }
         trackRanges(tc, ctx);
         col += colspan;
         continue; // covered cell — dropped, span folded into its origin
@@ -6614,7 +6615,11 @@ function buildTable(tbl: Element, ctx: Ctx): Node | null {
     }
     if (cells.length && lead) cells.unshift(gap(0, lead));
     if (cells.length && col < gridCols) cells.push(gap(col, gridCols - col));
-    if (cells.length === 0) continue;
+    // A row merged cells fill whole goes, and they are that row shorter.
+    if (cells.length === 0) {
+      for (const origin of reaching) origin.attrs!.rowspan = (origin.attrs!.rowspan as number) - 1;
+      continue;
+    }
     const row: Node = { type: 'tableRow', content: cells };
     const trHeight = fc(fc(tr, 'trPr'), 'trHeight');
     const h = intAttr(trHeight, W, 'val');

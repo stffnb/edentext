@@ -34,6 +34,14 @@ describe('the table grid', () => {
     expect(rows[0].content[1].attrs.borderRight).toBeUndefined();
   });
 
+  it('leaves out a row merged cells fill whole, and they are that row shorter', () => {
+    const merge = (t: string, v: string) => `<w:tc><w:tcPr><w:vMerge w:val="${v}"/></w:tcPr><w:p>${t && `<w:r><w:t>${t}</w:t></w:r>`}</w:p></w:tc>`;
+    const rows = tables(docxOf(`<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
+      <w:tr>${merge('a', 'restart')}${merge('b', 'restart')}</w:tr><w:tr>${merge('', 'continue')}${merge('', 'continue')}</w:tr>
+      <w:tr>${merge('', 'continue')}${tc('c')}</w:tr></w:tbl>`))[0].content;
+    expect(rows.map((row: any) => row.content.map((c: any) => [text(c), c.attrs.rowspan]))).toEqual([[['a', 2], ['b', 1]], [['c', 1]]]);
+  });
+
   it('gives a grid column without a width the one its cells prefer', () => {
     const grid = (cols: string, rows: string, tblW = '<w:tblW w:w="8000" w:type="dxa"/>') => tables(docxOf(
       `<w:tbl><w:tblPr>${tblW}</w:tblPr>${cols}${rows}</w:tbl><w:p/>`))[0].content.at(-1).content.flatMap((c: N) => c.attrs.colwidth);
