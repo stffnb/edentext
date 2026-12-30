@@ -3930,8 +3930,9 @@ try {
       await new Promise((r) => web.listen(0, '127.0.0.1', r));
       const site = `http://127.0.0.1:${web.address().port}`;
       const pp = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
-      // WebKit reports a fetch the other host refused as a page error although it is caught.
-      pp.on('pageerror', (err) => { if (!/access control checks/.test(String(err))) pageErrors.push(`paste: ${err}`); });
+      // WebKit reports a fetch the other host refused as a page error although it is caught;
+      // the resize notice is harmless, as in `collectErrors`.
+      pp.on('pageerror', (err) => { if (!/access control checks|ResizeObserver loop/.test(String(err))) pageErrors.push(`paste: ${err}`); });
       const shown = [];
       pp.on('request', (r) => { if (r.url().startsWith(site) && r.resourceType() !== 'fetch') shown.push(r.url()); });
       await pp.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
