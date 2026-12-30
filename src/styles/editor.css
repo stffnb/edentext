@@ -2783,12 +2783,14 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper .tiptap :not(br):not([data-pdf-marker]):not(:has(br:last-child)) + br.ProseMirror-trailingBreak {
   display: none;
 }
-/* A block of side-wrapped frames alone has its paragraph mark's line; Firefox opens it for
-   the BR only. Behind text the BR stands at the end of a line there is. */
-@supports (-moz-appearance: none) {
-  .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-band-lineless]) > :is(.image-node, .textbox-node):is([data-wrap='left'], [data-wrap='right']) + br.ProseMirror-trailingBreak {
-    display: inline;
-  }
+/* A last line of frames out of the line alone is the paragraph mark's (image.ts names the block).
+   ProseMirror's shim opens it, but not after a group nor in Firefox: there the BR stands beside
+   the frame and does. The mark's place is then a line past it. In columns the mark is the line. */
+.paper .tiptap [data-mark-line]:not(.columns-node *) > :is(.image-node, .textbox-node) + br.ProseMirror-trailingBreak {
+  display: inline;
+}
+.paper .tiptap [data-mark-line]:not(.columns-node *):has(> :is(.image-node, .textbox-node) + br.ProseMirror-trailingBreak)::after {
+  margin-top: -1lh;
 }
 
 /* A block ProseMirror ends with a shown trailing-break BR — an empty one, or one ending

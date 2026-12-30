@@ -1132,8 +1132,9 @@
     const last = tt?.lastElementChild;
     const p = last instanceof HTMLParagraphElement ? last : null;
     // Only past real content: in an empty zone that break is the caret line itself, and
-    // discounting it would drop the placeholder a line below the anchored edge.
-    const tb = p && p.childNodes.length > 1 ? (p.querySelector(':scope > br.ProseMirror-trailingBreak') as HTMLElement | null) : null;
+    // discounting it would drop the placeholder a line below the anchored edge. Past a frame
+    // out of the line it is the line of the paragraph's own mark (editor.css).
+    const tb = p && p.childNodes.length > 1 && !p.hasAttribute('data-mark-line') ? (p.querySelector(':scope > br.ProseMirror-trailingBreak') as HTMLElement | null) : null;
     const lineH = p ? parseFloat(getComputedStyle(p).lineHeight) : 0;
     activeTrailingPx = tb && getComputedStyle(tb).display !== 'none' && Number.isFinite(lineH) ? lineH : 0;
   });

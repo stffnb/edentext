@@ -37,6 +37,42 @@ const heights = () => {
   return { big: of('Big mark'), small: of('Small mark'), plain: of('Plain') };
 };
 
+// The mark's line past frames out of the line: alone in its paragraph as high as an empty one, after
+// a line break a second line, behind text none; in the text, a cell and columns, and in a footer
+// the frame's paragraph stands where it does once the footer is closed.
+async function besideFrames(page, check) {
+  const p = (...content) => ({ type: 'paragraph', content }), x = { type: 'text', text: 'x' };
+  const box = (attrs) => ({ type: 'textBox', attrs: { width: 60, height: 30, ...attrs }, content: [p(x)] });
+  const kinds = { box, picture: (attrs) => ({ type: 'image', attrs: { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', width: 60, height: 30, ...attrs } }),
+    group: (attrs) => ({ type: 'frameGroup', attrs: { width: 90, height: 40, ...attrs }, content: [box({ wrap: 'through', wrapOffset: 0, wrapOffsetY: 0 }), box({ wrap: 'through', wrapOffset: 0.7, wrapOffsetY: 0.2 })] }) };
+  const cases = Object.entries(kinds).flatMap(([kind, of]) => ['through', 'left', 'right'].map((wrap) => [`${kind} ${wrap}`, of({ wrap, ...(wrap === 'through' ? { wrapOffset: 4, wrapOffsetY: 1 } : {}) })]));
+  const after = Array(4).fill(p(x)), blocks = [p(), ...after, ...cases.flatMap(([, f]) => [[f], [x, { type: 'hardBreak' }, f], [x, f]].flatMap((c) => [p(...c), ...after]))];
+  const put = (sel, content) => page.evaluate(([s, c]) => document.querySelector(s).editor.commands.setContent({ type: 'doc', content: c }), [sel, content]);
+  const off = [];
+  for (const [where, content, sel] of [['text', blocks, '.tiptap-host .tiptap > p'], ['columns', [{ type: 'columns', attrs: { count: 2 }, content: blocks }, p()], '.tiptap-host .columns-node > p'],
+    ['cell', [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] }, p()], '.tiptap-host td > p']]) {
+    await put('.tiptap-host .tiptap', content);
+    await page.waitForTimeout(800);
+    const [line, ...seen] = await page.evaluate((s) => [...document.querySelectorAll(s)].filter((_, i) => i % 5 === 0).map((e) => e.offsetHeight), sel);
+    cases.forEach(([name], i) => { const h = seen.slice(3 * i, 3 * i + 3); if ([1, 2, 1].some((n, k) => Math.abs(h[k] - n * line) > 1.5)) off.push(`${where}, ${name}: ${h.join('/')}`); });
+  }
+  const top = () => page.evaluate(() => [...document.querySelectorAll('.hf-footer .tiptap > p')].slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().top - document.querySelector('.paper').getBoundingClientRect().top)).join());
+  await put('.tiptap-host .tiptap', [p(x)]);
+  await page.waitForTimeout(800);
+  for (const [name, frame] of cases) {
+    await page.locator('.hf-layer .hf-zone.hf-footer').first().dblclick({ position: { x: 300, y: 8 } });
+    await page.waitForSelector('.hf-active .tiptap');
+    await put('.hf-active .tiptap', [p(x), p(frame)]);
+    await page.waitForTimeout(400);
+    const open = await top();
+    await page.evaluate(() => document.querySelector('.hf-bar-done').click());
+    await page.waitForTimeout(400);
+    const closed = await top();
+    if (!open || open !== closed) off.push(`footer, ${name}: ${open} open, ${closed} closed`);
+  }
+  check(!off.length, `past frames out of the line the paragraph mark keeps its line (${off.join('; ') || 'all'})`);
+}
+
 export async function paragraphMark(browser, port, check, pageErrors) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'paragraph mark: ');
@@ -65,6 +101,7 @@ export async function paragraphMark(browser, port, check, pageErrors) {
     });
     await settle(page, true);
     check(Math.abs(await height() - before) < 1.5, 'typing into the text leaves the mark\'s line as it was');
+    await besideFrames(page, check);
   } finally {
     await page.close();
   }

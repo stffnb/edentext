@@ -117,3 +117,7 @@ of the written `draw:g` and `wpg:wgp` is not yet probed in its own render.
 ## What a frame's x counts from between columns
 
 In a section of several columns `wrapOffset` counts from the frame's column for a wrapped frame and from the text area for one the text runs through. A file that says otherwise leaves a note in `frameAlign` (`keepColumnX`, `xNote`), which layout resolves for the column the anchor lands in (`drawnColumn`, `pageBreaks.ts`), both exports write back and any move voids. A wrapped frame whose place lies in the other column stands at its own column's nearer edge, since CSS wraps no text of another column round it; the file keeps the place. It is moved down from its anchor by a transform (`moveFrame`, `pageBreaks.ts`), as a margin past the column's foot takes it to the next column; WebKit moves a transformed box along the columns too, so there one leaving its column stands on the editor (`data-off-column`).
+
+## The line past a frame
+
+A paragraph ending in frames out of the line (`left`, `right`, `through`) alone, or in them after a line break, still has its mark's line. ProseMirror's shim opens it in Chromium and WebKit, but not after a group, nor in Firefox; `image.ts` names the block `data-mark-line` and `editor.css` shows its trailing BR there. In columns the mark itself is in the line.

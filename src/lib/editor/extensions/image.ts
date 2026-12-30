@@ -1420,6 +1420,8 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   let band: 'true' | 'anchored' | 'open' | null = null;
   let sideOrPair = false;
   let lineless = true, banded = false, sunk = false;
+  // Whether frames out of the line are all there is since the last break.
+  let floats = false, inLine = false;
   // What the block opens with ahead of its text: a band, or frames with text beside them.
   let leading = true, led: '' | 'side' | null = null;
   const flush = () => {
@@ -1429,6 +1431,9 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   };
   node.forEach((child, offset) => {
     if ((child.attrs.wrap ?? 'inline') === 'inline' && (!child.isText || child.text?.trim())) lineless = false;
+    if (child.type.name === 'hardBreak') floats = inLine = false;
+    else if (isFrame(child.type.name) && ['left', 'right', 'through'].includes(child.attrs.wrap)) floats = true;
+    else inLine = true;
     if (child.type.name === 'hardBreak') flush();
     else if (isFrame(child.type.name)) {
       const a = child.attrs, wrap = a.wrap ?? 'inline';
@@ -1454,6 +1459,8 @@ function blockImageLines(node: PMNode, pos: number, decos: Decoration[]): void {
   if (sunk) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-over': '' }));
   // A block holding nothing but floats still has its one line, set below a band, a box's too (probed).
   if (lineless && (band || banded)) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-band-lineless': '' }));
+  // Its mark has a line of its own, which no text opens (editor.css).
+  else if (floats && !inLine) decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-mark-line': '' }));
 }
 
 // A textblock holding an as-character box holds that box's paragraphs too.
