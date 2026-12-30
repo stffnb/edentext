@@ -1944,7 +1944,9 @@ function editCells(tr: Transaction, state: EditorState, author: string): Transac
   for (const pos of edited) {
     const left = tr.doc.nodeAt(tr.mapping.map(pos)), at = marked.mapping.map(pos);
     if (!left?.childCount || (!tr.getMeta(PASTED_CELLS) && !left.children.every((n) => n.isTextblock))) return null;
-    caret = Math.max(caret, editCell(marked, at, left.content, gone, fresh));
+    // One's own insertion goes for good, which moves a caret already placed behind it.
+    const steps = marked.steps.length, end = editCell(marked, at, left.content, gone, fresh);
+    caret = Math.max(caret < 0 ? caret : marked.mapping.slice(steps).map(caret), end);
     if (left.attrs.formula !== marked.doc.nodeAt(at)!.attrs.formula) marked.setNodeAttribute(at, 'formula', left.attrs.formula);
   }
   if (caret >= 0) marked.setSelection(TextSelection.near(marked.doc.resolve(caret), -1));

@@ -476,6 +476,44 @@ describe('recording keeps its promise', () => {
     expect(shape(e)).toEqual(before);
   });
 
+  // [cells, first and last selected], what the letters typed look like.
+  it.each([
+    ['a bold cell', '<td><p><strong>0,00</strong></p></td>', [0, 0], ['bold']],
+    ['a header cell', '<th><p><strong>0,00</strong></p></th>', [0, 0], ['bold']],
+    ['a cell of several formats', '<td><p><em>a</em><strong>b</strong></p></td>', [0, 0], ['italic']],
+    ['a plain cell', '<td><p>a<strong>b</strong></p></td>', [0, 0], []],
+    ['several cells', '<td><p><strong>a</strong></p></td><td><p><strong>b</strong></p></td>', [0, 1], ['bold']],
+  ] as const)('text typed over %s keeps the format of the first character', async (_, row, [from, to], want) => {
+    for (const recording of [false, true]) {
+      const e = open(`<table><tbody><tr>${row}</tr></tbody></table><p>t</p>`), before = shape(e);
+      setRecordChanges(recording);
+      const type = (text: string) => (ed: Editor) => {
+        const { view } = ed, { $from, $to } = view.state.selection, plain = () => view.state.tr.insertText(text);
+        if (!view.someProp('handleTextInput', (f) => f(view, $from.pos, $to.pos, text, plain))) view.dispatch(plain());
+        return true;
+      };
+      const at: number[] = [];
+      e.state.doc.descendants((n, pos) => { if (/^table(Cell|Header)$/.test(n.type.name)) at.push(pos); });
+      const select = (ed: Editor) => ed.commands.setCellSelection({ anchorCell: at[from], headCell: at[to] });
+      await edit(e, [select, type('N'), type('e')]);
+      setRecordChanges(false);
+      const typed: string[][] = [];
+      e.state.doc.descendants((n) => { if (n.isText && /N|e/.test(n.text!)) typed.push(n.marks.map((m) => m.type.name).filter((m) => m !== 'insertion')); });
+      expect(typed, `recording ${recording}`).toEqual([[...want]]);
+      if (recording) e.commands.rejectRevisions(true); else while (e.commands.undo());
+      expect(shape(e)).toEqual(before);
+    }
+  });
+
+  it('goes on typing in the cell it began in, over cells one has just written', async () => {
+    const e = open('<table><tbody><tr><td><p>x</p></td><td><p>y</p></td></tr></tbody></table><p>tail</p>');
+    setRecordChanges(true);
+    await edit(e, [(ed) => ed.commands.insertContentAt(3, 'first '), cells(0, 1),
+      ...['N', 'e', 'w'].map((c) => (ed: Editor) => { ed.view.dispatch(ed.state.tr.insertText(c)); return true; })]);
+    setRecordChanges(false);
+    expect(e.state.doc.textBetween(0, e.state.doc.content.size, '|')).toMatch(/\|yNew\|tail$/);
+  });
+
   it('records a note put over a selection into a table', async () => {
     const lost = vi.spyOn(console, 'error');
     const html = '<p>head</p><table><tbody><tr><td><p>a1</p></td></tr><tr><td><p>a2long</p></td></tr></tbody></table><p>tail</p>';
