@@ -7821,7 +7821,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
     `<text:index-body>` +
     (title
       ? `<text:index-title text:name="${escapeXml(name)}_Head">` +
-        `<text:p text:style-name="${toc.dir ? indexTitleStyleName(index) : tocTitleStyle(toc)}">${escapeXml(title)}</text:p>` +
+        `<text:p text:style-name="${toc.dir ? indexTitleStyleName(index) : tocTitleStyle(toc)}">${registrySpaces(escapeXml(title))}</text:p>` +
         `</text:index-title>`
       : '') +
     toc.entries
@@ -7830,7 +7830,7 @@ function tocXml(toc: TocExport, index: number, bibTypes: string[], sheet: StyleS
         // index switched to text alone says the same about its rows.
         const page = toc.kind === 'bibliography' || !toc.pageNumbers || (e.pages?.length === 0 && !e.see) || toc.pageless.includes(e.level) ? '' : `<text:tab/>${escapeXml(indexPageText(e))}`;
         const rowStyle = toc.dir || toc.levelFormats?.[e.level - 1] || (page && toc.levelStyles?.[e.level - 1]) || tabbed(e.level) ? indexTabStyleName(index, e.level) : tocLevelStyle(toc, e.level);
-        const row = `${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}`;
+        const row = registrySpaces(`${escapeXml(e.text).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>')}${page}`);
         return `<text:p text:style-name="${rowStyle}">${e.anchor ? `<text:a xlink:type="simple" xlink:href="#${escapeXml(e.anchor)}" text:style-name="${INDEX_LINK}" text:visited-style-name="${INDEX_LINK}">${row}</text:a>` : row}</text:p>`;
       })
       .join('') +

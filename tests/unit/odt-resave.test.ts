@@ -3,6 +3,7 @@
 // An ODT opened, saved, opened and saved again reads the same each time.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
+import { strToU8, zipSync } from 'fflate';
 import { openAndSave } from '../docxAudit';
 import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from '../kitchenSink';
 import { buildOdt } from '../../src/lib/export/odt';
@@ -42,6 +43,18 @@ async function check(bytes: Uint8Array) {
 
 const cell = (text: string, attrs: N = {}): N => ({ type: 'tableCell', attrs, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 
+const NAMESPACES = [...['office', 'style', 'text', 'table', 'drawing', 'config'].map((n) => `xmlns:${n === 'drawing' ? 'draw' : n}="urn:oasis:names:tc:opendocument:xmlns:${n}:1.0"`),
+  ...['fo:xsl-fo', 'svg:svg'].map((n) => `xmlns:${n.split(':')[0]}="urn:oasis:names:tc:opendocument:xmlns:${n.split(':')[1]}-compatible:1.0"`), 'xmlns:xlink="http://www.w3.org/1999/xlink"'].join(' ');
+/** A package another program wrote, of 17cm text width. */
+const foreignOdt = (automatic: string, body: string, settings = '') => zipSync({
+  mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }],
+  'content.xml': strToU8(`<office:document-content ${NAMESPACES}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
+  'styles.xml': strToU8(`<office:document-styles ${NAMESPACES}><office:automatic-styles><style:page-layout style:name="L1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/></style:page-layout></office:automatic-styles><office:master-styles>`
+    + '<style:master-page style:name="Standard" style:page-layout-name="L1"/></office:master-styles></office:document-styles>'),
+  'settings.xml': strToU8(`<office:document-settings ${NAMESPACES}><office:settings><config:config-item-set config:name="ooo:configuration-settings">${settings}</config:config-item-set></office:settings></office:document-settings>`),
+});
+const nodesOf = (n: N, type: string): N[] => [...(n.type === type ? [n] : []), ...(n.content ?? []).flatMap((c: N) => nodesOf(c, type))];
+
 describe('an ODT saved twice', () => {
   // A date field takes the time of each save.
   beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
@@ -65,5 +78,13 @@ describe('an ODT saved twice', () => {
     const bytes = await buildOdt(doc, undefined, 'portrait', { header, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false } as N);
     expect(read(bytes).facts).toEqual(expect.arrayContaining(['header gap=18', 'content tableCell.backgroundColor=#FFD700', 'content tableCell.backgroundColor=#E0F0E0']));
     await check(bytes);
+  });
+
+  it('keeps several spaces in an index row and title', async () => {
+    const bytes = foreignOdt('', '<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="3"/><text:index-body><text:index-title text:name="H"><text:p>The<text:s text:c="2"/>index</text:p></text:index-title>'
+      + '<text:p>1<text:s text:c="3"/>One<text:tab/>1</text:p></text:index-body></text:table-of-content><text:h text:outline-level="1">One</text:h>');
+    const [a, b] = [bytes, (await openAndSave(bytes, 'odt')).bytes].map((x) => nodesOf(importOdt(x).content, 'tableOfContents')[0].attrs);
+    expect([a.title, a.entries[0].text]).toEqual(['The  index', '1   One']);
+    expect([b.title, b.entries[0].text]).toEqual([a.title, a.entries[0].text]);
   });
 });

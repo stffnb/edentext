@@ -2625,9 +2625,10 @@ function convertToc(el: Element, ctx: Ctx, indexKind: IndexKind): Node {
   // The file's own heading ("Inhalt", "Sommaire", …), so a reopened index keeps its name.
   // No <text:index-title> means the index really has none — its heading is an ordinary
   // paragraph above it, and adding ours would double it.
-  const title = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.textContent?.trim() ?? '';
+  const titleEl = el.getElementsByTagNameNS(NS.text, 'index-title')[0];
+  const title = titleEl ? tocEntryTextAndPage(titleEl, false).text : '';
   // Its named style, unless that is only the default one (this export's own title look).
-  const titlePara = el.getElementsByTagNameNS(NS.text, 'index-title')[0]?.getElementsByTagNameNS(NS.text, 'p')[0];
+  const titlePara = titleEl?.getElementsByTagNameNS(NS.text, 'p')[0];
   const titleNamed = title ? ctx.resolver.namedAncestor(titlePara?.getAttributeNS(NS.text, 'style-name') ?? null) : null;
   const titleStyle = titleNamed && (ctx.styleNames.get(titleNamed) ?? titleNamed);
   const family = el.localName;
@@ -2872,6 +2873,10 @@ function pageStop(el: Element): Element | undefined {
     .find((s) => s.getAttributeNS(NS.style, 'type') !== 'left');
 }
 
+// Stands for a <text:s> space until those of the markup have folded.
+const SPACE = '\u0000';
+const spaced = (text: string) => text.replace(/[^\S\t]+/g, ' ').replaceAll(SPACE, ' ');
+
 // A cached row: its text up to the last tab (earlier tabs read as spaces), the page
 // number after it — or, for an index without page numbers, the whole row as text.
 function tocEntryTextAndPage(p: Element, pages: boolean): { text: string; page: string } {
@@ -2885,14 +2890,15 @@ function tocEntryTextAndPage(p: Element, pages: boolean): { text: string; page: 
       if (c === lastTab) { past = true; continue; }
       const e = c.nodeType === 1 ? (c as Element) : null;
       if (e && !(e.namespaceURI === NS.text && (e.localName === 'tab' || e.localName === 's'))) { walk(e); continue; }
-      const txt = e ? (e.localName === 'tab' ? '\t' : ' ') : c.nodeValue ?? '';
+      const txt = e ? (e.localName === 'tab' ? '\t' : SPACE.repeat(Math.min(1000, parseInt(e.getAttributeNS(NS.text, 'c') ?? '1', 10) || 1))) : c.nodeValue ?? '';
       if (past) after += txt; else before += txt;
     }
   };
   walk(p);
   // A tab inside the text stays one: it sets the title at the level's hanging indent.
-  const text = before.replace(/[^\S\t]+/g, ' ').replace(/ ?\t[\t ]*/g, '\t').trim();
-  return { text, page: after.trim() };
+  // Spaces an element counts stay apart from those of the markup, which fold.
+  const text = spaced(before).replace(/ *\t[\t ]*/g, '\t').trim();
+  return { text, page: spaced(after).trim() };
 }
 
 // What a block's named style already gives it — the yardstick for "is this direct
