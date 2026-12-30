@@ -3,6 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { importOdt } from '../../src/lib/import/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { buildDocx } from '../../src/lib/export/docx';
 import { firstBlock, roundTrips } from '../docxFixture';
 import { Editor } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
@@ -89,6 +92,23 @@ describe('WordArt', () => {
     editor.commands.setTextSelection({ from: 3, to: 5 });
     editor.chain().setTextShadow(null).run();
     expect(styleOf(editor.getJSON()).fontSize).toBe('36pt');
+    editor.destroy();
+  });
+
+  it('sets a new one beside the text, no word cut, one undo step, kept by both formats', async () => {
+    (globalThis as N).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Before after' }] }] } });
+    editor.commands.setTextSelection(5);
+    const before = editor.state.doc;
+    pickWordArt(editor, WORDART_STYLES[0], 'Art');
+    const shown = (doc: N) => doc.content[0].content.map((n: N) => n.type === 'text' ? n.text : [n.attrs.wrap, n.attrs.fillColor ?? null, n.content[0].content[0].text]);
+    const placed = [['right', null, 'Art'], 'Before after'], doc = editor.getJSON();
+    expect(shown(doc)).toEqual(placed);
+    const { from, to } = editor.state.selection;
+    expect(editor.state.doc.textBetween(from, to)).toBe('Art');
+    for (const back of [importOdt(await buildOdt(doc as N)), importDocx(await buildDocx(doc as N))]) expect(shown(back.content)).toEqual(placed);
+    editor.commands.undo();
+    expect(editor.state.doc.eq(before)).toBe(true);
     editor.destroy();
   });
 });

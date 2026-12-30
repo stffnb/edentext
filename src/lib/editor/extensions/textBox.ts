@@ -11,7 +11,6 @@ import { DOMSerializer, Fragment } from '@tiptap/pm/model';
 import { inNote } from './notes';
 import { onCells } from './tableSelection';
 import type { DOMOutputSpec, Node as PMNode, ResolvedPos, Schema, Slice } from '@tiptap/pm/model';
-import { fitPicture } from '../../components/pictureFit';
 import { NodeSelection, Selection, TextSelection, Plugin } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -166,16 +165,15 @@ function boxDepthAt($p: { depth: number; node: (d: number) => PMNode }): number 
 }
 
 // A new box beside the block at a position: on the side its lines end, where it moves no line's
-// start and no list marker, or above the text where a narrow column leaves no room beside it.
-const ROOM_BESIDE_PX = 76; // 2cm, the least LibreOffice wraps text into
-function besideAt(editor: Editor, pos: number, below: globalThis.Node | null): Partial<TextBoxAttrs> {
+// start and no list marker, or above the text where it would take more than half of the column.
+function besideAt(editor: Editor, pos: number, below: globalThis.Node | null, wide: number, height: number): Partial<TextBoxAttrs> {
   const { node } = editor.view.domAtPos(pos);
   const el = (node instanceof HTMLElement ? node : node.parentElement) ?? editor.view.dom;
   const cs = getComputedStyle(el);
   const column = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-  const wrap = column > 0 && column < DEFAULT_WIDTH_PX + ROOM_BESIDE_PX ? 'topBottom' : cs.direction === 'rtl' ? 'left' : 'right';
-  const width = column > 0 ? Math.min(DEFAULT_WIDTH_PX, Math.floor(column)) : DEFAULT_WIDTH_PX;
-  const y = wrap === 'topBottom' ? 0 : pastFloats(editor.view, el, below, wrap, width);
+  const wrap = column > 0 && column < 2 * wide ? 'topBottom' : cs.direction === 'rtl' ? 'left' : 'right';
+  const width = column > 0 ? Math.min(wide, Math.floor(column)) : wide;
+  const y = wrap === 'topBottom' ? 0 : pastFloats(editor.view, el, below, wrap, width, height);
   return { width, wrap, wrapDist: BOX_WRAP_GAP, ...(y ? { wrapOffset: wrap === 'left' ? 0 : pxToCm(column - width), wrapOffsetY: pxToCm(y) } : {}) };
 }
 
@@ -183,7 +181,7 @@ const pxToCm = (px: number) => Math.round((px * 2540) / 96) / 1000;
 
 // How far below its block's top (or under the block `below`) a new box at that side clears the
 // frames already floating there.
-function pastFloats(view: EditorView, el: HTMLElement, below: globalThis.Node | null, side: 'left' | 'right', width: number): number {
+function pastFloats(view: EditorView, el: HTMLElement, below: globalThis.Node | null, side: 'left' | 'right', width: number, height: number): number {
   const box = el.getBoundingClientRect();
   const zoom = box.width / el.offsetWidth || 1;
   const w = width * zoom, gap = (BOX_WRAP_GAP.top + BOX_WRAP_GAP.bottom) * CM_PX * zoom;
@@ -192,7 +190,7 @@ function pastFloats(view: EditorView, el: HTMLElement, below: globalThis.Node | 
     .filter((r) => r.right > left && r.left < left + w).sort((a, b) => a.top - b.top);
   const start = below instanceof HTMLElement ? below.getBoundingClientRect().bottom : box.top;
   let top = start;
-  for (const r of taken) if (r.bottom > top && r.top < top + DEFAULT_HEIGHT_PX * zoom + gap) top = r.bottom + gap;
+  for (const r of taken) if (r.bottom > top && r.top < top + height * zoom + gap) top = r.bottom + gap;
   return (top - start) / zoom;
 }
 
@@ -645,9 +643,9 @@ export const TextBox = Node.create({
 
   addCommands() {
     return {
-      // A fresh text box beside the caret's paragraph, caret inside: anchored at its start, at
-      // the side its lines end on. With attrs (a drawn shape) it goes where the caret is,
-      // selected whole. Inside a box it would nest: there it follows that box's block.
+      // A fresh text box beside the caret's paragraph, anchored at its start, at the side its
+      // lines end on; attrs naming a wrap (a drawn shape) go where the caret is. The caret is
+      // inside, with attrs the box selected. Inside a box it would nest: it follows that block.
       insertTextBox:
         (attrs?: Partial<TextBoxAttrs>, content?: PMNode) =>
         ({ state, dispatch, editor }) => {
@@ -661,10 +659,11 @@ export const TextBox = Node.create({
           const { $from } = state.selection;
           const nested = boxDepthAt($from) >= 0 && $from.depth >= 1;
           const $line = $from.parent.isTextblock ? $from : Selection.findFrom($from, 1, true)?.$from ?? $from;
-          const at = nested ? $from.after(1) : attrs ? state.selection.from : $line.parent.isTextblock ? anchorStart($line) : $line.pos;
+          const at = nested ? $from.after(1) : attrs?.wrap ? state.selection.from : $line.parent.isTextblock ? anchorStart($line) : $line.pos;
           if (dispatch) {
-            const own = attrs ? { width: fitPicture(editor, DEFAULT_WIDTH_PX, 1).width, ...attrs } : besideAt(editor, at, nested ? editor.view.nodeDOM($from.before(1)) : null);
-            const box = type.create({ height: DEFAULT_HEIGHT_PX, ...own }, para);
+            const width = attrs?.width ?? DEFAULT_WIDTH_PX, height = attrs?.height ?? DEFAULT_HEIGHT_PX;
+            const place = attrs?.wrap ? { width } : besideAt(editor, at, nested ? editor.view.nodeDOM($from.before(1)) : null, width, height);
+            const box = type.create({ ...attrs, ...place, height }, para);
             const tr = state.tr.insert(at, nested ? paraType.create(null, box) : box);
             // The box's own first text position: one more where a paragraph wraps it.
             tr.setSelection(attrs ? NodeSelection.create(tr.doc, at + (nested ? 1 : 0)) : TextSelection.create(tr.doc, at + (nested ? 3 : 2)));

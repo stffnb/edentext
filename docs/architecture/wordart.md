@@ -5,7 +5,7 @@ WordArt is a text box; SmartArt opens as a group of frames. Neither is a node of
 ## WordArt
 
 **Insert ▸ WordArt** (`WordArtPicker.svelte`, ribbon and island; `editor/wordArt.ts`)
-inserts a borderless, unfilled box holding one centred paragraph of 36pt bold sample
+inserts, beside the caret's paragraph as a new text box (`frames.md`), a borderless, unfilled box holding one centred paragraph of 36pt bold sample
 text, selected so typing replaces it, in one of eight looks (`WORDART_STYLES`): a fill
 colour with a `textOutline`, `textShadow` or `textGlow` on the run, the effects
 `textEffects.ts` draws and DOCX keeps as w14 (`formatting.md`). The look stays on the

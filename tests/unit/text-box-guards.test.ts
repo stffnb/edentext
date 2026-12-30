@@ -162,11 +162,11 @@ describe('inserting a text box', () => {
     ed.destroy();
   });
 
-  it('leaves a box given its own look where the caret is, in the line', () => {
+  it('leaves a box given its own wrap where the caret is', () => {
     const ed = makeEditor(text('abcd'));
     ed.commands.setTextSelection(3);
-    ed.commands.insertTextBox({ width: 100 });
-    expect(ed.state.doc.child(0).child(1).attrs.wrap).toBe('inline');
+    ed.commands.insertTextBox({ width: 100, wrap: 'through' });
+    expect(ed.state.doc.child(0).child(1).attrs.wrap).toBe('through');
     ed.destroy();
   });
 

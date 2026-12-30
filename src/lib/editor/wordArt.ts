@@ -2,7 +2,6 @@
 
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
-import { fitPicture } from '../components/pictureFit';
 import { presetAttrs, type TextEffectPreset } from './extensions/textEffects';
 import { findTextBox } from './extensions/textBox';
 
@@ -23,7 +22,7 @@ export const WORDART_STYLES: TextEffectPreset[] = [
 
 const WORDART_PT = 36;
 
-/** Inserts WordArt in `style` at the caret, its sample text selected so typing replaces it. */
+/** Inserts WordArt in `style` beside the caret's paragraph, its sample text selected so typing replaces it. */
 export function insertWordArt(editor: Editor, style: TextEffectPreset, text: string): boolean {
   const { schema } = editor.state;
   const look = schema.marks.textStyle?.create({ ...presetAttrs(style), fontSize: `${WORDART_PT}pt` });
@@ -31,7 +30,7 @@ export function insertWordArt(editor: Editor, style: TextEffectPreset, text: str
   if (!look) return false;
   const para = schema.nodes.paragraph.create({ textAlign: 'center' }, schema.text(text, bold ? [bold, look] : [look]));
   return editor.chain().focus()
-    .insertTextBox({ width: fitPicture(editor, 420, 1).width, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' }, para)
+    .insertTextBox({ width: 420, height: 90, fillColor: null, strokeColor: null, paddingCm: 0.1, textVAlign: 'middle' }, para)
     .command(({ tr }) => {
       const pos = tr.selection.from;
       if (tr.doc.nodeAt(pos)?.type.name !== 'textBox') return false;
