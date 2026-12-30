@@ -1064,6 +1064,8 @@ export class StyleResolver {
     footerBandCm: number;
     headerFirstBandCm: number;
     footerFirstBandCm: number;
+    footerPadCm: number;
+    footerFirstPadCm: number;
     firstPageOnly: boolean;
     restPage: string | null;
     mirrorPair: boolean;
@@ -1144,11 +1146,12 @@ export class StyleResolver {
     // the zone's spacing. The zones a page shows measure against that page's layout.
     const bandCm = (local: 'header-style' | 'footer-style', spacingAttr: 'margin-bottom' | 'margin-top', of: Element | null = layout): number => {
       const props = bandProps(local, of);
-      if (!props || isFramed(props)) return 0;
-      const pad = lengthToCm(props.getAttributeNS(NS.fo, 'padding'));
-      const padTop = lengthToCm(props.getAttributeNS(NS.fo, 'padding-top')) ?? pad ?? 0;
-      const padBottom = lengthToCm(props.getAttributeNS(NS.fo, 'padding-bottom')) ?? pad ?? 0;
-      return gapCm(props, spacingAttr) + padTop + padBottom;
+      return !props || isFramed(props) ? 0 : gapCm(props, spacingAttr);
+    };
+    // The padding below a footer's text, the space under its last paragraph (`isFramed`).
+    const padCm = (of: Element | null): number => {
+      const props = bandProps('footer-style', of);
+      return !props || isFramed(props) ? 0 : lengthToCm(props.getAttributeNS(NS.fo, 'padding-bottom')) ?? 0;
     };
 
     return {
@@ -1166,6 +1169,8 @@ export class StyleResolver {
       footerBandCm: bandCm('footer-style', 'margin-top', restLayout),
       headerFirstBandCm: bandCm('header-style', 'margin-bottom'),
       footerFirstBandCm: bandCm('footer-style', 'margin-top'),
+      footerPadCm: padCm(restLayout),
+      footerFirstPadCm: padCm(layout),
       // Handing over to a successor is itself the "different first page" flag: a title
       // master with no zones of its own leaves page one deliberately blank.
       firstPageOnly: !!handover,
@@ -1402,13 +1407,31 @@ export class StyleResolver {
   }
 }
 
-// Whether a zone's area draws a border or insets its content by a padding.
+// Whether a zone's area draws a border or insets its content by a padding. One below a
+// footer's text alone is the space under its last paragraph, as the export writes it.
 function isFramed(props: Element): boolean {
   const attr = (name: string) => props.getAttributeNS(NS.fo, name);
   const sides = ['top', 'right', 'bottom', 'left'];
   const border = (v: string | null) => !!v && !/^(none|hidden)$|\b(none|hidden)\b|^0\w*\s/.test(v.trim());
   const pad = (v: string | null) => !!v && parseFloat(v) > 0;
+  const below = props.parentElement?.localName === 'footer-style' && endsInText(props.parentElement.parentElement);
   return border(attr('border')) || sides.some((s) => border(attr(`border-${s}`)))
-    || pad(attr('padding')) || sides.some((s) => pad(attr(`padding-${s}`)))
+    || pad(attr('padding')) || sides.some((s) => (s !== 'bottom' || !below) && pad(attr(`padding-${s}`)))
     || /^#[0-9a-f]{6}$/i.test(attr('background-color') ?? '');
+}
+
+// Whether every footer on a page layout ends in a paragraph, a heading or a list.
+function endsInText(layout: Element | null): boolean {
+  const name = layout?.getAttributeNS(NS.style, 'name');
+  return Array.from(layout?.ownerDocument.getElementsByTagNameNS(NS.style, 'master-page') ?? [])
+    .filter((m) => m.getAttributeNS(NS.style, 'page-layout-name') === name)
+    .flatMap((m) => Array.from(m.children).filter((c) => c.localName.startsWith('footer')))
+    .every((z) => !z.lastElementChild || zoneTail(z) !== null);
+}
+
+/** The paragraph or heading a zone ends in, a list's last one too; null where it ends otherwise. */
+export function zoneTail(zone: Element): Element | null {
+  let last = zone.lastElementChild;
+  while (last?.namespaceURI === NS.text && /^list(-item)?$/.test(last.localName)) last = last.lastElementChild;
+  return last?.namespaceURI === NS.text && /^[ph]$/.test(last.localName) ? last : null;
 }

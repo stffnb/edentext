@@ -106,18 +106,38 @@ describe('zone tab stops', () => {
   });
 });
 
-// LibreOffice keeps a zone's vertical margins on the Header/Footer paragraph style. A
-// footer's space above grows the band; the space below a header's last paragraph, which it
-// ignores there, is the header area's gap to the text.
-it('carries a zone’s space toward the text through ODF', async () => {
-  const hf = hfOf({ header: zone({ type: 'paragraph', attrs: { spaceAfter: 34 }, content: [t('Kopf')] }), footer: zone({ type: 'paragraph', attrs: { spaceBefore: 24 }, content: [t('Fuss')] }) });
-  const bytes = await buildOdt(body, undefined, 'portrait', hf);
-  const styles = strFromU8(unzipSync(bytes)['styles.xml']);
-  expect(styles).toContain('fo:margin-bottom="34pt"');
-  expect(styles).toContain('fo:margin-top="24pt"');
-  const back = importOdt(bytes);
-  expect(back.footer?.content?.[0]?.attrs?.spaceBefore).toBeCloseTo(24, 1);
-  expect(back.header?.content?.[0]?.attrs?.spaceAfter).toBeCloseTo(34, 1);
+// LibreOffice ignores the space below a zone's last paragraph, so ODF's header and footer
+// areas hold it, page one's in a layout of its own where it differs. A file saved again keeps it.
+describe.each(FORMATS)('the space around a zone’s text through %s', (_name, roundTrip) => {
+  const spaced = (text: string, spaceBefore: number, spaceAfter: number): N => zone(p(t('Above')), { type: 'paragraph', attrs: { spaceBefore, spaceAfter }, content: [t(text)] });
+  const listed = (spaceAfter: number): N => zone(p(t('Above')), { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { spaceAfter }, content: [t('Point')] }] }] });
+  const [head, foot] = [{ header: spaced('H', 24, 18) }, { footer: spaced('F', 24, 8) }];
+  it.each<[string, Partial<HfSet>]>([
+    ['one zone', head],
+    ['both', { ...head, ...foot }],
+    ['a list', { header: listed(8), footer: listed(6) }],
+    ['another first page', { ...head, ...foot, differentFirstPage: true, headerFirst: spaced('H1', 0, 8), footerFirst: spaced('F1', 6, 0) }],
+    ['a first page only', { differentFirstPage: true, headerFirst: spaced('H1', 0, 8), footerFirst: spaced('F1', 6, 12) }],
+    ['even pages', { ...head, ...foot, differentOddEven: true, headerEven: spaced('H2', 0, 18), footerEven: spaced('F2', 6, 8) }],
+  ])('stays with %s', async (_what, zones) => {
+    const KEYS = ['header', 'footer', 'headerFirst', 'footerFirst', 'headerEven', 'footerEven'] as const;
+    // Each paragraph's text and space, down through lists.
+    const spaces = (n: N): N[] => (n?.type === 'paragraph' ? [[n.content?.[0]?.text, Math.round(n.attrs?.spaceBefore ?? 0), Math.round(n.attrs?.spaceAfter ?? 0)]] : (n?.content ?? []).flatMap(spaces));
+    const shown = (set: N) => KEYS.map((key) => spaces(set?.[key]));
+    // Word tells even pages apart in the whole document or not at all.
+    const bare = { header: zone(p(t('Plain'))), footer: zone(p(t('Plain'))) };
+    const plain: HfSet = { ...EMPTY_HF_SET, ...bare, ...(zones.differentOddEven ? { differentOddEven: true, headerEven: bare.header, footerEven: bare.footer } : {}) };
+    const own: HfSet = { ...EMPTY_HF_SET, ...zones };
+    const pages: N = zone(p(t('Body')), { type: 'paragraph', attrs: { sectionBreak: true }, content: [t('Second')] });
+    for (const sections of [[own, plain], [plain, own]]) {
+      const back = await roundTrip(pages, hfOf({ ...sections[0], sections, pageCount: 3 }));
+      const again = await roundTrip(back.content, hfOf({ ...(back as N), sections: back.hfSections, pageCount: 3 }));
+      for (const read of [back, again]) {
+        expect([shown(read), shown(read.hfSections[1])]).toEqual(sections.map(shown));
+        expect(read.hfSections.map((s: N) => s.marginsFirst ?? null)).toEqual([null, null]);
+      }
+    }
+  });
 });
 
 // A section past the first carries its own header/footer: Word puts it on the section's

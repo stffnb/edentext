@@ -14,7 +14,7 @@ import { bidiControlsToAttrs } from '../utils/bidiEmbed';
 import { symbolFontsToMarks } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { eastAsianFromOdf, type EastAsianProps } from '../utils/eastAsianLayout';
-import { StyleResolver, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, fontSizeToPt, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
+import { StyleResolver, zoneTail, type OdfColumns, NS, WATERMARK_NAME, lengthToPt, lengthToCm, fontSizeToPt, layerTextProps, collectProps, langTagsOfProps, type PropMap } from './styleResolver';
 import { cjkDocFont, odfFromTag } from '../storage/documentLanguage';
 import { ASIAN_SCRIPT_RE, COMPLEX_SCRIPT_RE, dominantScript } from '../utils/script';
 import { GENERATOR, ODF_LOOK_ATTRS, normalizeColor, countSubListsOn, labelledItems } from '../export/odt';
@@ -2075,7 +2075,7 @@ function hfSetOfMasterPage(
     distances: sameDist(restDist, docDist) ? null : restDist,
     distancesFirst: firstDist && !sameDist(firstDist, restDist) ? firstDist : null,
     margins: rest,
-    marginsFirst: hf.restPage && !hf.mirrorPair ? own : null,
+    marginsFirst: hf.restPage && !hf.mirrorPair && JSON.stringify(own) !== JSON.stringify(rest) ? own : null,
     // The section's own layout is what says which side it opens on, even where a
     // successor governs the pages after it.
     startsOn: ctx.resolver.pageStartSide(name),
@@ -2098,11 +2098,11 @@ const zonesOf = (hf: ReturnType<StyleResolver['masterPageHF']>) => ({
   header: !!(hf.header || hf.headerFirst || hf.headerLeft), footer: !!(hf.footer || hf.footerFirst || hf.footerLeft),
 });
 
-// The space a zone's content carries toward the body: its first page's layout's where
-// that page has zones of its own.
-function bandOf(hf: ReturnType<StyleResolver['masterPageHF']>, footer: boolean, first: boolean): number {
-  if (first) return footer ? hf.footerFirstBandCm : hf.headerFirstBandCm;
-  return footer ? hf.footerBandCm : hf.headerBandCm;
+// The space (cm) a zone's area adds to its content, toward the body and below a footer's
+// text: its first page's layout's where that page has zones of its own.
+function bandOf(hf: ReturnType<StyleResolver['masterPageHF']>, footer: boolean, first: boolean): { gap: number; below: number } {
+  if (!footer) return { gap: first ? hf.headerFirstBandCm : hf.headerBandCm, below: 0 };
+  return first ? { gap: hf.footerFirstBandCm, below: hf.footerFirstPadCm } : { gap: hf.footerBandCm, below: hf.footerPadCm };
 }
 
 // A master page's framed header/footer areas (HfFrame), from the layout of the pages after
@@ -2138,12 +2138,12 @@ function hfFramesOf(resolver: StyleResolver, name: string | null, restPage: stri
 }
 
 // A header/footer zone → a zone doc, through the body's block converter at the section's
-// text width. `bandCm` is the zone's own gap to the body plus its padding: space inside
-// the band, so it rides the spacing of the block facing the body. The **last**
+// text width. `band` is the zone's own gap to the body, which rides the spacing of the block
+// facing the body, and a footer's padding below its text, that of its last one. The **last**
 // paragraph's own margin-bottom is not part of the band — probed: a header of one 10pt
 // line with a 12mm bottom margin puts the body at min-height, and a footer's is dropped
 // the same way, while every margin *between* two of its paragraphs counts in full.
-function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver['pageGeometry']>, bandCm = 0, footer = false): HfDoc {
+function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver['pageGeometry']>, band = { gap: 0, below: 0 }, footer = false): HfDoc {
   const zoneCtx: Ctx = {
     ...ctx, zone: true, contentWidthCm: contentWidthOf(geo), leftMarginCm: geo?.margins.left ?? ctx.leftMarginCm, ...heightsOf(geo), foldMarks: false,
     openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), openInsertions: new Map(), openFormats: new Map(), revisions: odfRevisions(zoneEl),
@@ -2157,16 +2157,17 @@ function convertHfZone(zoneEl: Element, ctx: Ctx, geo: ReturnType<StyleResolver[
   const paras = Array.from(zoneEl.children).filter((c) => c.namespaceURI === NS.text && (c.localName === 'p' || c.localName === 'h'));
   const margin = (p: Element | undefined, side: string) =>
     snapPt(lengthToPt(ctx.resolver.paraProps(p?.getAttributeNS(NS.text, 'style-name') ?? null)[`fo:margin-${side}`]) ?? 0);
-  const bandPt = snapPt((bandCm / 2.54) * 72);
+  const [bandPt, belowPt] = [band.gap, band.below].map((cm) => snapPt((cm / 2.54) * 72));
   const first = blocks[0];
-  const last = blocks[blocks.length - 1];
+  let last = blocks[blocks.length - 1];
+  while (/^(bulletList|orderedList|listItem)$/.test(last?.type ?? '') && last.content?.length) last = last.content[last.content.length - 1];
   const isText = (b: Node | undefined) => b?.type === 'paragraph' || b?.type === 'heading';
   if (footer && isText(first) && bandPt) {
     first.attrs = { ...first.attrs, spaceBefore: snapPt(margin(paras[0], 'top') + bandPt) };
   }
   if (isText(last)) {
-    const after = footer ? 0 : bandPt;
-    if (after || margin(paras[paras.length - 1], 'bottom')) last.attrs = { ...last.attrs, spaceAfter: after };
+    const after = footer ? belowPt : bandPt;
+    if (after || margin(zoneTail(zoneEl) ?? undefined, 'bottom')) last.attrs = { ...last.attrs, spaceAfter: after };
   }
   return zone;
 }
