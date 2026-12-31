@@ -46,6 +46,26 @@ export function stripOf(
   return copy;
 }
 
+/**
+ * Keeps what a page shows from blocks standing pages away, as far as `reaches` finds it there: its
+ * footnotes, in a bare notes' section where the copy lacks that, and the frames a file holds to it.
+ * Returns the notes and the blocks of the frames.
+ */
+export function keepPlaced(
+  paper: HTMLElement, holders: Set<Node | null>, keep: Set<Node>, reaches: (el: HTMLElement) => boolean,
+): { notes: HTMLElement[]; blocks: HTMLElement[] } {
+  const flow = flowOf(paper);
+  const frames = Array.from(flow.querySelectorAll<HTMLElement>(':scope > p > [data-anchor-page]'));
+  const blocks = [...new Set(frames.filter(reaches).map((f) => f.parentElement!))].filter((p) => !keep.has(p));
+  for (const p of blocks) keep.add(p);
+  const section = flow.querySelector<HTMLElement>(':scope > .note-section');
+  if (!section || keep.has(section)) return { notes: [], blocks };
+  const notes = (Array.from(section.children) as HTMLElement[]).filter((el) => el.matches('.note') && reaches(el));
+  if (notes.length) for (const el of [section, ...notes]) keep.add(el);
+  holders.add(section);
+  return { notes, blocks };
+}
+
 /** Sizes the stand-in of an attached copy, at whatever scale it is drawn. */
 export function alignStrip(copy: HTMLElement): void {
   const standIn = copy.querySelector<HTMLElement>('[data-strip-top]');

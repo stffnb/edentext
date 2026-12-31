@@ -46,6 +46,11 @@ again: a range there would count the engine's pages, and its dialog asks for the
 So the preview's options feed the raster print only; File ▸ Export… ▸ PDF keeps both kinds,
 and the desktop app's direct vector PDF (`desktopPrintToPdf`) is untouched by the preview.
 
+A page's copy (the preview, a thumbnail, a raster strip) holds the blocks reaching into it, and beside
+them what stands elsewhere in the document but shows on that page: its footnotes, whose section is at the
+document's end, and a frame a file holds to it (`data-anchor-page`), at its start (`keepPlaced`,
+`utils/pageStrip.ts`; `tests/dom/pageCopies.mjs`).
+
 ## Options
 
 `export/printLayout.ts` holds the pure part, covered by `tests/unit/print-layout.test.ts`:

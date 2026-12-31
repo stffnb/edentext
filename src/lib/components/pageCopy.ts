@@ -3,7 +3,7 @@
 import type { Editor } from '@tiptap/core';
 import { headingNumbers, hiddenHeadings } from '../editor/extensions/outline';
 import { styleSheet } from '../styles/sheet.svelte';
-import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
+import { flowRange, keepPlaced, stripOf, type PageBox } from '../utils/pageStrip';
 
 // A live page's small copy, for the navigator's thumbnails and the print preview: only the
 // page's own blocks, sheet, header/footer and decoration layers, positioned so the page
@@ -24,14 +24,18 @@ export function chapterLabels(editor: Editor): Map<number, string> {
 
 export function copyPage(
   editor: Editor, pages: PageBox[], page: number, labels: Map<number, string>,
-): { el: HTMLElement; blocks: HTMLElement[] } | null {
+): { el: HTMLElement; blocks: HTMLElement[]; notes: HTMLElement[] } | null {
   const paper = editor.view.dom.closest<HTMLElement>('.paper');
   const box = pages[page - 1];
   if (!paper || !box) return null;
   const top = box.top, bottom = box.top + box.height;
-  const { blocks, firstTop } = flowRange(paper, top, bottom);
-  const keep = new Set<Node>(blocks);
+  const { blocks: flowing, firstTop } = flowRange(paper, top, bottom);
+  const keep = new Set<Node>(flowing);
   const holders = new Set<Node | null>([editor.view.dom]);
+  const flowTop = editor.view.dom.offsetTop;
+  const placed = keepPlaced(paper, holders, keep, (el) => el.offsetParent !== null
+    && flowTop + el.offsetTop < bottom && flowTop + el.offsetTop + el.offsetHeight > top);
+  const blocks = [...placed.blocks, ...flowing].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   const sheets = paper.querySelector(':scope > .page-sheet-layer');
   if (sheets?.children[page - 1]) { holders.add(sheets); keep.add(sheets.children[page - 1]); }
   for (const layer of paper.querySelectorAll<HTMLElement>(':scope > .hf-layer, :scope > .hf-bg-layer, :scope > .page-decor-layer, :scope > .line-number-layer')) {
@@ -40,7 +44,7 @@ export function copyPage(
       if (el.offsetTop < bottom && el.offsetTop + el.offsetHeight > top) keep.add(el);
     }
   }
-  const copy = stripOf(paper, holders, keep, blocks[0] ?? null, firstTop, false);
+  const copy = stripOf(paper, holders, keep, flowing[0] ?? null, firstTop, false);
   const heads = copy.querySelector('.tiptap')!.querySelectorAll<HTMLElement>(HEADS);
   if (heads.length && labels.size) {
     const live = blocks.flatMap((b) => (/^H\d+$/.test(b.tagName) ? [b] : Array.from(b.querySelectorAll<HTMLElement>(HEADS))));
@@ -54,5 +58,5 @@ export function copyPage(
   copy.style.transform = `translate(${-box.left}px, ${-top}px)`;
   copy.querySelectorAll('[contenteditable]').forEach((el) => el.setAttribute('contenteditable', 'false'));
   copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-  return { el: copy, blocks };
+  return { el: copy, blocks, notes: placed.notes };
 }

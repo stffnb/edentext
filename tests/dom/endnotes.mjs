@@ -8,11 +8,11 @@ import { checker, collectErrors, openApp, previewServer, settle } from '../brows
 import { pdfPages } from '../smoke/pdfPages.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
-const HOST = '.tiptap-host .tiptap';
+export const HOST = '.tiptap-host .tiptap';
 let n = 0;
 const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
 // Paragraphs of `length` words, each `every`th with a note of that kind, `long` words in it.
-function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} }) {
+export function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} }) {
   const notes = [], content = Array.from({ length: count }, (_, i) => {
     const refs = [['endnote', end], ['footnote', foot]].filter(([, every]) => every && i % every === every - 1).map(([kind]) => {
       const id = `${kind}${i}`;
@@ -24,7 +24,7 @@ function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} }) {
   return { type: 'doc', content: [...content, { type: 'noteSection', content: notes }] };
 }
 const kind = { numFormat: '1', startAt: 1, restart: 'document', position: 'page', prefix: '', suffix: '' };
-const settings = (runOn, position = 'page') => ({ footnote: { ...kind, position }, endnote: { ...kind, numFormat: 'i', ...(runOn ? { runOn: true } : {}) } });
+export const settings = (runOn, position = 'page') => ({ footnote: { ...kind, position }, endnote: { ...kind, numFormat: 'i', ...(runOn ? { runOn: true } : {}) } });
 
 export const DOCS = {
   'a short list below the text': [settings(true), () => doc(6, 60, { end: 2 })],

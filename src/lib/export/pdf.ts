@@ -30,7 +30,7 @@ import { deriveFilename } from '../storage/documentName';
 import { featureFace } from '../fonts/fontFeatureSupport';
 import { desktopPrintToPdf } from '../storage/desktopFiles';
 import { saveDocument } from './saveFile';
-import { alignStrip, stripOf, type PageBox } from '../utils/pageStrip';
+import { alignStrip, keepPlaced, stripOf, type PageBox } from '../utils/pageStrip';
 import { makePdfA } from './pdfa';
 import { bakeFormulas } from './formulaPicture';
 import { levelRect, levelTurned } from './turnedText';
@@ -659,6 +659,11 @@ function pdfStrip(paper: HTMLElement, parts: Part[], top: number, bottom: number
     }
   });
   const holders = new Set<Node | null>(els.map((el) => el.parentElement));
+  const base = paper.getBoundingClientRect().top;
+  keepPlaced(paper, holders, keep, (el) => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom - base >= top && r.top - base <= bottom;
+  });
   return stripOf(paper, holders, keep, first < 0 ? null : els[first], first < 0 ? 0 : parts[first].top);
 }
 

@@ -108,12 +108,14 @@
   if (marked) CSS.highlights.set('search-match-thumb', marked);
   const unmark = (entry: Copy | undefined) => { for (const r of entry?.marks ?? []) marked?.delete(r); };
 
-  function markHits(blocks: HTMLElement[], copy: HTMLElement): StaticRange[] {
-    if (!marked || !editor || !hits.length || !blocks.length) return [];
+  function markHits(blocks: HTMLElement[], notes: HTMLElement[], copy: HTMLElement): StaticRange[] {
+    if (!marked || !editor || !hits.length || !(blocks.length || notes.length)) return [];
     const view = editor.view;
-    const copies = [...copy.querySelector('.tiptap')!.children].filter((el) => !el.hasAttribute('data-strip-top'));
+    const flow = copy.querySelector('.tiptap')!;
+    const copies = [...flow.children].filter((el) => !el.hasAttribute('data-strip-top') && !(notes.length && el.matches('.note-section')));
     if (copies.length !== blocks.length) return [];
-    const index = new Map<Node, number>(blocks.map((b, i) => [b, i]));
+    if (notes.length) copies.push(...flow.querySelectorAll(':scope > .note-section > .note'));
+    const index = new Map<Node, number>([...blocks, ...notes].map((b, i) => [b, i]));
     const inCopy = (node: Node, offset: number) => {
       const path: number[] = [];
       for (; !index.has(node); node = node.parentNode!) {
@@ -125,14 +127,14 @@
       return at ? { node: at, offset } : null;
     };
     const copyAt = (pos: number) => { const { node, offset } = view.domAtPos(pos); return inCopy(node, offset); };
-    let from: number, to: number;
+    const span = (a: HTMLElement, b: HTMLElement) => ({ from: view.posAtDOM(a, 0) - 1, to: view.posAtDOM(b, b.childNodes.length) + 1 });
+    let spans: { from: number; to: number }[];
     try {
-      from = view.posAtDOM(blocks[0], 0) - 1;
-      to = view.posAtDOM(blocks[blocks.length - 1], blocks[blocks.length - 1].childNodes.length) + 1;
+      spans = [...(blocks.length ? [span(blocks[0], blocks[blocks.length - 1])] : []), ...notes.map((n) => span(n, n))];
     } catch { return []; }
     const out: StaticRange[] = [];
     for (const m of hits) {
-      if (m.to < from || m.from > to) continue;
+      if (!spans.some((s) => m.to >= s.from && m.from <= s.to)) continue;
       const a = copyAt(m.from), b = a && copyAt(m.to);
       if (!a || !b) continue;
       const r = new StaticRange({ startContainer: a.node, startOffset: a.offset, endContainer: b.node, endOffset: b.offset });
@@ -146,7 +148,7 @@
     if (!editor) return null;
     const made = copyLivePage(editor, pages, page, chapterLabels());
     if (!made) return null;
-    const marks = markHits(made.blocks, made.el);
+    const marks = markHits(made.blocks, made.notes, made.el);
     // The marks the editor draws only near the viewport, but where a hit starts or ends.
     fillEmphasis(made.el, undefined, new Set(marks.flatMap((r) => [r.startContainer, r.endContainer])));
     return { version, el: made.el, marks };
@@ -254,7 +256,9 @@
     const out = new Set<number>();
     const blocks = new Map<number, number>();
     for (const m of hits) {
-      const start = view.state.doc.resolve(m.from).before(1);
+      // A footnote stands on its anchor's page, away from the notes' section holding it.
+      const where = view.state.doc.resolve(m.from);
+      const start = where.before(where.node(1).type.name === 'noteSection' ? 2 : 1);
       let page = blocks.get(start);
       if (page === undefined) {
         const el = view.nodeDOM(start);
