@@ -911,6 +911,40 @@ export async function cellLinesAtPageEnd(browser, port, check, pageErrors) {
   }
 }
 
+// A right and a left page with headers and footers of their own height give the text the room theirs
+// leave, by the page's number (one restarted too), the first page's own as well; the vector PDF alike.
+export async function ownZoneHeights(browser, port, check, pageErrors) {
+  const line = { lineHeight: '15pt' };
+  const zone = (n) => JSON.stringify({ type: 'doc', content: Array.from({ length: n }, () => p('zone', { lineHeight: '16pt' })) });
+  const rows = Array.from({ length: 200 }, (_, i) => p(`q${i}.`, line));
+  const even = { 'edentext-hf-odd-even': 'true' };
+  for (const [name, keys, want] of [
+    ['footers', { ...even, 'edentext-footer': zone(12), 'edentext-footer-even': zone(1) }, [37, 48, 37, 48]],
+    ['headers', { ...even, 'edentext-header': zone(12), 'edentext-header-even': zone(1) }, [37, 48, 37, 48]],
+    ['headers and footers', { ...even, 'edentext-header': zone(9), 'edentext-header-even': zone(1), 'edentext-footer': zone(1), 'edentext-footer-even': zone(12) }, [40, 37, 40, 37]],
+    ['footers from page number 2 on', { ...even, 'edentext-footer': zone(12), 'edentext-footer-even': zone(1), 'edentext-page-numbering': '{"format":"1","start":2}' }, [48, 37, 48, 37]],
+    ['footers and a first page', { ...even, 'edentext-hf-different-first': 'true', 'edentext-footer': zone(12), 'edentext-footer-even': zone(1), 'edentext-footer-first': zone(6) }, [43, 48, 37, 48]],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, rows, keys);
+    try {
+      const got = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top);
+        const out = sheets.map(() => 0);
+        for (const el of document.querySelectorAll('.tiptap-host .tiptap > p')) out[sheets.filter((s) => el.getBoundingClientRect().top >= s).length - 1]++;
+        return out;
+      });
+      check(String(got.slice(0, 4)) === String(want), `different ${name}: each page keeps its own room (${got.slice(0, 4)} lines, ${want})`);
+      if (browser.browserType().name() === 'chromium') {
+        await page.setContent(await vectorHtml(page), { waitUntil: 'load' });
+        const printed = pdfPages(await page.pdf({ preferCSSPageSize: true })).map(({ text }) => (text.match(/q\d+\./g) ?? []).length);
+        check(String(printed) === String(got), `different ${name}: so do the vector PDF's (${printed})`);
+      }
+    } finally {
+      await close();
+    }
+  }
+}
+
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
   const big = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
   for (const [lineHeight, fit, run] of [['12pt', 60], ['12pt', 60, big], ['10pt', 72], ['18.2pt', 40], ['min:18.2pt', 40], ['0.82', 64]]) {
@@ -968,6 +1002,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await emptyLinesAtPageEnd(browser, port, check, pageErrors);
     await setLinesAtPageEnd(browser, port, check, pageErrors);
     await cellLinesAtPageEnd(browser, port, check, pageErrors);
+    await ownZoneHeights(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

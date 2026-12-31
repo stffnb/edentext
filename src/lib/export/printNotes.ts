@@ -5,7 +5,9 @@
 // or a little above where the print page runs longer.
 
 import { leadingBelow, noteRule, readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { shownPageNumbers } from '../editor/extensions/pageField';
 import { heightSet } from '../editor/extensions/tableRow';
+import { isLeftPage } from '../storage/pageNumbering';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { textLines } from '../utils/textLines';
 import { drawnZoom } from '../utils/zoom';
@@ -14,8 +16,9 @@ import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './
 
 type El = HTMLElement;
 /** The text area of a section's pages, in px, with the `spare` room only a page of the editor's may fill.
- *  `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own. */
-export type Sheet = { size: string; width: number; height: number; first: number; spare: number; firstWidth?: number; firstPage?: number };
+ *  `height` and `first` (its first page's): of a right page, of a left one. `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own. */
+type Sides = [right: number, left: number];
+export type Sheet = { size: string; width: number; height: Sides; first: Sides; spare: number; firstWidth?: number; firstPage?: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
@@ -628,7 +631,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   for (const el of children) {
     const head = sectionOpenerEl(el), opens = !!head && index < sheets.length - 1, last = sheets[index];
     if (opens) index++;
-    const other = sheets[index].width !== last.width || sheets[index].height !== last.height;
+    const other = sheets[index].width !== last.width || String(sheets[index].height) !== String(last.height);
     // A section of the same sheet goes on with the page it opens on, whatever its margins.
     const breaks = sheets[index].size !== last.size || (other && !!head?.matches('[data-page-break-before="page"]'));
     if (el !== children[0] && (breaks || el.matches(BREAKS))) forced.add(el);
@@ -771,7 +774,9 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       return null;
     };
-    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0, lead = 0, opened: Spot | null = null;
+    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0, lead = 0, opened: Spot | null = null, onPage = 0;
+    // Left where the page's number is even, as its zones and so its room are.
+    const { numbers } = shownPageNumbers(), side = (page: number) => (isLeftPage(numbers[page - 1] ?? page) ? 1 : 0);
     for (let guard = 0; (left.length || owed.length || begin < reach - 1) && guard < 5000; guard++) {
       // The engine may set a line beside a frame anew at any time, moving what follows.
       const next = pages.findIndex((p) => p.from !== null && p.from >= begin - 1), before = next > 0 ? spots[next - 1] : null;
@@ -781,7 +786,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       // A little short of the page, as the engine's own line heights come out a pixel or two apart.
       const own = pages.findIndex((p) => p.from !== null && Math.abs(p.from - begin) <= 1), tall = own < 0 ? 0 : grid.contentBottomOf(ends[own]) - grid.contentTopOf(ends[own]);
-      const height: number = (first ? sheets[sheet].first : sheets[sheet].height) - repeated - lead;
+      onPage = own < 0 ? onPage + 1 : ends[own];
+      const height: number = (first ? sheets[sheet].first : sheets[sheet].height)[side(onPage)] - repeated - lead;
       // Notes stand above the page's own footer, which may reach further than the section's.
       const clear = Math.min(height, own < 0 ? height - sheets[sheet].spare : tall - repeated - lead), bottom = begin + clear - 6;
       // A page that begins where the editor's does may be as full as the editor's, half a px of measuring aside.
@@ -874,7 +880,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (spot.before === section) {
         // The rest of a note below the text's end has pages of its own.
         for (const page of new Set(left.filter((n) => n.late).map((n) => n.page))) {
-          const more = foot.cloneNode(false) as El, own = left.filter((n) => n.late && n.page === page), high = sheets[sheet].height - 6;
+          const more = foot.cloneNode(false) as El, own = left.filter((n) => n.late && n.page === page), high = sheets[sheet].height[side(page)] - 6;
           let y = high;
           for (const { copy, height: tall } of [...own].reverse()) {
             copy.style.cssText += `;margin-block:0;top:${cut2(y -= tall)}px;left:0;width:${sheets[sheet].width}px`;
@@ -896,7 +902,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
       if (repeated && !spot.before.matches('.print-rest, .print-parts')) {
         const row = spot.before, own = left.filter(({ copy }) => row.contains(anchors.get(copy.dataset.noteId) ?? null));
-        if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height - 6) [repeated, put.repeats] = [0, false];
+        if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height[side(onPage + 1)] - 6) [repeated, put.repeats] = [0, false];
       }
       if (spot.before.tagName === 'TR') {
         const gap = (gaps[spots.indexOf(spot)] ?? 0) - repeated;

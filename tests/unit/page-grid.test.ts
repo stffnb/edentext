@@ -88,6 +88,13 @@ describe('PageGrid', () => {
     expect(g.contentBottomOf(4)).toBe(3 * (P + GAP) + P - 76);
   });
 
+  it('gives a left page its own band, by its number', () => {
+    // Page 3 starts again at 2: a left page like page 2.
+    const own = '76|76|286|286|76|76|80|80';
+    const g = gridFromRuns(`1|${P}|0|${own}|0,3|${P}|0|${own}|-1`, P, BASE);
+    expect([1, 2, 3, 4].map((page) => g.reachOf(page)[1])).toEqual([286, 80, 80, 286]);
+  });
+
   it('falls back to the document band where a run carries none', () => {
     // An older run string, and the uniform document that writes no runs at all.
     expect(gridFromRuns(`2|${L}`, P, BASE).contentBottomOf(2)).toBe(P + GAP + L - 76);

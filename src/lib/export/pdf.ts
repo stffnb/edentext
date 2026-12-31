@@ -57,7 +57,7 @@ import { linkIndexRows, rowBlocks } from './indexLinks';
 import { drawIndexRows, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
 import { sectionOpenerEl } from '../utils/sectionOpener';
-import { leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { bandReach, isBand, leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow, duotoneCss, duotoneDefs } from '../utils/pictureLook';
 import { asDocxDrawing, drawnLook } from '../utils/docxDrawing';
@@ -1572,24 +1572,26 @@ function fitRight(size: { w: number }, left: number, strip: number, right: numbe
 // What a page's text area lends the last line's leading (`pageEnds`), from its bottom margin.
 const lendBottom = (m: PageMargins, over: number): PageMargins => ({ ...m, bottom: Math.max(0, m.bottom - over / cmToPx(1)) });
 
-// The margins of pages whose zones reach further than they do, as in the editor: one for
-// the odd and the even ones. The editor's own band also clears a frame's gap (Editor.svelte).
-function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number, first = false): PageMargins {
+// The margins of pages whose zones reach further than they do, as in the editor. The editor's own band also clears a frame's gap (Editor.svelte).
+function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number, first: boolean, left: boolean): PageMargins {
   const band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',')[section]?.split('|').map(Number);
-  if (band?.length === 4 && band.every(Number.isFinite)) return { ...m, top: band[first ? 0 : 1] / PX_PER_CM, bottom: band[first ? 2 : 3] / PX_PER_CM };
-  const reach = (edge: 'header' | 'footer') => Math.max(...(first ? ['First'] : ['', 'Even']).map((k) => zones.get(`${section}:${edge}${k}`)?.reach ?? 0));
+  if (band && isBand(band)) {
+    const [top, bottom] = bandReach(band, first, left);
+    return { ...m, top: top / PX_PER_CM, bottom: bottom / PX_PER_CM };
+  }
+  const reach = (edge: 'header' | 'footer') => zones.get(`${section}:${edge}${first ? 'First' : left ? 'Even' : ''}`)?.reach ?? 0;
   return { ...m, top: Math.max(m.top, reach('header')), bottom: Math.max(m.bottom, reach('footer')) };
 }
 
 // The room a section's pages gain where one's own footer, a field's text in one line there, stands lower than
 // the section's, or its last line hangs past its area.
 function spareRoom(ends: number[], sections: number, hangs: Map<number, number>): number[] {
-  const live = livePage(), band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',');
+  const live = livePage();
   const grid = live && readVerticalMargins(live).grid;
   return Array.from({ length: sections }, (_, i) => {
-    const bottom = Number(band[i]?.split('|')[3]), from = (ends[i - 1] ?? 0) + 1, count = Math.max(0, (ends[i] ?? 0) - from + 1);
-    if (!grid || !Number.isFinite(bottom)) return 0;
-    return Math.max(0, ...Array.from({ length: count }, (_, k) => (k ? bottom - grid.reachOf(from + k)[1] : 0) + (hangs.get(from + k) ?? 0)));
+    const from = (ends[i - 1] ?? 0) + 1, count = Math.max(0, (ends[i] ?? 0) - from + 1);
+    if (!grid) return 0;
+    return Math.max(0, ...Array.from({ length: count }, (_, k) => (k ? grid.sectionReachOf(from + k)[1] - grid.reachOf(from + k)[1] : 0) + (hangs.get(from + k) ?? 0)));
   });
 }
 
@@ -1602,7 +1604,7 @@ function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: n
     const page = sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), m = page.margins, swap = left && !!m.mirrored;
     const [header, footer] = ['header', 'footer'].map((z) => zones.get(`${section}:${z}${kind}`)).map((d) => (swap && d?.turned) || d);
     const l = swap ? m.right : m.left, r = fitRight(look.size, l, strip, right, (kind === 'First' ? widths.first : widths.rest)[section]).margin;
-    const own = { ...lendBottom(clearOf(m, zones, section, kind === 'First'), over), left: l, right: r };
+    const own = { ...lendBottom(clearOf(m, zones, section, kind === 'First', left), over), left: l, right: r };
     const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
     const corner = decor ? ` ${decorBox(page, opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)) + (at === ':first' ? o.firstArt ?? '' : ''))}` : '';
     return `@page ${name}${at} { margin: ${pageMargin(own, strip, right)};${corner}${fields ? `\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))}` : ''} }`;
@@ -1972,7 +1974,10 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     numberNotes(host);
     const css = `${globalCss}\n${editorCss}\n${styleCss(styleSheet())}\n${TEXT_CSS}.paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${NOTES_CSS}`;
     await placeNotes(host, css, sections.map(({ size: d, margins, zones, first }, i) => {
-      const height = (opens: boolean) => { const m = clearOf((opens && first?.margins) || margins, drawn, i, opens); return cmToPx(d.h - m.top - m.bottom) + spare[i]; };
+      const height = (opens: boolean) => [false, true].map((left) => {
+        const m = clearOf((opens && first?.margins) || margins, drawn, i, opens, left && zones.differentOddEven);
+        return cmToPx(d.h - m.top - m.bottom) + spare[i];
+      }) as [number, number];
       return { size: `${d.w} ${d.h}`, width: widths.rest[i], height: height(false), first: height(zones.differentFirstPage || !!first), spare: spare[i],
         ...(ownSides(o, i) && { firstWidth: widths.first[i], firstPage: i ? ends[i - 1] + 1 + Number(blankPages().has(ends[i - 1] + 1)) : 1 }) };
     }), tags, fill, carried);

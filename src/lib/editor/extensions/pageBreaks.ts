@@ -251,9 +251,18 @@ const DEFAULT_MARGIN_TOP = 96;
 const DEFAULT_MARGIN_BOTTOM = 96;
 
 // How far a section's header and footer reach into a page, as
-// [topFirst, topRest, bottomFirst, bottomRest] px: what its body text has to clear on
+// [topFirst, topRest, bottomFirst, bottomRest] px, the same four again for left pages
+// where those show other zones: what its body text has to clear on
 // its own first page and on every later one. Editor.svelte measures them per section.
-export type Band = [number, number, number, number];
+export type Band = [number, number, number, number] | [number, number, number, number, number, number, number, number];
+export const isBand = (g: number[]): g is Band => (g.length === 4 || g.length === 8) && g.every(Number.isFinite);
+/** `band` for a section with no first page of its own: every page takes the later ones' reaches. */
+export const laterBand = (band: Band): Band => band.map((_, i) => band[i | 1]) as Band;
+/** What of `band` a section's first page or a later one takes, `left` where its number is even. */
+export function bandReach(band: Band, first: boolean, left: boolean): [number, number] {
+  const at = (first ? 0 : 1) + (left && band.length === 8 ? 4 : 0);
+  return [band[at]!, band[at + 2]!];
+}
 const DEFAULT_BAND: Band = [DEFAULT_MARGIN_TOP, DEFAULT_MARGIN_TOP, DEFAULT_MARGIN_BOTTOM, DEFAULT_MARGIN_BOTTOM];
 // Word/LibreOffice widow-orphan control: a page break never leaves fewer than this
 // many lines of a paragraph behind, nor carries fewer than this many over. On by
@@ -310,12 +319,17 @@ export function readVerticalMargins(dom: HTMLElement): VMargins {
 // off the lists Editor.svelte publishes; a section past a list takes its last.
 export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: (i: number) => number; text: (i: number, first?: boolean) => number } {
   const papers = cs.getPropertyValue('--pb-section-page').split(',').map(Number);
-  const reach = cs.getPropertyValue('--pb-section-reach').split(',').map((g) => g.split('|').map(Number)).filter((g) => g.length === 4 && g.every(Number.isFinite));
+  const reach = cs.getPropertyValue('--pb-section-reach').split(',').map((g) => g.split('|').map(Number)).filter(isBand);
   const paper = (i: number) => {
     const h = papers[Math.min(i, papers.length - 1)];
     return Number.isFinite(h) && h > 0 ? h : vm.pageHeight;
   };
-  return { paper, text: (i, first = false) => { const r = reach[Math.min(i, reach.length - 1)], at = first ? 0 : 1; return paper(i) - (r?.[at] ?? vm.top) - (r?.[at + 2] ?? vm.bottom); } };
+  // Of a right and a left page that differ, the one with less room.
+  const taken = (i: number, first: boolean) => {
+    const r = reach[Math.min(i, reach.length - 1)];
+    return r ? Math.max(...[false, true].map((left) => bandReach(r, first, left).reduce((a, b) => a + b))) : vm.top + vm.bottom;
+  };
+  return { paper, text: (i, first = false) => paper(i) - taken(i, first) };
 }
 
 // Whether a top-level element opens a section, a table by the mark on it.
@@ -487,10 +501,10 @@ export function gridFromRuns(raw: string, pageHeight: number, base: Band = DEFAU
   const grid = new PageGrid(pageHeight, 0, base);
   for (const [page, reach] of pageReaches(own)) grid.setReach(page, reach);
   for (const part of raw.split(',')) {
-    const [from, height, left, ...reach] = part.split('|').map(Number);
+    const [from, height, left, ...rest] = part.split('|').map(Number);
+    const reach = rest.slice(0, rest.length > 4 ? 8 : 4), ahead = rest[8] ?? 0;
     if (Number.isFinite(from) && Number.isFinite(height) && from >= 1 && height > 0) {
-      const band = reach.length === 4 && reach.every(Number.isFinite) ? (reach as Band) : base;
-      grid.setFrom(from, height, Number.isFinite(left) ? left : 0, band);
+      grid.setFrom(from, height, Number.isFinite(left) ? left : 0, isBand(reach) ? reach : base, ahead);
     }
   }
   return grid;
@@ -522,21 +536,22 @@ function tableDrawsBorders(el: HTMLElement): boolean {
 }
 
 export class PageGrid {
-  private runs: { from: number; height: number; left: number; band: Band }[];
+  private runs: { from: number; height: number; left: number; band: Band; ahead: number }[];
   private own = new Map<number, [number, number]>();
 
-  constructor(baseHeight: number, baseLeft = 0, baseBand: Band = DEFAULT_BAND) {
-    this.runs = [{ from: 1, height: baseHeight, left: baseLeft, band: baseBand }];
+  constructor(baseHeight: number, baseLeft = 0, baseBand: Band = DEFAULT_BAND, ahead = 0) {
+    this.runs = [{ from: 1, height: baseHeight, left: baseLeft, band: baseBand, ahead }];
   }
 
-  /** Every page from `page` on is `height` tall, until a later section says otherwise. */
-  setFrom(page: number, height: number, left = 0, band: Band = this.runs[0].band): void {
+  /** Every page from `page` on is `height` tall, until a later section says otherwise. `ahead`:
+   *  how far its printed numbers run ahead of the page's place, which makes a page a left one. */
+  setFrom(page: number, height: number, left = 0, band: Band = this.runs[0].band, ahead = 0): void {
     while (this.runs.length > 1 && this.runs[this.runs.length - 1].from >= page) this.runs.pop();
     const last = this.runs[this.runs.length - 1];
-    if (last.from === page) { last.height = height; last.left = left; last.band = band; }
-    else if (last.height !== height || last.left !== left || last.band.some((v, i) => v !== band[i])
-      || band[0] !== band[1] || band[2] !== band[3]) {
-      this.runs.push({ from: Math.max(1, page), height, left, band });
+    if (last.from === page) Object.assign(last, { height, left, band, ahead });
+    else if (last.height !== height || last.left !== left || last.ahead !== ahead || last.band.length !== band.length
+      || band.some((v, i) => v !== last.band[i] || (i % 2 === 0 && v !== band[i + 1]))) {
+      this.runs.push({ from: Math.max(1, page), height, left, band, ahead });
     }
   }
 
@@ -547,8 +562,13 @@ export class PageGrid {
 
   /** How far the zones reach into `page` from its top and its bottom edge. */
   reachOf(page: number): [number, number] {
+    return this.own.get(page) ?? this.sectionReachOf(page);
+  }
+
+  /** The same as `page`'s section has it for a page of its side. */
+  sectionReachOf(page: number): [number, number] {
     const run = this.runAt(page);
-    return this.own.get(page) ?? [run.band[page === run.from ? 0 : 1], run.band[page === run.from ? 2 : 3]];
+    return bandReach(run.band, page === run.from, isLeftPage(page + run.ahead));
   }
 
   /** The run governing `page` — its section's paper and reaches. */
@@ -3562,7 +3582,7 @@ export const PageBreaks = Extension.create({
           // clears its own pages. Missing/short → the document-wide pair above.
           const reach = csRoot.getPropertyValue('--pb-section-reach').split(',')
             .map((g) => g.split('|').map(Number))
-            .filter((g): g is Band => g.length === 4 && g.every(Number.isFinite));
+            .filter(isBand);
           const reachAt = (i: number): Band => reach[Math.min(i, reach.length - 1)]
             ?? [effTopFirst, vm.top, effBottomFirst, vm.bottom];
           // The pages whose own zones reach elsewhere (Editor.svelte), as the last pass's
@@ -3750,7 +3770,9 @@ export const PageBreaks = Extension.create({
             // The grid this placement lays out against, grown as each section's first
             // page becomes known, with its reaches. Built here, not read back, so a pass
             // never measures its own last answer.
-            const grid = new PageGrid(paperAt(0), 0, reachAt(0));
+            const grid = new PageGrid(paperAt(0), 0, reachAt(0), (numStarts[0] ?? 1) - 1);
+            // How far section `i`'s numbers run ahead of the pages, opening on `first`.
+            const aheadOf = (i: number, first: number) => printedPageNumber(0, i, numStarts, (k) => (k === i ? first : sectionFirstPages[k] ?? 1));
             for (const [pg, own] of ownReach) grid.setReach(pg, own);
             // The text's parts per page, for the holes; and the pages' reach with them: a hole
             // across the whole text at a page's top or foot shortens the page, and table rows,
@@ -4019,14 +4041,14 @@ export const PageBreaks = Extension.create({
                 // pages *below* that one, so the page just resolved stays valid. Below another's
                 // text it governs from the next page, its first if the first line goes there too.
                 if (i > 0 && grid.pageAt(maxEffectiveBottom - 1) >= sectionFirstPage) sharedStarts.push(sectionIndex);
-                grid.setFrom(sectionFirstPage + (sharedStarts.includes(sectionIndex) ? 1 : 0), paperAt(sectionIndex), 0, reachAt(sectionIndex));
+                const governs = sectionFirstPage + (sharedStarts.includes(sectionIndex) ? 1 : 0);
+                grid.setFrom(governs, paperAt(sectionIndex), 0, reachAt(sectionIndex), aheadOf(sectionIndex, governs));
                 partAnew(blankPages.includes(sectionFirstPage - 1) ? sectionFirstPage - 1 : sectionFirstPage);
               }
               // Its first line kept on the shared page, the next one is no first page of its own.
               const keepShared = () => {
                 if (!leaf.sectionStart || sharedStarts.at(-1) !== sectionIndex) return;
-                const [, top, , bottom] = reachAt(sectionIndex);
-                grid.setFrom(sectionFirstPage + 1, paperAt(sectionIndex), 0, [top, top, bottom, bottom]);
+                grid.setFrom(sectionFirstPage + 1, paperAt(sectionIndex), 0, laterBand(reachAt(sectionIndex)), aheadOf(sectionIndex, sectionFirstPage));
                 partAnew(sectionFirstPage + 1);
               };
               const onFirst = page === sectionFirstPage && !sharedStarts.includes(sectionIndex);

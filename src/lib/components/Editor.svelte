@@ -103,7 +103,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
-  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, memberOf, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
+  import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, bandReach, laterBand, memberOf, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type Band, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
   import { SHEET_CHANGED } from '../editor/extensions/listMarker';
   import { HIDDEN_SHOWN } from '../editor/extensions/hiddenText';
   import { goToTarget } from '../editor/extensions/bookmark';
@@ -320,55 +320,30 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let asianFauxBold = $derived(fauxBold(cjkDocFont(tagForLanguage(documentLanguage) ?? '') ?? ''));
   // The ink reading on the document's own page colour (editor.css).
   let pageInk = $derived(inkClass(pageDecor.background));
-  let footerDistPx = $derived(cmToPx((hfDistances ?? DEFAULT_HF_DISTANCES).footer));
-  let headerDistPx = $derived(cmToPx((hfDistances ?? DEFAULT_HF_DISTANCES).header));
-  let mBottomPx = $derived(cmToPx(pageMargins.bottom));
-  let mTopPx = $derived(cmToPx(pageMargins.top));
-  // Effective top/bottom margins (px) pageBreaks reads to keep content clear of the
-  // header/footer: "first" = page 1's own zone, "rest" = every page ≥ 2 with the even
-  // variant folded in (max), since one --pb-content-*-rest covers all of them.
-  let evenTopReach = $derived(differentOddEven
-    ? pushed(Math.max(mTopPx, hfReachPx(headerEvenDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'headerEven'))), 0, 'headerEven') : 0);
-  let evenBottomReach = $derived(differentOddEven ? pushed(hfReachPx(footerEvenDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footerEven')), 0, 'footerEven') : 0);
-  let effTopRest = $derived(Math.max(pushed(Math.max(mTopPx, hfReachPx(headerDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'header'))), 0, 'header'), evenTopReach));
   let firstMargins = $derived(hfFrames.marginsFirst ?? pageMargins);
-  let firstDist = $derived(hfFrames.distancesFirst ?? hfDistances ?? DEFAULT_HF_DISTANCES);
-  let effTopFirst = $derived(differentFirstPage
-    ? pushed(Math.max(cmToPx(firstMargins.top), hfReachPx(headerFirstDoc ?? null, cmToPx(firstDist.header), false, zoneHeightPx(0, 'headerFirst'))), 0, 'headerFirst')
-    : pushed(Math.max(cmToPx(firstMargins.top), hfReachPx(headerDoc ?? null, cmToPx(firstDist.header), false, zoneHeightPx(0, 'header'))), 0, 'header'));
-  let effBottomRest = $derived(Math.max(mBottomPx, pushed(hfReachPx(footerDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footer')), 0, 'footer'), evenBottomReach));
-  let effBottomFirst = $derived(Math.max(cmToPx(firstMargins.bottom), differentFirstPage
-    ? pushed(hfReachPx(footerFirstDoc ?? null, cmToPx(firstDist.footer), true, zoneHeightPx(0, 'footerFirst')), 0, 'footerFirst')
-    : pushed(hfReachPx(footerDoc ?? null, cmToPx(firstDist.footer), true, zoneHeightPx(0, 'footer')), 0, 'footer')));
-  // Per-section reaches for pageBreaks, [topFirst, topRest, bottomFirst, bottomRest] in
-  // px. Section 1 repeats the four vars below; a section with page margins of its own
-  // measures against those (`marginsFirst` = page 1).
+  // What each section's zones leave of its pages, [topFirst, topRest, bottomFirst, bottomRest] in px:
+  // the page margin, or the zone where that reaches further. The same four follow for left pages where
+  // those show zones of their own. A section with page margins of its own measures against those.
   let sectionReaches = $derived([
-    [effTopFirst, effTopRest, effBottomFirst, effBottomRest],
-    ...extraHfSections.map((s, i) => {
-      const rest = s.margins ?? null;
-      const first = s.marginsFirst ?? rest;
-      const topOf = (m: PageMargins | null) => (m ? cmToPx(m.top) : mTopPx);
-      const bottomOf = (m: PageMargins | null) => (m ? cmToPx(m.bottom) : mBottomPx);
-      // A section's zones sit at its own edge distance where its page setup gives it one.
-      const restD = s.distances ?? null;
-      const firstD = s.distancesFirst ?? restD;
-      const hDist = (d: HfDistances | null) => (d ? cmToPx(d.header) : headerDistPx);
-      const fDist = (d: HfDistances | null) => (d ? cmToPx(d.footer) : footerDistPx);
-      const reach = (key: HfZoneKey, dist: number, footer = false) => {
-        const px = hfReachPx(s[key] ?? null, dist, footer, zoneHeightPx(i + 1, key));
-        return footer && px ? pushed(px, i + 1, key) : px;
-      };
-      const firstKey = s.differentFirstPage ? 'headerFirst' : 'header';
-      return [
-        pushed(Math.max(topOf(first), reach(firstKey, hDist(firstD))), i + 1, firstKey),
-        Math.max(pushed(Math.max(topOf(rest), reach('header', hDist(restD))), i + 1, 'header'),
-          s.differentOddEven ? pushed(Math.max(topOf(rest), reach('headerEven', hDist(restD))), i + 1, 'headerEven') : 0),
-        Math.max(bottomOf(first), reach(s.differentFirstPage ? 'footerFirst' : 'footer', fDist(firstD), true)),
-        Math.max(bottomOf(rest), reach('footer', fDist(restD), true), s.differentOddEven ? reach('footerEven', fDist(restD), true) : 0),
-      ];
-    }),
-  ].map((g) => g.map(reachPx)));
+    { ...hfFrames, margins: pageMargins, distances: hfDistances ?? DEFAULT_HF_DISTANCES, differentFirstPage, differentOddEven,
+      header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc, footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc },
+    ...extraHfSections,
+  ].map((s, i): Band => {
+    const at = (opens: boolean, left: boolean): [number, number] => {
+      const m = (opens ? s.marginsFirst : null) ?? s.margins ?? pageMargins;
+      const d = (opens ? s.distancesFirst : null) ?? s.distances ?? hfDistances ?? DEFAULT_HF_DISTANCES;
+      const variant = opens && s.differentFirstPage ? 'First' : left ? 'Even' : '';
+      const [header, footer]: HfZoneKey[] = [`header${variant}`, `footer${variant}`];
+      const top = Math.max(cmToPx(m.top), hfReachPx(s[header] ?? null, cmToPx(d.header), false, zoneHeightPx(i, header)));
+      const foot = hfReachPx(s[footer] ?? null, cmToPx(d.footer), true, zoneHeightPx(i, footer));
+      return [reachPx(pushed(top, i, header)), reachPx(Math.max(cmToPx(m.bottom), foot && pushed(foot, i, footer)))];
+    };
+    const four = (left: boolean) => { const [a, b] = [at(true, left), at(false, left)]; return [a[0], b[0], a[1], b[1]]; };
+    const right = four(false), left = s.differentOddEven ? four(true) : right;
+    return (String(left) === String(right) ? right : [...right, ...left]) as Band;
+  }));
+  // Section 1's, what a pass without the lists takes: [topFirst, topRest, bottomFirst, bottomRest].
+  let mainReach = $derived([0, 1, 2, 3].map((k) => Math.max(sectionReaches[0][k]!, sectionReaches[0][k + 4] ?? 0)));
   let sectionReach = $derived(sectionReaches.map((g) => g.join('|')).join(','));
 
   // Each section's own paper (px). A section that names neither format nor orientation
@@ -523,7 +498,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const i = pageBoxes[page - 1]?.section ?? 0;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const band = sectionReaches[Math.min(i, sectionReaches.length - 1)];
-    return first ? [band[0], band[2]] : [band[1], band[3]];
+    return bandReach(band, first, leftPageAt(page));
   };
   // What the body text of the pages in `hfPageZones` has to clear instead.
   let ownReach = $derived(new Map(hfPageZones.map((z): [number, Reach] => {
@@ -667,15 +642,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ].map(({ page, section, shared }: { page: number; section: number; shared?: boolean }) => {
       const paper = sectionPaper[clamp(section, sectionPaper.length)];
       const own = sectionReaches[clamp(section, sectionReaches.length)];
-      const reach = shared ? [own[1], own[1], own[3], own[3]] : own;
-      return [page, paper.h, Math.round((paperWidth - paper.w) / 2), ...reach].join('|');
+      const reach = shared ? laterBand(own) : own;
+      return [page, paper.h, Math.round((paperWidth - paper.w) / 2), ...reach, ...(own.length > 4 ? [printedNumberAt(page) - page] : [])].join('|');
     }).join(',');
-    s.setProperty('--pb-content-top-rest', `${effTopRest}px`);
-    s.setProperty('--pb-content-top-first', `${effTopFirst}px`);
+    s.setProperty('--pb-content-top-rest', `${mainReach[1]}px`);
+    s.setProperty('--pb-content-top-first', `${mainReach[0]}px`);
     if (firstMargins.top < pageMargins.top) s.setProperty('--user-margin-top-first', `${cmToPx(firstMargins.top)}px`);
     else s.removeProperty('--user-margin-top-first');
-    s.setProperty('--pb-content-bottom-rest', `${effBottomRest}px`);
-    s.setProperty('--pb-content-bottom-first', `${effBottomFirst}px`);
+    s.setProperty('--pb-content-bottom-rest', `${mainReach[3]}px`);
+    s.setProperty('--pb-content-bottom-first', `${mainReach[2]}px`);
     s.setProperty('--pb-section-reach', sectionReach);
     s.setProperty('--pb-zone-holes', hfZoneHoles);
     s.setProperty('--pb-page-reach', pageReach);
@@ -717,7 +692,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void justifyBeforeBreak;
     void rulesOutside;
     // …and the header/footer-driven effective margins, so growing a zone re-paginates.
-    void (effTopRest + effTopFirst + effBottomRest + effBottomFirst);
     void sectionLayout;
     void hfZoneHoles;
     const ed = editor;
