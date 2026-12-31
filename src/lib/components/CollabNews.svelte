@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import { chatOpen, messageNews, presenceNews, setChatOpen } from '../collab/chat.svelte';
+  import { goneNews } from '../collab/gone.svelte';
   import { goToMention, mentionNews } from '../collab/mentions.svelte';
   import { t } from '../i18n/i18n.svelte';
   import { nameIsland } from '../i18n/shortcut';
@@ -22,6 +23,7 @@
 </script>
 
 <div class="collab-news ui-zoom" class:covered aria-live="polite" role="status">
+  {#if goneNews()}<p data-news="gone">{t().collab.partGone}</p>{/if}
   {#each lines as l (l.key)}<p data-news={l.came ? 'came' : 'went'}>{text(l)}</p>{/each}
   {#each mentionNews() as m (m.key)}
     <button data-news="mention" onclick={() => goToMention(m.id)}>{t().collab.mentioned(nameIsland(m.name) || t().revisions.unknownAuthor)}</button>

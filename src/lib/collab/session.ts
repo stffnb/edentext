@@ -15,6 +15,7 @@ import { awaitFonts, fontKeys, fontRecords, stopAwaitingFonts, type FontRecord }
 import type { EmbeddedFont } from '../fonts/embeddedFonts';
 import { readOnlyFilter, readingKey, setReading } from './reading.svelte';
 import { shareZones } from './zones.svelte';
+import { tellGone } from './gone.svelte';
 import { HAS, PICTURE, WANT, keyPictures, lacking, picturesKey, sessionPictures, unkeyPictures } from './pictures';
 import { IDB_SRC } from '../storage/imageStore';
 import { dropOrphanPictures, pasteOwner, pastersWith } from '../editor/paste';
@@ -233,6 +234,7 @@ function connect(editor: Editor, keys: SessionKeys, host: SessionHost, ydoc: Y.D
     b.setRepairer(repairer);
     b.onPause((p) => { paused = p; changed(); });
     b.onDrop(() => { dropped++; changed(); });
+    b.onGone(tellGone);
     editor.registerPlugin(yCursorPlugin(awareness, { awarenessStateFilter: () => false }), (p, plugins) => [...plugins, p, caretsPlugin(awareness, look), pictures.plugin, ...(reading ? [readOnlyFilter()] : [])]);
     unbindRecording = bindRecording(ydoc, { write: !reading, fill: !join });
   };

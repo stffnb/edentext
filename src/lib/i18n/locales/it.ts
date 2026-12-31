@@ -466,6 +466,7 @@ const it: Messages = {
     paused: 'Modifica sospesa',
     pausedHint: 'Una modifica arrivata dalla sessione non si può mostrare qui e, se continui a scrivere, potresti sovrascriverla: per questo la scrittura è sospesa. Riprende da sola appena il documento si può di nuovo mostrare.',
     dropped: 'Una parte di quello che hai appena scritto non si è potuta mantenere: nello stesso momento qualcun altro ha cambiato quel punto.',
+    partGone: 'Qualcun altro ha eliminato la parte in cui stavi scrivendo. Fai clic nel testo per continuare.',
     status: {
       connecting: 'Connessione in corso…',
       waiting: 'In attesa di qualcuno che abbia il documento aperto…',

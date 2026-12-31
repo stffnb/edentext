@@ -478,6 +478,7 @@ const pl: Messages = {
     paused: 'Edytowanie wstrzymane',
     pausedHint: 'Nie można tu wyświetlić zmiany z sesji, a pisanie mogłoby ją teraz nadpisać, dlatego edytowanie jest wstrzymane. Zostanie wznowione automatycznie, gdy tylko dokument znów będzie można wyświetlić.',
     dropped: 'Części tego, co właśnie wpisano, nie udało się zachować: ktoś inny w tym samym czasie zmienił to miejsce.',
+    partGone: 'Ktoś inny usunął fragment, w którym trwało pisanie. Kliknij w tekście, aby kontynuować.',
     status: {
       connecting: 'Łączenie…',
       waiting: 'Oczekiwanie na osobę, która ma otwarty dokument…',

@@ -470,6 +470,7 @@ const fr: Messages = {
     paused: 'Édition suspendue',
     pausedHint: 'Une modification venue de la session ne peut pas s’afficher ici et, si vous continuez à saisir, vous risqueriez de l’écraser : l’édition est donc suspendue. Elle reprendra d’elle-même dès que le document pourra de nouveau s’afficher.',
     dropped: 'Une partie de ce que vous venez de saisir n’a pas pu être conservée : quelqu’un d’autre a modifié cet endroit au même moment.',
+    partGone: 'Quelqu’un d’autre a supprimé la partie dans laquelle vous écriviez. Cliquez dans le texte pour continuer.',
     status: {
       connecting: 'Connexion en cours…',
       waiting: 'En attente d’une personne ayant le document ouvert…',

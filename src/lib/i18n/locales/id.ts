@@ -466,6 +466,7 @@ const id: Messages = {
     paused: 'Pengeditan dijeda',
     pausedHint: 'Perubahan dari sesi tidak dapat ditampilkan di sini, dan mengetik sekarang dapat menimpanya, jadi pengeditan dijeda. Pengeditan berlanjut dengan sendirinya begitu dokumen dapat ditampilkan lagi.',
     dropped: 'Sebagian yang baru saja Anda ketik tidak dapat dipertahankan: orang lain mengubah bagian itu pada saat yang sama.',
+    partGone: 'Orang lain menghapus bagian yang sedang Anda ketik. Klik di dalam teks untuk melanjutkan.',
     status: {
       connecting: 'Menghubungkan…',
       waiting: 'Menunggu seseorang yang sedang membuka dokumen ini…',

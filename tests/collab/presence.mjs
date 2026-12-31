@@ -2,8 +2,9 @@
 
 // Who is in a session and where: a name asked once on starting or joining (none makes a
 // guest, numbered alike everywhere), colours that differ and hold, the circles in the status
-// bar, going to and following someone's caret or zone, lines on who came or went, and
-// `@Name` in a comment reaching the one named. Real relay and dev server; any engine (BROWSER).
+// bar, going to and following someone's caret or zone, lines on who came or went, the caret
+// in a part someone else deletes, and `@Name` in a comment reaching the one named. Real relay
+// and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
 import { checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
@@ -348,6 +349,68 @@ try {
   await b.context().close();
   await until(async () => await mod(a, PRES, (m) => m.following()) === null && await mod(e, PRES, (m) => m.following()) === null, 15_000);
   check(await mod(a, PRES, (m) => m.following()) === null && await mod(e, PRES, (m) => m.following()) === null, 'following ends when the one followed leaves');
+
+  // Someone deletes the part another types in: the caret goes to where the part was, never into
+  // another note, box or cell elsewhere. Of a text of its own the typing ends with a line.
+  const P = (...content) => ({ type: 'paragraph', content: content.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)) });
+  const boxOf = (text) => ({ type: 'textBox', attrs: { width: 200, height: 80 }, content: [P(text)] });
+  const rowOf = (...cells) => ({ type: 'tableRow', content: cells.map((x) => ({ type: 'tableCell', content: [P(x)] })) });
+  const grid = { type: 'table', content: [rowOf('a1', 'b1'), rowOf('a2', 'MARK'), rowOf('a3', 'b3')] };
+  const noted = (kind) => [...['One', 'Two', 'Three'].map((w, i) => P(w, { type: 'noteRef', attrs: { id: `n${i}`, kind } }, ' more')), P('Last'),
+    { type: 'noteSection', content: ['first', 'MARK', 'third'].map((w, i) => ({ type: 'note', attrs: { id: `n${i}`, kind }, content: [{ type: 'text', text: w }] })) }];
+  const item = (text) => ({ type: 'listItem', content: [P(text)] });
+  const cut = (name) => (ed, name) => { let r; ed.state.doc.descendants((n, pos) => { if (n.type.name === name && n.textContent.includes('MARK')) r = [pos, pos + n.nodeSize]; }); ed.view.dispatch(ed.state.tr.delete(...r)); };
+  const inside = (cmd) => (ed, cmd) => { ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('MARK')) ed.commands.setTextSelection(pos + 1); }); ed.commands[cmd](); };
+  const dropNote = (ed) => ed.commands.deleteNote('n1');
+  // Each: the document, what the other does, the block and offset the caret ends at, and
+  // whether the typing goes on.
+  const PARTS = {
+    'a footnote': [noted('footnote'), dropNote, , 'Two more@3', false],
+    'an endnote': [noted('endnote'), dropNote, , 'Two more@3', false],
+    'the last block above the notes': [[P('One', { type: 'noteRef', attrs: { id: 'n0', kind: 'footnote' } }), P('MARK'), { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n0', kind: 'footnote' }, content: [{ type: 'text', text: 'first' }] }] }], cut(), 'paragraph', 'One@4', true],
+    'a text box': [[P('One ', boxOf('first'), 'x'), P('Two ', boxOf('MARK'), 'more'), P('Three ', boxOf('third'))], cut(), 'textBox', 'Two more@4', false],
+    'a row': [[P('Before'), grid, P('After')], inside(), 'deleteRow', 'b3@0', false],
+    'a column': [[P('Before'), grid, P('After')], inside(), 'deleteColumn', 'a2@2', false],
+    'a table before another': [[P('Before'), grid, { type: 'table', content: [rowOf('c', 'd')] }, P('After')], inside(), 'deleteTable', 'Before@6', false],
+    'a list item': [[{ type: 'bulletList', content: [item('i1'), item('MARK'), item('i3')] }, P('After')], cut(), 'listItem', 'i3@0', true],
+    'a paragraph': [[P('Alpha'), P('MARK'), P('Gamma')], cut(), 'paragraph', 'Gamma@0', true],
+    'a footnote, back at once': [noted('footnote'), async (ed) => { ed.commands.deleteNote('n1'); await new Promise((r) => setTimeout(r, 200)); ed.commands.undo(); }, , 'MARKab@6', true],
+  };
+  const on = (page, fn, arg) => page.evaluate(([q, f, x]) => (0, eval)(f)(document.querySelector(q).editor, x), [ED, fn.toString(), arg]);
+  const json = (page) => on(page, (ed) => JSON.stringify(ed.state.doc.toJSON()));
+  const alike = () => until(async () => await json(a) === await json(c));
+  const goneLine = () => c.locator('.collab-news [data-news="gone"]').count();
+  const caretOf = () => on(c, (ed) => {
+    const { $head } = ed.state.selection;
+    let own = '';
+    $head.parent.forEach((n) => { own += n.isText ? n.text : ''; });
+    return `${own}@${$head.parentOffset}`;
+  });
+  for (const [what, [content, act, arg, want, goes]] of Object.entries(PARTS)) {
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, content);
+    await alike();
+    await until(async () => !(await goneLine()), 12_000);
+    await c.bringToFront();
+    await on(c, (ed) => { let at; ed.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'MARK') at = pos + 4; }); ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection(at); });
+    await c.keyboard.type('ab');
+    await alike();
+    await a.waitForTimeout(700);
+    await on(a, act, arg);
+    await alike();
+    await c.waitForTimeout(150);
+    const at = await caretOf(), before = await json(c);
+    await c.keyboard.type('XY');
+    await c.waitForTimeout(700);
+    const typed = await json(c) !== before, line = await goneLine();
+    await c.keyboard.press('ArrowRight');
+    const resumed = await on(c, (ed) => ed.view.hasFocus());
+    await on(a, (ed) => { ed.commands.undo(); });
+    await until(async () => (await json(c)).includes('MARKab'), 5000);
+    await alike();
+    const back = (await json(c)).includes('MARKab') && await json(a) === await json(c);
+    check(at === want && typed === goes && line === (goes ? 0 : 1) && resumed && (back || /at once/.test(what)),
+      `${what} deleted under the caret: it stands at ${at}, letters ${typed ? 'go in' : 'stop'}, ${line} line, an arrow goes on (${resumed}), an undo brings it back as typed (${back})`);
+  }
 
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.

@@ -466,6 +466,7 @@ const de: Messages = {
     paused: 'Bearbeitung angehalten',
     pausedHint: 'Eine Änderung aus der Sitzung lässt sich hier nicht anzeigen. Damit sie nicht überschrieben wird, ist die Bearbeitung angehalten. Sobald das Dokument wieder angezeigt werden kann, geht es von selbst weiter.',
     dropped: 'Eine Eingabe ließ sich nicht übernehmen: Jemand anderes hat gleichzeitig die Stelle geändert, an der sie stand.',
+    partGone: 'Jemand anderes hat die Stelle gelöscht, an der Sie gerade geschrieben haben. Klicken Sie in den Text, um weiterzuschreiben.',
     status: {
       connecting: 'Verbindung wird hergestellt…',
       waiting: 'Warten auf jemanden, der das Dokument geöffnet hat…',

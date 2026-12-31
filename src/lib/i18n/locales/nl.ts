@@ -468,6 +468,7 @@ const nl: Messages = {
     paused: 'Bewerken gepauzeerd',
     pausedHint: 'Een wijziging uit de sessie kan hier niet worden weergegeven, en als u nu typt, kan die worden overschreven. Daarom is bewerken gepauzeerd. Het gaat vanzelf verder zodra het document weer kan worden weergegeven.',
     dropped: 'Een deel van wat u net typte, kon niet worden behouden: iemand anders wijzigde tegelijk dezelfde plek.',
+    partGone: 'Iemand anders heeft het gedeelte verwijderd waarin u aan het typen was. Klik in de tekst om verder te gaan.',
     status: {
       connecting: 'Verbinding maken…',
       waiting: 'Wachten op iemand die het document geopend heeft…',

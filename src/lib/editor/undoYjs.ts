@@ -284,6 +284,8 @@ export type YjsUndo = {
   onPause: (fn: (paused: boolean) => void) => void;
   /** Hears when an edit held inside a repair not yet shared no longer fits and is dropped. */
   onDrop: (fn: () => void) => void;
+  /** Hears when the note, box or cell being typed in was deleted by another client. */
+  onGone: (fn: () => void) => void;
 };
 
 /**
@@ -750,8 +752,8 @@ export function attachYjsUndo(
   let invalid: (e: Error) => void = paused;
   const sync = editorViewOnly(ySyncPlugin(frag, { onInvalidContent: (e) => invalid(e) }));
   const binding = bindingOf(sync);
-  let dropped: () => void = () => {};
-  const repair = attachRepair(editor, ydoc, binding, paused, () => dropped());
+  let dropped: () => void = () => {}, gone: () => void = () => {};
+  const repair = attachRepair(editor, ydoc, binding, paused, () => dropped(), () => gone());
   invalid = repair.pause;
   repair.setRepairer(repairs);
   let mayRepair = repairs;
@@ -778,6 +780,7 @@ export function attachYjsUndo(
     setRepairer(fn) { mayRepair = fn; repair.setRepairer(fn); formulas.repair(); },
     onPause: (fn) => { heard = fn; },
     onDrop: (fn) => { dropped = fn; },
+    onGone: (fn) => { gone = fn; },
     applyState: () => apply([...side.keys()]),
     refresh(text) {
       const keys = [...side.entries()].filter(([, v]) => JSON.stringify(v).includes(text)).map(([k]) => k);

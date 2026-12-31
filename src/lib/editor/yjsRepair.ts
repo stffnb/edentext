@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { alignChildren } from './yjsAlign';
 import { fromShared, withMarks } from './yjsMarks';
+import { partGone, settleCaret, stopTyping, type Gone } from './yjsGone';
 import { setLayoutWriter } from './layoutWriter';
 import { collectNoteRefs, noteParagraphs } from './extensions/notes';
 
@@ -204,32 +205,39 @@ const REPLAYED = 'collabRepairReplayed';
 
 // y-tiptap checks the caret's shared place against the block as it was, and where the block's
 // text changed at all it may put back the old offset. The shared place holds as long as its
-// text does, so the check (skipped at -1) stays for a block gone or whose text moved (a sort).
-function trustShared(binding: Binding, state: EditorState, t: Y.Transaction): void {
+// text does, so the check (skipped at -1) stays for a block whose text moved (a sort). Where
+// the block is gone, returns the place it had.
+function trustShared(binding: Binding, state: EditorState, t: Y.Transaction): Gone | null {
   const sel = binding.beforeTransactionSelection;
-  if (!sel) return;
+  if (!sel) return null;
   const plain = (text: Y.XmlText): string => Y.Text.prototype.toString.call(text);
+  const moved = (was: string, from?: unknown) => !!was
+    && [...t.changed.keys()].some((x) => x instanceof Y.XmlText && x !== from && !x._item?.deleted && plain(x) === was);
   const holds = (rel: Y.RelativePosition, was: string): boolean => {
     const at = Y.createAbsolutePositionFromRelativePosition(rel, binding.doc);
     if (!at || at.type._item?.deleted) return false;
     if (!was || !(at.type instanceof Y.XmlText) || plain(at.type) === was) return true;
-    return ![...t.changed.keys()].some((x) => x instanceof Y.XmlText && x !== at.type && !x._item?.deleted && plain(x) === was);
+    return !moved(was, at.type);
   };
-  const { $anchor, $head } = state.selection;
+  const { $anchor, $head } = state.selection, gone = partGone(binding, state, t, moved);
   binding.beforeTransactionSelection = {
     ...sel,
     absAnchor: holds(sel.anchor, $anchor.parent.textContent) ? -1 : sel.absAnchor,
     absHead: holds(sel.head, $head.parent.textContent) ? -1 : sel.absHead,
   };
+  return gone;
 }
 
 /**
  * Keeps the plugins' repairs after a binding-dispatched transaction out of the shared doc
  * on every client but the repairer (`setRepairer`), which writes them under its own id
  * outside the history. `onPause` hears the binding pause (an error) and resume (null),
- * `onDrop` a held edit that no longer fits.
+ * `onDrop` a held edit that no longer fits, `onGone` another client deleting the note, box
+ * or cell being typed in.
  */
-export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPause: (e: Error | null) => void, onDrop: () => void) {
+export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPause: (e: Error | null) => void, onDrop: () => void, onGone: () => void) {
+  let gone: Gone | null = null;
+  const typing = stopTyping(editor, onGone);
   let repairs: () => boolean = () => true;
   const rebased = new WeakMap<Transaction, PMNode | null>();
   const rebaseOnce = (base: PMNode, tr: Transaction) => {
@@ -250,8 +258,11 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     // Ordered first, so the other plugins' repairs see the fill and the doc before it.
     appendTransaction(trs, _old, state: EditorState) {
       if (!trs.some(fromBinding)) return null;
-      const tr = state.tr;
-      return fillShort(tr) ? tr : null;
+      const tr = state.tr, filled = fillShort(tr);
+      if (gone) settleCaret(tr, binding, gone);
+      const settled = !!gone;
+      gone = null;
+      return filled || settled ? tr : null;
     },
     state: {
       init: () => ({ base: null, held: null }),
@@ -260,7 +271,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
         const held = tr.getMeta(REPLAYED) ? null : value.held;
         // The redraw drops held edits; the caret they left is where the replay puts it.
         if (fromBinding(tr)) {
-          const sel: [number, number] = [oldState.selection.anchor, oldState.selection.head];
+          const sel: [number, number] | null = gone ? null : [oldState.selection.anchor, oldState.selection.head];
           return { base: tr.doc, held: held && held.doc === oldState.doc ? { ...held, sel } : held };
         }
         if (!tr.docChanged) return held === value.held ? value : { base: value.base, held };
@@ -396,7 +407,8 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   // redraw must then be the fragment; where it is not, nothing more is written.
   const observe = binding._observeFunction;
   binding._observeFunction = (events, t) => {
-    trustShared(binding, editor.state, t);
+    gone = trustShared(binding, editor.state, t);
+    if (!t.local) typing.heard(gone?.own ? gone : null);
     try { observe(events, t); } catch (e) {
       if (!(e instanceof RangeError)) throw e;
       console.warn('collab: caret not restorable, redrawn', e.message);
@@ -411,7 +423,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
         (binding as unknown as { _invalidContentError: Error })._invalidContentError = err;
         pause(err);
       }
-    }
+    } finally { gone = null; }
   };
 
   editor.on('transaction', schedule);
@@ -424,6 +436,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
     setRepairer(fn: () => boolean) { repairs = fn; schedule(); },
     detach() {
       destroyed = true;
+      typing.detach();
       editor.off('transaction', schedule);
       setLayoutWriter(editor.view, null);
       binding._prosemirrorChanged = raw;
