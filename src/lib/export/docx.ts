@@ -6394,7 +6394,7 @@ function noteStyleName(node: TiptapNode): string | null {
 // The indent a note writes beside its named style: none at the margin where the style
 // stands there too, and the hang the editor draws for a note whose style names no indent.
 function noteIndentOut(note: TiptapNode, own: Record<string, unknown>): Record<string, unknown> {
-  const name = noteStyleName(note), para = name && exportSheet.paragraph[name] ? resolveStyle(exportSheet, name).para : null;
+  const name = noteStyleName(note), para = name ? resolveStyle(exportSheet, name).para : null;
   if (!para || para.indent || para.indentFirst) return {};
   if (!ownNoteIndent(own)) return drawnNoteHang(own, para);
   return own.indent === 0 && own.indentFirst === 0 ? { indent: null, indentFirst: null } : {};

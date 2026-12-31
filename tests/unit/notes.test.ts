@@ -784,6 +784,11 @@ it('a note in a style without an indent keeps the hang it is drawn with, in eith
   // Quotations names an indent of its own, which stands.
   for (const back of [importOdt(await buildOdt(doc, ...args)), importDocx(await buildDocx(doc, ...args))])
     expect(own(back.content)).toEqual([{ indent: 0.6, indentFirst: -0.6 }, {}]);
+  // So does one whose style the document does not list.
+  const { Standard: _, ...paragraph } = args[5].paragraph;
+  const bare = [...args.slice(0, 5), { ...args[5], paragraph }] as unknown as typeof args;
+  for (const back of [importOdt(await buildOdt(doc, ...bare)), importDocx(await buildDocx(doc, ...bare))])
+    expect(own(back.content)[0]).toEqual({ indent: 0.6, indentFirst: -0.6 });
 });
 
 it("a file's own note styles are the only ones of their name, for its notes and new ones", async () => {

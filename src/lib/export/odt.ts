@@ -2209,7 +2209,7 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
       const a = note.attrs ?? {};
       const id = String(a.id ?? '');
       const styleName = typeof a.styleName === 'string' && a.styleName ? a.styleName : null;
-      const para = styleName && exportSheet.paragraph[styleName] ? resolveStyle(exportSheet, styleName).para : null;
+      const para = styleName ? resolveStyle(exportSheet, styleName).para : null;
       const own = { ...noteParaAttrs(a), ...drawnNoteHang(a, para) };
       const known = bodies.get(id);
       if (known) {

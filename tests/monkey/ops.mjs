@@ -463,7 +463,7 @@ export function monkeyOn(page) {
     // A note in a named style without an indent goes out with the hang the editor draws it
     // in (drawnNoteHang); one placed at the margin goes out in DOCX with none.
     const hungNotes = (n) => {
-      const para = n.type === 'note' && sheet?.paragraph[n.attrs?.styleName] ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
+      const para = n.type === 'note' && sheet && n.attrs?.styleName ? resolveStyle(sheet, n.attrs.styleName, 'paragraph').para ?? {} : null;
       if (para && !para.indent && !para.indentFirst) {
         if (!ownNoteIndent(n.attrs)) n.attrs = { ...n.attrs, indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM };
         else if (ext === 'docx' && n.attrs.indent === 0 && n.attrs.indentFirst === 0) n.attrs = { ...n.attrs, indent: null, indentFirst: null };
