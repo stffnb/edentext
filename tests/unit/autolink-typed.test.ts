@@ -100,4 +100,19 @@ describe('autolink', () => {
     expect(linked(editor)).toBe(false);
     editor.destroy();
   });
+
+  it('while recording leaves the text between a move and its target alone', async () => {
+    setRecordChanges(true);
+    const editor = typing('<p>one</p><p>deeper bullet</p><p>two</p>');
+    editor.commands.insertContentAt(10, '.');
+    // A drop is one transaction that deletes at one end and inserts at the other.
+    const { state } = editor, slice = state.doc.slice(1, 4);
+    const tr = state.tr.delete(1, 4);
+    const at = tr.mapping.map(state.doc.content.size - 1);
+    editor.view.dispatch(tr.replace(at, at, slice).insertText(' ', tr.mapping.map(13)));
+    await Promise.resolve();
+   expect(links(editor)).toBe('');
+    setRecordChanges(false);
+    editor.destroy();
+  });
 });

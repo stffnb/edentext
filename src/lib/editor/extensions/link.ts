@@ -8,12 +8,14 @@ import { EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/sta
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { AddMarkStep, RemoveMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { changedRanges } from './spellCheck';
+import { insertedRanges } from './trackChanges';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { isLinkStyle } from '../../styles/productStyles';
 import { autoCorrect } from '../../storage/autoCorrect.svelte';
 import { isUndoRedo } from '../undo';
 import { isInTable } from './tableSelection';
+import { besideStruck } from '../pasteRules';
 
 // Event the toolbar listens for to open the link dialog (Ctrl/Cmd+K). The extension
 // can't reach Svelte state directly, so it dispatches this on window instead.
@@ -22,13 +24,13 @@ export const OPEN_LINK_DIALOG_EVENT = 'odf-open-link-dialog';
 // A link stands outside the review, so rejecting would leave it on what typing made of
 // the text before it: while recording, only what is all new text links by itself.
 function tracedLinks(tr: Transaction, trs: readonly Transaction[], state: EditorState): Transaction {
-  const fresh = trs.flatMap(changedRanges);
+  const fresh = insertedRanges(trs);
   const isNew = (from: number, to: number) => {
     let all = true;
     state.doc.nodesBetween(from, to, (node, pos) => {
       if (!node.isInline) return true;
       const start = Math.max(pos, from), end = Math.min(pos + node.nodeSize, to);
-      all &&= node.marks.some((m) => m.type.name === 'insertion') || fresh.some((r) => r.from <= start && end <= r.to);
+      all &&= node.marks.some((m) => m.type.name === 'insertion') || fresh.some(([a, b]) => a <= start && end <= b);
       return false;
     });
     return all;
@@ -177,6 +179,9 @@ export const Link = LinkBase.configure({
         return true;
       },
     };
+  },
+  addPasteRules() {
+    return besideStruck(this.parent?.());
   },
   // Autolinking reads only typed or pasted text that ends a word, and its changed-range walk is
   // quadratic in steps: a format change or undoing Replace All in a long document took long in it.

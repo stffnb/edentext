@@ -19,6 +19,7 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Highlight from '@tiptap/extension-highlight';
 import { Link } from './extensions/link';
+import { besideStruck } from './pasteRules';
 import { Bookmark } from './extensions/bookmark';
 import { Comment } from './extensions/comment';
 import { TextStyle, FontSize } from '@tiptap/extension-text-style';
@@ -230,10 +231,10 @@ export const extensions = [
   Text,
   // Typed emphasis follows the AutoCorrect option: `*bold*` as in Word, `_italic_`. Every
   // toggle takes a style's property off where the style draws it (styleToggle.ts).
-  Bold.extend({ addInputRules() { return emphasisRules('bold', this.type); }, addCommands: styleToggles('toggleBold', 'bold') }),
-  Italic.extend({ addInputRules() { return emphasisRules('italic', this.type); }, addCommands: styleToggles('toggleItalic', 'italic') }),
+  Bold.extend({ addPasteRules() { return besideStruck(this.parent?.()); }, addInputRules() { return emphasisRules('bold', this.type); }, addCommands: styleToggles('toggleBold', 'bold') }),
+  Italic.extend({ addPasteRules() { return besideStruck(this.parent?.()); }, addInputRules() { return emphasisRules('italic', this.type); }, addCommands: styleToggles('toggleItalic', 'italic') }),
   UnderlineStyled.extend({ addCommands: styleToggles('toggleUnderline', 'underline') }),
-  StrikeStyled.extend({ addCommands: styleToggles('toggleStrike', 'strike') }),
+  StrikeStyled.extend({ addPasteRules() { return besideStruck(this.parent?.()); }, addCommands: styleToggles('toggleStrike', 'strike') }),
   Link,
   // Named range of text, the target of a cross-reference or an internal link;
   // round-trips to ODF text:bookmark-start/-end and DOCX w:bookmarkStart/End.
@@ -292,7 +293,7 @@ export const extensions = [
   // multicolor stores the chosen color on the `highlight` mark's `color` attr;
   // odf-kit exports that natively to fo:background-color. See export/odt.ts
   // applyRuns for the custom-attr-paragraph export path.
-  Highlight.configure({ multicolor: true }),
+  Highlight.extend({ addPasteRules() { return besideStruck(this.parent?.()); } }).configure({ multicolor: true }),
   // Shift+Enter line breaks; round-trips to ODF <text:line-break/> (export/odt.ts
   // replaceHardBreaks, import/odt.ts).
   HardBreak,

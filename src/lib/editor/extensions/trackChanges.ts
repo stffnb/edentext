@@ -1611,7 +1611,7 @@ function fromHistory(tr: Transaction): boolean {
 // What the edits inserted, in the last transaction's coordinates: each step's range mapped
 // through the steps and transactions after it. A plugin's repair only moves what is there
 // (the notes rebuild their section), so what it puts back is no insertion of the user's.
-function insertedRanges(transactions: readonly Transaction[]): [number, number][] {
+export function insertedRanges(transactions: readonly Transaction[]): [number, number][] {
   const out: [number, number][] = [];
   transactions.forEach((t, ti) => {
     if ((t.getMeta('appendedTransaction') && !t.getMeta(AUTHORED)) || t.getMeta(MOVED) || rebuilds(t)) return;

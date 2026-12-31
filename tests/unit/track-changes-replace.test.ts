@@ -9,6 +9,8 @@ import Paragraph from '@tiptap/extension-paragraph';
 import Text from '@tiptap/extension-text';
 import { TextSelection } from '@tiptap/pm/state';
 import { Fragment, Slice } from '@tiptap/pm/model';
+import { extensions } from '../../src/lib/editor/extensions';
+import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
 import { TrackChanges, Insertion, Deletion, revisions, trackedReplace } from '../../src/lib/editor/extensions/trackChanges';
 
 function editorOver(text: string) {
@@ -72,6 +74,25 @@ describe('trackedReplace', () => {
       .toEqual([['deletion', 'quick', 'AI'], ['insertion', 'slow', 'AI']]);
     editor.commands.rejectRevisions(true);
     expect(editor.state.doc.textContent).toBe('The quick fox');
+    editor.destroy();
+  });
+});
+
+// TipTap's paste rules read all that a paste changed, the struck selection with it.
+describe('a paste recorded over text that looks like markdown or an address', () => {
+  (globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event { clipboardData = null; };
+
+  it.each(['www.example.com now', 'a **b** c', 'a ~~b~~ c', 'a *b* c', 'a ==b== c'])('leaves %s as it was, and reads the pasted text', async (old) => {
+    setRecordChanges(true);
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: `<p>see ${old} here</p>` });
+    const before = editor.getJSON();
+    editor.commands.setTextSelection({ from: 5, to: 5 + old.length });
+    editor.view.pasteText('some **new** text');
+    await Promise.resolve();
+    expect(editor.getText()).toBe(`see ${old}some new text here`);
+    setRecordChanges(false);
+    editor.commands.rejectRevisions(true);
+    expect(editor.getJSON()).toEqual(before);
     editor.destroy();
   });
 });
