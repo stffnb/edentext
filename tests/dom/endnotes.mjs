@@ -2,6 +2,7 @@
 
 // Endnotes, below the text (noteSettings.ts `runOn`) or on a page of their own: the vector PDF's
 // pages hold what the editor's do.
+// In the views without pages every note stands below the text (docs/architecture/views.md).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/endnotes.mjs [part of a name]`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -126,6 +127,143 @@ async function edited(page, check) {
   check(typed.last > below.last && again.last === below.last && Math.abs(await gap()) <= 1, `lines typed above push them on, taken back they return (${JSON.stringify({ below, typed, typedGap, again })})`);
 }
 
+// Where the notes stand: each one's box in order, the text's end, and the lines drawn before them.
+const listed = (page) => page.evaluate((host) => {
+  const root = document.querySelector(host), base = root.getBoundingClientRect().top, section = root.querySelector('.note-section');
+  const text = [...root.children].filter((e) => e !== section && e.getClientRects().length).pop();
+  const shown = [...section.children].filter((e) => e.getClientRects().length);
+  const line = (el, pseudo) => { const cs = getComputedStyle(el, pseudo); return cs.content !== 'none' && cs.content !== 'normal' && cs.display !== 'none'; };
+  // WebKit reports a content for a pseudo-element that is not there, so the rule that draws it is asked.
+  const ruled = (e) => (e.hasAttribute('data-note-page-first') || !!getComputedStyle(e).getPropertyValue('--run-on')) && line(e, '::after');
+  const state = root.editor.state.plugins.find((p) => p.key.startsWith('pageBreaks$')).getState(root.editor.state);
+  return {
+    end: text.getBoundingClientRect().bottom - base, paper: document.querySelector('.paper').getBoundingClientRect().bottom - base,
+    boxes: shown.map((e) => { const r = e.getBoundingClientRect(); return [r.top - base, r.bottom - base]; }),
+    marks: shown.map((e) => e.querySelector('.note-marker')?.textContent).join(' '),
+    lines: (section.getClientRects().length && line(section, '::before') ? 1 : 0) + shown.filter(ruled).length,
+    starts: state.draftStarts,
+  };
+}, HOST);
+const inOrder = ({ end, paper, boxes }) => boxes.length > 0 && boxes.every(([top, bottom], i) => bottom > top && top >= (i ? boxes[i - 1][1] : end) - 1 && bottom <= paper + 1);
+
+async function open(page, notes, body, more = {}) {
+  await page.evaluate(([notes, body, more]) => {
+    localStorage.clear();
+    localStorage.setItem('edentext-notes', JSON.stringify(notes));
+    localStorage.setItem('edentext-doc', JSON.stringify(body));
+    for (const k in more) localStorage.setItem(k, more[k]);
+  }, [notes, body, more]);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector(`${HOST} p`, { state: 'attached' });
+  await settle(page, true);
+}
+async function turnTo(page, view) {
+  await page.click('#ribbon-tab-view');
+  await page.click(`[data-cmd="view-${view}"]`);
+  await page.waitForFunction((v) => (document.querySelector('.paper')?.dataset.view ?? 'print') === v, view);
+  await settle(page, true);
+}
+const press = async (page, selector) => {
+  const at = page.locator(`${HOST} ${selector}`).first();
+  await at.scrollIntoViewIfNeeded();
+  const b = await at.boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(500);
+};
+const caret = (page) => page.evaluate((host) => {
+  // The side ProseMirror scrolls to: an anchor may end its line, the caret then opens the next.
+  const { view, state } = document.querySelector(host).editor, { $from } = state.selection, { top, bottom } = view.coordsAtPos($from.pos, 1);
+  const covered = document.querySelector('[data-sticky-top]')?.getBoundingClientRect().bottom ?? 0;
+  return { type: $from.parent.type.name, id: $from.parent.attrs.id ?? null, seen: top >= covered && bottom <= innerHeight };
+}, HOST);
+const onScreen = (page, selector) => page.locator(`${HOST} ${selector}`).first().evaluate((el) => {
+  const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!hit && el.contains(hit);
+});
+
+async function viewed(page, check) {
+  const perPage = settings(true);
+  perPage.footnote.restart = 'page';
+  const body = doc(24, 60, { end: 11, foot: 3 });
+  body.content.splice(1, 0, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Head' }, { type: 'noteRef', attrs: { id: 'h', kind: 'footnote' } }] });
+  body.content.at(-1).content.unshift({ type: 'note', attrs: { id: 'h', kind: 'footnote' }, content: [{ type: 'text', text: 'Of the heading' }] });
+  // A frame counted from its page's top, two pages into the text.
+  const src = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>').toString('base64')}`;
+  body.content[16].content.unshift({ type: 'image', attrs: { src, width: 80, height: 60, wrap: 'through', wrapFromPage: true, wrapOffset: 3, wrapOffsetY: 5 } });
+  const frame = () => page.evaluate((host) => { const el = document.querySelector(`${host} .image-node`); return Math.round(el.getBoundingClientRect().top - el.closest('p').getBoundingClientRect().top); }, HOST);
+  await open(page, perPage, body);
+  const print = await livePages(page), marks = (await listed(page)).marks, way = await frame();
+  const bad = [];
+  for (const view of ['draft', 'web']) {
+    if (view !== 'draft') await open(page, perPage, body);
+    await turnTo(page, view);
+    const switched = await listed(page), kept = await frame();
+    await page.evaluate((host) => { const { editor } = document.querySelector(host); let at = 0; editor.state.doc.forEach((n, o, i) => { if (i === 16) at = o + 40; }); editor.chain().focus().setTextSelection(at).insertContent('w').run(); }, HOST);
+    await settle(page, true);
+    const edited = await frame();
+    await undoKey(page);
+    await settle(page, true);
+    if (Math.abs(kept - way) > 2 || Math.abs(edited - way) > 2) bad.push(`${view}: the frame from ${way} to ${kept}, edited ${edited}`);
+    await turnTo(page, 'print');
+    const pages = await livePages(page);
+    if (JSON.stringify(pages) !== JSON.stringify(print)) bad.push(`${view}: print layout differs after it`);
+    await open(page, perPage, body, { 'edentext-view-mode': view });
+    const opened = await listed(page), at = await frame();
+    for (const [how, l] of [['switched to', switched], ['opened in', opened]]) if (!inOrder(l) || l.lines !== 1) bad.push(`${how} ${view}: ${l.lines} lines, ${JSON.stringify(l.boxes.slice(0, 3))} after ${l.end}`);
+    if (Math.abs(at) > 2) bad.push(`opened in ${view}: the frame ${at} from its line`);
+    if (view === 'draft') {
+      if (opened.marks !== marks) bad.push(`draft counts ${opened.marks}, print layout ${marks}`);
+      if (JSON.stringify(opened.starts) !== JSON.stringify(switched.starts) || opened.starts.length !== print.sheets - 1) bad.push(`draft starts ${opened.starts} for ${print.sheets} pages`);
+    }
+    await press(page, '.note-ref[data-note-ref="footnote20"]');
+    const note = await caret(page), seen = await onScreen(page, '.note[data-note-id="footnote20"] .note-marker');
+    await page.keyboard.type('Typed ');
+    const typed = await page.locator(`${HOST} .note[data-note-id="footnote20"]`).textContent();
+    await press(page, '.note[data-note-id="footnote20"] .note-marker');
+    const back = await caret(page);
+    if (note.id !== 'footnote20' || !seen || !typed.includes('Typed ') || back.type !== 'paragraph' || !back.seen) bad.push(`${view}: anchor to note ${JSON.stringify({ note, seen, typed: typed.slice(0, 12) })} and back`);
+    // A new note, then its anchor taken out again.
+    const count = opened.boxes.length;
+    await page.evaluate((host) => { const { editor } = document.querySelector(host); editor.chain().focus().setTextSelection(30).insertNote('footnote').run(); }, HOST);
+    await page.keyboard.type('New');
+    await settle(page, true);
+    const more = await listed(page);
+    await page.evaluate((host) => {
+      const { editor } = document.querySelector(host), { id } = editor.state.selection.$from.parent.attrs;
+      let at = 0;
+      editor.state.doc.descendants((n, o) => { if (n.type.name === 'noteRef' && n.attrs.id === id) at = o; });
+      editor.chain().focus().deleteRange({ from: at, to: at + 1 }).run();
+    }, HOST);
+    await settle(page, true);
+    const less = await listed(page);
+    if (!inOrder(more) || more.boxes.length !== count + 1 || !inOrder(less) || less.boxes.length !== count) bad.push(`${view}: ${count} notes, ${more.boxes.length} with a new one, ${less.boxes.length} without`);
+  }
+  await open(page, perPage, body, { 'edentext-view-mode': 'outline' });
+  await press(page, '.note-ref[data-note-ref="h"]');
+  const outline = await listed(page), note = await caret(page);
+  if (!inOrder(outline) || note.id !== 'h') bad.push(`outline: ${JSON.stringify({ note, boxes: outline.boxes.slice(0, 3) })}`);
+  else {
+    await press(page, '.note[data-note-id="h"] .note-marker');
+    if ((await caret(page)).type !== 'heading') bad.push('outline: no way back to the heading');
+  }
+  check(!bad.length, `without pages every note stands below the text, is reached from its anchor and written in, and the pages come back as they were (${bad.join('; ') || 'draft, web, outline'})`);
+
+  await open(page, settings(false), doc(6, 60, { end: 2 }), { 'edentext-view-mode': 'web' });
+  const alone = await listed(page);
+  check(inOrder(alone) && alone.lines === 1, `web view sets a line before a list of endnotes alone (${alone.lines})`);
+
+  // The first endnote's anchor taken out as a recorded deletion, which No Markup hides.
+  const gone = doc(6, 30, { end: 2 });
+  gone.content[1].content.find((n) => n.type === 'noteRef').marks = [{ type: 'deletion', attrs: { author: 'A', date: '2026-01-01T00:00:00Z' } }];
+  const drawn = {};
+  for (const mode of ['all', 'none', 'original']) {
+    await open(page, settings(true), gone, { 'edentext-markup-mode': mode });
+    const { boxes, lines } = await listed(page), { sheets } = await livePages(page);
+    drawn[mode] = [boxes.length, lines, sheets].join();
+  }
+  check(drawn.all === '3,1,1' && drawn.none === '2,1,1' && drawn.original === '3,1,1', `the line before the endnotes stays with the first one a review view shows (notes, lines, pages: ${JSON.stringify(drawn)})`);
+}
+
 export async function endnotes(browser, port, check, pageErrors, only = '') {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'endnotes: ');
@@ -144,6 +282,7 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
       await printed(page, name, check);
       if (name === 'a list on a page of its own') await edited(page, check);
     }
+    if ('views'.includes(only)) await viewed(page, check);
   } finally {
     await page.close();
   }

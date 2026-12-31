@@ -3,7 +3,7 @@
 <script lang="ts">
   import { backCloses } from '../utils/backButton.svelte';
   import ReadGate from './ReadGate.svelte';
-  import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, focusInPlace } from '../editor/extensions/overlay';
+  import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, stickyCover, focusInPlace } from '../editor/extensions/overlay';
   import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { touchDrag } from '../editor/touchDrag';
@@ -1998,6 +1998,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
         handleScrollToSelection: () => multiPage || (paneCount > 1 && activePane !== 0),
         // The sticky ruler covers the scroller's top: a caret brought back stays below it.
         scrollMargin: scrollMarginBelowBar(() => scrollers[activePane]),
+        // A caret under the bar is out of sight too.
+        scrollThreshold: { get top() { return stickyCover(scrollers[activePane]); }, right: 0, bottom: 0, left: 0 },
         // Copied onto every pane's view with the rest of these props.
         handleKeyDown: (view, event) => multiPage && !hfActive && (event.key === 'PageDown' || event.key === 'PageUp')
           && !event.altKey && !event.ctrlKey && !event.metaKey && gridPageStep(view, event.key === 'PageDown' ? 1 : -1, event.shiftKey),

@@ -23,17 +23,27 @@ Web, draft and outline view set `data-pageless` (and `data-view`) on `.paper`
   renewed asks for that pass at once (`PAGES_WANTED`): the app lays the pages out for a moment.
 - **Files** (`fileBytes`, `handleExportText`): a document with an index, a reference, a page
   count, a wrapped picture or a text box (`readsPages`) is laid out as pages before it is read,
-  or its numbers go out empty and its frames with offsets and heights of the view's lines.
+  or its numbers go out empty and its frames with offsets and heights of the view's lines. So is
+  one whose footnotes count per page.
 - **`columnsFlow.ts`** cuts no section into page fragments in web or outline view; the cuts it
   made stay as they are (they are joined on export either way). Draft view cuts (below).
 - **Frames**: Picture ▸ Anchor ▸ To page is refused (`setFrameAnchor`), as there is no page to
-  count from. A frame already anchored to a page keeps its last place.
+  count from. A frame already anchored to a page keeps its last place. One counted from its
+  anchor's page (`wrapFromPage`) keeps its distance from its line (`pagePlace`); one no page has
+  placed yet, as in a file opened there, stands at its line, on the first page by its offset.
 - **PDF and print** lay the pages out first (`withPrintLayout`, `App.svelte`, which also
   turns the formatting marks off), then return to the chosen mode.
   The PDF dialog checks a typed page range against the pages so laid out (`pageCount`),
   since the last count is stale here. That dialog, the print preview, the properties and the
   word count lay them out as they open (`countPages`), which also tells the page being read.
   Every such layout gives the scroller its place back (`backAt`).
+
+**Footnotes** have no page foot to stand at: in every view without pages they rejoin the flow,
+listed with the endnotes below the text, in the order of their anchors, behind one line
+(`editor.css`); outline view shows the list while the caret is in it. Draft's pass still counts them
+at their pages' feet (`--page-foot`, `atPageFoot`) and takes the list's height off the endnotes
+below it (`pushedByFootnotes`), so its page starts stay print layout's. A review view that hides a
+note's deleted anchor hides the note; the line goes to the first one shown.
 
 What the layers do: `PageSheetLayer`, `PageDecorLayer`, `FoldMarkLayer`, `LineNumberLayer`,
 the table break bands and the page labels are not rendered; the header/footer layer stays
@@ -63,8 +73,7 @@ scroller takes the page colour, so the window is the page. Lines break at the wi
 A size that goes into the document is the page's: whatever reads a width off the screen to
 store it (AutoFit, table widths, a picture's room) goes through `extensions/webColumn.ts`.
 
-Footnotes have no page foot to stand at: they rejoin the flow, listed under the text behind one
-line (`editor.css`). Opening a header or footer zone from any view without pages brings print
+Opening a header or footer zone from any view without pages brings print
 layout (`App.svelte`).
 
 ## On a phone
@@ -102,8 +111,8 @@ block or a row pushed on, a line split, keep-with-next) go to the plugin state a
 draws a dotted line across the sheet at each, over the text, so no line moves. `.tiptap` keeps
 the page's top margin as its padding, pulled up under `.paper`'s clip to show the strip
 (`.tiptap-host` is a `flow-root` so the pull does not move the sheet), so every offset the pass
-reads is the one print layout has. Page-placed frames and the per-page note numbering are left
-as the last print layout placed them.
+reads is the one print layout has. Page-placed frames are left as the last print layout placed
+them; notes numbered per page count by the pass's own pages.
 
 **Columns sections** are cut into page fragments as in print layout: the pass records where
 each fragment lands on its page (`draftFragmentTop`, part of its layout key, so a moved one
