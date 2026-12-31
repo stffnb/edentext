@@ -13,7 +13,7 @@ import { holeElement, holeKey, holesFor, readZoneHoles, type HoleFloat, type Zon
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { RESYNC_NOTES, setNoteAnchorPages } from './notes';
 import { coordsAt } from './overlay';
-import { clipOf, leastStart, noteGap, noteLines, partHeight, partNote, withoutGaps, type NoteLines, type NotePart, type NoteStretch } from './noteParts';
+import { clipOf, hideGaps, leastStart, noteGap, noteLines, partHeight, partNote, type NoteLines, type NotePart, type NoteStretch } from './noteParts';
 import { markHiddenText } from './boxOverflow';
 import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
@@ -2317,7 +2317,7 @@ export const PageBreaks = Extension.create({
         let passFloats: HTMLElement[] | null = null;
         // The footnotes too long for a page, which go on at the foot of the next ones.
         let longNotes = new Map<string, NoteLines>();
-        const linesOfNote = (boxes: FootnoteBox[], scale: number) => withoutGaps(editorView.dom, () => noteLines(boxes, (el) => readLineRects(el).map((l) => l.top), scale));
+        const linesOfNote = (boxes: FootnoteBox[], scale: number) => noteLines(boxes, (el) => readLineRects(el).map((l) => l.top), scale);
         // Runs `read` with the notes narrowed for a later page's paper (`--note-cut-*`) at their own
         // section's width, which alone tells where they go, so no pass reads its last answer.
         function atOwnWidth<T>(read: () => T): T {
@@ -3407,12 +3407,12 @@ export const PageBreaks = Extension.create({
         // A pass that throws must not leave the layout marked running: no later pass
         // would start, and the status would show the document loading for good.
         function calculate() {
-          const restore = hideLineSpacers(editorView.dom as HTMLElement);
+          const restore = hideLineSpacers(editorView.dom as HTMLElement), restoreGaps = hideGaps(editorView.dom);
           // A page's vertical alignment is the pass's own answer: measured without it.
           const host = editorView.dom as HTMLElement;
           const aligned = !!host.querySelector(':scope > .pb-valign');
           if (aligned) host.dataset.pbMeasuring = '';
-          const show = () => { restore(); if (aligned) delete host.dataset.pbMeasuring; };
+          const show = () => { restore(); restoreGaps(); if (aligned) delete host.dataset.pbMeasuring; };
           try { layoutPass(show); } catch (err) { isUpdating = false; throw err; } finally { show(); }
         }
 
@@ -3541,20 +3541,22 @@ export const PageBreaks = Extension.create({
           };
 
           const scale = getScaleFactor();
-          const { footnotes, heights: noteHeights, sepSpace } = withoutGaps(dom, () => atOwnWidth(() => measureFootnotes(dom)));
           // A note no page of its section has room for beside a line of text asks for its first lines alone.
-          longNotes = new Map();
-          if (noteHeights.size) {
-            const beside = sepSpace + (parseFloat(getComputedStyle(dom).lineHeight) || 20);
+          const { footnotes, heights: noteHeights, sepSpace } = atOwnWidth(() => {
+            const read = measureFootnotes(dom);
+            longNotes = new Map();
+            if (!read.heights.size) return read;
+            const beside = read.sepSpace + (parseFloat(getComputedStyle(dom).lineHeight) || 20);
             const sections = Math.max(1, reach.length, csRoot.getPropertyValue('--pb-section-page').split(',').length);
             const least = Math.min(...Array.from({ length: sections }, (_, i) => textHeight(i))) - beside;
-            for (const [id, height] of noteHeights) {
+            for (const [id, height] of read.heights) {
               if (height <= least || height <= textHeight(sectionOfNote(dom, id)) - beside) continue;
-              const lines = atOwnWidth(() => linesOfNote(footnotes.filter((n) => n.id === id), scale));
+              const lines = linesOfNote(read.footnotes.filter((n) => n.id === id), scale);
               longNotes.set(id, lines);
-              noteHeights.set(id, leastStart(lines));
+              read.heights.set(id, leastStart(lines));
             }
-          }
+            return read;
+          });
           // The lines of those that go on on narrower paper, as wide as that.
           const cutLines = new Map<string, NoteLines>();
           // The most of a page its notes take where one goes on: LibreOffice's, in an ODT and a DOCX.
@@ -4789,7 +4791,7 @@ export const PageBreaks = Extension.create({
           }
           // Where they stand so narrowed already, their lines are read as they are and the pages laid out by them.
           const narrow = new Set([...noteSides].filter(([, { own, cut }]) => cut !== own).map(([id]) => id));
-          const narrowed = narrow.size ? withoutGaps(dom, () => measureFootnotes(dom)).footnotes.filter((n) => narrow.has(n.id)) : [];
+          const narrowed = narrow.size ? measureFootnotes(dom).footnotes.filter((n) => narrow.has(n.id)) : [];
           if (narrowed.length && narrowed.every(({ id, el }) => {
             const { own, cut } = noteSides.get(id)!;
             return cut.every((v, i) => (parseFloat(el.style.getPropertyValue(i ? '--note-cut-right' : '--note-cut-left')) || 0) === v - own[i]);
@@ -4811,15 +4813,17 @@ export const PageBreaks = Extension.create({
           const notePlacements: { from: number; to: number; top: number; left: number; right: number; opensPage: boolean; goesOn?: boolean; clip?: string; cut?: [number, number] }[] = [];
           const noteGaps: { docPos: number; height: number; sides: string }[] = [];
           // Where line `line` of a note's paragraph begins in the document.
-          const noteLinePos = (el: HTMLElement, from: number, size: number, line: number) => withoutGaps(dom, () => {
-            const at = readLineRects(el)[line], doc = editorView.state.doc;
+          const linesIn = new Map<HTMLElement, LineRect[]>();
+          const noteLinePos = (el: HTMLElement, from: number, size: number, line: number) => {
+            if (!linesIn.has(el)) linesIn.set(el, readLineRects(el));
+            const at = linesIn.get(el)![line], doc = editorView.state.doc;
             let lo = from + 1, hi = from + size - 1;
             while (at && lo < hi) {
               const mid = (lo + hi) >> 1;
               if (coordsAt(editorView, mid).top >= at.top - 0.5) hi = mid; else lo = mid + 1;
             }
             return at ? trueLineStart(editorView, Math.min(lo, doc.content.size), (at.top + at.bottom) / 2) : lo;
-          });
+          };
           const nextTop = new Map<number, number>();
           const notePages = new Set<number>();
           for (const note of footnotes) {

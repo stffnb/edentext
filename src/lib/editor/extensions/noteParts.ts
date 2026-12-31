@@ -22,13 +22,12 @@ const lineEnd = (lines: NoteLines, line: number) => (line ? lines.ends[line - 1]
 export const partHeight = (lines: NoteLines, { from, to }: { from: number; to: number }) => lineEnd(lines, to) - lineEnd(lines, from);
 export const leastStart = (lines: NoteLines) => lines.ends[Math.min(LEAST_LINES, lines.ends.length) - 1] ?? 0;
 
-/** Runs `read` with the gaps of the last layout out of the way. */
-export function withoutGaps<T>(dom: HTMLElement, read: () => T): T {
+/** Takes the gaps of the last layout out of the way until the answer is called: once a pass, as
+ *  each turn lays a long note out anew. */
+export function hideGaps(dom: HTMLElement): () => void {
   const gaps = Array.from(dom.querySelectorAll<HTMLElement>(GAP));
   for (const gap of gaps) gap.style.display = 'none';
-  const out = read();
-  for (const gap of gaps) gap.style.display = '';
-  return out;
+  return () => { for (const gap of gaps.splice(0)) gap.style.display = ''; };
 }
 
 export function noteLines(boxes: FootnoteBox[], tops: (el: HTMLElement) => number[], scale: number): NoteLines {
