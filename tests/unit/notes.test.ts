@@ -803,6 +803,35 @@ describe('the language of a note style', () => {
   });
 });
 
+// How a note's lines part at a page end comes from its style, one that looks like the stock one too.
+describe('a note style without widow control, or keeping its lines together', () => {
+  const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+  const odt = (flow: string) => importOdt(zipSync({
+    'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:orphans="2" fo:widows="2"/><style:text-properties fo:font-size="12pt"/></style:default-style>
+      <style:style style:name="Standard" style:family="paragraph"/><style:style style:name="Endnote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="0.6cm" fo:text-indent="-0.6cm" ${flow}/><style:text-properties fo:font-size="10pt"/></style:style></office:styles></office:document-styles>`),
+    'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:text><text:p text:style-name="Standard">Body<text:note text:id="n1" text:note-class="endnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Endnote">note</text:p></text:note-body></text:note></text:p></office:text></office:body></office:document-content>`),
+  }));
+  const docx = (flow: string) => importDocx(docxOf('<w:p><w:r><w:t>Body</w:t></w:r><w:r><w:endnoteReference w:id="2"/></w:r></w:p>', {
+    styles: '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+      + `<w:style w:type="paragraph" w:styleId="EndnoteText"><w:name w:val="endnote text"/><w:basedOn w:val="Normal"/><w:pPr>${flow}<w:ind w:left="340" w:hanging="340"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>`,
+    files: { 'word/endnotes.xml': '<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="2"><w:p><w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr><w:r><w:endnoteRef/></w:r><w:r><w:t>note</w:t></w:r></w:p></w:endnote></w:endnotes>' },
+  }));
+  const flowOf = (r: any) => {
+    const { attrs } = r.content.content.find((n: any) => n.type === 'noteSection').content[0], para = r.styles.paragraph[attrs.styleName]?.para ?? {};
+    return [attrs.widowControl ?? para.widowControl ?? null, attrs.keepLines ?? para.keepLines ?? null];
+  };
+  it.each([
+    ['ODT', () => odt('fo:orphans="0" fo:widows="0"'), [false, false]], ['DOCX', () => docx('<w:widowControl w:val="0"/>'), [false, false]],
+    ['ODT, kept', () => odt('fo:keep-together="always"'), [true, true]], ['DOCX, kept', () => docx('<w:keepLines/>'), [true, true]],
+  ] as const)('reaches the note from %s and stays in both formats', async (_name, read, want) => {
+    const r = read() as any, falsy = ([a, b]: any[]) => [a ?? true, b ?? false];
+    expect(falsy(flowOf(r))).toEqual(want);
+    const args = [undefined, undefined, undefined, { language: 'en', country: 'US' }, 'A4', r.styles] as const;
+    expect(falsy(flowOf(importOdt(await buildOdt(r.content, ...args))))).toEqual(want);
+    expect(falsy(flowOf(importDocx(await buildDocx(r.content, ...args))))).toEqual(want);
+  });
+});
+
 // The notes are the last thing in the editable area, where the browser looks for its end.
 // LibreOffice's ContinuousEndnotes; its own new documents say false, and absent it opens a page (probed).
 describe('where the endnotes stand', () => {

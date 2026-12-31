@@ -3623,6 +3623,7 @@ function isStockNoteStyle(ctx: Ctx, styleId: string): boolean {
     'lang', 'langEastAsia', 'spacingTwip', 'scalePct', 'fontEastAsia'] as const;
   if (!keys.every((k) => (run[k] ?? null) === (base[k] ?? null))) return false;
   if (ctx.styles.paragraphAlign(styleId) !== ctx.styles.paragraphAlign(null)) return false;
+  if (ctx.styles.paragraphWidowControl(styleId) !== ctx.styles.paragraphWidowControl(null) || ctx.styles.paragraphKeepLines(styleId)) return false;
   const sp = ctx.styles.paragraphSpacing(styleId);
   if (sp.before || sp.after || (sp.line ?? 240) !== 240 || (sp.lineRule ?? 'auto') !== 'auto') return false;
   // LibreOffice's stock hanging pair (0.6cm both ways, the marker tab's jump) nets to

@@ -301,6 +301,41 @@ async function viewed(page, check) {
   check(drawn.all === '3,1,1' && drawn.none === '2,1,1' && drawn.original === '3,1,1', `the line before the endnotes stays with the first one a review view shows (notes, lines, pages: ${JSON.stringify(drawn)})`);
 }
 
+// How many lines of a note each page change leaves on the page before and carries over.
+const parted = (page) => page.evaluate((host) => {
+  const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  return [...document.querySelectorAll(`${host} .note[data-note-kind="endnote"]`)].flatMap((note) => {
+    const pages = [];
+    for (let t, last = -9, w = document.createTreeWalker(note, NodeFilter.SHOW_TEXT); (t = w.nextNode());) for (const m of t.data.matchAll(/k\d+k/g)) {
+      range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+      const { top } = range.getBoundingClientRect();
+      if (Math.abs(top - last) > 3) { const at = sheets.findIndex((s) => top < s.bottom); pages[at] = (pages[at] ?? 0) + 1; last = top; }
+    }
+    const lines = pages.filter(Boolean);
+    return lines.length > 1 ? [lines.join('+')] : [];
+  });
+}, HOST);
+
+// A note's style says how its lines part at a page end, as LibreOffice reads the file.
+async function kept(page, check) {
+  const style = (name, para) => ({ name, parent: 'Standard', next: null, para, text: { fontSizePt: 10 } }), found = {};
+  const styles = JSON.stringify({ paragraph: { Guarded: style('Guarded', {}), Loose: style('Loose', { widowControl: false }), Whole: style('Whole', { keepLines: true }) } });
+  for (const styleName of ['Guarded', 'Loose', 'Whole']) {
+    const splits = [];
+    for (const lead of [30, 40, 50]) {
+      const body = doc(60, 3, { end: 1, long: 34 });
+      body.content[0].content[0].text = words(lead);
+      for (const note of body.content.at(-1).content) note.attrs.styleName = styleName;
+      await open(page, settings(true), body, { 'edentext-styles': styles });
+      splits.push(...await parted(page));
+      if (lead === 30) await printed(page, `notes in a style: ${styleName}`, check);
+    }
+    found[styleName] = splits;
+  }
+  const lone = (l) => l.some((s) => s.split('+').includes('1'));
+  check(!lone(found.Guarded) && lone(found.Loose) && !found.Whole.length, `a note's style says how its lines part at a page end (${JSON.stringify(found)})`);
+}
+
 export async function endnotes(browser, port, check, pageErrors, only = '') {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'endnotes: ');
@@ -319,6 +354,7 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
       await printed(page, name, check);
       if (name === 'a list on a page of its own') await edited(page, check);
     }
+    if ('styles'.includes(only)) await kept(page, check);
     if ('views'.includes(only)) await viewed(page, check);
   } finally {
     await page.close();

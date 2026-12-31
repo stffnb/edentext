@@ -249,7 +249,7 @@ export type Band = [number, number, number, number];
 const DEFAULT_BAND: Band = [DEFAULT_MARGIN_TOP, DEFAULT_MARGIN_TOP, DEFAULT_MARGIN_BOTTOM, DEFAULT_MARGIN_BOTTOM];
 // Word/LibreOffice widow-orphan control: a page break never leaves fewer than this
 // many lines of a paragraph behind, nor carries fewer than this many over. On by
-// default in both (OOXML `w:widowControl`), so it is not configurable here.
+// default in both (OOXML `w:widowControl`); a block turns it off (`data-widow-control`).
 const MIN_KEPT_LINES = 2;
 // How far a text line may reach past the page end and still fit: whole-px spacers land a
 // page's first block up to half a px off its top, and line pitches snap to 1/64 px.
@@ -4031,7 +4031,8 @@ export const PageBreaks = Extension.create({
                   && leaf.el.getAttribute('data-widow-control') !== 'false';
                 // Taller than a page slot: the widow-orphan rule is unsatisfiable there,
                 // and splitting beats overflowing.
-                const minLines = guarded ? MIN_KEPT_LINES : 1;
+                const kept = leaf.naturalHeight <= textHeight(sectionIndex) && leaf.el.matches('.note[data-keep-lines="true"]');
+                const minLines = kept ? Infinity : guarded ? MIN_KEPT_LINES : 1;
                 const tall = leaf.naturalHeight > textHeight(sectionIndex);
                 const hang = leaf.hang ?? 0;
                 // Every split lies below the one before, or a line taller than a page would be

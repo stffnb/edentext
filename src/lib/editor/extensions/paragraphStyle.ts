@@ -320,7 +320,14 @@ function flowPlugin(types: Set<string>, sheet: () => StyleSheet): Plugin<Decorat
           if (tag && /^[A-Za-z0-9-]{1,35}$/.test(tag)) out.push({ from: from + 1 + offset, to: from + 1 + offset + child.nodeSize, attrs: { lang: tag }, inline: true });
         });
       };
-      if (types.has(block.type.name)) lend(block, 0);
+      // A note takes how its lines part at a page end; it opens no page and keeps with nothing.
+      if (block.type.name === 'noteSection') block.forEach((note, offset) => {
+        const f = flowOf(note), attrs: Record<string, string> = {};
+        if (f['data-keep-lines'] && note.attrs.keepLines == null) attrs['data-keep-lines'] = 'true';
+        if (f['data-widow-control'] && note.attrs.widowControl == null) attrs['data-widow-control'] = 'false';
+        if (Object.keys(attrs).length) out.push({ from: offset + 1, to: offset + 1 + note.nodeSize, attrs });
+      });
+      else if (types.has(block.type.name)) lend(block, 0);
       else block.descendants((node, pos) => {
         if (!types.has(node.type.name)) return true;
         lend(node, pos + 1);

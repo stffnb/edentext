@@ -197,4 +197,4 @@ post-pack pass beside `applyMirrorMarginsDocx`, as the package exposes neither. 
 one), so it keeps the editor's look.
 
 A note's lines stand in their line spacing as a paragraph's do (`--line-shift`, `editor.css`): a
-footnote, placed by `top`, is moved by `translate`, which `printNotes.ts` takes off what it measures.
+footnote, placed by `top`, is moved by `translate`, which `printNotes.ts` takes off what it measures. An endnote's lines part at a page end as its paragraph and its style say (`widowControl`, `keepLines`; `paragraphStyle.ts` lends the style's): LibreOffice moves a note whose first two lines miss the page, but leaves 2+1 of a three-line one, against `fo:widows="2"` and its own body text (probed); ours moves whole.
