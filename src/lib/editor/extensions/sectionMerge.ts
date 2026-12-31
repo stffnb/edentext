@@ -15,7 +15,7 @@ import { takeStateSteps } from './stateHistory';
 export const MOVED_BLOCKS = 'movedBlocks';
 export type MovedBlocks = { from: number; to: number; into?: number };
 
-/** Meta of an edit that opens a section: the page setups of all sections past the first after it. */
+/** Meta of an edit that opens a section or sets how one begins: the page setups of all sections past the first after it. */
 export const SECTION_SETUP = 'sectionSetup';
 
 /** One section after a move: whose page setup it shows, whether it was cut off that section

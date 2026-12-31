@@ -19,6 +19,7 @@ import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
 import { attachFormulas } from './yjsFormulas';
+import { SECTIONS, sectionEntries, sectionsIn, zoneEntry, zonesFrom, zoneWrites, type SectionSet } from './yjsSections';
 import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
@@ -229,9 +230,16 @@ type Fields = Record<string, unknown>;
 const SPLIT = new Set(['layout', 'styles']);
 const storeOf = (key: string) => (SPLIT.has(key.slice(0, key.indexOf('/'))) ? key.slice(0, key.indexOf('/')) : key);
 
-function entries(id: string, value: unknown): Map<string, unknown> {
+function entries(id: string, value: unknown, places?: Y.Map<unknown>): Map<string, unknown> {
   const out = new Map<string, unknown>();
-  if (id === 'layout') for (const [k, v] of Object.entries(value as Fields)) out.set(`layout/${k}`, v);
+  if (id === 'layout') {
+    for (const [k, v] of Object.entries(value as Fields)) {
+      if (k !== 'sections') { out.set(`layout/${k}`, v); continue; }
+      // Its own key says there is a list, also an empty one; each section is an entry (yjsSections.ts).
+      out.set(SECTIONS, true);
+      for (const [key, e] of sectionEntries(v as SectionSet[], places)) out.set(key, e);
+    }
+  }
   else if (id === 'styles') {
     for (const [k, v] of Object.entries((value as { sheet: Fields }).sheet)) {
       out.set(`styles/${k}`, FAMILIES.includes(k) ? Object.keys(v as Fields) : v);
@@ -249,7 +257,7 @@ function assemble(id: string, side: Y.Map<unknown>): unknown {
   const own = new Map<string, unknown>();
   for (const [k, v] of side.entries()) if (k.startsWith(`${id}/`)) own.set(k.slice(id.length + 1), v);
   const fields = [...own.keys()].filter((k) => !k.includes('/')).sort();
-  if (id === 'layout') return Object.fromEntries(fields.map((k) => [k, own.get(k)]));
+  if (id === 'layout') return Object.fromEntries(fields.map((k) => [k, k === 'sections' ? sectionsIn(side) : own.get(k)]));
   const sheet: Fields = {};
   for (const k of [...FAMILIES.filter((f) => own.has(f)), ...fields.filter((f) => !FAMILIES.includes(f))]) {
     if (!FAMILIES.includes(k)) { sheet[k] = own.get(k); continue; }
@@ -302,13 +310,21 @@ export function attachYjsUndo(
 ): YjsUndo {
   const frag = ydoc.getXmlFragment('body');
   const side = ydoc.getMap('state');
-  const packed = (id: string, value: unknown, share: boolean) => entries(id, codec.pack(value, share));
+  const packed = (id: string, value: unknown, share: boolean) => entries(id, codec.pack(value, share), side);
+  // The sections as this client last had them, by which its steps count.
+  const sectionsOf = (layout: unknown) => ((layout as Fields | undefined)?.sections ?? []) as SectionSet[];
+  let sections = sectionsOf(stateValues().get('layout'));
+  const allEntries = () => {
+    const all = stateValues();
+    sections = sectionsOf(all.get('layout'));
+    return [...all].flatMap(([id, v]) => (id.startsWith('hf:') ? [[zoneEntry(sections, id), codec.pack(v, false)] as [string, unknown]] : [...packed(id, v, false)]));
+  };
   // The client that brings the text brings every store too, entry by entry, before the
   // history starts: a first write of old values would cover another's new ones. A joiner
   // only learns the pictures its start file gave the stores.
   if (frag.length === 0) {
     prosemirrorToYXmlFragment(withMarks(editor.state.doc), frag);
-    ydoc.transact(() => { for (const [id, v] of stateValues()) for (const [k, e] of packed(id, v, false)) side.set(k, e); });
+    ydoc.transact(() => { for (const [k, e] of allEntries()) side.set(k, e); });
   } else for (const [, v] of stateValues()) codec.pack(v, false);
   const leaf = (name: string) => !!editor.schema.nodes[name]?.isLeaf;
   const authors = new Authors(ydoc);
@@ -638,11 +654,18 @@ export function attachYjsUndo(
     const steps = trs.flatMap((t) => t.steps.filter((s): s is StateStep => s instanceof StateStep));
     if (!steps.length) return;
     const alone = !trs.some((t) => t.docChanged);
+    const layouts = steps.filter((s) => s.id === 'layout'), zones = steps.filter((s) => s.id.startsWith('hf:'));
+    const was = layouts.length ? sectionsOf(layouts[0].from) : sections, now = layouts.length ? sectionsOf(layouts[layouts.length - 1].to) : sections;
+    const keyOf = (s: StateStep) => (s.id.startsWith('hf:') ? zoneEntry(was, s.id) : s.id);
     // A zone the map has not seen yet gets its old value first, outside the history.
-    ydoc.transact(() => { for (const s of steps) if (!SPLIT.has(s.id) && !side.has(s.id)) side.set(s.id, codec.pack(s.from, false)); });
+    ydoc.transact(() => { for (const s of steps) if (!SPLIT.has(s.id) && !side.has(keyOf(s))) side.set(keyOf(s), codec.pack(s.from, false)); });
+    const puts = zoneWrites(side, was, now, zones, (v) => codec.pack(v, true));
+    sections = now;
     if (alone) stop();
     ydoc.transact(() => {
+      for (const [k, v] of puts) side.set(k, v);
       for (const s of steps) {
+        if (s.id.startsWith('hf:')) continue;
         const from = packed(s.id, s.from, false), to = packed(s.id, s.to, true);
         for (const [k, v] of to) if ((!from.has(k) || !same(from.get(k), v)) && !(side.has(k) && same(side.get(k), v))) side.set(k, v);
         for (const k of from.keys()) if (!to.has(k) && side.has(k)) side.delete(k);
@@ -650,14 +673,20 @@ export function attachYjsUndo(
     }, STATE_ORIGIN);
     if (alone) { stop(); prev = []; }
     // A reply's Undo wrote whole stores back; what others changed in them since stays.
-    if (trs.some((t) => t.getMeta(STATE_RESTORED))) apply(steps.map((s) => s.id));
+    if (trs.some((t) => t.getMeta(STATE_RESTORED))) apply(steps.map((s) => (s.id.startsWith('hf:') ? zoneEntry(now, s.id) : s.id === 'layout' ? SECTIONS : s.id)));
   };
 
   // What an undo or another author put back in the map reaches the stores as a body
   // transaction of `StateStep`s, a whole store each, which their own listeners apply.
   const apply = (keys: Iterable<string>) => {
     const tr = editor.state.tr.setMeta(STATE_RESTORED, true).setMeta('addToHistory', false);
-    for (const id of new Set([...keys].map(storeOf))) tr.step(new StateStep(id, null, codec.unpack(assemble(id, side))));
+    const all = [...keys], ids = new Set(all.map(storeOf));
+    for (const id of ids) if (!id.startsWith('hf:')) tr.step(new StateStep(id, null, codec.unpack(assemble(id, side))));
+    // Sections put in, taken out or linked: the zones the app holds by index move with them.
+    const values = all.some((k) => k.startsWith(SECTIONS)) ? stateValues() : null;
+    const held = values && { sets: sectionsOf(values.get('layout')), zone: (id: string) => values.get(id) };
+    for (const [id, v] of zonesFrom(side, all, held, codec.unpack)) tr.step(new StateStep(id, null, v));
+    if (values) sections = sectionsIn(side);
     if (tr.steps.length) editor.view.dispatch(tr);
   };
   const restore = (ev: Y.YMapEvent<unknown>, t: Y.Transaction) => {
@@ -665,6 +694,8 @@ export function attachYjsUndo(
     // One's own change still gathering goes into the map first, so both authors' entries
     // stay; its write is a transaction of its own, which Yjs runs after this observer.
     if (!t.local) for (const id of new Set([...ev.keysChanged].map(storeOf))) commitState(id);
+    // So does a zone's open edit, before its section counts otherwise.
+    if (!t.local && [...ev.keysChanged].some((k) => k.startsWith(SECTIONS))) flushPending();
     // The body's observer redraws the document after this one; dispatching earlier would make
     // the binding write the document as drawn before the update back over it.
     const keys = [...ev.keysChanged];
@@ -701,7 +732,7 @@ export function attachYjsUndo(
     }),
     reset: () => { um.clear(); prev = null; },
     opened: () => ydoc.transact(() => {
-      const now = new Map([...stateValues()].flatMap(([id, v]) => [...packed(id, v, false)]));
+      const now = new Map(allEntries());
       for (const k of [...side.keys()]) if (!now.has(k)) side.delete(k);
       for (const [k, v] of now) if (!side.has(k) || !same(side.get(k), v)) side.set(k, v);
     }),

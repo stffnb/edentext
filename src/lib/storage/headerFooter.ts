@@ -23,6 +23,9 @@ export type HfDoc = { type: 'doc'; content?: unknown[] } | null;
 // its page margins. A document has one per section (a body block carrying
 // `sectionBreak` starts the next one). `margins` null = the document's own.
 export type HfSet = {
+  // Names a section past the first for as long as it lives, wherever others go in before
+  // it: a shared session holds its page setup and zones by it (editor/yjsSections.ts).
+  uid?: string;
   header: HfDoc;
   footer: HfDoc;
   headerFirst: HfDoc;
@@ -173,12 +176,16 @@ export function hfSetIsEmpty(s: HfSet): boolean {
 // section 1's, whose six docs each have their own key.
 const EXTRA_KEY = docKey('edentext-hf-sections');
 
+export const newSectionUid = (): string => Math.random().toString(36).slice(2, 12);
+/** The sections, each with an id: a file and an older browser store have none. */
+export const withUids = (sections: HfSet[]): HfSet[] => sections.map((s) => (s.uid ? s : { ...s, uid: newSectionUid() }));
+
 export function loadExtraHfSections(): HfSet[] {
   const raw = docStore.getItem(EXTRA_KEY);
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map((s) => ({ ...EMPTY_HF_SET, ...readOwnLook(readStoredLists(s)) })) : [];
+    return Array.isArray(parsed) ? withUids(parsed.map((s) => ({ ...EMPTY_HF_SET, ...readOwnLook(readStoredLists(s)) }))) : [];
   } catch {
     return [];
   }

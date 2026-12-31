@@ -80,7 +80,7 @@
   import type { SectionPart } from './lib/editor/extensions/sectionMerge';
   import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, zoneSteps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, pickHfFrames, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, pickHfFrames, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, withUids, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
@@ -622,7 +622,7 @@
     setLayout(to as ReturnType<typeof layoutFields>);
     // The section count is the snapshot's; each keeps the zones it has now.
     extraHfSections = ((to.sections ?? extraHfSections) as HfSet[]).map((set, i) => {
-      const zones = extraHfSections[i] ?? EMPTY_HF_SET;
+      const zones = extraHfSections.find((s) => s.uid && s.uid === set.uid) ?? extraHfSections[i] ?? EMPTY_HF_SET;
       return { ...set, ...Object.fromEntries(HF_ZONE_KEYS.map((k) => [k, zones[k]])) } as HfSet;
     });
   }, (v) => ({ ...v, sections: (v.sections as HfSet[]).map((set) => Object.fromEntries(Object.entries(set).filter(([k]) => !isZoneKey(k)))) }),
@@ -2158,7 +2158,7 @@
       footerFirstDoc = result.footerFirst;
       headerEvenDoc = result.headerEven;
       footerEvenDoc = result.footerEven;
-      extraHfSections = (result.hfSections ?? []).slice(1);
+      extraHfSections = withUids((result.hfSections ?? []).slice(1));
       // An RTF file is read, never written back: like a template, it binds no file and
       // the first Save asks for ODT or DOCX. So is a master document, which saves as an
       // .odt keeping its links.

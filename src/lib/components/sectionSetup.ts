@@ -7,7 +7,7 @@ import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/
 export { MAX_COLUMN_COUNT };
 import { SECTION_SETUP, type SectionPart } from '../editor/extensions/sectionMerge';
 import { StateStep, flushPending } from '../editor/extensions/stateHistory';
-import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, newSectionUid, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
 import { splitSect, withSectType } from '../storage/docxSection';
@@ -92,7 +92,7 @@ function underFirst(set: HfSet, first: FirstSection, next: FirstSection): HfSet 
 
 // A part cut off a section counts on: no restart, side or first page of its own.
 const cutOff = (s: HfSet): HfSet => ({
-  ...s, differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null,
+  ...s, uid: newSectionUid(), differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null,
   startsOn: null, pageNumberStart: null, docxSect: splitSect(s.docxSect),
 });
 
@@ -107,7 +107,7 @@ const shownKey = (s: HfSet, first: FirstSection): string => JSON.stringify([
  *  `joined` lists those parts. */
 export function arrangeSections(sections: HfSet[], first: FirstSection, count: number, parts: SectionPart[], join: boolean): { sections: HfSet[]; first: FirstSection; joined: number[] } {
   const own: HfSet = {
-    ...EMPTY_HF_SET, ...first.zones, differentFirstPage: first.differentFirstPage, differentOddEven: first.differentOddEven,
+    ...EMPTY_HF_SET, uid: newSectionUid(), ...first.zones, differentFirstPage: first.differentFirstPage, differentOddEven: first.differentOddEven,
     vAlign: first.vAlign, ...pickHfFrames(first), docxSect: withSectType(first.docxSect),
   };
   const all = linkZones([own, ...everySection(sections, count, first)]);
@@ -143,7 +143,7 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 // section, what the layout holds, but for the first page, which only the document's shows.
 function linkedAfter(prev: HfSet | undefined): HfSet {
   const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null };
-  return { ...EMPTY_HF_SET, ...from, docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */
@@ -298,13 +298,16 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
   const at = sectionOpener(editor.state, index);
   if (!at) return null;
   const breakBefore = start === 'continuous' ? null : 'page';
-  if (at.node.attrs.breakBefore !== breakBefore) {
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(at.pos, undefined, { ...at.node.attrs, breakBefore }));
-  }
   const startsOn: PageSide | null = start === 'odd' || start === 'even' ? start : null;
   const was = sectionValue(sections, index, 'docxSect'), docxSect = withSectType(was);
-  return startsOn || sectionValue(sections, index, 'startsOn') || docxSect !== was
+  const out = startsOn || sectionValue(sections, index, 'startsOn') || docxSect !== was
     ? withSectionProps(sections, index, { startsOn, ...(was ? { docxSect } : {}) }, sectionCount(editor.state.doc)) : sections;
+  // The text edit carries the sets, as a break put in does: one step to undo.
+  if (at.node.attrs.breakBefore !== breakBefore) {
+    flushPending();
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(at.pos, undefined, { ...at.node.attrs, breakBefore }).setMeta(SECTION_SETUP, out));
+  }
+  return out;
 }
 
 /** The top-level block at the cursor that can open a new section: never the first. In a

@@ -10,14 +10,15 @@ import { fitPastedSlice } from '../../src/lib/editor/paste';
 import { insertAtCursor } from '../../src/lib/ai/commands';
 import { outline } from '../../src/lib/editor/extensions/outline';
 import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
-import { StateStep, watchState } from '../../src/lib/editor/extensions/stateHistory';
+import { StateStep, flushPending, watchState } from '../../src/lib/editor/extensions/stateHistory';
 import { isUndoRedo } from '../../src/lib/editor/undo';
-import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
+import { Y, attachYjsUndo } from '../../src/lib/editor/undoYjs';
+import { sectionEntries, sectionsIn, zoneWrites, zonesFrom } from '../../src/lib/editor/yjsSections';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
-import { arrangeSections, insertSectionBreak, mergeSection, type FirstSection, type SectionStart } from '../../src/lib/components/sectionSetup';
+import { arrangeSections, insertSectionBreak, mergeSection, setSectionStart, type FirstSection, type SectionStart } from '../../src/lib/components/sectionSetup';
 import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, type HfSet } from '../../src/lib/storage/headerFooter';
 import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -264,6 +265,51 @@ describe('a section break put in', () => {
     editor.commands.redo();
     expect([sectionTotal(), setups(), store.sections.length]).toEqual([4, opened, 3]);
     session?.detach();
+  });
+
+  // The app's control writes the returned sets, which the next change would land on their own.
+  it.each([['history', 'odd'], ['history', 'continuous'], ['session', 'odd'], ['session', 'continuous']] as const)('begins another way in one undo step (%s, %s)', (undo, start) => {
+    open(start === 'odd' ? garden().map((b) => (b.attrs?.sectionBreak ? { ...b, attrs: { ...b.attrs, breakBefore: null } } : b)) : garden(),
+      [bed, start === 'odd' ? back : { ...back, startsOn: 'odd' }]);
+    const session = undo === 'session' ? attachYjsUndo(editor) : null;
+    const state = () => plain([editor.getJSON(), setups(), store.sections.map((s) => s.startsOn ?? null)]);
+    const before = state();
+    store = { ...store, sections: setSectionStart(editor, store.sections, 2, start)! };
+    flushPending();
+    const after = state();
+    expect(after[2]).toEqual([null, start === 'odd' ? 'odd' : null]);
+    editor.commands.undo();
+    expect(state()).toEqual(before);
+    editor.commands.redo();
+    expect(state()).toEqual(after);
+    session?.detach();
+  });
+
+  // Two clients (yjsSections.ts): the entries of the sections keep to their sections.
+  it('beside another client’s header edit, break and page setup keeps each header at its section', () => {
+    const uid = (s: HfSet, id: string): HfSet => ({ ...s, uid: id });
+    const [one, two, three] = ['one', 'two', 'three'].map((id) => uid({ ...EMPTY_HF_SET, header: zone(id) }, id));
+    const doc = new Y.Doc(), a = doc.getMap<unknown>('state');
+    const put = (m: Y.Map<unknown>, now: HfSet[], was: HfSet[], steps: StateStep[]) => {
+      for (const [k, v] of zoneWrites(m, was, now, steps, (v) => v)) m.set(k, v);
+      for (const [k, v] of sectionEntries(now, m)) if (JSON.stringify(m.get(k)) !== JSON.stringify(v)) m.set(k, v);
+    };
+    put(a, [one, two], [], []);
+    for (const s of [one, two]) a.set(`hf:${s.uid}:header`, s.header);
+    const other = new Y.Doc();
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    const b = other.getMap<unknown>('state');
+    put(a, [one, three, two], [one, two], [new StateStep('hf:2:header', two.header, three.header), new StateStep('hf:3:header', null, two.header)]);
+    put(b, [one, two], [one, two], [new StateStep('hf:2:header', two.header, zone('typed'))]);
+    put(b, [uid(linked, 'zero'), one, two], [one, two], [
+      new StateStep('hf:2:header', zone('typed'), one.header), new StateStep('hf:3:header', null, zone('typed'))]);
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
+    for (const m of [a, b]) {
+      const zones = zonesFrom(m, [], { sets: [], zone: () => null }, (v) => v);
+      expect(sectionsIn(m).map((s) => s.uid)).toEqual(['zero', 'one', 'three', 'two']);
+      expect([2, 3, 4].map((i) => zones.get(`hf:${i}:header`))).toEqual([one.header, three.header, zone('typed')]);
+    }
   });
 
   it('drops a set the text has no section for', () => {

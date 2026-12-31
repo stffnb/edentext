@@ -213,7 +213,7 @@ export const StateHistory = Extension.create({
   },
 });
 
-type Options = { body: () => Editor | null; id: string };
+type Options = { body: () => Editor | null; id: string | (() => string) };
 type Storage = { from: PMNode | null; epoch: number; depth: number; flush: () => void };
 
 // The live zone editor's undo: one history for the whole document, as in both word
@@ -280,5 +280,5 @@ function commit({ body, id }: Options, s: Storage, to: PMNode): void {
   removePending(s.flush);
   const ed = body();
   if (!from || !ed || ed.isDestroyed || s.epoch !== epoch || from.eq(to)) return;
-  pushState(ed, id, from.toJSON(), to.toJSON());
+  pushState(ed, typeof id === 'string' ? id : id(), from.toJSON(), to.toJSON());
 }

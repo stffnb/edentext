@@ -858,7 +858,21 @@
   $effect(() => { if (interactive) activePage = editingPage; });
   let liveZone: HfZone | null = null;
   let liveKey = ''; // section:variant the live editor writes to
-  let liveId = ''; // hf:section:zoneKey, as the body's history names it
+  let liveId = $state(''); // hf:section:zoneKey, as the body's history names it
+  // The section of the page being edited and the one whose zone it is, with the page's place
+  // in its section: another client's section break moves all three.
+  let live = { index: 0, uid: '', source: 0, sourceUid: '', variant: 'default' as HfVariant, offset: 0 };
+  const uidAt = (index: number) => (index > 0 ? sets[index]?.uid ?? '' : '');
+  // After the sections changed: the open zone goes on as the same one, or closes with its section.
+  function followSections(): void {
+    const { index, uid, source, sourceUid } = live;
+    if (uidAt(index) === uid && uidAt(source) === sourceUid && index < sets.length) return;
+    const at = (u: string) => (u ? sets.findIndex((s) => s.uid === u) : 0);
+    live = { ...live, index: at(uid), source: at(sourceUid) };
+    if (live.index < 0 || live.source < 0) { hfActive = null; return; }
+    liveKey = `${live.index}:${live.variant}`;
+    liveId = `hf:${live.source}:${liveId.split(':')[2]}`;
+  }
 
   // Which HfSet field a zone + variant is.
   const zoneKey = (zone: HfZone, variant: HfVariant): HfZoneKey =>
@@ -938,6 +952,14 @@
       const page = untrack(() => editingPage);
       const index = sectionOf(page);
       if (liveKey === `${index}:${variantFor(page, index)}`) return;
+      // Its section moved, by a break or text put in ahead: the zone goes along once the
+      // pages are laid out.
+      if (index !== live.index && live.index < sets.length) {
+        if (live.index > sectionStartPages.length) return;
+        const start = sectionFirstPage(live.index);
+        const to = [start + live.offset, zoneFirstPage(live.index)].find((p) => p <= numPages && sectionOf(p) === live.index && variantFor(p, live.index) === live.variant);
+        if (to) { editingPage = to; return; }
+      }
       pendingPage = page;
     }
     // In a session a zone someone else has open stays shut; its tag says who (below).
@@ -965,6 +987,10 @@
     const editingVariant = variantFor(editingPage, editingIndex);
     // A zone linked to the previous section's is that zone: it is edited where it comes from.
     const sourceIndex = zoneSource(sets, editingIndex, zone);
+    live = {
+      index: editingIndex, uid: uidAt(editingIndex), source: sourceIndex, sourceUid: uidAt(sourceIndex),
+      variant: editingVariant, offset: editingPage - sectionFirstPage(editingIndex),
+    };
     liveKey = `${editingIndex}:${editingVariant}`;
     liveId = `hf:${sourceIndex}:${zoneKey(zone, editingVariant)}`;
     // As in the body: other applications get resolved styles, built on the first copy.
@@ -976,7 +1002,7 @@
       element: mount,
       extensions: [
         ...zoneExtensions(zone === 'header' ? t().hf.headerPlaceholder : t().hf.footerPlaceholder, true, () => frameGeoOf(editingPage)),
-        ZoneHistory.configure({ body: () => bodyEditor, id: liveId }),
+        ZoneHistory.configure({ body: () => bodyEditor, id: () => untrack(() => liveId) }),
       ],
       content: startingDoc(editingIndex, zone, editingVariant, editingPage) as Content,
       // No autofocus: its scrollIntoView nudges the page so the just-clicked zone
@@ -993,7 +1019,7 @@
       onCreate: ({ editor }) => { fillPastedPictures(editor.view); dropOrphanPictures(editor.view); },
       onUpdate: ({ editor }) => {
         fillPastedPictures(editor.view);
-        writeZone(sourceIndex, zoneKey(zone, editingVariant), editor.getJSON() as HfDoc);
+        writeZone(live.source, zoneKey(zone, editingVariant), editor.getJSON() as HfDoc);
       },
       editorProps: {
         scrollMargin: scrollMarginBelowBar(() => mount),
@@ -1047,6 +1073,7 @@
     if (!interactive || !body) return;
     const restore = ({ transaction }: { transaction: Transaction }) => {
       if (!isUndoRedo(transaction) && !transaction.getMeta(ZONE_SETTLED)) return;
+      if (hfEditor && transaction.steps.some((s) => s instanceof StateStep && s.id === 'layout')) followSections();
       for (const step of transaction.steps) {
         if (!(step instanceof StateStep)) continue;
         const [kind, index, key] = step.id.split(':');
