@@ -1165,7 +1165,7 @@ function floatContext(el: HTMLElement): HTMLElement | null {
 export function hideLineSpacers(root: HTMLElement): () => void {
   const hidden: HTMLElement[] = [];
   for (const sp of Array.from(root.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
-    const block = sp.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
+    const block = sp.parentElement?.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note');
     if (block && root.contains(block)) hidden.push(sp);
   }
   for (const sp of hidden) sp.style.display = 'none';

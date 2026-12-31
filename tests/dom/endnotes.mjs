@@ -366,6 +366,53 @@ async function sided(page, check) {
   check(!bad.length, `the separators and numbers of the notes keep their sides in right-to-left text, on the page and in print (${bad.slice(0, 3).join('; ') || 'nine cases'})`);
 }
 
+// A line cut short above a page change in a note, `last words before|first after`: the next word had room.
+const shortLines = (page) => page.evaluate((host) => {
+  const root = document.querySelector(host), range = document.createRange(), out = [], k = root.getBoundingClientRect().width / root.offsetWidth;
+  for (const spacer of root.querySelectorAll('.note [data-page-break-spacer]')) {
+    const note = spacer.closest('.note'), words = [[], []];
+    for (let t, w = document.createTreeWalker(note, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+      if (t.parentElement.closest('.ProseMirror-widget')) continue;
+      for (const m of t.data.matchAll(/\S+/g)) {
+        range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+        words[spacer.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING ? 0 : 1].push({ text: m[0], box: range.getBoundingClientRect() });
+      }
+    }
+    const last = words[0].at(-1), next = words[1][0], line = words[0].filter((w) => Math.abs(w.box.top - last.box.top) < 6);
+    const cs = getComputedStyle(note), width = note.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) * k, taken = Math.max(...line.map((w) => w.box.right)) - Math.min(...line.map((w) => w.box.left));
+    if (taken + next.box.width + 6 * k < width) out.push(`${last.text}|${next.text}`);
+  }
+  return out;
+}, HOST);
+
+// A note parted by a page end keeps whole lines once its lines break elsewhere, words taken out above among them.
+async function rewrapped(page, check) {
+  // Lines of `doc` hold nine words each, a whole round of its lengths: broken anew they would begin as before.
+  const uneven = (word) => mixed(doc(6, 60, { end: 2, long: 430 }), (i) => (i * i) % 11 < 4, word);
+  const bad = [], kinds = {
+    'left-to-right': [uneven(() => 'lorem'), null],
+    'Hebrew words': [uneven(), null],
+    'right-to-left': [uneven(), 'rtl'],
+  };
+  for (const [name, [body, dir]] of Object.entries(kinds)) {
+    for (const note of body.content.at(-1).content) note.attrs.dir = dir;
+    await open(page, settings(true), body);
+    const seen = [await shortLines(page)], parts = await page.locator(`${HOST} .note [data-page-break-spacer]`).count();
+    await page.evaluate((host) => {
+      const { editor } = document.querySelector(host), { noteId } = document.querySelector(`${host} .note [data-page-break-spacer]`).closest('.note').dataset;
+      let at = 0;
+      editor.state.doc.descendants((n, pos) => { if (n.type.name === 'note' && n.attrs.id === noteId) at = pos + 1; });
+      editor.chain().focus().setTextSelection(at).run();
+    }, HOST);
+    for (let i = 0; i < 8; i++) { for (let n = 0; n < 11; n++) await page.keyboard.press('Delete'); await settle(page, true, undefined, 700); seen.push(await shortLines(page)); }
+    const edited = await livePages(page), json = await page.evaluate((host) => document.querySelector(host).editor.getJSON(), HOST);
+    await open(page, settings(true), json);
+    const anew = await livePages(page);
+    if (!parts || seen.some((s) => s.length) || JSON.stringify(edited) !== JSON.stringify(anew)) bad.push(`${name}: ${parts} parted, ${JSON.stringify(seen.flat().slice(0, 3))}, pages ${edited.sheets}/${anew.sheets}`);
+  }
+  check(!bad.length, `a note parted by a page end keeps whole lines when they break anew (${bad.join('; ') || Object.keys(kinds).join(', ')})`);
+}
+
 // How many lines of a note each page change leaves on the page before and carries over.
 const parted = (page) => page.evaluate((host) => {
   const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
@@ -420,6 +467,7 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
       if (name === 'a list on a page of its own') await edited(page, check);
     }
     if ('right-to-left'.includes(only)) await sided(page, check);
+    if ('rewrapped'.includes(only)) await rewrapped(page, check);
     if ('styles'.includes(only)) await kept(page, check);
     if ('views'.includes(only)) await viewed(page, check);
   } finally {
