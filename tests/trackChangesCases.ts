@@ -292,6 +292,7 @@ const FRAME_MOVES = (['image', 'textBox'] as const).flatMap((type) => ([['in the
 const FREE = { width: 80, height: 40, wrap: 'left' };
 const inGroup = (wrapOffset: number) => ({ type: 'image', attrs: { src: GIF, width: 30, height: 30, wrap: 'through', wrapOffset, wrapOffsetY: 0 } });
 const FREE_FRAMES: [string, { type: string; attrs: object; content?: object[] }][] = [
+  ['shape', { type: 'textBox', attrs: { ...FREE, shapeKind: 'ellipse' }, content: [{ type: 'paragraph' }] }],
   ['group', { type: 'frameGroup', attrs: FREE, content: [inGroup(0), inGroup(1.2)] }],
 ];
 const said = (...content: (object | string)[]) => ({ type: 'paragraph', content: content.map((n) => (typeof n === 'string' ? { type: 'text', text: n } : n)) });

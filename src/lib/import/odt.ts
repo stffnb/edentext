@@ -1104,13 +1104,6 @@ function boxPlace(box: Node): Node[] {
 // fo:min-height when present (height = minimum, content grows the box), else the
 // frame's svg:height, which LibreOffice keeps fixed and clips at.
 function convertTextBoxFrame(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
-  // A region around the frame records the frame, not the paragraphs in it.
-  const open = ctx.openInsertions;
-  ctx.openInsertions = new Map();
-  try { return textBoxNode(frame, textBoxEl, ctx); } finally { ctx.openInsertions = open; }
-}
-
-function textBoxNode(frame: Element, textBoxEl: Element, ctx: Ctx): Node {
   const attrs: Record<string, unknown> = {};
   textFrame.add(attrs);
   // A floating frame that grows with its text (fo:min-width, no width) spans what its
@@ -1666,7 +1659,15 @@ function controlText(el: Element): Element[] {
 
 // Dispatch any draw:* element: an image stays inline; a text box / shape is a block
 // node; a group is its members; of everything else only the text stays, with a warning.
-function convertDrawElement(drawn: Element, ctx: Ctx): { inline?: Node; block?: Node; group?: Node[] } | null {
+type DrawResult = { inline?: Node; block?: Node; group?: Node[] } | null;
+function convertDrawElement(drawn: Element, ctx: Ctx): DrawResult {
+  // A region around a frame or shape records it whole, not the paragraphs in it.
+  const open = ctx.openInsertions;
+  ctx.openInsertions = new Map();
+  try { return drawnNode(drawn, ctx); } finally { ctx.openInsertions = open; }
+}
+
+function drawnNode(drawn: Element, ctx: Ctx): DrawResult {
   const e = roomyLine(drawn);
   // The watermark is not a drawing: it rides the page decoration instead
   // (storage/pageDecor.ts), so it must not also arrive as a shape in the header.
