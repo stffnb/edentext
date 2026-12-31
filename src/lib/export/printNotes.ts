@@ -298,10 +298,13 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
     for (const [block, own] of pairTexts(texts(cell!), texts(copy))) pair.set(block, own);
   };
   const indexes = Array.from(live.querySelectorAll<El>('.toc')), copyIndex = (index: El) => host.querySelectorAll<El>('.toc')[indexes.indexOf(index)] ?? index;
+  const columns = [live, host].map((root) => Array.from(root.querySelectorAll<El>(':scope > .columns-node')));
   const copyOf = (el: El): El | null => {
     if (el.matches('.toc')) return copyIndex(el);
     if (el.tagName === 'TR') return rowIn(tableOf(el.closest('table')!), el) ?? null;
     if (el.matches('.tableWrapper')) return tableOf(el.querySelector('table')!) ?? null;
+    // A part of a columns section may hold nothing but a table, whose text is not paired.
+    if (el.matches('.columns-node') && columns[0].length === columns[1].length) return columns[1][columns[0].indexOf(el)] ?? null;
     const block = Array.from(pair.keys()).find((b) => el.contains(b));
     let copy = (block && pair.get(block)) ?? null;
     for (let e: El | null = block ?? null; copy && e && e !== el; e = e.parentElement) copy = copy.parentElement;
