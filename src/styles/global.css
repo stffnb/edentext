@@ -1167,10 +1167,12 @@ input[type='radio'] { accent-color: var(--w-accent-fill); }
   font-size: 0.72rem;
 }
 /* These fields carry their own colours, so the browser's grey never shows. A row's bare
-   text stays: there the radio beside the box is what turns it back on. */
+   text stays: there the radio beside the box is what turns it back on. The row tells its
+   span: a bare tag after :has() has Chromium restyle the whole page for each one inserted. */
 .island-menu .im-field:has(input:disabled),
-.island-menu .im-row:has(input:disabled) > span,
 .island-menu .im-row input:disabled { opacity: 0.5; }
+.island-menu .im-row:has(input:disabled) { --row-text: 0.5; }
+.island-menu .im-row > span { opacity: var(--row-text, 1); }
 
 .island-menu :is(.im-field, .im-row) input:is([type='text'], [type='number']) {
   width: 4.5rem;
