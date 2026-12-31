@@ -354,6 +354,13 @@ try {
   await a.click('[data-cmd="orientation-landscape"]');
   [va, vb] = await converge([a, b], (v) => v.width > 1000);
   check(same(va, vb) && va.width > 1000, `a page setup reaches the joiner (${brief(va)} | ${brief(vb)})`);
+  await a.click('[data-tab="references"]');
+  await a.click('[data-cmd="noteOptions"]');
+  await a.locator('dialog[open] [role="tab"]').nth(1).click();
+  await a.selectOption('dialog[open] [data-endnote-position]', 'text');
+  await a.click('dialog[open] .actions .primary');
+  const below = await reads(() => b.evaluate(() => document.querySelector('.paper').hasAttribute('data-endnotes-run-on')), (v) => v);
+  check(below, 'so does where the endnotes stand');
 
   await caret(a, 'start');
   const cursor = await reads(() => b.evaluate(() => document.querySelector('.ProseMirror-yjs-cursor')?.textContent ?? ''), (t) => t.includes('Anna'));

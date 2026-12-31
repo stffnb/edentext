@@ -2303,6 +2303,8 @@ const fr: Messages = {
     position: 'Position',
     positionPage: 'Bas de page',
     positionDocument: 'Fin du document',
+    positionBelowText: 'Sous le texte',
+    positionOwnPage: 'Sur une page séparée',
     affix: 'Avant / après le numéro',
     prefix: 'Avant',
     suffix: 'Après',

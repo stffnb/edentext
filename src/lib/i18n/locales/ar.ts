@@ -2312,6 +2312,8 @@ const ar: Messages = {
     position: 'الموضع',
     positionPage: 'أسفل الصفحة',
     positionDocument: 'نهاية المستند',
+    positionBelowText: 'أسفل النص',
+    positionOwnPage: 'على صفحة مستقلة',
     affix: 'قبل الرقم / بعده',
     prefix: 'قبل',
     suffix: 'بعد',

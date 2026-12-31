@@ -2295,6 +2295,8 @@ const zhHant: Messages = {
     position: '位置',
     positionPage: '頁面下緣',
     positionDocument: '文件結尾',
+    positionBelowText: '緊接正文之後',
+    positionOwnPage: '單獨一頁',
     affix: '編號前後的字元',
     prefix: '前',
     suffix: '後',

@@ -2294,6 +2294,8 @@ const zhHans: Messages = {
     position: '位置',
     positionPage: '页面底端',
     positionDocument: '文档结尾',
+    positionBelowText: '紧接正文之后',
+    positionOwnPage: '单独一页',
     affix: '编号前后的字符',
     prefix: '前',
     suffix: '后',

@@ -2304,6 +2304,8 @@ const fa: Messages = {
     position: 'موقعیت',
     positionPage: 'پایین صفحه',
     positionDocument: 'پایان سند',
+    positionBelowText: 'زیر متن',
+    positionOwnPage: 'در صفحه‌ای جداگانه',
     affix: 'قبل / بعد از شماره',
     prefix: 'قبل',
     suffix: 'بعد',

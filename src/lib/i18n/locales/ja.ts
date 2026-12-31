@@ -2296,6 +2296,8 @@ const ja: Messages = {
     position: '位置',
     positionPage: 'ページの最後',
     positionDocument: '文書の最後',
+    positionBelowText: '本文の直後',
+    positionOwnPage: '別のページ',
     affix: '番号の前 / 後',
     prefix: '前',
     suffix: '後',

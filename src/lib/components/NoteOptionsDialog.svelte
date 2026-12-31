@@ -85,8 +85,7 @@
         <input type="number" min="1" max="9999" value={cls.startAt}
           onchange={(e) => { const v = num(e); if (v >= 1) patch({ startAt: Math.round(v) }); }} />
       </label>
-      <!-- Counting and position are footnote-only, as they are in LibreOffice: the
-           endnote list has no page of its own to count on, and no place to move to. -->
+      <!-- A restart is footnote-only, as in LibreOffice: endnotes are counted through the document. -->
       {#if kind === 'footnote'}
         <label class="row">
           <span>{t().notesDialog.restart}</span>
@@ -102,6 +101,14 @@
           <select value={cls.position} onchange={(e) => patch({ position: e.currentTarget.value === 'document' ? 'document' : 'page', docxPos: undefined })}>
             <option value="page">{t().notesDialog.positionPage}</option>
             <option value="document">{t().notesDialog.positionDocument}</option>
+          </select>
+        </label>
+      {:else}
+        <label class="row">
+          <span>{t().notesDialog.position}</span>
+          <select data-endnote-position value={cls.runOn ? 'text' : 'page'} onchange={(e) => patch({ runOn: e.currentTarget.value === 'text' ? true : undefined })}>
+            <option value="text">{t().notesDialog.positionBelowText}</option>
+            <option value="page">{t().notesDialog.positionOwnPage}</option>
           </select>
         </label>
       {/if}
@@ -132,7 +139,7 @@
       </label>
     </fieldset>
 
-    <!-- The separator is a footnote-only thing: the endnote list opens its own page. -->
+    <!-- The footnotes' separator: the one above endnotes below the text is fixed, as in Word (editor.css). -->
     {#if kind === 'footnote'}
       <fieldset>
         <legend>{t().notesDialog.separator}</legend>

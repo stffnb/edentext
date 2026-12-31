@@ -2310,6 +2310,8 @@ const el: Messages = {
     position: 'Θέση',
     positionPage: 'Κάτω μέρος της σελίδας',
     positionDocument: 'Τέλος εγγράφου',
+    positionBelowText: 'Κάτω από το κείμενο',
+    positionOwnPage: 'Σε ξεχωριστή σελίδα',
     affix: 'Πριν / μετά τον αριθμό',
     prefix: 'Πριν',
     suffix: 'Μετά',

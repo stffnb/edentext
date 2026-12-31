@@ -2296,6 +2296,8 @@ const ko: Messages = {
     position: '위치',
     positionPage: '페이지 아래쪽',
     positionDocument: '문서 끝',
+    positionBelowText: '본문 바로 아래',
+    positionOwnPage: '별도 페이지',
     affix: '번호 앞/뒤',
     prefix: '앞',
     suffix: '뒤',

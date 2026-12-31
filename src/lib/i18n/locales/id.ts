@@ -2291,6 +2291,8 @@ const id: Messages = {
     position: 'Posisi',
     positionPage: 'Bawah halaman',
     positionDocument: 'Akhir dokumen',
+    positionBelowText: 'Di bawah teks',
+    positionOwnPage: 'Di halaman terpisah',
     affix: 'Sebelum / sesudah nomor',
     prefix: 'Sebelum',
     suffix: 'Sesudah',

@@ -2295,6 +2295,8 @@ const es: Messages = {
     position: 'Posición',
     positionPage: 'Al pie de la página',
     positionDocument: 'Al final del documento',
+    positionBelowText: 'Debajo del texto',
+    positionOwnPage: 'En una página aparte',
     affix: 'Antes / después del número',
     prefix: 'Antes',
     suffix: 'Después',

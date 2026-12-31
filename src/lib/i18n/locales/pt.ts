@@ -2293,6 +2293,8 @@ const pt: Messages = {
     position: 'Posição',
     positionPage: 'Fundo da página',
     positionDocument: 'Fim do documento',
+    positionBelowText: 'Abaixo do texto',
+    positionOwnPage: 'Em uma página separada',
     affix: 'Antes/depois do número',
     prefix: 'Antes',
     suffix: 'Depois',

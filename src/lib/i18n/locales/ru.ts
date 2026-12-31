@@ -2309,6 +2309,8 @@ const ru: Messages = {
     position: 'Положение',
     positionPage: 'Внизу страницы',
     positionDocument: 'В конце документа',
+    positionBelowText: 'Под текстом',
+    positionOwnPage: 'На отдельной странице',
     affix: 'До / после номера',
     prefix: 'До',
     suffix: 'После',

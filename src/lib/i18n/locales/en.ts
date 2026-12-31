@@ -2313,6 +2313,8 @@ const en = {
     position: 'Position',
     positionPage: 'Bottom of page',
     positionDocument: 'End of document',
+    positionBelowText: 'Below the text',
+    positionOwnPage: 'On a separate page',
     affix: 'Before / after the number',
     prefix: 'Before',
     suffix: 'After',

@@ -2300,6 +2300,8 @@ const de: Messages = {
     position: 'Position',
     positionPage: 'Seitenende',
     positionDocument: 'Dokumentende',
+    positionBelowText: 'Unter dem Text',
+    positionOwnPage: 'Auf eigener Seite',
     affix: 'Vor / nach der Nummer',
     prefix: 'Davor',
     suffix: 'Dahinter',

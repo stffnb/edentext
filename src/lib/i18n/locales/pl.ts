@@ -2315,6 +2315,8 @@ const pl: Messages = {
     position: 'Położenie',
     positionPage: 'Dół strony',
     positionDocument: 'Koniec dokumentu',
+    positionBelowText: 'Pod tekstem',
+    positionOwnPage: 'Na osobnej stronie',
     affix: 'Przed numerem / po numerze',
     prefix: 'Przed',
     suffix: 'Po',

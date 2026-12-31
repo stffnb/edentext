@@ -2309,6 +2309,8 @@ const uk: Messages = {
     position: 'Положення',
     positionPage: 'Унизу сторінки',
     positionDocument: 'У кінці документа',
+    positionBelowText: 'Під текстом',
+    positionOwnPage: 'На окремій сторінці',
     affix: 'Перед / після номера',
     prefix: 'Перед',
     suffix: 'Після',

@@ -2311,6 +2311,8 @@ const nl: Messages = {
     position: 'Positie',
     positionPage: 'Onder aan pagina',
     positionDocument: 'Einde van document',
+    positionBelowText: 'Onder de tekst',
+    positionOwnPage: 'Op een aparte pagina',
     affix: 'Voor / na het nummer',
     prefix: 'Voor',
     suffix: 'Na',
