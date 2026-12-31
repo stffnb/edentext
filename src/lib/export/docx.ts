@@ -34,7 +34,7 @@ import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } fro
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeWidthPx, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, boxColor, shapeWidthPx, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { toWordFormula, wordSigns, type FormulaSigns } from '../utils/tableFormula';
 import { rtlRunFlags } from '../utils/bidi';
@@ -2190,8 +2190,8 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     textWarp: asTextWarp(a.textWarp),
     alt: typeof a.alt === 'string' ? a.alt : '',
     href: frameLink(node),
-    fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
-    stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
+    fill: boxColor(a.fillColor, '#FFFFFF'),
+    stroke: boxColor(a.strokeColor, '#000000'),
     strokeWidthPt: typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),

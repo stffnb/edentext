@@ -67,7 +67,7 @@ import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
 import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, shapeWidthPx, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, boxColor, shapeWidthPx, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
@@ -1829,8 +1829,8 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     textVAlign: a.textVAlign === 'middle' || a.textVAlign === 'bottom' ? a.textVAlign : 'top',
     alt: typeof a.alt === 'string' ? a.alt : '',
     href: frameHref(node),
-    fill: typeof a.fillColor === 'string' && a.fillColor ? a.fillColor : null,
-    stroke: typeof a.strokeColor === 'string' && a.strokeColor ? a.strokeColor : null,
+    fill: boxColor(a.fillColor, '#FFFFFF'),
+    stroke: boxColor(a.strokeColor, '#000000'),
     strokeWidthPt: typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1,
     strokeDash: asStrokeDash(a.strokeDash),
     gradient: asFillGradient(a.fillGradient),

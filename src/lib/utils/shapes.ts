@@ -274,6 +274,12 @@ export function boxHeads(kind: ShapeKind, heads: PathHeads | null, path: string 
 /** The kinds drawn as a polygon — everything past the three CSS ones. */
 export const POLYGON_KINDS = (Object.keys(SHAPES) as ShapeKind[]).filter((k) => SHAPES[k].points);
 
+/** A box's fill or stroke colour, null for none. A box straight from a file, as an unopened
+ *  header or footer holds it, names no colour where it has the default. */
+export function boxColor(v: unknown, byDefault: string): string | null {
+  return v === undefined ? byDefault : typeof v === 'string' && v ? v : null;
+}
+
 export function isShapeKind(v: unknown): v is ShapeKind {
   return typeof v === 'string' && Object.hasOwn(SHAPES, v);
 }

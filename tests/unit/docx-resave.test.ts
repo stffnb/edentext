@@ -82,6 +82,19 @@ describe('a DOCX saved twice', () => {
     const bytes = docxOf(d.body, d.parts), alts = (n: any): string[] => [n.attrs?.alt, n.attrs?.altText, ...(n.content ?? []).flatMap(alts)].filter(Boolean);
     for (const doc of [importDocx(bytes), importDocx((await openAndSave(bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(alts(doc.content)).toEqual([alt, alt, alt]);
   });
+  it('keeps the fill and outline of a box in a header nobody opened', async () => {
+    const box = floating.replace(/<a:graphic [^]*<\/a:graphic>/, `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr>PR</wps:spPr><wps:txbx><w:txbxContent>${p('', run('IN'))}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>`);
+    const solid = (c: string) => `<a:solidFill><a:srgbClr val="${c}"/></a:solidFill>`, none = '<a:noFill/>';
+    const looks = [[solid('FFFFFF'), solid('000000')], [solid('FFFFFF'), none], [none, solid('000000')], [solid('FFCC00'), solid('C00000')], [none, none]];
+    const header = looks.map(([fill, line]) => p('', box.replace('PR', () => `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill}<a:ln w="12700">${line}</a:ln>`))).join('');
+    const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const d = docWith(p('', run('B')), { styles: styles(), sect: '<w:headerReference w:type="default" r:id="rIdH"/>', rels: [['rIdH', 'header', 'header1.xml']], files: { 'word/header1.xml': `<w:hdr ${ns}>${header}</w:hdr>` } });
+    const bytes = docxOf(d.body, d.parts);
+    const colours = (n: any): any[] => [...(n.type === 'textBox' ? [[n.attrs.fillColor, n.attrs.strokeColor]] : []), ...(n.content ?? []).flatMap(colours)];
+    const was = colours(importDocx(bytes).header);
+    expect(was).toHaveLength(looks.length);
+    for (const r of [importDocx((await openAndSave(bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(colours(r.header)).toEqual(was);
+  });
   it('keeps upright and level lines straight, alone and in a group', async () => {
     const wsp = (cx: number, cy: number) => `<wps:wsp><wps:cNvPr id="7" name="l"/><wps:cNvCnPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>`;
     const drawing = (cx: number, cy: number, uri: string, inner: string) => p('', floating.replace('cx="360000" cy="360000"', `cx="${cx}" cy="${cy}"`)

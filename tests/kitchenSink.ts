@@ -185,24 +185,24 @@ export function kitchenSinkDoc(): N {
       nestedTable(p([t('Tabelle im Rahmen')])),
       p([{ type: 'image', attrs: { src: PNG, width: 48, height: 24 } }]),
     ] }]),
-    p([{ type: 'textBox', attrs: { width: 192, height: 96, shapeKind: 'roundRect', fillColor: '#DDEEFF', wrap: 'right', wrapOffset: 1.5 }, content: [
+    p([{ type: 'textBox', attrs: { strokeColor: null, width: 192, height: 96, shapeKind: 'roundRect', fillColor: '#DDEEFF', wrap: 'right', wrapOffset: 1.5 }, content: [
       p([t('Form mit Text')]),
     ] }]),
-    p([{ type: 'textBox', attrs: { width: 200, height: 60, shapeKind: 'line', strokeColor: '#000000', wrap: 'topBottom', wrapOffset: 2, wrapOffsetY: 0.5 }, content: [p([])] },
+    p([{ type: 'textBox', attrs: { fillColor: null, width: 200, height: 60, shapeKind: 'line', strokeColor: '#000000', wrap: 'topBottom', wrapOffset: 2, wrapOffsetY: 0.5 }, content: [p([])] },
       t('Linie, vom Anker versetzt.')]),
-    p([{ type: 'textBox', attrs: { width: 96, height: 144, textVertical: true }, content: [
+    p([{ type: 'textBox', attrs: { fillColor: null, strokeColor: null, width: 96, height: 144, textVertical: true }, content: [
       p([t('senkrecht')]),
     ] }]),
-    p([{ type: 'textBox', attrs: { width: 144, height: 72, shapeKind: 'ellipse', strokeColor: '#C00000', strokeWidthPt: 1.5, strokeDash: 'dash' }, content: [p([t('gestrichelt')])] }]),
-    p([{ type: 'textBox', attrs: { width: 144, height: 72, rotation: 30, fixedHeight: true }, content: [p([t('gedreht, fest')])] },
-      { type: 'textBox', attrs: { width: 144, height: 72, rotation: 300 }, content: [p([t('gedreht, wachsend')])] }]),
+    p([{ type: 'textBox', attrs: { fillColor: null, width: 144, height: 72, shapeKind: 'ellipse', strokeColor: '#C00000', strokeWidthPt: 1.5, strokeDash: 'dash' }, content: [p([t('gestrichelt')])] }]),
+    p([{ type: 'textBox', attrs: { fillColor: null, strokeColor: null, width: 144, height: 72, rotation: 30, fixedHeight: true }, content: [p([t('gedreht, fest')])] },
+      { type: 'textBox', attrs: { fillColor: null, strokeColor: null, width: 144, height: 72, rotation: 300 }, content: [p([t('gedreht, wachsend')])] }]),
     p([t('Gruppe: '), { type: 'frameGroup', attrs: { width: 240, height: 120 }, content: [
-      { type: 'textBox', attrs: { width: 144, height: 72, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' }, content: [p([t('in der Gruppe')])] },
+      { type: 'textBox', attrs: { strokeColor: null, width: 144, height: 72, wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 0, fillColor: '#DDEEFF' }, content: [p([t('in der Gruppe')])] },
       { type: 'image', attrs: { src: PNG, width: 96, height: 48, wrap: 'through', inFront: true, wrapOffset: 3.81, wrapOffsetY: 1.905 } },
       chart(96, 48, { wrap: 'through', inFront: true, wrapOffset: 0, wrapOffsetY: 1.905 }),
     ] }]),
     p([t('Diagramm: '), chart(288, 192)]),
-    p([{ type: 'textBox', attrs: { width: 288, height: 96, fixedHeight: true, textWarp: 'textArchUp' }, content: [
+    p([{ type: 'textBox', attrs: { fillColor: null, strokeColor: null, width: 288, height: 96, fixedHeight: true, textWarp: 'textArchUp' }, content: [
       { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'WordArt', marks: [{ type: 'bold' },
         { type: 'textStyle', attrs: { color: '#4472C4', fontSize: '36pt', textOutline: { color: '#1F3864', widthPt: 0.75 } } }] }] },
     ] }]),
@@ -312,10 +312,10 @@ export function kitchenSinkDoc(): N {
       t('只有中文字体', { type: 'textStyle', attrs: { fontFamilyAsian: 'KaiTi' } })]),
     // Shape effects and aligned tables sit on the last, short page: the pages above
     // end near their foot, where the formats' older layout differences tip pagination.
-    p([{ type: 'textBox', attrs: { width: 96, height: 72, fillColor: '#FFC000', fillGradient: { angle: 135, stops: [{ pos: 0, color: '#FFC000' }, { pos: 1, color: '#0070C0' }] }, shadow: { x: 4.8, y: 4.8, blur: 0, color: '#808080', opacity: 1 } }, content: [p([t('Verlauf')])] },
+    p([{ type: 'textBox', attrs: { strokeColor: null, width: 96, height: 72, fillColor: '#FFC000', fillGradient: { angle: 135, stops: [{ pos: 0, color: '#FFC000' }, { pos: 1, color: '#0070C0' }] }, shadow: { x: 4.8, y: 4.8, blur: 0, color: '#808080', opacity: 1 } }, content: [p([t('Verlauf')])] },
       { type: 'textBox', attrs: { width: 96, height: 72, shapeKind: 'ellipse', fillColor: '#DDEEFF', strokeColor: '#000000', shadow: { x: 9.6, y: 9.6, blur: 4.8, color: '#404040', opacity: 0.5 } }, content: [p([t('Schatten')])] },
-      { type: 'textBox', attrs: { width: 96, height: 72, fillColor: '#00B050', fillOpacity: 0.4 }, content: [p([t('durchsichtig')])] },
-      { type: 'textBox', attrs: { width: 96, height: 72, shapeKind: 'hexagon', fillColor: '#C00000', fillGradient: { angle: 90, stops: [{ pos: 0.2, color: '#C00000' }, { pos: 1, color: '#FFFFFF' }] } }, content: [p([t('Sechseck')])] }]),
+      { type: 'textBox', attrs: { strokeColor: null, width: 96, height: 72, fillColor: '#00B050', fillOpacity: 0.4 }, content: [p([t('durchsichtig')])] },
+      { type: 'textBox', attrs: { strokeColor: null, width: 96, height: 72, shapeKind: 'hexagon', fillColor: '#C00000', fillGradient: { angle: 90, stops: [{ pos: 0.2, color: '#C00000' }, { pos: 1, color: '#FFFFFF' }] } }, content: [p([t('Sechseck')])] }]),
     p([]),
     // Aligned in the text width: centred between equal margins, right-aligned after one.
     { type: 'table', attrs: { marginLeft: 3, marginRight: 3, align: 'center' }, content: [
