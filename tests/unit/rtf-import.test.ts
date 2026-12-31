@@ -561,3 +561,26 @@ it('keeps the page break before a table in RTF', () => {
     expect(JSON.stringify(table.content)).not.toContain('breakBefore');
   }
 });
+
+describe('a character style in RTF', () => {
+  it('comes back by its name, what the text sets over it beside it', () => {
+    const run = (...marks: object[]) => ({ type: 'text', text: 'x', marks });
+    const style = (name: string) => ({ type: 'charStyle', attrs: { name } });
+    const cases = [[style('Emphasis')], [style('Strong Emphasis')], [style('Source Text')], [style('Emphasis'), { type: 'bold' }],
+      [style('Emphasis'), { type: 'textStyle', attrs: { fontStyle: 'normal' } }], [style('Source Text'), { type: 'textStyle', attrs: { fontSize: '20pt', color: '#C00000' } }]];
+    for (const marks of cases) for (const type of ['paragraph', 'heading']) {
+      const back = reopened([{ type, content: [run(...marks), { type: 'text', text: ' plain' }] }]).content.content![0].content!;
+      const byType = (list: any[]) => [...list].sort((a, b) => a.type.localeCompare(b.type));
+      // A heading is bold: bold text in it says nothing.
+      expect(byType(back[0].marks!), `${type} ${JSON.stringify(marks)}`).toEqual(byType(marks.filter((m: any) => type === 'paragraph' || m.type !== 'bold')));
+      expect(back[1].marks ?? []).toEqual([]);
+    }
+  });
+
+  it('is only a look where the editor has no style of that name', () => {
+    const text = importRtf(bytes(`${HEAD}{\\stylesheet{\\s0 Normal;}{\\*\\cs15\\additive\\i\\b Mine;}{\\*\\cs16\\additive\\i emphasis;}{\\s15\\qc Other;}}\\pard {\\cs15\\i\\b a}{\\cs16\\i b}{\\cs16 c}\\par}`)).content.content![0];
+    expect(text.attrs?.textAlign ?? null).toBeNull();
+    expect(text.content!.map((n: any) => n.marks)).toEqual([[{ type: 'bold' }, { type: 'italic' }],
+      [{ type: 'charStyle', attrs: { name: 'Emphasis' } }], [{ type: 'charStyle', attrs: { name: 'Emphasis' } }, { type: 'textStyle', attrs: { fontStyle: 'normal' } }]]);
+  });
+});

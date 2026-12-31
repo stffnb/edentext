@@ -324,6 +324,7 @@ class RtfWriter {
   private notes = new Map<string, PMNode[]>();
   // The document's named styles past the headings' \s1–\s9, numbered as the body meets them.
   private styles = new Map<string, number>();
+  private charStyles = new Map<string, number>();
 
   constructor(doc: PMNode, private sheet?: StyleSheet) {
     doc.descendants((n) => {
@@ -434,7 +435,7 @@ class RtfWriter {
     for (const m of marks) {
       const a = m.attrs;
       switch (m.type.name) {
-        case 'charStyle': if (this.sheet && a.name) out += this.textProps(resolveStyle(this.sheet, String(a.name), 'character').text); break;
+        case 'charStyle': if (this.sheet && a.name) out += this.charStyleNo(String(a.name)) + this.textProps(resolveStyle(this.sheet, String(a.name), 'character').text); break;
         case 'bold': out += '\\rtlch\\ab\\ltrch\\b'; break;
         case 'italic': out += '\\rtlch\\ai\\ltrch\\i'; break;
         case 'underline':
@@ -765,6 +766,14 @@ class RtfWriter {
     return `\\s${no}`;
   }
 
+  // A character style's words follow its number: readers go by those. The numbers are apart from
+  // the paragraph styles', of which a document has far fewer.
+  private charStyleNo(name: string): string {
+    if (!this.sheet?.character[name]) return '';
+    if (!this.charStyles.has(name)) this.charStyles.set(name, 2000 + this.charStyles.size);
+    return `\\cs${this.charStyles.get(name)}`;
+  }
+
   private styleNo(name: string): string {
     if (name === DEFAULT_STYLE) return '\\s0';
     if (!this.styles.has(name)) this.styles.set(name, 10 + this.styles.size);
@@ -1082,7 +1091,8 @@ class RtfWriter {
     const named = [...this.styles].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext0${this.styleProps(name)} ${rtfText(name)};}`);
     const hang = this.blockProps({ indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM });
     const notes = [...this.stockNotes].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext${no}${hang}\\rtlch\\afs20\\ltrch\\fs20 ${name};}`);
-    return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}${notes.join('')}}`;
+    const chars = [...this.charStyles].map(([name, no]) => `{\\*\\cs${no}\\additive${this.textProps(resolveStyle(this.sheet!, name, 'character').text)} ${rtfText(name)};}`);
+    return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}${notes.join('')}${chars.join('')}}`;
   }
 
   // ---- lists ---------------------------------------------------------------

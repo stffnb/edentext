@@ -92,6 +92,7 @@ const sameFont = (a?: string, b?: string) => {
 
 type Underline = StyleLine;
 interface Chars {
+  cs: number;
   b: boolean; i: boolean; ul: Underline | null; strike: 0 | 1 | 2; vert: 'super' | 'sub' | null;
   f: number; fs: number; cf: number; hl: number; ulc: number; caps: 'uppercase' | 'smallCaps' | null; v: boolean; up: number; expnd: number; scale: number;
   outl: boolean; shad: boolean; relief: 'embossed' | 'engraved' | null;
@@ -155,7 +156,7 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
   ulwave: { style: 'wavy' }, ulhwave: { style: 'wavy', bold: true }, ululdbwave: { style: 'double' },
 };
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, scale: 100, outl: false, shad: false, relief: null, del: false,
-  lang: 0, langfe: 0, fa: -1, kern: null, em: null, twoin: -1, vert90: -1, anim: 0, box: null, fit: 0 });
+  lang: 0, langfe: 0, fa: -1, kern: null, em: null, twoin: -1, vert90: -1, anim: 0, box: null, fit: 0, cs: 0 });
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
   cbpat: 0, intbl: false, bd: {}, between: null, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
@@ -554,6 +555,7 @@ class Reader {
         p.tabAlign = 'left'; p.tabLeader = null;
         return;
       // characters
+      case 'cs': if (g.dest === 'stylesheet') this.styleId = n; else c.cs = n; return;
       case 'plain': g.chars = plainChars(this.deff); return;
       case 'b': c.b = on; return;
       case 'i': c.i = on; return;
@@ -702,6 +704,7 @@ class Reader {
   private fontCharset = 0;
   private styleId = 0;
   private styleBase: number | null = null;
+  private charStyles = new Map<number, string>();
   private overrideList = 0;
   private levelText: number[] | null = null;
   private level: ListLevel | null = null;
@@ -919,8 +922,9 @@ class Reader {
       }
     }
     if (g.dest === 'stylesheet' && parent === 'stylesheet') {
-      // A character, section or table style: the model reads paragraph styles only.
-      if (starred || name === 'cs' || name === 'ds' || name === 'ts' || name === 'tsrowd') { this.skip(); return true; }
+      if (name === 'cs') { this.openStyle(true); return false; }
+      // A section or table style: the model reads paragraph and character styles only.
+      if (starred || name === 'ds' || name === 'ts' || name === 'tsrowd') { this.skip(); return true; }
       this.openStyle();
       return false;
     }
@@ -948,7 +952,7 @@ class Reader {
   }
 
   // A style entry: its own formatting and the name before `;`.
-  private openStyle(): void {
+  private openStyle(chars = false): void {
     const g = this.g;
     g.chars = plainChars(this.deff);
     g.para = plainPara();
@@ -957,7 +961,8 @@ class Reader {
     g.collect = { text: '' };
     g.close = () => {
       const name = (this.g.collect?.text ?? '').replace(/;.*$/s, '').trim();
-      if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase });
+      if (name && chars) this.charStyles.set(this.styleId, name);
+      else if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase });
     };
   }
 
@@ -1317,7 +1322,9 @@ class Reader {
     // the text round it, and one underlined in the text's own colour keeps that line.
     const linkBlue = /^#(0563c1|0000ff)$/i.test(this.colors[c.cf] ?? ''), plainLink = !!link && !linkBlue && (!c.ul || !c.cf);
     if (withChars) {
-      const base = this.styleText(g.para);
+      const styled = this.charStyles.get(c.cs)?.toLowerCase(), named = styled && Object.keys(this.sheet.character).find((k) => k.toLowerCase() === styled);
+      const base = { ...this.styleText(g.para), ...(named ? resolveStyle(this.sheet, named, 'character').text : {}) };
+      if (named) out.push({ type: 'charStyle', attrs: { name: named } });
       const ts: Record<string, unknown> = {};
       if (c.b && !base.bold) out.push({ type: 'bold' });
       else if (!c.b && base.bold) ts.fontWeight = 'normal';
