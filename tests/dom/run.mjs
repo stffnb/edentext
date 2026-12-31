@@ -25,7 +25,7 @@ import { libraryFoldersUi } from './libraryFoldersUi.mjs';
 import { textLibraryUi } from './textLibraryUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRasterTurned, checkRtfFormulaPicture, checkTextBothSides, checkTurnedAcrossPages, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorSpans, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
-import { checkColumnBalance, checkColumnHyphens, checkColumnBands, checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnPrint, checkCellWidths, checkColumnTables, checkNotesBelowRows, checkRowLook, checkSpanAcrossPages, checkSpanLines, checkTallRow, checkSpanKept, checkTallSpan } from './columnFill.mjs';
+import { checkColumnBalance, checkColumnHyphens, checkColumnBands, checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnPrint, checkCellWidths, checkColumnTables, checkNotesBelowRows, checkRowLook, checkSpanAcrossPages, checkSpanLines, checkTallRow, checkSpanKept, checkTallSpan, checkTallSpanPdf } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
@@ -4639,6 +4639,7 @@ try {
     await checkSpanLines({ page, check });
     await checkSpanKept({ page, check });
     await checkTallSpan({ page, check });
+    if ((process.env.BROWSER ?? 'chromium') === 'chromium') await checkTallSpanPdf({ page, check });
     await checkRowLook({ page, check });
     await checkCellWidths({ page, check });
     await checkTallRow({ page, check });

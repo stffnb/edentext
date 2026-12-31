@@ -101,8 +101,9 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
 // The rows of an index a page opens with, which their margin moves there (tableOfContents.ts).
 const INDEX_ROW = '.toc-entry[style*="margin-top"]';
 
-// A row set higher than a page, which the editor closes and opens at each page's end in it (pageBreaks.ts).
-const TALL_ROW = 'tr[style*="--row-gap"]';
+// A row set higher than a page or grown by a cell spanning into it (tableRow.ts), which the editor
+// closes and opens at each page's end in it (pageBreaks.ts).
+const GROWN_ROW = '.tiptap > .tableWrapper > table > tbody > tr[data-grown]', TALL_ROW = `tr[style*="--row-gap"], ${GROWN_ROW}`;
 function tallParts(live: El, row: El): { top: number; bottom: number }[] {
   const box = row.getBoundingClientRect(), parts = [{ top: box.top, bottom: box.bottom }];
   const bands = Array.from(live.closest('.paper')!.querySelectorAll('.table-break-band'), (b) => b.getBoundingClientRect());
@@ -219,7 +220,12 @@ const rowIn = (table: HTMLTableElement | undefined, row: El): HTMLTableRowElemen
 export function partRows(host: El): void {
   const live = livePage();
   if (!live) return;
-  const copyOf = pairTables(live, host);
+  const copyOf = pairTables(live, host), k = drawnZoom(live);
+  // The engine would share a spanning cell's excess out over all its rows.
+  for (const grown of Array.from(live.querySelectorAll<El>(GROWN_ROW))) {
+    const row = rowIn(copyOf(grown.closest('table')!), grown);
+    if (row) row.style.height = `${cut2(tallParts(live, grown).reduce((sum, p) => sum + p.bottom - p.top, 0) / k)}px`;
+  }
   for (const spacer of Array.from(live.querySelectorAll<El>(`.tableWrapper [${SPACER}]`))) {
     for (let at = spacer.closest('tr'); at; at = at.parentElement!.closest('tr')) {
       const whole = at === spacer, next = whole ? at.nextElementSibling as El | null : at, row = next && rowIn(copyOf(at.closest('table')!), next);

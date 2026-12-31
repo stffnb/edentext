@@ -178,6 +178,57 @@ export async function checkTallSpan({ page: tab, check }) {
   check(Object.values(got).every((g) => !g.off && !g.empty && g.pages > 1 && g.below >= -1 && g.below < 8), `the rows below a spanning cell taller than the page stand under its text, none past a page's end (${JSON.stringify(got)})`);
 }
 
+// The vector PDF parts the rows and the spanning cell where the page does: every word on its own page, none between
+// two pages, the rows beside a cell on one page no further apart (Chromium shares out what the last one grows by).
+export async function checkTallSpanPdf({ page: tab, check }) {
+  const words = (n, from) => Array.from({ length: n }, (_, i) => `k${from + i}kaeimlow`).join(' ');
+  const make = (rows, col, own, { lead = 30, side = 0, at = 0, head = false, notes = [] } = {}) => {
+    const doc = tallSpan({ rows, col, lead, own: [words(own, 10_000)] }), table = doc.content.find((n) => n.type === 'table');
+    let n = 40_000;
+    const number = (node) => { if (node.type === 'text' && !/^k\d+k/.test(node.text)) node.text = `k${n++}k`; node.content?.forEach(number); };
+    number(doc);
+    const beside = (r) => table.content[r].content.at(col === 2 ? 0 : -1).content[0], cell = table.content[0].content[col].content[0];
+    if (side) beside(at).content = [{ type: 'text', text: words(side, 20_000) }];
+    for (const id of notes) (id === 'own' ? cell : beside(1)).content.push({ type: 'noteRef', attrs: { id, kind: 'footnote' } });
+    if (head) { table.attrs = { repeatHeader: 1 }; table.content.unshift({ type: 'tableRow', content: [0, 1, 2].map(() => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] }] })) }); }
+    if (notes.length) doc.content.push({ type: 'noteSection', content: notes.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [{ type: 'text', text: `k${n++}k` }] })) });
+    return doc;
+  };
+  const cases = {
+    'two rows, first column': make(2, 0, 160), 'three rows, second': make(3, 1, 262), 'five rows, last': make(5, 2, 420),
+    'under a repeated header': make(3, 0, 262, { head: true }), 'with footnotes in it and beside it': make(3, 1, 262, { notes: ['own', 'side'] }),
+    'a long cell in the second row': make(5, 0, 160, { side: 120, at: 1 }), 'a long cell in the last row': make(3, 0, 600, { side: 300, at: 2 }),
+    'on one page': make(3, 0, 60, { lead: 5 }),
+  };
+  for (const [name, doc] of Object.entries(cases)) {
+    await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), doc);
+    await settle(tab, true, 60_000, 1000);
+    const { live, pages, between } = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange(), live = {};
+      let between = 0;
+      for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) for (const m of t.parentElement.closest('.ProseMirror-widget') ? [] : t.data.matchAll(/k(\d+)k/g)) {
+        range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+        const r = range.getBoundingClientRect(), top = (r.top - o.top) / z, page = Math.floor(top / 1143);
+        if (top - page * 1143 < 70 || (r.bottom - o.top) / z - page * 1143 > 1055) between++;
+        live[m[1]] = page + 1;
+      }
+      return { live, pages: document.querySelectorAll('.page-sheet').length, between };
+    });
+    const body = await vectorHtml(tab), sheet = await tab.context().browser().newPage({ serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    // The rows beside a cell on one page follow each other line by line.
+    const apart = await sheet.evaluate(() => { const rows = [...document.querySelector('.tiptap table').rows]; return Math.round(rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top); });
+    const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })), at = {};
+    await sheet.close();
+    pdf.forEach((p, i) => { for (const m of p.text.matchAll(/k(\d+)k/g)) at[m[1]] = at[m[1]] ? 'twice' : i + 1; });
+    const off = Object.keys(live).filter((k) => at[k] !== live[k]);
+    check(!between && pdf.length === pages && !off.length && (name !== 'on one page' || apart < 25),
+      `the vector PDF parts a tall spanning cell and its rows as the page does: ${name} (${JSON.stringify({ pages: [pages, pdf.length], between, apart, off: off.length, first: off.slice(0, 3).map((k) => [k, live[k], at[k]]) })})`);
+  }
+}
+
 // Rows that move as one count their footnotes: a span, a table kept whole and a row that may not break
 // fit a page only with the notes anchored in them, and the rows beside a spanning cell end above its notes.
 export async function checkNotesBelowRows({ page: tab, check }) {

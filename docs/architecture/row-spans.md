@@ -61,6 +61,14 @@ below ran up to 12 lines past the page's end, with no pass to follow (`checkTall
 A grown row is as high as set, so the breaks in its other cells add nothing to it: counted as well,
 a long neighbour in the last row put the rows below into the gap or a page too far.
 
+## In the vector PDF
+
+The print page has no spacers, so a page that ends in the grown row is found by its bands, as in a row
+set higher than a page (`TALL_ROW` in `export/printNotes.ts`): `partRow` cuts row and cell there, each
+part as high as the page shows it. With only the cell's spacer known, no row stood for the place, and the
+table moved to the next page whole. A row grown on one page takes its drawn height over, as the print
+engine would share the excess out over all rows (`checkTallSpanPdf`).
+
 ## Footnotes
 
 A page holds its notes at the foot, so what moves as one fits a page only with the notes anchored
