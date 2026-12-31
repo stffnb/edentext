@@ -852,6 +852,11 @@ export function styleCss(sheet: StyleSheet): string {
     // index styles on the default one — so it follows the document's body text. A
     // header/footer zone takes the style's text half alone (below), as its importers bake
     // the rest in; :where keeps the selector's weight what it was.
+    // The line the endnotes' separator stands in (editor.css, data-endnotes-run-on).
+    const { fontFamily, fontSizePt } = resolved.text;
+    if (style.name === DEFAULT_STYLE && fontFamily && fontSizePt) {
+      rules.push(`.paper .tiptap .note[data-note-kind='endnote'] {\n  --endnote-band: ${Math.round(singleLineHeight(fontFamily) * fontSizePt * 20) / 20}pt;\n}`);
+    }
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);
     // A note stands at its style's indent in place of the editor's own hang (editor.css .note).

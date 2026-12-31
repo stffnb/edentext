@@ -8561,7 +8561,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);
   const withFonts = applyPictureBulletsOdf(applyEmbeddedFontsOdf(declareReferencedFonts(withWatermark, styles), fonts));
-  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline), rulesOutside), pageNumbering.start), props)))))));
+  return zipFinal(applyLineAtLeast(collapseTableBorders(fillScriptSlots(declareLoext(applyOdfVersion(applyDocProperties(applyPageNumberStart(applySpacingModel(withFonts, spacingModel, spacingAtPageStart, balanceSpaces, recordLock, rowHeights.some((r) => r?.includes('row-height=')), justifyShrink, justifyBeforeBreak, restriction, !!margins.gutterTop && !margins.mirrored, !outlineIsEmpty(styles?.outline), rulesOutside, notesSettings.endnote.runOn === true), pageNumbering.start), props)))))));
 }
 
 // A pass that writes a loext: attribute (a character indent) or a drawooo: one (a shape's
@@ -8665,8 +8665,8 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // carries whether a block opening a page keeps its space above, and whether every space is
 // set at half the font size, and that a row height leaves out the cells' margins
 // (tableRow.ts; LibreOffice's MinRowHeightInclBorder, whose ODF default counts them in).
-// ContinuousEndnotes runs the endnotes on straight after the text, as the editor and Word do;
-// without it LibreOffice starts them on a page of their own.
+// ContinuousEndnotes says where the endnotes stand (noteSettings.ts `runOn`): true below the
+// text as in Word, false on a page of their own as in a new LibreOffice document.
 // ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph sets a line holding only the paragraph
 // mark (after a closing break) in the mark's marker style, as the editor draws it (probed).
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
@@ -8702,7 +8702,7 @@ function stopsInIndent(value: unknown, sheet: StyleSheet, inList = false): boole
   return Object.values(value).some((v) => typeof v === 'object' && stopsInIndent(v, sheet, inList || node.type === 'listItem'));
 }
 
-function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false, rulesOutside = false): Uint8Array {
+function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStart: SpacingAtPageStart = true, balanceSpaces = false, lock: RecordLock | null = null, rowHeights = false, justifyShrink = false, justifyBeforeBreak = true, restriction: EditRestriction | null = null, gutterAtTop = false, chapters = false, rulesOutside = false, endnotesRunOn = false): Uint8Array {
   const files = unzipSync(odtBytes);
   // LibreOffice's own form of it, which also reaches tabs: only where a page break asks for it.
   const sectionsOnly = atPageStart === 'sections' && ['content.xml', 'styles.xml'].some((f) => files[f] && strFromU8(files[f]).includes('fo:break-before="page"'));
@@ -8714,7 +8714,7 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     (exportTabsFromMargin ? '<config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>' : '') +
     (sectionsOnly ? '<config:config-item config:name="TabOverSpacing" config:type="boolean">true</config:config-item>' : '') +
     (atPageStart ? '' : '<config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">false</config:config-item>') +
-    '<config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item>' +
+    `<config:config-item config:name="ContinuousEndnotes" config:type="boolean">${endnotesRunOn}</config:config-item>` +
     '<config:config-item config:name="ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph" config:type="boolean">true</config:config-item>' +
     '<config:config-item config:name="UseFormerLineSpacing" config:type="boolean">false</config:config-item>' +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +

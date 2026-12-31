@@ -73,7 +73,8 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
     // differently and would drown the content comparison. Spacing model 'max', a Word
     // document's usual one.
     const args = [doc, undefined, 'portrait', undefined, opts.language, 'A4',
-      sheet, undefined, 'max', false, opts.notesSettings, opts.props, true,
+      // A DOCX has its endnotes below the text always.
+      sheet, undefined, 'max', false, { ...opts.notesSettings, endnote: { ...opts.notesSettings.endnote, runOn: true } }, opts.props, true,
       opts.pageNumbering] as const;
     rmSync(DIR, { recursive: true, force: true });
     mkdirSync(DIR, { recursive: true });

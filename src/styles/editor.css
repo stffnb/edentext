@@ -828,6 +828,23 @@
   background-position: var(--note-sep-align, left) top;
 }
 
+/* Endnotes running on below the text (noteSettings.ts `runOn`): the first one holds the
+   separator, a line of the default paragraph style (--endnote-band, styleSheet.ts) with a two-inch rule
+   62% down it, as Word and LibreOffice set it. pageBreaks.ts reads --run-on. */
+.paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote'] ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote'] ~ .note, .paper[data-view='web'] .note[data-note-kind='footnote'] ~ .note) {
+  --run-on: 1;
+  padding-top: calc(var(--pad-top, 0px) + var(--endnote-band, 13.8pt));
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    height: var(--endnote-band, 13.8pt);
+    inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
+    pointer-events: none;
+    background: linear-gradient(var(--color-page-text), var(--color-page-text)) left 62% / min(2in, 100%) max(1px, 0.5pt) no-repeat;
+  }
+}
+
 /* Formulas (formula.ts). MathML needs a font with an OpenType MATH table or Chromium
    drops ∑/ϕ and won't stretch brackets — STIX Two Math is bundled for that. */
 /* The family must be set on <math> itself: the UA stylesheet declares

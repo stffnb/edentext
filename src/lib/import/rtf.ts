@@ -1888,7 +1888,8 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     fonts: [],
     styles: r.sheet,
     notes: { ...DEFAULT_NOTE_SETTINGS, footnote: { ...r.noteWords.footnote, prefix: r.noteAround.footnote.prefix ?? '', suffix: r.noteAround.footnote.suffix ?? '' },
-      endnote: { ...r.noteWords.endnote, prefix: r.noteAround.endnote.prefix ?? '', suffix: r.noteAround.endnote.suffix ?? '' } },
+      // Word sets an RTF's endnotes below its text too.
+      endnote: { ...r.noteWords.endnote, runOn: true, prefix: r.noteAround.endnote.prefix ?? '', suffix: r.noteAround.endnote.suffix ?? '' } },
     props: r.props,
     warnings: [...r.warnings],
   };

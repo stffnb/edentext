@@ -7263,15 +7263,16 @@ const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
 };
 
 // The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator is not
-// Word's to describe — it draws a fixed one — so it keeps the editor's.
+// Word's to describe — it draws a fixed one — so it keeps the editor's. Word knows no page
+// of their own for the endnotes: they run on below the text.
 function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
   const bytes = files['word/settings.xml'];
-  if (!bytes) return DEFAULT_NOTE_SETTINGS;
   const out: NoteSettings = {
     footnote: { ...DEFAULT_NOTE_SETTINGS.footnote },
-    endnote: { ...DEFAULT_NOTE_SETTINGS.endnote },
+    endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, runOn: true },
     separator: { ...DEFAULT_NOTE_SETTINGS.separator },
   };
+  if (!bytes) return out;
   try {
     const root = parseXml(strFromU8(bytes)).documentElement;
     unwrapNumFmt(root);

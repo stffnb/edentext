@@ -2668,8 +2668,9 @@ export const PageBreaks = Extension.create({
           // so far: added back, so what is measured is the document, not the last pass's
           // answer to it. Reading the answer back is what made the layout flip-flop.
           let cumulativeDropped = 0;
-          // Only the first collected note opens a page; the rest follow it down.
-          let seenCollected = false;
+          // Only the first collected note opens a page; the rest follow it down. Endnotes that
+          // run on below the text (editor.css --run-on) open none, footnotes after them do.
+          let listOpen = false, runOn = false;
           let domTop: number | undefined;
           const boxHeight = (el: HTMLElement) => subPixel(el.offsetHeight, el.getBoundingClientRect().height / scaleFactor);
           // What a review view takes off the page (editor.css) has no box: measured, it would
@@ -3096,8 +3097,8 @@ export const PageBreaks = Extension.create({
                 continue;
               }
               // The note section (notes.ts) is not body text. A note at the foot of its
-              // page is out of the flow and placed below; a collected one flows here and
-              // starts its own page, as LibreOffice collects both classes.
+              // page is out of the flow and placed below; a collected one flows here,
+              // on a page of its own or, endnotes set so, below the text.
               if (child.classList.contains('note-section')) {
                 walk(child, inTableCell);
                 continue;
@@ -3105,7 +3106,13 @@ export const PageBreaks = Extension.create({
               if (child.classList.contains('note')) {
                 // The setting reaches this through editor.css, which takes a collected
                 // footnote out of `position: absolute` — the note's own box is the truth.
-                if (getComputedStyle(child).position === 'absolute') continue;
+                const cs = getComputedStyle(child);
+                if (cs.position === 'absolute') continue;
+                runOn ||= !!cs.getPropertyValue('--run-on');
+                const opens = !listOpen && !(runOn && child.dataset.noteKind === 'endnote');
+                listOpen ||= opens;
+                let spacers = 0;
+                for (const sp of child.querySelectorAll<HTMLElement>('[data-page-break-spacer]')) spacers += boxHeight(sp);
                 // One page for the collected notes, in anchor order. LibreOffice
                 // groups the classes onto a page each, which needs a section order that
                 // isn't the anchor order the exports read.
@@ -3113,10 +3120,10 @@ export const PageBreaks = Extension.create({
                   el: child,
                   kind: 'splittable',
                   naturalTop: naturalTopOf(child),
-                  naturalHeight: boxHeight(child),
-                  forceBreakBefore: !seenCollected,
+                  naturalHeight: boxHeight(child) - spacers,
+                  forceBreakBefore: opens,
                 });
-                seenCollected = true;
+                cumulativeSpacerHeight += spacers;
                 continue;
               }
               // The generated table of contents (tableOfContents.ts) is a block atom with

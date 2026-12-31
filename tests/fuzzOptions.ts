@@ -220,6 +220,8 @@ function genOptions(r: Rng, sheet: StyleSheet, nSections: number, carrier: boole
     notes.footnote.restart = pick(r, ['document', 'page']);
   }
   if (maybe(r, 0.2)) { notes.endnote.numFormat = pick(r, ['1', 'I', 'a', 'A']); notes.endnote.startAt = int(r, 1, 5); }
+  // Without a draw of its own, so every seed keeps the options it had.
+  if (notes.endnote.startAt > 1) notes.endnote.runOn = true;
   if (maybe(r, 0.2)) { notes.footnote.prefix = '('; notes.footnote.suffix = ')'; }
   if (maybe(r, 0.2)) notes.separator = { ...notes.separator, relWidthPercent: 60, weightPt: 1.5, align: 'center' };
   // Drawn from their own stream, so every seed keeps the options it had.
@@ -467,7 +469,7 @@ export function diffLoose(a: N, b: N, path = '$'): string | null {
 // comparison: Word draws its note separator its own way, has no note prefix/suffix and
 // counts every line.
 export const DOCX_LOSSY = ['notes.separator', 'notes.footnote.prefix', 'notes.footnote.suffix',
-  'notes.endnote.prefix', 'notes.endnote.suffix', 'lineNumbering.countEmpty'];
+  'notes.endnote.prefix', 'notes.endnote.suffix', 'notes.endnote.runOn', 'lineNumbering.countEmpty'];
 
 // Odd/even pages are a document setting in Word (w:evenAndOddHeaders): once any section
 // asks for it, every section has it, repeating its running zones.

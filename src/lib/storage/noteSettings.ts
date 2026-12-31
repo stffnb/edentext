@@ -40,6 +40,9 @@ export type NoteClassSettings = {
   // 1, 2, 3 here (its w:numFmt) and notes below the text or at a section's end. A pick drops it.
   docxFormat?: string;
   docxPos?: 'beneathText' | 'sectEnd';
+  // Endnotes only: the list goes on right below the text, as Word sets it (ODF's
+  // ContinuousEndnotes). Absent, it opens a page of its own, LibreOffice's default.
+  runOn?: true;
 };
 
 export type NoteSeparator = {
@@ -106,7 +109,7 @@ export function chicagoMark(n: number): string {
   return CHICAGO[(n - 1) % 4].repeat(Math.floor((n - 1) / 4) + 1);
 }
 
-function clampClass(raw: unknown, fallback: NoteClassSettings): NoteClassSettings {
+function clampClass(raw: unknown, fallback: NoteClassSettings, endnote = false): NoteClassSettings {
   const o = (raw ?? {}) as Partial<NoteClassSettings>;
   const start = Number(o.startAt);
   return {
@@ -120,6 +123,7 @@ function clampClass(raw: unknown, fallback: NoteClassSettings): NoteClassSetting
     bodyStyle: typeof o.bodyStyle === 'string' && o.bodyStyle ? o.bodyStyle : fallback.bodyStyle,
     ...(carriedFormat(o.docxFormat) ? { docxFormat: o.docxFormat } : {}),
     ...(o.docxPos === 'beneathText' || o.docxPos === 'sectEnd' ? { docxPos: o.docxPos } : {}),
+    ...(endnote && o.runOn === true ? { runOn: true as const } : {}),
   };
 }
 
@@ -142,7 +146,7 @@ export function clampNoteSettings(raw: unknown): NoteSettings {
   const o = (raw ?? {}) as Partial<NoteSettings>;
   return {
     footnote: clampClass(o.footnote, DEFAULT_NOTE_SETTINGS.footnote),
-    endnote: clampClass(o.endnote, DEFAULT_NOTE_SETTINGS.endnote),
+    endnote: clampClass(o.endnote, DEFAULT_NOTE_SETTINGS.endnote, true),
     separator: clampSeparator(o.separator),
   };
 }

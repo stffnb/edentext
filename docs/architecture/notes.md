@@ -65,6 +65,9 @@ wrapped them in a text box, which breaks the ODT's XML, or dropped all but the f
 
 **Formats**: five numbering ones plus `*`, symbols *, †, ‡, §, **, … (Word `chicago`, ODF `*, †, ‡, §, **, ††, ...`, probed). A note's own mark (`label`; context menu Custom Mark…, `setNoteLabel`) replaces its number on both sides and takes none from the count.
 
+**Where the endnotes stand** (`endnote.runOn`, ODF's `ContinuousEndnotes` in settings.xml): absent, on a page of their own, as LibreOffice's new documents (it writes `false`) and an ODT without the flag; set, below the text. DOCX and RTF have no such setting and always run on, so a list on its own page comes back from them below the text. The first endnote then holds the separator, a line of the default paragraph style with a two-inch rule (`--endnote-band`, `--run-on` in `editor.css`; LibreOffice 26.8 measures the same, whatever `footnote-sep` says). Collected footnotes after it open their page; an endnote anchored after such a footnote stands with them there.
+Open: the full-width continuation separator atop each further page of the list, a line high in both word processors, and the vector PDF.
+
 **The affixes stay in the note area.** A configured prefix/suffix wraps the number in
 the note's own `text` only — the anchor keeps the bare number, which is where
 LibreOffice draws its Before/After text too (probed; Word has no such setting, so the
@@ -84,7 +87,7 @@ and position on the footnote tab only, which is where LibreOffice keeps them.
 
 A footnote is out of the flow (`position: absolute`) and `pageBreaks.ts` gives it its `top` and its page's
 side margins (`--note-inset-*`: the section at the page's top, a left page mirrored). A **collected** note stays in flow and the first one
-carries `forceBreakBefore`, because LibreOffice opens a new page for the list (probed).
+carries `forceBreakBefore`, because LibreOffice opens a new page for the list (probed); endnotes with `runOn` do not.
 Which of the two a footnote is comes from `position: 'document'` → the `data-collect-footnotes`
 attribute (`applyNoteVars`) → `editor.css`, and pagination reads it back off the note's own
 computed `position` rather than the setting, since the box is authoritative.
@@ -131,9 +134,7 @@ defaults — an editor-only default would land in every imported file as direct 
 
 Rendered geometry from the same probe: the footnote area is carved out of the **bottom of
 the content area**, above the bottom margin; the endnote list starts at the content top of
-a fresh page. **Word appends the list to the last page instead**, so it ends a document
-with endnotes one page earlier than LibreOffice and than we do — measured by rendering one
-`.docx` in both, identical body text on every page before the notes.
+a fresh page. **Word appends the list to the last page instead** (`runOn`, above).
 
 **The note area ends where its page's body ends**: above that page's own footer reach,
 which a later section or a first page may set apart from the document's. Every leaf

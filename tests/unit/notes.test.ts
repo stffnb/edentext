@@ -778,6 +778,37 @@ describe('the language of a note style', () => {
 });
 
 // The notes are the last thing in the editable area, where the browser looks for its end.
+// LibreOffice's ContinuousEndnotes; its own new documents say false, and absent it opens a page (probed).
+describe('where the endnotes stand', () => {
+  const doc = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'noteRef', attrs: { id: 'n1', kind: 'endnote', text: 'i' } }] },
+    { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'endnote', text: 'i' }, content: [{ type: 'text', text: 'note' }] }] },
+  ] };
+  const odt = (runOn?: true) => buildOdt(doc, undefined, undefined, undefined, null, 'A4', builtinStyleSheet(), undefined, undefined, undefined,
+    clampNoteSettings({ endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, runOn } }));
+  const withFlag = (bytes: Uint8Array, flag: string) => {
+    const files = unzipSync(bytes);
+    files['settings.xml'] = strToU8(strFromU8(files['settings.xml']).replace(/<config:config-item config:name="ContinuousEndnotes".*?<\/config:config-item>/, flag));
+    return zipSync(files);
+  };
+
+  it('is a page of their own unless the ODT says otherwise, and comes back from it', async () => {
+    expect(DEFAULT_NOTE_SETTINGS.endnote.runOn).toBeUndefined();
+    const [own, below] = [await odt(), await odt(true)];
+    expect(strFromU8(unzipSync(own)['settings.xml'])).toContain('config:name="ContinuousEndnotes" config:type="boolean">false<');
+    expect(strFromU8(unzipSync(below)['settings.xml'])).toContain('config:name="ContinuousEndnotes" config:type="boolean">true<');
+    expect(importOdt(own).notes.endnote).toEqual(DEFAULT_NOTE_SETTINGS.endnote);
+    expect(importOdt(below).notes.endnote.runOn).toBe(true);
+    expect(importOdt(withFlag(below, '')).notes.endnote.runOn).toBeUndefined();
+  });
+
+  it('is below the text in a DOCX, which has no page of their own', async () => {
+    expect(importDocx(await buildDocx(doc)).notes.endnote.runOn).toBe(true);
+    expect(importDocx(docxOf('<w:p><w:r><w:t>x</w:t></w:r></w:p>')).notes.endnote.runOn).toBe(true);
+    expect(clampNoteSettings({ footnote: { runOn: true }, endnote: { runOn: 'yes' } })).toEqual(DEFAULT_NOTE_SETTINGS);
+  });
+});
+
 describe('the document end key', () => {
   it.each(['', 'MacIntel'])('stays in the text, and in a note leaves the caret to the browser (platform "%s")', (platform) => {
     const was = Object.getOwnPropertyDescriptor(navigator, 'platform');

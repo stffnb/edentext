@@ -1765,6 +1765,12 @@ function odfSpacingModel(files: Record<string, Uint8Array>): SpacingModel {
   return /AddParaTableSpacing"[^>]*>false</.test(xml) ? 'max' : 'add';
 }
 
+// Where the endnotes stand: below the text, or without the flag on a page of their own (probed).
+function odfNotes(resolver: StyleResolver, files: Record<string, Uint8Array>): NoteSettings {
+  const notes = resolver.noteSettings(), xml = files['settings.xml'] ? strFromU8(files['settings.xml']) : '';
+  return /ContinuousEndnotes"[^>]*>\s*true\s*</.test(xml) ? { ...notes, endnote: { ...notes.endnote, runOn: true } } : notes;
+}
+
 // The same settings file says whether the block that opens a page keeps its space above
 // (AddParaTableSpacingAtStart). Absent = on, which is what LibreOffice writes by default.
 function odfSpacingAtPageStart(files: Record<string, Uint8Array>): boolean {
@@ -1986,7 +1992,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     languageTag: docLangs.main,
     fonts,
     styles: collectStyleSheet(resolver, ctx),
-    notes: resolver.noteSettings(),
+    notes: odfNotes(resolver, files),
     props: { ...odfDocProperties(files), ...withVariables(Array.from(ctx.userVars, ([name, value]) => ({ name, value, description: descriptions.get(name) }))) },
     warnings: [...warnings],
   };
