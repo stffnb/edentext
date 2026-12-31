@@ -152,6 +152,30 @@ export async function checkSpanKept({ page: tab, check }) {
   check(cut[0][0] === 61 && whole[0][0] === 60 && undone[0][0] === 61 && [cut, whole, undone].every((g) => g[0][1] === 0), `a cell spans its own rows again once no page cuts them (${JSON.stringify({ cut, whole, undone })})`);
 }
 
+// A spanning cell taller than the page: the rows below it start under its text and break where the pages do.
+export async function checkTallSpan({ page: tab, check }) {
+  const got = {};
+  for (const [name, c] of Object.entries({ 'two rows, first column': [2, 0, 262, 30], 'three rows, second': [3, 1, 262, 30], 'five rows, last': [5, 2, 155, 49] })) {
+    const [rows, col, words, lead] = c;
+    await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), tallSpan({ rows, col, lead, own: [Array.from({ length: words }, (_, i) => `k${1000 + i}kaeimlow`).join(' ')] }));
+    await settle(tab, true, 60_000, 1000);
+    got[name] = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), o = root.getBoundingClientRect(), z = o.width / root.offsetWidth, range = document.createRange();
+      const off = [], pages = new Set();
+      let end = 0;
+      for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) for (const m of t.data.matchAll(/\S+/g)) {
+        range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+        const r = range.getBoundingClientRect(), top = (r.top - o.top) / z, bottom = (r.bottom - o.top) / z, page = Math.floor(top / 1143);
+        if (top - page * 1143 < 70 || bottom - page * 1143 > 1052) off.push(m[0]);
+        if (/^k\d+k/.test(m[0])) { end = bottom; pages.add(page); }
+      }
+      const next = [...root.querySelectorAll('td')].find((td) => td.textContent === 'below 0').getBoundingClientRect();
+      return { off: off.length, pages: pages.size, below: Math.round((next.top - o.top) / z - end) };
+    });
+  }
+  check(Object.values(got).every((g) => !g.off && g.pages > 1 && g.below >= -1 && g.below < 8), `the rows below a spanning cell taller than the page stand under its text, none past a page's end (${JSON.stringify(got)})`);
+}
+
 // Rows that move as one count their footnotes: a span, a table kept whole and a row that may not break
 // fit a page only with the notes anchored in them, and the rows beside a spanning cell end above its notes.
 export async function checkNotesBelowRows({ page: tab, check }) {

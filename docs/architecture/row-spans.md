@@ -54,6 +54,11 @@ A cell takes the spacer rows in by a decoration that sets its `rowspan`. Taken o
 a page once more), ProseMirror removes the attribute, the model's own with it, and the table fell apart:
 `restoreSpans` gives it back in each view, after a composition where one is open (`checkSpanKept`).
 
+The last row's growth holds the breaks in the cell's text, and what stands below it is placed by that
+row. So a pass over a cut span has the rows measured at its start and again once its spacers are in
+(`growRows`), not in some later frame: the next pass reads them settled. Read a frame late, the rows
+below ran up to 12 lines past the page's end, with no pass to follow (`checkTallSpan`).
+
 ## Footnotes
 
 A page holds its notes at the foot, so what moves as one fits a page only with the notes anchored

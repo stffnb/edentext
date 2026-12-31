@@ -229,6 +229,11 @@ const sameDecos = (a: DecorationSet, b: DecorationSet) => {
   return key(a) === key(b);
 };
 
+// Measures the rows at once instead of in the next frame: a pass over a cut spanning cell
+// (pageBreaks.ts) grows them with the breaks it has placed, or the next one reads them too short.
+const growers = new WeakMap<EditorView, () => void>();
+export const growRows = (view: EditorView): void => growers.get(view)?.();
+
 export const ResizableTableRow = TableRow.extend({
   addProseMirrorPlugins() {
     return [
@@ -254,19 +259,23 @@ export const ResizableTableRow = TableRow.extend({
             if (blocks && blocks.length <= MAX_EDITED_BLOCKS) blocks.forEach((el) => edited.add(el));
             else whole = true;
             cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => {
-              const all = whole, blocks = [...edited];
-              whole = false;
-              edited.clear();
-              const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, tr[data-grown], td[rowspan], th[rowspan], ${TURNED}`);
-              rows.forEach((tr) => { if (!watched.has(tr)) { watched.add(tr); resized?.observe(tr); } });
-              const cur = exactKey.getState(view.state) ?? DecorationSet.empty;
-              if (!rows.length && cur === DecorationSet.empty) return;
-              const next = (all ? null : remeasured(view, cur, blocks)) ?? DecorationSet.create(view.state.doc, measureIn(view, view.dom));
-              // Measured with the current excess applied: the children keep their place.
-              if (next !== cur && !sameDecos(cur, next)) view.dispatch(view.state.tr.setMeta(exactKey, next).setMeta('addToHistory', false));
-            });
+            frame = requestAnimationFrame(measure);
           };
+          const measure = () => {
+            cancelAnimationFrame(frame);
+            const all = whole, blocks = [...edited];
+            whole = false;
+            edited.clear();
+            const rows = view.dom.querySelectorAll<HTMLElement>(`${FIXED_ROWS}, tr[data-grown], td[rowspan], th[rowspan], ${TURNED}`);
+            rows.forEach((tr) => { if (!watched.has(tr)) { watched.add(tr); resized?.observe(tr); } });
+            const cur = exactKey.getState(view.state) ?? DecorationSet.empty;
+            if (!rows.length && cur === DecorationSet.empty) return;
+            const next = (all ? null : remeasured(view, cur, blocks)) ?? DecorationSet.create(view.state.doc, measureIn(view, view.dom));
+            // Measured with the current excess applied: the children keep their place.
+            if (next === cur || sameDecos(cur, next)) return;
+            view.dispatch(view.state.tr.setMeta(exactKey, next).setMeta('addToHistory', false));
+          };
+          growers.set(view, () => { whole = true; measure(); });
           // The top-level blocks between the first and the last difference of two documents.
           const editedBlocks = (prev: PMNode, doc: PMNode): Element[] | undefined => {
             const from = prev.content.findDiffStart(doc.content), to = prev.content.findDiffEnd(doc.content)?.b;
@@ -283,7 +292,7 @@ export const ResizableTableRow = TableRow.extend({
           };
           schedule();
           void document.fonts?.ready.then(() => schedule());
-          return { update: (_v, prev) => { if (!prev.doc.eq(view.state.doc)) schedule(editedBlocks(prev.doc, view.state.doc)); }, destroy: () => { cancelAnimationFrame(frame); resized?.disconnect(); } };
+          return { update: (_v, prev) => { if (!prev.doc.eq(view.state.doc)) schedule(editedBlocks(prev.doc, view.state.doc)); }, destroy: () => { growers.delete(view); cancelAnimationFrame(frame); resized?.disconnect(); } };
         },
       }),
     ];

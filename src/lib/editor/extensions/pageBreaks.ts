@@ -18,7 +18,7 @@ import { markHiddenText } from './boxOverflow';
 import { revealCaretAfterLayout } from '../revealCaret';
 import { emphasisReach } from './emphasisMarks';
 import { parseBorderAttr } from './tableCellBorders';
-import { heightSet, minRowPx, rowGap } from './tableRow';
+import { growRows, heightSet, minRowPx, rowGap } from './tableRow';
 import { headerRowCount } from '../../utils/headerRows';
 import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
 import { drawnZoom } from '../../utils/zoom';
@@ -1890,6 +1890,8 @@ export const PageBreaks = Extension.create({
     const MAX_PASSES_PER_INPUT = 64;
     // Whether the decorations standing lengthen a cell's row span by a break in it.
     let spansCut = false;
+    // Whether a page may cut the rows of a spanning cell, whose last one then grows with its breaks.
+    let breaksSpan = false;
 
     const plugin = new Plugin<PageBreakState>({
       key: pageBreakKey,
@@ -3011,6 +3013,7 @@ export const PageBreaks = Extension.create({
                 }
                 if (last <= i || leaderIdx[last] === leaderIdx[i]) continue;
                 spanCells.add(cell);
+                breaksSpan = true;
                 spanEnds.set(realRows[last], [...spanEnds.get(realRows[last]) ?? [], { cell, rows: realRows.slice(i, last + 1) }]);
               }
             });
@@ -3454,6 +3457,8 @@ export const PageBreaks = Extension.create({
         // A pass that throws must not leave the layout marked running: no later pass
         // would start, and the status would show the document loading for good.
         function calculate() {
+          // Read with the rows as the breaks and the text of now grow them, not as of the last frame.
+          if (breaksSpan && !isUpdating) growRows(editorView);
           const restore = hideLineSpacers(editorView.dom as HTMLElement), restoreGaps = hideGaps(editorView.dom);
           // A page's vertical alignment is the pass's own answer: measured without it.
           const host = editorView.dom as HTMLElement;
@@ -3483,6 +3488,7 @@ export const PageBreaks = Extension.create({
           placedLines = null;
           passFloats = null;
           leadBelow = new WeakMap();
+          breaksSpan = false;
           if (isUpdating || !editorView.dom.isConnected) return;
           const draft = isDraft(editorView);
           if (isPageless(editorView) && !draft) return suspendLayout();
@@ -5253,6 +5259,7 @@ export const PageBreaks = Extension.create({
               tr.setMeta(DRAFT_BREAKS, { breaks: unique(pageStarts), starts: starts.map((s) => s[0]), pages: starts.map((s) => s[1]) });
             }
             editorView.dispatch(tr);
+            if (breaksSpan) growRows(editorView);
           }
 
           // maxEffectiveBottom is the lowest rendered content across all leaves,
