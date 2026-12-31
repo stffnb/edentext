@@ -303,8 +303,9 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
     if (el.matches('.toc')) return copyIndex(el);
     if (el.tagName === 'TR') return rowIn(tableOf(el.closest('table')!), el) ?? null;
     if (el.matches('.tableWrapper')) return tableOf(el.querySelector('table')!) ?? null;
-    // A part of a columns section may hold nothing but a table, whose text is not paired.
-    if (el.matches('.columns-node') && columns[0].length === columns[1].length) return columns[1][columns[0].indexOf(el)] ?? null;
+    // A part of a columns section may hold nothing but a table, whose text is not paired. One row
+    // running on over the pages is the engine's to end.
+    if (el.matches('.columns-node:not([data-col-lone])') && columns[0].length === columns[1].length) return columns[1][columns[0].indexOf(el)] ?? null;
     const block = Array.from(pair.keys()).find((b) => el.contains(b));
     let copy = (block && pair.get(block)) ?? null;
     for (let e: El | null = block ?? null; copy && e && e !== el; e = e.parentElement) copy = copy.parentElement;
@@ -611,8 +612,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   stage.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden';
   const paper = boxOf(tags.paper);
   const style = document.createElement('style');
-  // Columns filled in turn have no end of their own in one length.
-  style.textContent = `${css}\n.columns-node { height: var(--col-height, auto); }`;
+  // Columns filled in turn have no end of their own in one length, which a foot of notes needs.
+  style.textContent = items.length ? `${css}\n.columns-node { height: var(--col-height, auto); }` : css;
   stage.attachShadow({ mode: 'open' }).append(style, paper);
   const children = Array.from(host.children) as El[], sheetOf = new Map<Element, number>(), forced = new Set<El>();
   let index = 0, area: El | null = null;
