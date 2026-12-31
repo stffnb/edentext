@@ -166,7 +166,7 @@ type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 
 
 interface Field { instr: string }
 interface Group {
-  dest: Dest; chars: Chars; para: Para; uc: number; sink: Sink; link: string | null; field: Field | null;
+  dest: Dest; chars: Chars; para: Para; uc: number; sink: Sink; link: string | null; linkTip?: string | null; field: Field | null;
   // What a destination collects its text into, and what runs when its group closes.
   collect?: { text: string }; close?: () => void;
 }
@@ -1183,10 +1183,10 @@ class Reader {
     const instr = field.instr.trim();
     const kind = /^\S+/.exec(instr)?.[0].toUpperCase();
     if (kind === 'HYPERLINK') {
-      const target = /"([^"]*)"/.exec(instr.replace(/\\l\s+"[^"]*"/, ''))?.[1] ?? /^HYPERLINK\s+([^\s"\\]\S*)/i.exec(instr)?.[1] ?? '';
+      const target = /"([^"]*)"/.exec(instr.replace(/\\[lot]\s+"[^"]*"/gi, ''))?.[1] ?? /^HYPERLINK\s+([^\s"\\]\S*)/i.exec(instr)?.[1] ?? '';
       const anchor = /\\l\s+"([^"]*)"/.exec(instr)?.[1];
       const href = (target.replace(/^"|"$/g, '') || '') + (anchor ? `#${anchor}` : '');
-      if (href && isAllowedUri(href)) g.link = href;
+      if (href && isAllowedUri(href)) { g.link = href; g.linkTip = /\\o\s+"([^"]*)"/i.exec(instr)?.[1] || null; }
     } else if (/^EQ\s.*\\o\\ad\(\\s\\up/i.test(instr)) {
       // Text with its reading over it: `EQ … \\o\\ad(\\s\\up N(reading),text)`.
       const ruby = /\\s\\up\s*\d+\s*\((.*?)\)\s*[,;](.*)\)\s*$/s.exec(instr);
@@ -1313,6 +1313,9 @@ class Reader {
     const c = g.chars;
     const out: Json[] = [];
     const link = g.link;
+    // Word draws a link by its text alone: one neither underlined nor in a link's colour looks like
+    // the text round it, and one underlined in the text's own colour keeps that line.
+    const linkBlue = /^#(0563c1|0000ff)$/i.test(this.colors[c.cf] ?? ''), plainLink = !!link && !linkBlue && (!c.ul || !c.cf);
     if (withChars) {
       const base = this.styleText(g.para);
       const ts: Record<string, unknown> = {};
@@ -1320,7 +1323,7 @@ class Reader {
       else if (!c.b && base.bold) ts.fontWeight = 'normal';
       if (c.i && !base.italic) out.push({ type: 'italic' });
       else if (!c.i && base.italic) ts.fontStyle = 'normal';
-      if (c.ul && !link) {
+      if (c.ul && (!link || plainLink)) {
         const color = c.ulc ? this.colors[c.ulc] : null;
         const attrs = lineMarkAttrs({ ...c.ul, ...(color ? { color } : {}) }, 'underline');
         out.push(attrs ? { type: 'underline', attrs } : { type: 'underline' });
@@ -1334,7 +1337,7 @@ class Reader {
       const size = c.fs / 2;
       if (Math.abs(size - (g.sink.note && !this.inNamedStyle(g.para) ? 10 : base.fontSizePt ?? 12)) > 0.05) ts.fontSize = `${size}pt`;
       const color = c.cf ? this.colors[c.cf] : null;
-      if (color && color !== base.color?.toUpperCase() && !(link && /^#(0563c1|0000ff)$/i.test(color))) ts.color = color;
+      if (color && color !== base.color?.toUpperCase() && !(link && linkBlue)) ts.color = color;
       if (c.caps) ts.caps = c.caps;
       if (c.v) ts.hidden = true;
       if (c.outl) ts.outline = true;
@@ -1361,7 +1364,7 @@ class Reader {
       }
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
     }
-    if (link) out.push({ type: 'link', attrs: { href: link } });
+    if (link) out.push({ type: 'link', attrs: { href: link, ...(g.linkTip ? { title: g.linkTip } : {}), ...(plainLink ? { plain: true } : {}) } });
     for (const name of this.openBookmarks) out.push({ type: 'bookmark', attrs: { name } });
     return out;
   }
@@ -1738,7 +1741,12 @@ class Reader {
     }
     const repeat = headerRowAttr(headerRows);
     const { rtl, align } = rows[0].row;
-    const attrs = { ...(repeat ? { repeatHeader: repeat } : {}), ...(tablePad ? { cellPadding: tablePad } : {}), ...(rtl !== this.rtl ? { dir: rtl ? 'rtl' : 'ltr' } : {}), ...(align ? { align } : {}), ...(sink === this.body ? this.tableMargins(left, grid[grid.length - 1]) : {}) };
+    // A page break at the table's first paragraph is the table's own.
+    let first: Json | undefined = out[0]?.content?.[0]?.content?.[0];
+    while (first?.type === 'bulletList' || first?.type === 'orderedList' || first?.type === 'listItem') first = first.content?.[0];
+    const breaks = first?.attrs?.breakBefore === 'page';
+    if (breaks) { const { breakBefore: _, ...rest } = first!.attrs!; first!.attrs = Object.keys(rest).length ? rest : undefined; }
+    const attrs = { ...(breaks ? { breakBefore: 'page' } : {}), ...(repeat ? { repeatHeader: repeat } : {}), ...(tablePad ? { cellPadding: tablePad } : {}), ...(rtl !== this.rtl ? { dir: rtl ? 'rtl' : 'ltr' } : {}), ...(align ? { align } : {}), ...(sink === this.body ? this.tableMargins(left, grid[grid.length - 1]) : {}) };
     if (out.length) sink.entries.push({ table: { type: 'table', ...(Object.keys(attrs).length ? { attrs } : {}), content: out } });
   }
 }

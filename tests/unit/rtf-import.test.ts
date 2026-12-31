@@ -535,3 +535,29 @@ describe('where a list stands and how its labels look, in RTF', () => {
     expect(list('\\b', '\\li720\\fi-360\\b')).toEqual({ markerAlign: 'right', markerSuffix: 'space' });
   });
 });
+
+describe('a link in RTF', () => {
+  it('keeps its tooltip and whether it is drawn like the text round it', () => {
+    const line = (...links: object[]) => ({ type: 'paragraph', content: links.map((attrs, i) => ({ type: 'text', text: `t${i}`, marks: [{ type: 'link', attrs }] })) });
+    const web = { href: 'https://e.org/' }, links = [web, { ...web, title: 'Größe "a"' }, { ...web, plain: true }, { href: '#mark', title: 'Tip', plain: true }];
+    const back = reopened([line(...links)]).content.content![0].content!;
+    expect(back.map((n: any) => n.marks[0].attrs)).toEqual([web, { ...web, title: 'Größe ”a”' }, links[2], links[3]]);
+    expect(back.every((n) => n.marks!.length === 1)).toBe(true);
+  });
+
+  it('is an ordinary one by the look a word processor gives it', () => {
+    const link = (words: string) => (importRtf(bytes(`${HEAD}\\pard {\\field{\\*\\fldinst HYPERLINK "https://e.org/" \\\\t "_blank" \\\\o "Tip"}{\\fldrslt {${words} x}}}\\par}`)).content.content![0].content![0] as any).marks;
+    expect(link('\\ul')).toEqual([{ type: 'underline' }, { type: 'link', attrs: { href: 'https://e.org/', title: 'Tip', plain: true } }]);
+    expect(link('')).toEqual([{ type: 'link', attrs: { href: 'https://e.org/', title: 'Tip', plain: true } }]);
+  });
+});
+
+it('keeps the page break before a table in RTF', () => {
+  const cell = (...content: object[]) => ({ type: 'table', attrs: { breakBefore: 'page' }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] });
+  const text = { type: 'paragraph', content: [{ type: 'text', text: 'in' }] };
+  for (const first of [text, { type: 'paragraph' }, { type: 'bulletList', content: [{ type: 'listItem', content: [text] }] }]) {
+    const table = reopened([text, cell(first), text]).content.content![1] as any;
+    expect(table.attrs.breakBefore).toBe('page');
+    expect(JSON.stringify(table.content)).not.toContain('breakBefore');
+  }
+});

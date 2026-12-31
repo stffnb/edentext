@@ -829,12 +829,13 @@ class RtfWriter {
     this.flow = { x: 0, y: 0, h: 0 };
     let out = '';
     let link: string | null = null;
+    let linkWords = { tip: '', look: '' };
     let linked = '';
     const flush = () => {
       if (link == null) return;
       // A link within the document is to a bookmark: the switch \l, its backslash escaped.
       const target = link.startsWith('#') ? `\\\\l "${rtfText(link.slice(1))}"` : `"${rtfText(link.replace(/"/g, '%22'))}"`;
-      out += `{\\field{\\*\\fldinst{HYPERLINK ${target}}}{\\fldrslt{\\ul\\cf${this.color('0563c1')} ${linked}}}}`;
+      out += `{\\field{\\*\\fldinst{HYPERLINK ${target}${linkWords.tip}}}{\\fldrslt{${linkWords.look}${linked}}}}`;
       link = null;
       linked = '';
     };
@@ -849,8 +850,11 @@ class RtfWriter {
     let before = '';
     block.forEach((n, _at, i) => {
       if (n.marks.some((m) => m.type.name === 'deletion')) return;
-      const target: unknown = n.marks.find((m) => m.type.name === 'link')?.attrs.href, href = typeof target === 'string' ? target : undefined;
-      if ((href ?? null) !== link) flush();
+      const anchor = n.marks.find((m) => m.type.name === 'link'), target: unknown = anchor?.attrs.href, href = typeof target === 'string' ? target : undefined;
+      // Its tooltip is a switch; one drawn like the text round it (`plain`) states no look.
+      const words = { tip: href != null && anchor!.attrs.title ? ` \\\\o "${rtfText(String(anchor!.attrs.title).replace(/"/g, '”'))}"` : '',
+        look: href == null || anchor!.attrs.plain ? '' : `\\ul\\cf${this.color('0563c1')} ` };
+      if ((href ?? null) !== link || words.tip !== linkWords.tip || words.look !== linkWords.look) flush();
       const box = n.type.name === 'textBox' || n.type.name === 'frameGroup';
       const text = n.isText ? n.text! : n.isLeaf ? leafShown(n) : n.textContent;
       // The space that sets a box's words off stands in its result, where alone they are read.
@@ -880,7 +884,7 @@ class RtfWriter {
         }
         if (this.commentEnds.get(id) === n) run += `{\\*\\atrfend ${this.commentNo.get(id)}}${this.annotation(this.commentNo.get(id)!, c.attrs)}`;
       }
-      if (href != null) { link = href; linked += run; } else out += run;
+      if (href != null) { link = href; linkWords = words; linked += run; } else out += run;
     });
     flush();
     this.band = this.flow.y + this.flow.h;
@@ -1322,7 +1326,9 @@ class RtfWriter {
         this.cellWidth = Math.max(0, edges[Math.min(edges.length, col + span) - 1] - from - (inset?.[3] ?? pl) - (inset?.[1] ?? pr));
         const paras = this.blocks(cell.content, inCell);
         this.cellWidth = outer;
-        cells += this.cellBody(paras, inCell, `${cellEnd}\n`);
+        const text = this.cellBody(paras, inCell, `${cellEnd}\n`);
+        // A break before the table stands at its first paragraph.
+        cells += !r && !col && depth === 1 && table.attrs.breakBefore === 'page' ? text.replace('\\pard\\plain', '$&\\pagebb') : text;
         col += span;
       }
       out += depth > 1 ? `${cells}{\\*\\nesttableprops ${defs}\\nestrow}{\\nonesttables\\par}\n` : `${defs}\n${cells}\\row\n`;
