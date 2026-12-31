@@ -466,3 +466,14 @@ describe('our RTF export read back', () => {
     expect(result.warnings).toEqual([]);
   });
 });
+
+it('reads what a style or a block says of keeping a heading with the next, in RTF too', () => {
+  const schema = getSchema(extensions), page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+  const back = (style: boolean, own: boolean | null) => {
+    const sheet = builtinStyleSheet(), h = sheet.paragraph['Heading 1'];
+    h.para = { ...h.para, keepNext: style };
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1, keepNext: own }, content: [{ type: 'text', text: 'a' }] }, { type: 'paragraph' }] });
+    return importRtf(new TextEncoder().encode(rtfDocument(doc, page, { title: 'T' }, sheet))).content.content![0].attrs?.keepNext ?? null;
+  };
+  expect([back(true, null), back(false, null), back(true, false)]).toEqual([null, false, false]);
+});

@@ -1451,7 +1451,7 @@ class Reader {
       this.pendingSect = false;
     }
     sink.breakNext = false;
-    if (p.keepn && !heading) attrs.keepNext = true;
+    if (p.keepn !== heading) attrs.keepNext = p.keepn;
     if (p.keep) attrs.keepLines = true;
     if (p.widow === false) attrs.widowControl = false;
     if (!p.hyph) attrs.noHyphenation = true;
