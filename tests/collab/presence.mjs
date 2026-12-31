@@ -379,7 +379,7 @@ try {
   const on = (page, fn, arg) => page.evaluate(([q, f, x]) => (0, eval)(f)(document.querySelector(q).editor, x), [ED, fn.toString(), arg]);
   const json = (page) => on(page, (ed) => JSON.stringify(ed.state.doc.toJSON()));
   const alike = () => until(async () => await json(a) === await json(c));
-  const goneLine = () => c.locator('.collab-news [data-news="gone"]').count();
+  const goneLine = () => c.locator('[data-news="gone"]').count();
   const caretOf = () => on(c, (ed) => {
     const { $head } = ed.state.selection;
     let own = '';
@@ -588,6 +588,15 @@ try {
     conditionalText: [(n) => ({ condition: `a == ${n}`, then: 'y', else: 'n' }), field('conditionalText'), 'input', 'NEW == 1'],
     text: [, ['odf-open-paragraph-dialog'], 'select', 'center'],
   };
+  // The line stands in the open dialog's layer, in view and over whatever is there.
+  const seenLine = () => c.evaluate(() => {
+    const line = document.querySelector('dialog:modal [data-news="gone"]'), r = line?.getBoundingClientRect();
+    if (!r || r.width < 50 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) return false;
+    line.style.pointerEvents = 'auto';
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    line.style.pointerEvents = '';
+    return top === line;
+  });
   const objects = (type) => on(c, (ed, type) => { const o = []; ed.state.doc.forEach((block, at) => {
     if (type === 'text') o.push([at + 1, JSON.stringify([block.attrs.textAlign, block.textContent.slice(-1)])]);
     else if (block.type.name === type) o.push([at, JSON.stringify(block.attrs)]);
@@ -613,10 +622,10 @@ try {
       await c.waitForTimeout(150);
       const now = (await objects(type)).map(([, x]) => { const i = was.findIndex(([, w]) => w === x); return i < 0 ? 'NEW' : i; });
       const open = await c.locator('dialog[open]').count(), kept = !open || value === true || await input.inputValue() === value;
-      got.push(`${now}${open ? ` open${kept ? '' : ' emptied'}` : ''}${await goneLine() ? ' line' : ''}`);
+      got.push(`${now}${open ? ` open${kept ? '' : ' emptied'}` : ''}${await goneLine() ? ' line' : ''}${await seenLine() ? ' in the dialog' : ''}`);
       await c.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
     }
-    check(got.join('; ') === 'NEW,2; 0,NEW,2; 0,2 open line', `the ${type} dialog writes into its own object: ${got.join('; ')}`);
+    check(got.join('; ') === 'NEW,2; 0,NEW,2; 0,2 open line in the dialog', `the ${type} dialog writes into its own object: ${got.join('; ')}`);
   }
 
   // Switching collaboration off greys the other collab settings and ends the session: a joiner

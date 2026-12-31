@@ -14,6 +14,18 @@
   // button, so it also shows where the chat is; `endCovered`: something else is there.
   let { covered = false, endCovered = false }: { covered?: boolean; endCovered?: boolean } = $props();
 
+  // A modal dialog covers the page and its backdrop dims it: a part gone is told in the dialog's
+  // own layer, and outside again once that closes.
+  let modal: HTMLDialogElement | null = $state.raw(null);
+  $effect(() => {
+    if (!goneNews()) return;
+    const dialog = modal = [...document.querySelectorAll<HTMLDialogElement>('dialog:modal')].at(-1) ?? null;
+    const closed = () => { modal = null; };
+    dialog?.addEventListener('close', closed);
+    return () => { dialog?.removeEventListener('close', closed); modal = null; };
+  });
+  const into = (node: HTMLElement, dialog: HTMLElement) => { dialog.append(node); return { destroy: () => node.remove() }; };
+
   const lines = $derived(chatOpen() || !collabSettings().arrivals ? [] : presenceNews());
   const text = (l: (typeof lines)[number]) => {
     const names = l.names.map(nameIsland);
@@ -23,12 +35,15 @@
 </script>
 
 <div class="collab-news ui-zoom" class:covered aria-live="polite" role="status">
-  {#if goneNews()}<p data-news="gone">{t().collab.partGone}</p>{/if}
+  {#if goneNews() && !modal}<p data-news="gone">{t().collab.partGone}</p>{/if}
   {#each lines as l (l.key)}<p data-news={l.came ? 'came' : 'went'}>{text(l)}</p>{/each}
   {#each mentionNews() as m (m.key)}
     <button data-news="mention" onclick={() => goToMention(m.id)}>{t().collab.mentioned(nameIsland(m.name) || t().revisions.unknownAuthor)}</button>
   {/each}
 </div>
+{#if goneNews() && modal}
+  {#key modal}<p class="in-dialog ui-zoom" data-news="gone" role="alert" use:into={modal}>{t().collab.dialogPartGone}</p>{/key}
+{/if}
 {#if !endCovered}
   <div class="chat-news" aria-live="polite" role="status">
     {#each messageNews() as m (m.key)}
@@ -67,6 +82,14 @@
     font-family: var(--font-sans);
     font-size: 0.75rem;
     overflow-wrap: anywhere;
+  }
+  .in-dialog {
+    position: fixed;
+    inset-inline-start: 16px;
+    bottom: 34px;
+    max-width: calc(100vw / var(--zoomed, 1) - 32px);
+    box-sizing: border-box;
+    pointer-events: none;
   }
   button { pointer-events: auto; cursor: pointer; border-inline-start: 3px solid var(--color-primary); text-align: start; }
   button:hover { background: var(--color-btn-hover); }

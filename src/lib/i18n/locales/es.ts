@@ -467,6 +467,7 @@ const es: Messages = {
     pausedHint: 'Un cambio de la sesión no se puede mostrar aquí y, si sigue escribiendo, podría sobrescribirlo, así que la edición está en pausa. Se reanudará sola en cuanto el documento se pueda mostrar de nuevo.',
     dropped: 'No se ha podido conservar parte de lo que acaba de escribir: otra persona ha cambiado ese mismo sitio a la vez.',
     partGone: 'Otra persona ha eliminado la parte en la que estaba escribiendo. Haga clic en el texto para continuar.',
+    dialogPartGone: 'Otra persona ha eliminado la parte para la que se abrió este cuadro de diálogo. No se ha cambiado nada.',
     status: {
       connecting: 'Conectando…',
       waiting: 'Esperando a alguien que tenga el documento abierto…',

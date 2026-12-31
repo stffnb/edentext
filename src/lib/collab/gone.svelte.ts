@@ -2,13 +2,14 @@
 
 // Another person deleted the note, box or cell this one was typing in: a line says so a while.
 const SHOWN_MS = 8000;
-let shown = $state(false);
+let shown = $state(0), told = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 export function tellGone(): void {
-  shown = true;
+  shown = ++told;
   clearTimeout(timer);
-  timer = setTimeout(() => { shown = false; }, SHOWN_MS);
+  timer = setTimeout(() => { shown = 0; }, SHOWN_MS);
 }
 
-export function goneNews(): boolean { return shown; }
+/** Which such line shows, by number; 0: none. */
+export function goneNews(): number { return shown; }

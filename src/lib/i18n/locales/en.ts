@@ -468,6 +468,7 @@ const en = {
     pausedHint: 'A change from the session cannot be shown here, and typing now could overwrite it, so editing is paused. It carries on by itself as soon as the document can be shown again.',
     dropped: 'Part of what you just typed could not be kept: someone else changed that spot at the same time.',
     partGone: 'Someone else deleted the part you were typing in. Click in the text to go on.',
+    dialogPartGone: 'Someone else deleted the part this dialog was opened for, so nothing was changed.',
     status: {
       connecting: 'Connecting…',
       waiting: 'Waiting for someone who has the document open…',
