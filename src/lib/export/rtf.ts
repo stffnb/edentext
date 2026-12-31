@@ -24,11 +24,13 @@ import { headingNumbers } from '../editor/extensions/outline';
 import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsEmpty, outlineLists, type OutlineLevel } from '../styles/outlineNumbering';
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
+import { styleLevelMarker, withOwnMarker, type MarkerFormat } from '../editor/extensions/listMarker';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
 import { drawnNoteHang, NOTE_HANG_CM, noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
+import { effectiveListLevel } from '../styles/listStyles';
 import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, shapeWidthPx, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -289,7 +291,14 @@ export function pictureSize(bytes: Uint8Array, kind: 'png' | 'jpeg'): { w: numbe
 // The numbering formats RTF names (\levelnfc); any other script counts in digits.
 const NFC: Record<string, number> = { '1': 0, I: 1, i: 2, A: 3, a: 4, AA: 3, aa: 4, '01, 02, 03, ...': 22, '001, 002, 003, ...': 62, '0001, 0002, 0003, ...': 63, '00001, 00002, 00003, ...': 64 };
 
-type ListLevel = ListLevelLook;
+// With what stands round the label: at the hang's end, before a space or nothing, in a format of its own.
+type ListLevel = ListLevelLook & { right?: boolean; follow?: 0 | 1 | 2; marker?: Partial<MarkerFormat> | null };
+
+function levelLook(list: PMNode, at: ListPlace): ListLevel {
+  const eff = effectiveListLevel(list.attrs, list.type.name === 'orderedList', at.style, at.depth + 1);
+  const marker = withOwnMarker(list.attrs.markerFormat, styleLevelMarker(list, at.style, at.depth + 1) as MarkerFormat | null);
+  return { ...listLevelLook(list, at), right: eff.markerAlign === 'right', follow: eff.markerSuffix === 'space' ? 1 : eff.markerSuffix === 'nothing' ? 2 : 0, marker };
+}
 interface ListDef {
   /** `\\ls`, and the `\\listid` it stands over: its own, else the list's it overrides. */
   id: number; base: number;
@@ -1127,7 +1136,7 @@ class RtfWriter {
     const levels: (ListLevel | null)[] = Array(9).fill(null);
     const walk = (list: PMNode, at: ListPlace) => {
       if (at.depth > 8) return;
-      const places = itemPlaces(list), look = listLevelLook(list, at);
+      const places = itemPlaces(list), look = levelLook(list, at);
       // Opening without a label, the level stands one before its first number (listStarts).
       levels[at.depth] ??= places[0]?.labelled === false ? { ...look, start: Math.max(0, look.start - 1) } : look;
       list.forEach((item, _o, i) => item.forEach((c) => { if (isList(c)) walk(c, innerListPlace(list, at, places[i].index)); }));
@@ -1149,10 +1158,10 @@ class RtfWriter {
     }
     const reached = levels.map(Boolean);
     // Levels no list reaches take the style's, else the editor's own.
-    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, chainFormat: null, numChain: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null });
+    const plain = top.type.create({ ...top.attrs, start: null, listStyleType: null, chainTop: null, chainFormat: null, numChain: null, numPrefix: null, numSuffix: null, bulletChar: null, indent: null, hanging: null, markerAlign: null, markerSuffix: null, markerFormat: null });
     let at = root;
     for (let d = 0; d < 9; d++) {
-      levels[d] ??= listLevelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
+      levels[d] ??= levelLook(plain, { ...at, outerCm: d ? levels[d - 1]!.marginCm : 0 });
       at = { ...innerListPlace(plain, at, 0), chain: levels[d]!.chain };
     }
     const def = { id: this.lists.length + 1, base: this.lists.length + 1, levels: levels as ListLevel[], reached };
@@ -1160,14 +1169,22 @@ class RtfWriter {
     return def;
   }
 
+  // The words of a label's own format.
+  private markerProps(m: Partial<MarkerFormat> | null | undefined): string {
+    if (!m) return '';
+    const size = points(m.fontSize), color = hexColor(m.color);
+    return (m.fontFamily ? `\\f${this.font(m.fontFamily)}` : '') + (m.fontWeight ? `\\b${m.fontWeight === 'bold' || Number(m.fontWeight) >= 600 ? '' : 0}` : '')
+      + (m.fontStyle ? `\\i${m.fontStyle === 'italic' ? '' : 0}` : '') + (size ? fs(size) : '') + (color ? `\\cf${this.color(color)}` : '');
+  }
+
   listTables(): string {
     if (!this.lists.length) return '';
     const hex = (n: number) => `\\'${n.toString(16).padStart(2, '0')}`;
     const level = (l: ListLevel, d: number, all: ListLevel[]) => {
       const chapter = this.chapters?.levels.find((c) => c.look === l);
-      const li = `${chapter?.props ?? ''}\\fi${twips(-l.hangCm)}\\li${twips(l.marginCm)}`;
-      const follow = chapter && chapter.tabCm == null ? 2 : 0;
-      const jc = { left: 0, center: 1, right: 2 }[labelAlignOf(chapter) ?? 'left'];
+      const li = `${chapter?.props ?? this.markerProps(l.marker)}\\fi${twips(-l.hangCm)}\\li${twips(l.marginCm)}`;
+      const follow = chapter ? (chapter.tabCm == null ? 2 : 0) : l.follow ?? 0;
+      const jc = { left: 0, center: 1, right: 2 }[labelAlignOf(chapter) ?? (l.right ? 'right' : 'left')];
       if (l.bullet != null) {
         return `{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat1{\\leveltext\\'01${rtfText(l.bullet)};}{\\levelnumbers;}${li}}`;
       }
@@ -1198,7 +1215,7 @@ class RtfWriter {
   private listItems(list: PMNode, inDef: ListDef, at: ListPlace, cell: string): string[] {
     const def = this.subListDef(list, inDef, at);
     const out: string[] = [];
-    const level = listLevelLook(list, at);
+    const level = levelLook(list, at);
     const indent = `\\li${twips(level.marginCm)}`;
     const places = itemPlaces(list);
     list.forEach((item, _o, i) => {
@@ -1209,7 +1226,7 @@ class RtfWriter {
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
         if (first) {
           const marker = listLabel(level, index);
-          out.push(this.paragraph(child, `{\\listtext\\pard\\plain ${rtfText(marker)}\\tab}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
+          out.push(this.paragraph(child, `{\\listtext\\pard\\plain${this.markerProps(level.marker)} ${rtfText(marker)}${['\\tab', ' ', ''][level.follow ?? 0]}}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
         } else out.push(this.paragraph(child, '', `${cell}${indent}`));
       });
@@ -1477,11 +1494,13 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   });
   const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
   const m = page.margins;
+  // Before the font and colour tables: a label's format names its own.
+  const lists = w.listTables();
   return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\\deflang${lcidOf(page.lang) ?? 1024}${lcidOf(page.langAsian) ? `\\deflangfe${lcidOf(page.langAsian)}` : ''}\\widowctrl${page.hyphenate ? '\\hyphauto' : ''}${page.tabIntervalCm ? `\\deftab${twips(page.tabIntervalCm)}` : ''}
 ${w.fontTable()}
 ${w.colorTable()}
 ${w.stylesheet()}
-${w.listTables()}
+${lists}
 {\\info{\\title ${rtfText(meta.title)}}${([["author", meta.author], ["subject", meta.subject], ["keywords", meta.keywords], ["doccomm", meta.description]] as const).map(([k, v]) => (v?.trim() ? `{\\${k} ${rtfText(v.trim())}}` : "")).join("")}}
 \\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}${noteWords(page.notes ?? DEFAULT_NOTE_SETTINGS)}
 ${first}

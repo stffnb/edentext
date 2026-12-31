@@ -10,6 +10,8 @@ import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
+import { LIST_LEVEL_STEP_CM } from '../styles/listStyles';
 import { chainLook, DEFAULT_OUTLINE_LEVEL, listBase, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
 import { formatTabStops, type TabStop, type TabAlign } from '../editor/extensions/tabStops';
 import { fixedLabel } from './docxStyles';
@@ -57,6 +59,7 @@ type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; m
 
 const TWIPS_PER_CM = 1440 / 2.54;
 const bound = (twips: number) => boundedLength(twips, TWIPS_PER_CM);
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const cm = (twips: number) => Math.round((bound(twips) / TWIPS_PER_CM) * 100) / 100;
 const pt = (twips: number) => Math.round((bound(twips) / 20) * 100) / 100;
 const px = (twips: number) => Math.max(1, Math.round(bound(twips) / 15));
@@ -168,12 +171,15 @@ interface Group {
   collect?: { text: string }; close?: () => void;
 }
 
-interface ListLevel { legal?: boolean; nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number }
+interface ListLevel { legal?: boolean; nfc: number; start: number; text: number[]; font: number; follow: number; li: number; fi: number; right?: boolean; look?: LevelLook }
+/** The label format a level states, by its own words. */
+interface LevelLook { b?: boolean; i?: boolean; fs?: number; cf?: number; f?: number }
 interface ListRef {
   // The list as its `\\ls` states it, and the `\\listid` under that.
   key: string; base?: number; level: number; bullet: boolean; fmt: string; start: number; prefix: string; suffix: string; char: string | null;
   // The levels the label shows (`numChain`), what follows it (0 tab, 1 space, 2 nothing) and its indents.
   shown?: string; follow?: number; li?: number; fi?: number;
+  right?: boolean; marker?: Partial<MarkerFormat> | null;
   // The label of a level without a number; `shown` counts in digits.
   fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
@@ -433,11 +439,11 @@ class Reader {
     const n = param ?? 0;
     if (g.dest !== 'body' && STRUCTURAL.has(name)) return;
     if (g.dest === 'pict') { this.pictWord(name, n); return; }
-    if (g.dest === 'listtable') { this.listWord(name, n); }
+    if (g.dest === 'listtable') { this.listWord(name, n, on); }
     if (g.dest === 'listoverride') {
       if (name === 'listid') this.overrideList = n;
       else if (name === 'ls') this.overrides.set(n, { list: this.overrideList, levels: this.overrideLevels });
-      else if (this.level) this.listWord(name, n);
+      else if (this.level) this.listWord(name, n, on);
       return;
     }
     if (g.dest === 'fonttbl') {
@@ -924,14 +930,17 @@ class Reader {
 
   private listId = 0;
 
-  private listWord(name: string, n: number): void {
+  private listWord(name: string, n: number, on: boolean): void {
     if (name === 'listid') this.listId = n;
     const lv = this.level;
     if (!lv) return;
     if (name === 'levelnfc') lv.nfc = n; // \levelnfcn after it wins
     else if (name === 'levelnfcn') lv.nfc = n;
     else if (name === 'levelstartat') lv.start = n;
-    else if (name === 'f') lv.font = n;
+    else if (name === 'f') { lv.font = n; (lv.look ??= {}).f = n; }
+    else if (name === 'b' || name === 'i') (lv.look ??= {})[name] = on;
+    else if (name === 'fs' || name === 'cf') (lv.look ??= {})[name] = n;
+    else if (name === 'leveljc' || name === 'leveljcn') lv.right = n === 2;
     else if (name === 'levelfollow') lv.follow = n;
     else if (name === 'levellegal') lv.legal = n !== 0;
     else if (name === 'li' || name === 'lin') lv.li = n;
@@ -1496,7 +1505,8 @@ class Reader {
     const tabs = formatTabStops(p.tabs);
     if (tabs) attrs.tabStops = tabs;
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
-    const entry: Entry = list ? { node, list } : { node };
+    // The paragraph's own indents go over its level's.
+    const entry: Entry = list ? { node, list: p.li || p.fi ? { ...list, li: p.li, fi: p.fi } : list } : { node };
     if (inCell) sink.cell.push(entry);
     else {
       this.closeTable(sink);
@@ -1571,6 +1581,13 @@ class Reader {
   }
 
   // One level of a \listtable list; `atLevel` gives the levels a run of items skips.
+  private markerOf(look: LevelLook | undefined): Partial<MarkerFormat> | null {
+    if (!look) return null;
+    const color = look.cf ? this.colors[look.cf] : null, font = this.fonts.get(look.f ?? -1)?.name;
+    return markerFormatFromText({ ...(font ? { fontFamily: font } : {}), ...(look.b != null ? { bold: look.b } : {}), ...(look.i ? { italic: true } : {}),
+      ...(look.fs ? { fontSizePt: look.fs / 2 } : {}), ...(color ? { color } : {}) });
+  }
+
   private levelRef(key: string, levels: ListLevel[], level: number): ListRef | undefined {
     const def = levels[level];
     if (!def) return undefined;
@@ -1591,6 +1608,7 @@ class Reader {
       key, level, bullet, fmt: NFC_FORMAT[def.nfc] ?? '1', start: def.start,
       prefix: first > 0 ? str(chars.slice(0, first)) : '', suffix: lastIdx >= 0 ? str(chars.slice(lastIdx + 1)) : '.', char: ch,
       fixed, legal: def.legal, shown: chainOfFormat(chars.map((c) => (isPlaceholder(c) ? `%${c + 1}%` : String.fromCharCode(c))).join('')) ?? undefined, follow: def.follow, li: def.li, fi: def.fi,
+      right: def.right, marker: this.markerOf(def.look),
       atLevel: (l) => this.levelRef(key, levels, l),
     };
   }
@@ -1779,7 +1797,7 @@ function chainBelow(top: ListRef): boolean {
   return showsChain(top.atLevel?.(l));
 }
 
-function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number, inChain = false): { node: Json; count: number; start: number } {
+function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number, inChain = false, outerCm = 0): { node: Json; count: number; start: number } {
   const at = items[pos.k].list;
   // A run opening deeper than this level: the list's own definition of the level, if it has one.
   const first = at.level === level ? at : at.atLevel?.(level) ?? { ...at, bullet: true, char: null };
@@ -1816,6 +1834,17 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
     if (level === 0 && continueAfter != null) start = continueAfter + 1;
     if (start !== 1) attrs.start = start;
   }
+  // The text's edge past the level around it, a step where nothing is said (LIST_LEVEL_STEP_CM).
+  let marginCm = outerCm + LIST_LEVEL_STEP_CM;
+  if (first.li != null && (first.li || first.fi)) {
+    const indent = round2(Math.max(-LIST_LEVEL_STEP_CM - outerCm, cm(first.li) - outerCm - LIST_LEVEL_STEP_CM));
+    if (Math.abs(indent) > 0.01) { attrs.indent = indent; marginCm += indent; }
+    const hang = cm(-(first.fi ?? 0));
+    if (Math.abs(hang - 0.635) > 0.01) attrs.hanging = hang;
+  }
+  if (first.right) attrs.markerAlign = 'right';
+  if (first.follow) attrs.markerSuffix = first.follow === 1 ? 'space' : 'nothing';
+  if (first.marker) attrs.markerFormat = first.marker;
   const sub = childCycle(cycle, key, !first.bullet);
   const listItems: Json[] = [];
   let count = 0;
@@ -1828,7 +1857,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
       count++;
       pos.k++;
     } else {
-      const nested = buildList(items, pos, level + 1, sub, undefined, chain);
+      const nested = buildList(items, pos, level + 1, sub, undefined, chain, marginCm);
       const last = listItems[listItems.length - 1];
       if (last) last.content!.push(nested.node);
       else listItems.push({ type: 'listItem', content: [nested.node] });
@@ -1894,7 +1923,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   // RTF's own defaults for what the file leaves out: Letter, 1 inch, 1.25 inch at the sides.
   const paperW = pg.paperw > 0 ? pg.paperw : 12240, paperH = pg.paperh > 0 ? pg.paperh : 15840;
   const margins = { top: cm(pg.margt ?? 1440), bottom: cm(pg.margb ?? 1440), left: cm(pg.margl ?? 1800), right: cm(pg.margr ?? 1800) };
-  return {
+  const result: OdtImportResult = {
     content: { type: 'doc', content: blocks },
     margins,
     orientation: r.landscape || paperW > paperH ? 'landscape' : 'portrait',
@@ -1930,6 +1959,8 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     props: r.props,
     warnings: [...r.warnings],
   };
+  pruneImportedMarkers(result as unknown as Parameters<typeof pruneImportedMarkers>[0]);
+  return result;
 }
 
 // A note's paragraph, a heading in it by its style.

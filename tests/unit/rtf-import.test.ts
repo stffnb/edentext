@@ -507,3 +507,31 @@ it('names the wrap a picture in a text box loses in RTF, in the table there too'
     expect([was !== now, formatLosses(doc, 'rtf').includes('boxWrap')], JSON.stringify(block).slice(0, 60)).toEqual([lost, lost]);
   }
 });
+
+const PAGE = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+const reopened = (content: object[], sheet = builtinStyleSheet()) =>
+  importRtf(new TextEncoder().encode(rtfDocument(schema.nodeFromJSON({ type: 'doc', content }), PAGE, { title: 't' }, sheet)));
+
+describe('where a list stands and how its labels look, in RTF', () => {
+  const item = (text: string, ...more: object[]) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...more] });
+  // Without the letter format, which RTF has only one of.
+  const stated = (n: any): object[] => [...(/List$/.test(n.type) ? [(({ listStyleType: _, ...a }) => a)(n.attrs ?? {})] : []), ...(n.content ?? []).flatMap(stated)];
+
+  it('comes back as saved, level by level', () => {
+    for (const type of ['bulletList', 'orderedList']) for (const look of [{ indent: 2 }, { indent: -0.63 }, { hanging: 1 }, { hanging: 0 }, { markerAlign: 'right' }, { markerSuffix: 'space' }, { markerSuffix: 'nothing' },
+      { markerFormat: { fontWeight: 'bold', fontStyle: 'italic', color: '#C00000', fontSize: '16pt', fontFamily: 'Courier New' } }]) {
+      const inner = { type, attrs: look, content: [item('in')] };
+      expect(stated(reopened([{ type, attrs: look, content: [item('a', inner), item('b')] }]).content), `${type} ${JSON.stringify(look)}`).toEqual([look, look]);
+      expect(stated(reopened([{ type, content: [item('a', inner)] }]).content), `inner ${type} ${JSON.stringify(look)}`).toEqual([{}, look]);
+      expect(stated(reopened([{ type, attrs: look, content: [item('a', { type, content: [item('in')] })] }]).content), `outer ${type} ${JSON.stringify(look)}`).toEqual([look, {}]);
+    }
+  });
+
+  it('reads the level, over it the paragraph, and leaves out what the text shows itself', () => {
+    const level = (words: string) => `{\\*\\listtable{\\list\\listtemplateid1{\\listlevel\\levelnfc0\\levelnfcn0\\leveljc2\\leveljcn2\\levelfollow1\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}${words}\\fi-567\\li1134}\\listid7}}`
+      + '{\\*\\listoverridetable{\\listoverride\\listid7\\listoverridecount0\\ls1}}';
+    const list = (words: string, para: string) => (importRtf(bytes(`${HEAD}${level(words)}\\pard\\plain\\ls1\\ilvl0${para} one\\par}`)).content.content![0] as any).attrs;
+    expect(list('\\b', '')).toEqual({ indent: 0.73, hanging: 1, markerAlign: 'right', markerSuffix: 'space', markerFormat: { fontWeight: 'bold' } });
+    expect(list('\\b', '\\li720\\fi-360\\b')).toEqual({ markerAlign: 'right', markerSuffix: 'space' });
+  });
+});
