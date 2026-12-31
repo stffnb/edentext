@@ -71,4 +71,17 @@ describe('widow-orphan control', () => {
     expect(read(importOdt(odt).content).lent, 'ODT').not.toBe(true);
     expect(read(importDocx(docx).content).lent, 'DOCX').not.toBe(true);
   });
+
+  it('stays off in a cell whose own style, not the default one, has it off', () => {
+    const NS = ['office', 'text', 'table', 'style'].map((n) => `xmlns:${n}="urn:oasis:names:tc:opendocument:xmlns:${n}:1.0"`).join(' ')
+      + ' xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
+    const style = (name: string, n: number, parent = '') => `<style:style style:name="${name}" style:family="paragraph"${parent}><style:paragraph-properties fo:orphans="${n}" fo:widows="${n}"/></style:style>`;
+    const bytes = zipSync({
+      mimetype: [strToU8('application/vnd.oasis.opendocument.text'), { level: 0 }],
+      'styles.xml': strToU8(`<office:document-styles ${NS}><office:styles>${style('Standard', 2)}${style('Loose', 0, ' style:parent-style-name="Standard"')}</office:styles></office:document-styles>`),
+      'content.xml': strToU8(`<office:document-content ${NS}><office:body><office:text><table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name="Loose">cell</text:p></table:table-cell></table:table-row></table:table><text:p text:style-name="Loose">body</text:p></office:text></office:body></office:document-content>`),
+    });
+    const cell = (importOdt(bytes).content as N).content[0].content[0].content[0].content[0];
+    expect(cell.attrs?.widowControl).toBe(false);
+  });
 });
