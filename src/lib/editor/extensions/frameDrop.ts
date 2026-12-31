@@ -263,10 +263,24 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
   const pane = el.closest<HTMLElement>('.editor');
   const r = outlineOf(el).getBoundingClientRect(), from = { x: event.clientX, y: event.clientY };
   const group = {}; // history merges transactions sharing a composition value
-  let last = { ...from }, scrolled = 0, raf = 0, first = true, shown: HTMLElement | null = null;
+  let last = { ...from }, scrolled = 0, raf = 0, pinRaf = 0, first = true, shown: HTMLElement | null = null;
   // Held while others edit; each landing writes the frame anew, and deleted it ends the drag.
   const hold = () => new HeldNode(editorOf(view), pos, (theirs) => { stop(); if (theirs) tellGone(); });
   let frame = hold();
+
+  // Holds the drawn frame at `to` for as long as it is dragged: the text it was put in goes on
+  // moving, and the frame with it, after the move that put it there.
+  const pin = (to: Point): void => {
+    win.cancelAnimationFrame(pinRaf);
+    pinRaf = win.requestAnimationFrame(() => pin(to));
+    const drawn = frame.pos === null ? null : view.nodeDOM(frame.pos);
+    if (!(drawn instanceof HTMLElement)) return;
+    shown = outlineOf(drawn);
+    const b = shown.getBoundingClientRect(), zoom = drawnZoom(view.dom), dx = to.left - b.left, dy = to.top - b.top;
+    if (Math.hypot(dx, dy) < 0.5) return;
+    const [x = 0, y = 0] = shown.style.translate.split(' ').map((v) => parseFloat(v) || 0);
+    shown.style.translate = `${x + dx / zoom}px ${y + dy / zoom}px`;
+  };
 
   // One round to where the frame is held; `live` leaves out a move of less than a line.
   const round = (live: boolean): boolean => {
@@ -291,12 +305,7 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
       frame = hold();
       first = copy = false;
     }
-    const drawn = view.nodeDOM(pos);
-    if (live && drawn instanceof HTMLElement) {
-      shown = outlineOf(drawn);
-      const b = shown.getBoundingClientRect(), zoom = drawnZoom(view.dom);
-      shown.style.translate = `${(land.left - b.left) / zoom}px ${(land.top - b.top) / zoom}px`;
-    }
+    if (live) pin(land);
     return !stays;
   };
   const step = (): void => {
@@ -321,6 +330,7 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
   // The text moves out of the way as the frame lands, so its place is counted again until it holds.
   const stop = (): void => {
     win.cancelAnimationFrame(raf);
+    win.cancelAnimationFrame(pinRaf);
     win.removeEventListener('mousemove', move);
     win.removeEventListener('mouseup', finish);
     frame.release();
@@ -328,6 +338,7 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
   const finish = (): void => {
     const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled;
     const held = { left: (r.left + (Math.abs(dx) >= Math.max(4, Math.min(16, Math.abs(dy) / 2)) ? dx : 0) - h.left) / z, top: (r.top + last.y - from.y - h.top) / z };
+    win.cancelAnimationFrame(pinRaf);
     for (let i = 0; i < 4 && round(false); i++);
     if (shown) shown.style.translate = '';
     stop();

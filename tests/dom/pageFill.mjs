@@ -1095,6 +1095,39 @@ export async function framesHeldInTextArea(browser, port, check, pageErrors) {
   } finally {
     await close();
   }
+  // One the text wraps round is held at the pointer too, while its text makes room, and stays there.
+  const wrapped = (type, wrap) => { const f = frame(type, 'bottom', null, 23.583); return { ...f, attrs: { ...f.attrs, wrap, inFront: false } }; };
+  const around = { 3: wrapped('textBox', 'left'), 38: wrapped('image', 'left'), 75: wrapped('textBox', 'topBottom') };
+  const second = await opened(browser, port, pageErrors, 'wrapped held frames', Array.from({ length: 110 }, (_, i) => p([...(around[i] ? [around[i]] : []), t(`q${i}.`)], { lineHeight: '15pt' })),
+    { 'edentext-hf-odd-even': 'true', 'edentext-header': zone(7), 'edentext-footer': zone(9), 'edentext-header-even': zone(3), 'edentext-footer-even': zone(14) });
+  const place = (n) => second.page.evaluate(([sel, i]) => {
+    const el = document.querySelectorAll(sel)[i], r = el.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect(), host = document.querySelector('.tiptap-host').getBoundingClientRect();
+    return { x: r.left - host.left, y: r.top - host.top, left: r.left, top: r.top, doc: JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()) };
+  }, [FRAMES, n]);
+  const lost = [];
+  try {
+    for (let n = 0; n < 3; n++) for (const by of [[0, -60], [150, -150]]) {
+      await second.page.locator(FRAMES).nth(n).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await settle(second.page, true, 20_000, 500);
+      const was = await place(n), [x, y] = [was.left + (n === 1 ? 40 : 1), was.top + 30];
+      await second.page.mouse.move(x, y);
+      await second.page.mouse.down();
+      await second.page.mouse.move(x + by[0], y + by[1], { steps: 5 });
+      await second.page.waitForTimeout(300);
+      const during = await place(n);
+      await second.page.mouse.up();
+      await settle(second.page, true, 20_000, 500);
+      for (const [when, r] of [['during', during], ['after', await place(n)]]) {
+        if (Math.abs(r.x - was.x - by[0]) > 2 || Math.abs(r.y - was.y - by[1]) > 2) lost.push(`${n} ${when}: ${Math.round(r.x - was.x)}/${Math.round(r.y - was.y)} for ${by.join('/')}`);
+      }
+      await second.page.evaluate(`${ed}.commands.undo()`);
+      await settle(second.page, true, 20_000, 500);
+      if ((await place(n)).doc !== was.doc) lost.push(`${n}: not undone`);
+    }
+    check(!lost.length, `wrapped frames aligned in the text area stay at the pointer and land there (${lost.join('; ') || 'all'})`);
+  } finally {
+    await second.close();
+  }
 }
 
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
