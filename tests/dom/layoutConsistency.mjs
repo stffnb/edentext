@@ -1111,6 +1111,26 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
         if (moved) off.push(`${label}: ${moved}`);
       }
       check(!off.length, `the lines typed into stand where measuring them again sets them${off.length ? ` (${off.join(' | ')})` : ''}`);
+      // A header typed into has the body laid out anew only where it takes more or less room.
+      const head = (t) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] }), para = (t, attrs) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+      await open(tab, { type: 'doc', content: [para('First section'), para('Second section', { sectionBreak: true, breakBefore: 'page' })] },
+        { 'edentext-header': JSON.stringify(head('One')), 'edentext-hf-sections': JSON.stringify([{ header: head('Two') }]) }, 2);
+      const zone = tab.locator('.hf-zone.hf-header').nth(1);
+      await zone.scrollIntoViewIfNeeded();
+      await zone.dblclick({ force: true });
+      await tab.keyboard.type('Head', { delay: 20 });
+      await settle(tab, true, 30_000, 800);
+      await tab.evaluate((sel) => {
+        window.passes = 0;
+        document.querySelector(sel).editor.on('transaction', ({ transaction: t }) => { if (t.getMeta('forcePageBreakRecalc')) window.passes++; });
+      }, ED);
+      await tab.keyboard.type('er of it', { delay: 60 });
+      await settle(tab, true, 30_000, 800);
+      const same = await tab.evaluate(() => window.passes);
+      for (let i = 0; i < 4; i++) await tab.keyboard.press('Enter');
+      await settle(tab, true, 30_000, 800);
+      const grown = await tab.evaluate(() => window.passes);
+      check(same === 0 && grown > 0, `typing in a header lays the body out only where the header grows (${same} passes, then ${grown})`);
     }
   } finally {
     await ctxA.close();

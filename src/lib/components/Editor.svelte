@@ -507,6 +507,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let sectionRtl = $derived(looks?.some((l) => l.rtl !== pageRtl) ? looks.map((l) => (l.rtl === pageRtl ? 'x' : l.rtl ? 'r' : 'l')).join(',') : '');
   let sectionNumbering = $derived(looks?.some((l) => l.lineNumbering !== lineNumbering) ? looks.map((l) => l.lineNumbering) : null);
 
+  // Everything the sections tell the page pass, as one value: the array they stand in is a new
+  // one at every key typed into a header or footer, which alone must not lay the document out.
+  let sectionLayout = $derived([sectionReach, sectionInset, sectionMirror, sectionNumStarts, sectionStartsOn, sectionVAligns, sectionRtl,
+    sectionPaper.map((p) => `${p.w}|${p.h}`).join(',')].join(';'));
+
   // What a page's section reserves: its margin, or its own zone where that reaches further.
   const reachBand = (page: number): Reach => {
     const i = pageBoxes[page - 1]?.section ?? 0;
@@ -695,12 +700,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     void rulesOutside;
     // …and the header/footer-driven effective margins, so growing a zone re-paginates.
     void (effTopRest + effTopFirst + effBottomRest + effBottomFirst);
-    void sectionReach;
+    void sectionLayout;
     void hfZoneHoles;
-    void sectionReaches;
-    void sectionInset;
-    void sectionVAligns;
-    void sectionRtl;
     const ed = editor;
     if (!ed) return;
     cancelAnimationFrame(marginRecalcRaf);
