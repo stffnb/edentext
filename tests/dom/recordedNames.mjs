@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // What the reviewing views call a recorded change without text: its card in the pane and beside
-// the page names the object, in the body, a cell and a header.
+// the page names the object, in the body, a cell and a header. And the navigator in each view.
 // run.mjs calls it; alone: `DOM_PORT=n [BROWSER=webkit] node tests/dom/recordedNames.mjs`.
 import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
@@ -67,6 +67,51 @@ export async function revisionCards(browser, port, check, pageErrors) {
   }
 }
 
+const heading = (level, ...content) => ({ type: 'heading', attrs: { level }, content });
+const whole = (level, text, kind) => { const r = rev(); return { type: 'heading', attrs: { level, revMark: { [kind]: r } }, content: [t(text, { type: kind, attrs: r })] }; };
+
+// The navigator lists and numbers the headings on the page, as its thumbnails do, and a chapter
+// dragged there goes where its row went.
+export async function navigatorViews(browser, port, check, pageErrors) {
+  const content = [heading(1, t('One')), whole(1, 'Gone', 'deletion'), p(t('tail')), heading(2, t('Keep'), marked(t(' lost'), 'deletion'), marked(t(' more'), 'insertion')),
+    whole(1, 'New', 'insertion'), p(t('new text')), heading(1, t('Last')), p(t('last text'))];
+  const level = (l) => ({ format: 'decimal', prefix: '', suffix: '', displayLevels: l, start: 1 });
+  const { page, close } = await opened(browser, port, pageErrors, 'navigator views', content, {
+    'edentext-styles': JSON.stringify({ paragraph: {}, outline: Array.from({ length: 6 }, (_, i) => level(i + 1)) }),
+    'edentext-navigator': JSON.stringify({ open: true, tab: 'headings' }),
+  });
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('.navigator-pane [role="treeitem"]')].map((r) => r.title));
+  const tab = async (name) => { await page.click(`#nav-tab-${name}`); await page.waitForTimeout(500); };
+  try {
+    const views = [['All markup', ['1 One', '2 Gone', '2.1 Keep lost more', '3 New', '4 Last']], ['Simple markup', ['1 One', '1.1 Keep more', '2 New', '3 Last']],
+      ['Original', ['1 One', '2 Gone', '2.1 Keep lost', '3 Last']], ['No markup', ['1 One', '1.1 Keep more', '2 New', '3 Last']]];
+    for (const [view, want] of views) {
+      await page.click('[data-tab="review"]');
+      await page.locator('.ribbon-body [data-cmd="markupDisplay"]:visible, .ribbon-body button:visible', { hasText: 'Display for review' }).first().click();
+      await page.locator('.ribbon-menu button', { hasText: view }).first().click();
+      await settle(page, true, 60_000, 500);
+      const seen = await rows();
+      check(seen.join('|') === want.join('|'), `the navigator lists what "${view}" shows (${seen.join(', ')})`);
+      await tab('pages');
+      const copied = await page.evaluate(() => [...document.querySelectorAll('.thumbs :is(h1, h2)')].filter((h) => h.getClientRects().length)
+        .map((h) => h.style.getPropertyValue('--thumb-outline').replace(/["\u00a0 ]/g, '')));
+      check(copied.join() === want.map((w) => w.split(' ')[0]).join(), `and so do its thumbnails (${copied.join()})`);
+      await tab('headings');
+    }
+    const row = (name) => page.locator('.navigator-pane [role="treeitem"]', { hasText: name }).first();
+    await row('New').dragTo(row('One'), { targetPosition: { x: 40, y: 2 } });
+    await page.waitForTimeout(400);
+    const moved = await rows();
+    await row('One').dragTo(row('Last'), { targetPosition: { x: 40, y: (await row('Last').boundingBox()).height - 2 } });
+    await page.waitForTimeout(400);
+    const after = await rows(), text = await page.evaluate((b) => [...document.querySelector(b).editor.state.doc.children].map((n) => n.textContent).join('|'), BODY);
+    check(moved.join() === '1 New,2 One,2.1 Keep more,3 Last' && after.join() === '1 New,2 Last,3 One,3.1 Keep more'
+      && text.startsWith('New|new text|Last|last text|One|Gone|tail|Keep lost more'), `a chapter dragged takes all shown under it (${moved.join()}; ${after.join()}; ${text})`);
+  } finally {
+    await close();
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = +(process.env.DOM_PORT ?? 7971);
   const { check, failures } = checker();
@@ -74,6 +119,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { browser, pageErrors } = await openApp(port);
   try {
     await revisionCards(browser, port, check, pageErrors);
+    await navigatorViews(browser, port, check, pageErrors);
     check(!pageErrors.length, `no uncaught page error${pageErrors.length ? `: ${pageErrors.slice(0, 3).join(' | ')}` : ''}`);
   } finally {
     await browser.close();

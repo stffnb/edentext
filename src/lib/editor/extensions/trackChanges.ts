@@ -819,7 +819,7 @@ function removeParagraphMark(tr: Transaction, pos: number, undoing = false): voi
 // to it, and so does a paragraph mark on either end. The page drops them in a view that
 // hides the kind; a block with text left beside such a mark stays a block of its own.
 // A note goes with its anchor.
-function goneBlocks(doc: PMNode): { pos: number; size: number; kind: RevisionKind }[] {
+export function goneBlocks(doc: PMNode): { pos: number; size: number; kind: RevisionKind }[] {
   const out: { pos: number; size: number; kind: RevisionKind }[] = [];
   const goneNotes = new Set<string>();
   let before: RevMark | null = null;

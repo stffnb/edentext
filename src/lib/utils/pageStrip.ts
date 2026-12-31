@@ -77,15 +77,20 @@ export function flowRange(paper: HTMLElement, top: number, bottom: number): { bl
   const kids = flow.children;
   const base = flow.offsetTop;
   const topOf = (el: HTMLElement) => base + el.offsetTop;
+  // A block the review view hides has no box, so no place: the search asks the one before it.
+  const drawn = (i: number) => (kids[i] as HTMLElement).offsetParent !== null;
   let lo = 0, hi = kids.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    const el = kids[mid] as HTMLElement;
-    if (topOf(el) + el.offsetHeight <= top) lo = mid + 1; else hi = mid;
+    let at = mid;
+    while (at > lo && !drawn(at)) at--;
+    const el = kids[at] as HTMLElement;
+    if (!drawn(at) || topOf(el) + el.offsetHeight <= top) lo = mid + 1; else hi = mid;
   }
   const blocks: HTMLElement[] = [];
   for (let i = lo; i < kids.length; i++) {
     const el = kids[i] as HTMLElement;
+    if (!drawn(i)) continue;
     if (topOf(el) >= bottom) break;
     blocks.push(el);
   }

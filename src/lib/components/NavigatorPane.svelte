@@ -4,7 +4,7 @@
   import type { Editor } from '@tiptap/core';
   import { selectFrameAt } from '../editor/frameSelect';
   import { tick as settle } from 'svelte';
-  import { chapterMoveTo, headingNumbers, outline, type OutlineEntry } from '../editor/extensions/outline';
+  import { chapterMoveTo, headingNumbers, hiddenHeadings, shownOutline, type OutlineEntry } from '../editor/extensions/outline';
   import { flushPending } from '../editor/extensions/stateHistory';
   import { comments } from '../editor/extensions/comment';
   import { styleSheet } from '../styles/sheet.svelte';
@@ -45,7 +45,7 @@
   const width = $derived(clampPaneWidth(settings.width, MIN_WIDTH));
   const setWidth = (w: number) => setNavigator({ width: clampPaneWidth(w, MIN_WIDTH) });
 
-  let chapters = $derived.by<OutlineEntry[]>(() => (tick < 0 || !editor ? [] : outline(editor.state.doc)));
+  let chapters = $derived.by<OutlineEntry[]>(() => (tick < 0 || !editor ? [] : shownOutline(editor.state.doc)));
 
   // A row's identity across edits, which shift every position after them: its level and
   // text, and which of the same pair it is. Folding is kept by it.
@@ -53,7 +53,7 @@
   type Row = OutlineEntry & { key: string; parent: boolean; num: string };
   let rows = $derived.by<Row[]>(() => {
     const seen = new Map<string, number>();
-    const numbers = editor ? headingNumbers(editor.state.doc, styleSheet().outline) : new Map();
+    const numbers = editor ? headingNumbers(editor.state.doc, styleSheet().outline, hiddenHeadings(editor.state.doc)) : new Map();
     return chapters.map((c, i) => {
       const id = `${c.level}:${c.text}`;
       const n = seen.get(id) ?? 0;

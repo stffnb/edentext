@@ -9,7 +9,7 @@ import { countHeading, isBulletLabel, listBase, numberingLevel, openedCounters, 
 import { formatOrdinal } from '../../utils/orderedListTypes';
 import { sequenceFieldText } from './caption';
 import { inlineEdit } from '../changedRanges';
-import { MOVING } from './trackChanges';
+import { goneBlocks, MOVING, revisions } from './trackChanges';
 import { MOVED_BLOCKS, type MovedBlocks } from './sectionMerge';
 import { SHEET_CHANGED, touchesList } from './listMarker';
 import { markupView } from '../../storage/markup.svelte';
@@ -93,14 +93,27 @@ export type HeadingNumber = { parts: string[]; label: string; bullet?: string; g
 /** A heading's number as it stands before the title in running text. */
 export const numberLead = (n: HeadingNumber | undefined): string => (n ? n.label + (n.gap ?? '') : '');
 
-export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined): Map<number, HeadingNumber> {
+/** The headings the view takes off the page whole, struck or inserted (`goneBlocks`): what shows
+ *  the document as the page does skips them, a stored or exported number counts them. */
+export function hiddenHeadings(doc: PMNode): Set<number> {
+  const out = new Set<number>(), { hideDeletions, hideInsertions } = markupView();
+  if (!(hideDeletions || hideInsertions) || !revisions(doc).length) return out;
+  for (const { pos, size, kind } of goneBlocks(doc)) {
+    if (!(kind === 'deletion' ? hideDeletions : hideInsertions)) continue;
+    doc.nodesBetween(pos, pos + size, (node, at) => { if (at >= pos && node.type.name === 'heading') out.add(at); return true; });
+  }
+  return out;
+}
+
+/** `skip`: headings that neither count nor get a number (`hiddenHeadings`). */
+export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null | undefined, skip?: Set<number>): Map<number, HeadingNumber> {
   const out = new Map<number, HeadingNumber>();
   if (outlineIsEmpty(numbering)) return out;
   const levels = numbering!;
   const body: number[] = [], boxes: number[] = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return true;
-    if (inListItem(doc, pos)) return false;
+    if (skip?.has(pos) || inListItem(doc, pos)) return false;
     const level = numberingLevel(node.attrs);
     if (!level) return false;
     const boxed = inTextBox(doc, pos), counts = boxed ? boxes : body;
@@ -118,11 +131,15 @@ export function headingNumbers(doc: PMNode, numbering: OutlineNumbering | null |
   return out;
 }
 
-export function outline(doc: PMNode): OutlineEntry[] {
+/** The chapters the view shows, each with the hidden ones behind it: what the navigator lists and
+ *  its commands work on. */
+export const shownOutline = (doc: PMNode): OutlineEntry[] => outline(doc, hiddenHeadings(doc));
+
+export function outline(doc: PMNode, skip?: Set<number>): OutlineEntry[] {
   const out: OutlineEntry[] = [];
   const end = bodyEnd(doc);
   const add = (node: PMNode, pos: number) => {
-    if (node.type.name !== 'heading') return;
+    if (node.type.name !== 'heading' || skip?.has(pos)) return;
     out.push({ pos, end, level: Math.max(1, Number(node.attrs.level) || 1), text: blockText(node), from: null, to: null, container: -1 });
   };
   doc.forEach((node, offset) => {
@@ -271,11 +288,11 @@ export const Outline = Extension.create<{ maxLevel: number; numbering: () => Out
 
   addCommands() {
     return {
-      moveChapter: (pos, dir) => ({ state, tr, dispatch }) => lift(state.doc, tr, !!dispatch, chapterMove(outline(state.doc), pos, dir)),
-      moveChapterTo: (pos, target) => ({ state, tr, dispatch }) => lift(state.doc, tr, !!dispatch, chapterMoveTo(outline(state.doc), pos, target)),
+      moveChapter: (pos, dir) => ({ state, tr, dispatch }) => lift(state.doc, tr, !!dispatch, chapterMove(shownOutline(state.doc), pos, dir)),
+      moveChapterTo: (pos, target) => ({ state, tr, dispatch }) => lift(state.doc, tr, !!dispatch, chapterMoveTo(shownOutline(state.doc), pos, target)),
 
       shiftChapterLevel: (pos, delta) => ({ state, tr, dispatch }) => {
-        const plan = chapterLevels(outline(state.doc), pos, delta, this.options.maxLevel);
+        const plan = chapterLevels(shownOutline(state.doc), pos, delta, this.options.maxLevel);
         if (!plan) return false;
         if (!dispatch) return true;
         for (const { pos: at } of plan) {
@@ -290,7 +307,7 @@ export const Outline = Extension.create<{ maxLevel: number; numbering: () => Out
 
       // A plain delete, so recording turns it into one tracked deletion like any other.
       deleteChapter: (pos) => ({ state, tr, dispatch }) => {
-        const me = outline(state.doc).find((e) => e.pos === pos);
+        const me = shownOutline(state.doc).find((e) => e.pos === pos);
         if (!me) return false;
         // Whole blocks where it has them, so no empty columns block stays behind.
         if (dispatch) tr.delete(me.from ?? me.pos, me.to ?? me.end).scrollIntoView();

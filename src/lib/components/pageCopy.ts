@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
-import { headingNumbers } from '../editor/extensions/outline';
+import { headingNumbers, hiddenHeadings } from '../editor/extensions/outline';
 import { styleSheet } from '../styles/sheet.svelte';
 import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
 
@@ -11,10 +11,11 @@ import { flowRange, stripOf, type PageBox } from '../utils/pageStrip';
 
 const HEADS = Array.from({ length: 10 }, (_, i) => `h${i + 1}:not([data-page-break-spacer] *)`).join(', ');
 
-/** The chapter labels of the whole document by heading position, as text a copy can show. */
+/** The chapter labels of the whole document by heading position, as text a copy can show; what the
+ *  view hides does not count, as on the page. */
 export function chapterLabels(editor: Editor): Map<number, string> {
   const labels = new Map<number, string>();
-  for (const [pos, n] of headingNumbers(editor.state.doc, styleSheet().outline)) {
+  for (const [pos, n] of headingNumbers(editor.state.doc, styleSheet().outline, hiddenHeadings(editor.state.doc))) {
     const label = n.bullet ?? n.label;
     if (label) labels.set(pos, JSON.stringify(label.replace(/ /g, ' ')));
   }

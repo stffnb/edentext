@@ -99,7 +99,7 @@ What reads the document as text reads it as accepting would leave it: formulas a
 
 ## Views
 
-Word counts (`shownStats`), index rows, the navigator and references (`blockText`) read as the view does: what it hides is not there. The cached rows of an index change on its next update.
+Word counts (`shownStats`), index rows, the navigator and references (`blockText`) read as the view does: what it hides is not there. The cached rows of an index change on its next update. A heading gone whole is no row of the navigator and counts in none of its numbers nor in the page copies' (`hiddenHeadings`), as on the page; its commands take a chapter as far as the next heading shown (`shownOutline`). Contents rows, captions, references, the running head and exports count every heading.
 
 A change the view hides, such as a deletion under simple markup, keeps its card beside where it stands, as its bar does; a comment on hidden text has none.
 
