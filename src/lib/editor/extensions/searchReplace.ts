@@ -12,6 +12,7 @@ import { highlightPlugin } from './highlights';
 import { HIDDEN_SHOWN, hiddenTextShown, paraHides, runHidden } from './hiddenText';
 import { scrollPosIntoView } from './overlay';
 import { headingOf, type StyleSheet } from '../../styles/styleSheet';
+import { styleSheet } from '../../styles/sheet.svelte';
 import { MultiRangeSelection } from '../multiSelection';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { EDITING, trackedReplace } from './trackChanges';
@@ -190,8 +191,32 @@ export function regexRanges(text: string, re: RegExp): [number, number, string[]
 // whole text, the blocks joined by PARA_MARK. A format narrows a text search to the runs
 // carrying it; without a term, those runs (or, for a style alone, whole paragraphs) match.
 function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold = false, crossing = false): Match[] {
-  const wanted = markNames(format);
   if (!re && !hasFormat(format)) return [];
+  const blocks: [node: PmNode, pos: number][] = [];
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) blocks.push([node, pos]);
+    return !node.isTextblock;
+  });
+  if (crossing) return matchesIn(blocks, re, format, fold, true);
+  const known = foundIn(JSON.stringify([re?.source, re?.flags, format, fold, markupView().hideInsertions, hiddenTextShown()]), styleSheet());
+  return blocks.flatMap(([node, pos]) => {
+    let own = known.get(node);
+    if (!own) known.set(node, (own = matchesIn([[node, 0]], re, format, fold, false)));
+    return own.map((m) => ({ ...m, from: m.from + pos, to: m.to + pos }));
+  });
+}
+
+// The last search's matches per block, from the block's own start: a key typed while a search
+// stands reads the edited block alone. What a block finds hangs on the search, the view and
+// the styles (which hide text), so another of these starts anew.
+let found: { search: string; sheet: StyleSheet; blocks: WeakMap<PmNode, Match[]> } | null = null;
+function foundIn(search: string, sheet: StyleSheet): WeakMap<PmNode, Match[]> {
+  if (found?.search !== search || found.sheet !== sheet) found = { search, sheet, blocks: new WeakMap() };
+  return found.blocks;
+}
+
+function matchesIn(blocks: [node: PmNode, pos: number][], re: RegExp | null, format: FormatSpec | undefined, fold: boolean, crossing: boolean): Match[] {
+  const wanted = markNames(format);
   // Struck text is no text to find or replace, unless the view shows the original.
   const unread = markupView().hideInsertions ? 'insertion' : 'deletion';
   // Hidden text is found only while the formatting marks show it (hiddenText.ts).
@@ -209,10 +234,9 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
     }
   };
   let prevEnd = -1;
-  doc.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
+  for (const [node, pos] of blocks) {
     const styled = !format?.style || blockStyleName(node) === format.style;
-    if (!styled && !crossing) return false;
+    if (!styled && !crossing) continue;
     // The paragraph mark between this block and the one before: from its end to this start.
     if (crossing && prevEnd >= 0) { text += PARA_MARK; map.push(prevEnd); ends.push(pos + 1); ok.push(true); }
     prevEnd = pos + 1 + node.content.size;
@@ -239,7 +263,7 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
         ok.push(br && marked);
       }
     });
-    if (crossing) return false;
+    if (crossing) continue;
     if (re) run(start, text.length);
     else if (runFormat(format)) {
       for (let i = start; i < ok.length; i++) {
@@ -253,8 +277,7 @@ function findMatches(doc: PmNode, re: RegExp | null, format?: FormatSpec, fold =
       // Style alone: the paragraph itself is the match, empty ones included.
       matches.push({ from: pos + 1, to: pos + 1 + node.content.size, groups: [text.slice(start)] });
     }
-    return false;
-  });
+  }
   if (crossing && re) run(0, text.length);
   return matches;
 }

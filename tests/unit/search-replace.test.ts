@@ -14,6 +14,7 @@ import { allHits, nextHit, replaceInZones, stepSearch } from '../../src/lib/edit
 import { StateStep } from '../../src/lib/editor/extensions/stateHistory';
 import { revisions, settledDoc } from '../../src/lib/editor/extensions/trackChanges';
 import type { HfDoc } from '../../src/lib/storage/headerFooter';
+import { putStyle, setStyleSheet, styleSheet } from '../../src/lib/styles/sheet.svelte';
 import { buildSearchRegex, expandGroups, regexRanges, searchMatches, SearchReplace } from '../../src/lib/editor/extensions/searchReplace';
 
 function ranges(text: string, term: string, matchCase = false, wholeWord = false, useRegex = false): [number, number][] {
@@ -168,6 +169,26 @@ describe('special characters, scope and Select All', () => {
     expect(texts(e)).toEqual(['b', 'b']);
     find(e, 'a');
     expect(texts(e)).toEqual(['a', 'a']);
+  });
+
+  it('finds after edits, undone steps and a hiding style what a new search finds', () => {
+    const e = open({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'cat one' }] }, { type: 'paragraph', attrs: { styleName: 'Veiled' }, content: [{ type: 'text', text: 'a cat' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'cat cat' }] }] });
+    editors.push(e);
+    const search = { term: 'cat', matchCase: false, wholeWord: false, useRegex: false };
+    const at = () => searchMatches(e.state).matches.map((m) => [m.from, m.to]);
+    const anew = () => { const was = at(); e.commands.setSearch({ ...search, term: 'x' }); e.commands.setSearch(search); return [was, at()]; };
+    e.commands.setSearch(search);
+    for (const step of [() => e.commands.insertContentAt(1, 'cat '), () => e.commands.insertContentAt(0, '<p>new cat</p>'), () => e.commands.deleteRange({ from: 1, to: 6 }), () => e.commands.undo()]) {
+      step();
+      const [was, now] = anew();
+      expect(was.length).toBeGreaterThan(3);
+      expect(was).toEqual(now);
+    }
+    const count = at().length, sheet = styleSheet();
+    putStyle({ name: 'Veiled', parent: null, next: null, para: {}, text: { hidden: true } });
+    e.commands.insertContentAt(1, 'x');
+    setStyleSheet(sheet);
+    expect(at()).toHaveLength(count - 1);
   });
 
   it('selects every match, and a format then lands on each', () => {
