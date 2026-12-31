@@ -624,6 +624,16 @@ export function pageOfPos(view: EditorView, pos: number): number {
   return el instanceof HTMLElement ? pageOfElement(view, el, readVerticalMargins(view.dom as HTMLElement).grid) : 1;
 }
 
+// The page the character or the inline object at `pos` stands on: a paragraph may go over several.
+export function pageOfText(view: EditorView, pos: number, grid: PageGrid): number | null {
+  const at = view.nodeDOM(pos), dom = view.dom as HTMLElement;
+  const range = dom.ownerDocument.createRange();
+  if (at?.nodeType === 3) { range.setStart(at, 0); range.setEnd(at, Math.min(1, (at as Text).length)); } else if (at) range.selectNode(at);
+  const rect = Array.from(range.getClientRects()).find((r) => r.height > 0);
+  if (!rect) return null;
+  return grid.pageAt(((rect.top + rect.bottom) / 2 - dom.getBoundingClientRect().top) / drawnZoom(dom) - dom.clientTop);
+}
+
 // The page each top-level block starts on, or undefined without a page layout (web view,
 // a view not yet painted): what a DOCX save anchors a page's frames by.
 export function blockPages(view: EditorView): number[] | undefined {

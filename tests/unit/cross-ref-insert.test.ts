@@ -13,6 +13,8 @@ import { DEFAULT_NOTE_SETTINGS } from '../../src/lib/storage/noteSettings';
 
 type N = any;
 
+// jsdom lays nothing out: a page is then read off the target's block.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
 // jsdom has none; the text box's node view observes its own size.
 (globalThis as any).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 

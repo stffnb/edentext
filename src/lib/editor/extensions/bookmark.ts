@@ -177,8 +177,11 @@ export function goToTarget(view: EditorView, ref: string): boolean {
   if (!found) return false;
   const at = view.domAtPos(found.from).node;
   const el = (at.nodeType === 1 ? at : at.parentElement) as HTMLElement | null;
-  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, found.from, found.to)));
+  // The middle of a tall paragraph may be far from the target: the target's start is then shown itself.
+  const tall = (el?.getBoundingClientRect().height ?? 0) > innerHeight / 2, { tr } = view.state;
+  if (!tall) el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  tr.setSelection(TextSelection.create(tr.doc, tall ? found.to : found.from, tall ? found.from : found.to));
+  view.dispatch(tall ? tr.scrollIntoView() : tr);
   view.focus();
   return true;
 }

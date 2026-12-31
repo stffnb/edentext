@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // A PDF's pages as the smoke test checks them: each page's size in points and the text
-// it shows (a space between text objects; Chromium sets a margin box glyph by glyph). Enough
+// it shows, and where its links lead (`jumps`: name and page) (a space between text objects; Chromium sets a margin box glyph by glyph). Enough
 // of the format for jsPDF's and Chromium's output: plain objects, Flate streams, literal
 // strings, and hex glyph strings mapped back through a ToUnicode CMap.
 import { inflateSync, constants } from 'node:zlib';
@@ -61,7 +61,7 @@ export function pdfPages(bytes) {
   const literal = (t) => t.slice(1, -1).replace(/\\([0-7]{1,3}|.)/g, (_, e) =>
     /^[0-7]/.test(e) ? String.fromCharCode(parseInt(e, 8)) : ({ n: '\n', r: '\r', t: '\t' })[e] ?? e);
 
-  const pages = [];
+  const pages = [], order = [];
   const walk = (id) => {
     const o = objs.get(+id);
     if (!o) return;
@@ -103,10 +103,17 @@ export function pdfPages(bytes) {
         text += put(t);
       } else text += ' ';
     }
-    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' '), runs });
+    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' '), runs, own: o });
+    order.push(+id);
   };
   const catalog = [...objs.values()].find((o) => /\/Type\s*\/Catalog\b/.test(o.dict));
   walk(ref(catalog.dict, 'Pages'));
+  const dests = new Map([...objs.values()].flatMap((o) => [...o.dict.matchAll(/\/([^\s/[\]<>]+)\s*\[\s*(\d+) 0 R\s*\/XYZ/g)].map(([, name, at]) => [name, order.indexOf(+at) + 1])));
+  for (const page of pages) {
+    const { dict } = page.own, annots = objs.get(+ref(dict, 'Annots'))?.dict ?? dict.match(/\/Annots\s*\[[^\]]*\]/)?.[0] ?? '';
+    page.jumps = [...annots.matchAll(/(\d+) 0 R/g)].map(([, a]) => objs.get(+a)?.dict.match(/\/Dest\s*\/([^\s/>]+)/)?.[1]).filter(Boolean).map((name) => [name, dests.get(name)]);
+    delete page.own;
+  }
   return pages;
 }
 

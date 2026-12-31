@@ -6,7 +6,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { bookmarks, findBookmark, goToTarget, type BookmarkRef } from './bookmark';
-import { LAYOUT_ANSWER, pageOfElement, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
+import { LAYOUT_ANSWER, pageOfElement, pageOfText, scheduleFieldRound, type FieldWrite, type PageGrid, type VMargins } from './pageBreaks';
 import { onPageLabels, sheetPrint } from './pageField';
 import { blockText, headingNumbers, inListItem, inlineText, numberLead, type HeadingNumber } from './outline';
 import { listNumberAt } from './listStyle';
@@ -520,6 +520,9 @@ function resolveText(view: EditorView, node: PMNode, pos: number, target: Bookma
   if (!target) return cached;
   const format: CrossRefFormat = isCrossRefFormat(node.attrs.format) ? node.attrs.format : 'text';
   if (format === 'page') {
+    const page = pageOfText(view, target.from, ctx.grid());
+    if (page !== null) return String(sheetPrint(page));
+    // Hidden text has no place of its own.
     const at = view.domAtPos(target.from).node;
     const el = (at.nodeType === 1 ? at : at.parentElement) as HTMLElement | null;
     return el ? String(sheetPrint(pageOfElement(view, el, ctx.grid()))) : cached;

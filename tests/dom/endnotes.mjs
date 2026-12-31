@@ -102,6 +102,16 @@ const separators = (page) => page.evaluate((host) => {
   return { due: [...due].slice(1).map(([at, [on]]) => `${at}:${on}:${drawn}`), found };
 }, HOST);
 
+async function printPdf(page, html, name) {
+  const sheet = await page.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+  await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+  await sheet.goto(new URL('/print-page', page.url()).href, { waitUntil: 'load' });
+  await sheet.evaluate(() => document.fonts.ready);
+  const file = await sheet.pdf({ preferCSSPageSize: true });
+  if (process.env.SHOTS) await (await import('node:fs/promises')).writeFile(`${process.env.SHOTS}/${name.replace(/\W+/g, '-')}.pdf`, file);
+  await sheet.close();
+  return pdfPages(file);
+}
 async function printed(page, name, check) {
   const lines = await separators(page);
   check(JSON.stringify(lines.due) === JSON.stringify(lines.found), `each further page of endnotes below the text opens with a separator: ${name} (${JSON.stringify(lines)})`);
@@ -135,15 +145,8 @@ async function printed(page, name, check) {
   check(JSON.stringify(own.atop) === JSON.stringify(lines.due), `the print page sets the same separators: ${name} (${own.atop})`);
   check(!other.length && own.rules === rules && own.held, `the print page parts endnotes as the page does: ${name} (${JSON.stringify({ sheets: live.sheets, words: Object.keys(live.out).length, other: other.length, first: other.slice(0, 3), rules: [rules, own.rules, own.held] })})`);
   if (page.context().browser().browserType().name() !== 'chromium') return;
-  const sheet = await page.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
-  await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
-  await sheet.goto(new URL('/print-page', page.url()).href, { waitUntil: 'load' });
-  await sheet.evaluate(() => document.fonts.ready);
-  const file = await sheet.pdf({ preferCSSPageSize: true });
-  if (process.env.SHOTS) await (await import('node:fs/promises')).writeFile(`${process.env.SHOTS}/${name.replace(/\W+/g, '-')}.pdf`, file);
-  const pages = pdfPages(file), pdf = {};
+  const pages = await printPdf(page, html, name), pdf = {};
   pages.forEach(({ text }, i) => { for (const m of text.matchAll(/k(\d+)k/g)) pdf[m[1]] ??= i + 1; });
-  await sheet.close();
   const wrong = apart(pdf);
   check(pages.length === live.sheets && !wrong.length, `the vector PDF's pages hold what the page's do: ${name} (${JSON.stringify({ pages: [live.sheets, pages.length], wrong: wrong.length, first: wrong.slice(0, 3) })})`);
 }
@@ -154,13 +157,7 @@ const undoKey = (page) => page.evaluate((host) => document.querySelector(host).e
 // In the editor: the dialog moves the list below the text and back, one step to undo; typing moves it on.
 async function edited(page, check) {
   const own = await places(page);
-  await page.click('[data-tab="references"]');
-  await page.click('[data-cmd="noteOptions"]');
-  await page.locator('dialog[open] [role="tab"]').nth(1).click();
-  await page.selectOption('dialog[open] [data-endnote-position]', 'text');
-  if (process.env.SHOTS) await page.locator('dialog[open]').screenshot({ path: `${process.env.SHOTS}/dialog.png` });
-  await page.click('dialog[open] .actions .primary');
-  await settle(page, true);
+  await position(page, 'text');
   const below = await places(page), gap = () => page.evaluate((host) => {
     const section = document.querySelector(`${host} .note-section`), above = [...document.querySelectorAll(`${host} > p`)].pop();
     const k = document.querySelector(host).getBoundingClientRect().width / document.querySelector(host).offsetWidth;
@@ -448,6 +445,61 @@ async function kept(page, check) {
   check(!lone(found.Guarded) && lone(found.Loose) && !found.Whole.length, `a note's style says how its lines part at a page end (${JSON.stringify(found)})`);
 }
 
+const position = async (page, where) => {
+  await page.click('[data-tab="references"]');
+  await page.click('[data-cmd="noteOptions"]');
+  await page.locator('dialog[open] [role="tab"]').nth(1).click();
+  await page.selectOption('dialog[open] [data-endnote-position]', where);
+  await page.click('dialog[open] .actions .primary');
+  await settle(page, true);
+};
+
+// A page reference names the page its target itself stands on, late in a paragraph or a note going over
+// two, wherever the list stands; a click shows the target, in the PDF its link leads to that page.
+async function referred(page, check) {
+  const body = doc(4, 700, { end: 1, long: 700 }), notes = body.content[4].content, names = [];
+  const mark = (node, name) => {
+    const all = node.content[0].text.split(' '), late = all.splice(600);
+    node.content.splice(0, 1, { type: 'text', text: `${all.join(' ')} ` }, { type: 'text', text: late[0], marks: [{ type: 'bookmark', attrs: { name } }] }, { type: 'text', text: ` ${late.slice(1).join(' ')}` });
+    names.push([name, 'bookmark']);
+  };
+  body.content.slice(0, 4).forEach((p, i) => mark(p, `text${i}`));
+  notes.forEach((p, i) => { mark(p, `inNote${i}`); names.push([p.attrs.id, 'note']); });
+  body.content.unshift({ type: 'paragraph', content: names.flatMap(([name, kind]) => [{ type: 'crossRef', attrs: { name, kind, format: 'page', text: '?' } }, { type: 'text', text: ' ' }]) });
+  await open(page, settings(false), body);
+  const read = () => page.evaluate((host) => {
+    const root = document.querySelector(host), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    return [...root.querySelectorAll('[data-cross-ref]')].map((ref) => {
+      const name = ref.dataset.crossRef, { top } = root.querySelector(`[data-note-ref="${name}"], [data-bookmark="${name}"]`).getClientRects()[0];
+      return [name, +ref.textContent, sheets.findIndex((s) => top < s.bottom) + 1];
+    });
+  }, HOST);
+  const agree = async (where) => {
+    await page.waitForTimeout(500);
+    const found = await read();
+    check(found.length === 12 && found.every(([, shown, on]) => shown === on), `a page reference names its target's own page, the list ${where} (${found.map((f) => f.join(':'))})`);
+    return found;
+  };
+  const own = await agree('on its own page');
+  await position(page, 'text');
+  const below = await agree('below the text');
+  check(own.some(([, a], i) => a !== below[i][1]), 'moving the list changes a page named');
+  for (const [name] of [names[0], names[3], names[5], names[10]]) {
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator(`${HOST} [data-cross-ref="${name}"]`).click({ modifiers: ['ControlOrMeta'] });
+    await page.waitForTimeout(900);
+    const shown = await page.evaluate(([host, name]) => {
+      const el = document.querySelector(`${host} [data-note-ref="${name}"], ${host} [data-bookmark="${name}"]`), r = el.getClientRects()[0];
+const at = document.elementFromPoint(r.left + r.width / 2, (r.top + r.bottom) / 2);
+      return !!at && (el.contains(at) || at.contains(el)) || [r.top, innerHeight];
+    }, [HOST, name]);
+    check(shown === true, `a click on a reference shows its target: ${name} (${shown})`);
+  }
+  if (page.context().browser().browserType().name() !== 'chromium') return;
+  const { text, jumps } = (await printPdf(page, await vectorHtml(page), 'references'))[0], due = below.map(([, , on]) => on);
+  check(text.trim().startsWith(due.join(' ')) && due.every((on, i) => jumps[i]?.[1] === on), `the vector PDF's references name and lead to those pages (${JSON.stringify({ due, text: text.slice(0, 30), jumps: jumps.slice(0, 12) })})`);
+}
+
 export async function endnotes(browser, port, check, pageErrors, only = '') {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'endnotes: ');
@@ -469,6 +521,7 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
     if ('right-to-left'.includes(only)) await sided(page, check);
     if ('rewrapped'.includes(only)) await rewrapped(page, check);
     if ('styles'.includes(only)) await kept(page, check);
+    if ('references'.includes(only)) await referred(page, check);
     if ('views'.includes(only)) await viewed(page, check);
   } finally {
     await page.close();
