@@ -4752,6 +4752,20 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   // the style, so the run only keeps what goes beyond it.
   let charStyle: string | null = null;
 
+  const charStyleMark = (style: string): Mark => {
+    ctx.usedCharStyles.add(style);
+    const mark = { type: 'charStyle', attrs: { name: ctx.charStyleNames.get(style) ?? style } };
+    const own = ctx.resolver.spanTextProps(style);
+    charStyleFonts.set(mark, { fontSize: !!own['fo:font-size'], fontFamily: !!ctx.resolver.fontFamilyOf(own), fontFamilyAsian: !!ctx.resolver.asianFontOf(own) });
+    return mark;
+  };
+
+  // The marks of the run an atom (a field, a break, a control) stands in.
+  const atomMarks = (props: PropMap): Mark[] => [
+    ...marksFor(props, ctx.resolver, charStyle ? charDefaults(ctx, defaults, charStyle) : defaults),
+    ...(charStyle ? [charStyleMark(charStyle)] : []),
+  ];
+
   const pushText = (text: string, props: PropMap, linkHref?: string, extra?: Mark) => {
     // Strip our export sentinels (SEG/LBR) defensively — never legitimate text.
     let clean = text.replace(/[-]/g, '');
@@ -4771,14 +4785,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
       if (!own) marks.push(m);
       else if (m.type === 'textStyle') own.attrs = { ...m.attrs, ...own.attrs };
     }
-    if (charStyle) {
-      const display = ctx.charStyleNames.get(charStyle) ?? charStyle;
-      ctx.usedCharStyles.add(charStyle);
-      const mark = { type: 'charStyle', attrs: { name: display } };
-      const own = ctx.resolver.spanTextProps(charStyle);
-      charStyleFonts.set(mark, { fontSize: !!own['fo:font-size'], fontFamily: !!ctx.resolver.fontFamilyOf(own), fontFamilyAsian: !!ctx.resolver.asianFontOf(own) });
-      marks.push(mark);
-    }
+    if (charStyle) marks.push(charStyleMark(charStyle));
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     // Ranges overlap, so the run carries every bookmark it is in — plus any point
     // bookmark waiting for it.
@@ -4800,7 +4807,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
 
   // A field or ruby in the look of the run around it.
   const pushStyled = (node: Node, props: PropMap, linkHref?: string) => {
-    const marks = marksFor(props, ctx.resolver, defaults);
+    const marks = atomMarks(props);
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     const format = ctx.openFormats.values().next().value;
     if (format) marks.push({ type: 'formatChange', attrs: format });
@@ -4887,7 +4894,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             continue;
           case 'line-break': {
             // Carry the run's marks so an empty line between two breaks keeps its font size.
-            const marks = marksFor(props, ctx.resolver, defaults);
+            const marks = atomMarks(props);
             const insertion = ctx.openInsertions.values().next().value;
             if (insertion) marks.push({ type: 'insertion', attrs: insertion });
             const format = ctx.openFormats.values().next().value;
@@ -4955,7 +4962,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 attrs: { name, format: fmt, text: e.textContent ?? '', ...(kind === 'bookmark' ? {} : { kind }),
                   ...(e.getAttributeNS(EDENTEXT_NS, 'locked') === 'true' ? { locked: true } : {}) },
               };
-              const marks = marksFor(props, ctx.resolver, defaults);
+              const marks = atomMarks(props);
               if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
               if (marks.length) field.marks = marks;
               out.push(field);
@@ -5005,7 +5012,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               const del = [{ type: 'deletion', attrs: { ...revisionAttrs(id, rev), ...(rev.cell ? { cell: rev.cell } : {}) } },
                 ...(rev.under ? [{ type: 'insertion', attrs: { id: `${id}-ins`, ...rev.under } }] : [])];
               if (!rev.paras.length) {
-                out.push({ type: 'text', text: rev.text, marks: [...marksFor(props, ctx.resolver, defaults), ...del] });
+                out.push({ type: 'text', text: rev.text, marks: [...atomMarks(props), ...del] });
                 continue;
               }
               rev.paras.forEach((p, i) => {
@@ -5026,7 +5033,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               || (e.localName === 'page-number' && (ctx.zone || (e.getAttributeNS(NS.text, 'select-page') ?? 'current') === 'current'))) {
               const format = asPageFieldFormat(odfNumFormatOf(e));
               const field: Node = { type: e.localName === 'page-count' ? 'pageCount' : 'pageNumber', ...(format ? { attrs: { format } } : {}) };
-              const marks = marksFor(props, ctx.resolver, defaults);
+              const marks = atomMarks(props);
               if (marks.length) field.marks = marks;
               out.push(field);
               continue;
@@ -5036,7 +5043,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             if (ctx.zone && e.localName === 'chapter' && shows && CHAPTER_DISPLAYS.includes(shows)) {
               const level = Number(e.getAttributeNS(NS.text, 'outline-level')) || 1;
               const field: Node = { type: 'chapterField', attrs: { level, text: e.textContent ?? '', ...(shows === 'name' ? {} : { display: shows }) } };
-              const marks = marksFor(props, ctx.resolver, defaults);
+              const marks = atomMarks(props);
               if (marks.length) field.marks = marks;
               out.push(field);
               continue;
@@ -5050,7 +5057,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 // The field is an atom without inline children, so it can't inherit
                 // the surrounding run's font from a sibling span — carry the run's
                 // marks on the node so it renders in the same font/size/etc.
-                const marks = marksFor(props, ctx.resolver, defaults);
+                const marks = atomMarks(props);
                 if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
                 if (marks.length) field.marks = marks;
                 out.push(field);
@@ -5062,7 +5069,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             if (e.localName === 'placeholder') {
               const label = (e.textContent ?? '').trim().replace(/^[<‹]/, '').replace(/[>›]$/, '');
               const field: Node = { type: 'placeholderField', attrs: { text: label } };
-              const marks = marksFor(props, ctx.resolver, defaults);
+              const marks = atomMarks(props);
               if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
               if (marks.length) field.marks = marks;
               out.push(field);
@@ -5077,7 +5084,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               const anchor: Mark | undefined = refName && ctx.seqRefNames.has(refName)
                 ? { type: 'bookmark', attrs: { name: refName } } : undefined;
               if (field) {
-                const marks = marksFor(props, ctx.resolver, defaults);
+                const marks = atomMarks(props);
                 if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
                 if (anchor) marks.push(anchor);
                 if (marks.length) field.marks = marks;
@@ -5144,12 +5151,12 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         const control = e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder' ? null : odfControl(e);
         if (control) {
           const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control) } };
-          const marks = marksFor(childSpanProps(e, props, ctx), ctx.resolver, defaults);
+          const marks = atomMarks(childSpanProps(e, props, ctx));
           if (marks.length) node.marks = marks;
           out.push(node);
         } else if (e.getAttributeNS(NS.loext, 'tag') === 'edentext-placeholder') {
           const field: Node = { type: 'placeholderField', attrs: { text: (e.textContent ?? '').trim() } };
-          const marks = marksFor(props, ctx.resolver, defaults);
+          const marks = atomMarks(props);
           if (marks.length) field.marks = marks;
           out.push(field);
         } else {
@@ -5168,7 +5175,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         };
         if (attrs && e.localName === 'fieldmark') {
           const node: Node = { type: 'contentControl', attrs: { kind: attrs.kind, ...ownControlAttrs(attrs) } };
-          const marks = marksFor(props, ctx.resolver, defaults);
+          const marks = atomMarks(props);
           if (marks.length) node.marks = marks;
           out.push(named(node, e.getAttributeNS(NS.text, 'name')));
         } else if (attrs?.kind === 'text') {
@@ -5182,7 +5189,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
           if (runs.every((n) => n.type === 'text')) {
             const shown = runs.map((n) => n.text).join('');
             const node: Node = { type: 'contentControl', attrs: { kind: 'text', ...ownControlAttrs({ ...a, text: /^[\s\u2002]*$/.test(shown) ? '' : shown }) } };
-            const marks = runs[0]?.marks ?? marksFor(at, ctx.resolver, defaults);
+            const marks = runs[0]?.marks ?? atomMarks(at);
             if (marks.length) node.marks = marks;
             out.splice(start, runs.length, named(node, a.name as string | null));
           }

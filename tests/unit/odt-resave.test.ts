@@ -120,4 +120,39 @@ describe('an ODT saved twice', () => {
     expect(strFromU8(files['content.xml']).match(/fo:padding-left="[^"]*"/g)).toEqual(Array(3).fill('fo:padding-left="0.3cm"'));
     expect(inner((await openAndSave(bytes)).bytes, importDocx)).toEqual(was);
   });
+
+  const TEXT = (text: string) => ({ type: 'text', text });
+  const STYLED: N[] = [
+    TEXT('run'), TEXT('a\tb  c'), { ...TEXT('linked'), marks: [{ type: 'link', attrs: { href: 'https://example.org/' } }] },
+    { type: 'pageNumber' }, { type: 'pageCount', attrs: { format: 'i' } }, { type: 'dateTimeField', attrs: { kind: 'date', format: 'dd.MM.yyyy', value: '2026-01-02' } },
+    { type: 'sequenceField', attrs: { category: 'figure', number: 1 } }, { type: 'placeholderField', attrs: { text: 'ph' } }, { type: 'mergeField', attrs: { name: 'Name' } },
+    { type: 'docInfoField', attrs: { kind: 'title', text: 'x' } }, { type: 'contentControl', attrs: { kind: 'checkbox', checked: false } },
+    { type: 'crossRef', attrs: { name: 'a', kind: 'bookmark', text: 'see' } }, { type: 'bibliographyEntry', attrs: { identifier: 'q', text: '[q]' } },
+    { type: 'ruby', attrs: { base: 'B', text: 'r' } }, { type: 'hardBreak' },
+  ];
+  const PLACES: Record<string, (p: N) => N[]> = {
+    body: (p) => [p],
+    list: (p) => [{ type: 'bulletList', content: [{ type: 'listItem', content: [p] }] }],
+    cell: (p) => [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] }],
+    box: (p) => [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 280, height: 96 }, content: [p] }] }],
+    note: (p) => [{ type: 'paragraph', content: [TEXT('n'), { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote' } }] }, { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote' }, content: p.content }] }],
+    header: (p) => [p],
+  };
+  it.each((['odt', 'docx'] as const).flatMap((to) => Object.keys(PLACES).flatMap((place) => ['Page Number', 'Loud'].map((name) => [to, place, name] as const))))('keeps the character style of runs and fields: %s, %s, %s', async (to, place, name) => {
+    const mark = { type: 'charStyle', attrs: { name } }, plainText = [{ type: 'paragraph', content: [TEXT('tail')] }];
+    const styled = [...STYLED, ...(place === 'header' ? [{ type: 'chapterField', attrs: { level: 1, text: 'C' } }] : [])];
+    const p = { type: 'paragraph', content: [...styled.flatMap((n, i) => [TEXT(`t${i}`), { ...n, marks: [mark, ...(n.marks ?? [])] }]), TEXT('end')] };
+    const one = await openAndSave(await buildOdt({ type: 'doc', content: plainText } as N), to, (e, r) => {
+      r.styles!.character[name] = { name, parent: null, next: null, para: {}, text: name === 'Page Number' ? {} : { bold: true, color: '#0000ff' } } as N;
+      const doc = { type: 'doc', content: PLACES[place](p) };
+      if (place === 'header') r.header = doc as N; else e.commands.setContent(doc);
+    });
+    const two = await openAndSave(one.bytes, to);
+    for (const { bytes } of [one, two]) {
+      const r = (to === 'odt' ? importOdt : importDocx)(bytes) as N;
+      const find = (n: N): N => (n.content?.[0]?.text === 't0' ? n : (n.content ?? []).map(find).find(Boolean));
+      const marks = find(place === 'header' ? r.header : r.content).content.filter((n: N) => !/^(t\d+|end)$/.test(n.text ?? '')).map((n: N) => [n.text ?? n.type, (n.marks ?? []).filter((m: N) => m.type !== 'link').map((m: N) => m.attrs?.name ?? m)]);
+      expect(marks).toEqual(styled.map((n) => [n.text ?? n.type, [name]]));
+    }
+  });
 });

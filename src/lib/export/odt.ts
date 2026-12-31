@@ -3790,7 +3790,7 @@ function stripManagedProps(block: string): string {
 // Write the document's named paragraph styles into styles.xml: merge into the blocks
 // odf-kit already emits (Standard, Heading, Heading_20_N), append the rest. The parent
 // chain is preserved, so LibreOffice/Word show them as real, inheriting styles.
-function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set()): string {
+function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<string> = new Set(), usedLists: Set<string> = new Set(), content = ''): string {
   const added: string[] = [];
   // Table styles: ODF's table family carries no banding, so the name is all that travels
   // (the look is baked into the cells). An empty style block is enough to make it real.
@@ -3811,9 +3811,10 @@ function applyNamedStyles(styles: string, sheet: StyleSheet, usedTables: Set<str
   }
   // Character styles are the same shape, family "text" and text props only.
   for (const style of Object.values(sheet.character ?? {})) {
-    const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily, resolveStyle(sheet, style.name, 'character').text.fontSizePt);
-    if (!Object.keys(text).length && isProductStyle('character', style.name) && !Object.values(sheet.character).some((c) => c.parent === style.name)) continue;
     const odfName = odfStyleName(style.name);
+    const { text } = ownStyleAttrs(style, {}, resolveStyle(sheet, style.name, 'character').text.fontFamily, resolveStyle(sheet, style.name, 'character').text.fontSizePt);
+    if (!Object.keys(text).length && isProductStyle('character', style.name) && !Object.values(sheet.character).some((c) => c.parent === style.name)
+      && !content.includes(`style-name="${odfName}"`)) continue;
     if (findAutoStyle(styles, odfName)) continue;
     const attrs: Record<string, string> = {
       'style:name': odfName, 'style:family': 'text', 'style:display-name': escapeXml(style.name),
@@ -5792,7 +5793,7 @@ function rewriteStylesXml(odtBytes: Uint8Array, lang: ExportLanguage | null, pag
 
   // The document's named paragraph styles (Standard, Heading, Heading_20_N, Title, …)
   // with their parent chain: merged into odf-kit's own blocks, appended when new.
-  styles = applyNamedStyles(styles, sheet, usedTables, usedLists);
+  styles = applyNamedStyles(styles, sheet, usedTables, usedLists, strFromU8(files['content.xml'] ?? new Uint8Array()));
 
   // The document's asian default where its Standard style names none: an East Asian
   // document's Han font, any other the western default.
@@ -6070,6 +6071,8 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
     // ODF has no embedding element: the controls round the text say it (utils/bidiEmbed.ts).
     const text = withBidiControls(node.text ?? '', node.marks?.find((m) => m.type === 'textStyle')?.attrs?.bidiEmbed);
     if (extra) return { ...node, marks, text: `${TEF}${extra}${TEF}${text}${TEF}${TEF}` };
+    // The same for a named style, whose run gets no span where nothing is formatted.
+    if (cs && sheet.character[cs]) return { ...node, text: `${text}${CST}${CST}` };
     return text === node.text ? node : { ...node, text };
   }
   if (!node.content?.length) return node;
@@ -6156,6 +6159,17 @@ function applyLinkDetails(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
+// Whether a piece of XML closes every element it opens and no other.
+function isWholeXml(xml: string): boolean {
+  let depth = 0;
+  for (const [tag] of xml.matchAll(/<[^>]*>/g)) {
+    if (tag.startsWith('</')) depth--;
+    else if (!tag.endsWith('/>')) depth++;
+    if (depth < 0) return false;
+  }
+  return !depth;
+}
+
 // Resolve CST sentinels: point each marked run's span at its named character style
 // (a clone of the automatic style whose parent becomes the named one), then strip it.
 function applyCharacterStyles(odtBytes: Uint8Array): Uint8Array {
@@ -6187,9 +6201,10 @@ function applyCharacterStyles(odtBytes: Uint8Array): Uint8Array {
     return name;
   };
 
-  const cstRe = new RegExp(`${CST}([^${CST}]*)${CST}`);
+  // A name holds no tag and is never empty, unlike the pair that ends a run.
+  const cstRe = new RegExp(`${CST}([^${CST}<]+)${CST}`);
   // A run whose span only its text effects minted has the sentinel just in front of it.
-  content = content.replace(new RegExp(`(${CST}[^${CST}]*${CST})(<text:span\\b[^>]*>)`, 'g'), '$2$1');
+  content = content.replace(new RegExp(`(${CST}[^${CST}<]+${CST})(<text:span\\b[^>]*>)`, 'g'), '$2$1');
   content = content.replace(
     new RegExp(`<text:span\\b((?:[^>]*[^/>])?)>([\\s\\S]*?)</text:span>`, 'g'),
     (m, attrs: string, inner: string) => {
@@ -6204,6 +6219,12 @@ function applyCharacterStyles(odtBytes: Uint8Array): Uint8Array {
       return `<text:span${newAttrs}>${cleaned}</text:span>`;
     },
   );
+  // A run without a span gets one, a note's runs before the anchor holding them.
+  const bareRe = new RegExp(`${CST}([^${CST}<]+)${CST}([^${CST}]+)${CST}${CST}`, 'g');
+  for (let before = ''; before !== content;) {
+    before = content;
+    content = content.replace(bareRe, (_m, name: string, run: string) => (isWholeXml(run) ? `<text:span text:style-name="${odfStyleName(unescapeXml(name))}">${run}</text:span>` : run));
+  }
   content = content.replace(new RegExp(`${CST}[^${CST}]*${CST}`, 'g'), '');
 
   if (minted.length) {

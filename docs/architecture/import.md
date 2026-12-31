@@ -62,7 +62,7 @@ page breaks apply to list paragraphs but not table-cell paragraphs. With `TabOve
 `TabOverMargin` off, LibreOffice shows no space above a `fo:break-before` but at a section start:
 the document's `spacingAtPageStart: 'sections'` (`storage/spacingModel.ts`), the value stays.
 
-Master-page changes open document sections. Read page setup, headers, footers, edge distances,
+Master-page changes open document sections. The first block's master is the first section's (`firstBlockMaster`), past what `isPrelude` names. Read page setup, headers, footers, edge distances,
 first-page and left/right variants from the governing master, and calculate content width per
 section. A section whose distances match the first page layout's inherits them, so the document
 carries them once any section has a zone, not only the first: a manual whose title page has

@@ -92,6 +92,11 @@ run a red dotted line of its own (a run's line replaces the style's whole line i
 In ODF text transform and small caps are one property, LibreOffice's case: a layer stating
 either replaces both (`layerTextProps`); a DOCX run in small caps writes `w:caps w:val="0"` too.
 
+**The style's name on a run** is kept in ODF where the style draws nothing (`Page Number`): the
+export ends such a run with an empty sentinel pair, so `applyCharacterStyles` can give it a span,
+and writes the style although it says nothing. Fields, breaks and controls name the style of the
+run they stand in on import (`atomMarks`), as text does.
+
 ## Kerning
 
 Kerning is inherited and both enabled and disabled states must survive I/O. The two formats
