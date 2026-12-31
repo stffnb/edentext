@@ -160,11 +160,14 @@ const dropText = ([a, b, c]) => ed(([a, b, c]) => {
   const [from, to] = [at(Math.min(a, b)), at(Math.max(a, b))], target = at(c);
   if (from == null || to == null || target == null || from === to || (target >= from && target <= to)) return;
   document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection({ from, to });
+  // Without a dragstart the paste rules take the drop for one from outside.
+  view.dom.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() }));
   view.dragging = { slice: view.state.selection.content(), move: true };
   const { left, top } = view.coordsAtPos(target);
   const dataTransfer = new DataTransfer();
   dataTransfer.setData('text/plain', view.state.doc.textBetween(from, to, '\n'));
   view.dom.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: left, clientY: top + 1, dataTransfer }));
+  view.dom.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
 }, [a, b, c]);
 // A copy or cut of a range pasted at another place, through the clipboard events
 // ProseMirror serializes and parses: what a run's effects survive as HTML.
