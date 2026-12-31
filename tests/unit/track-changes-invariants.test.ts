@@ -5,11 +5,14 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
 import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
-import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
+import { FRAME_PLACED, paintOrder } from '../../src/lib/editor/frameOrder';
+import { closeGroup } from '../../src/lib/editor/undo';
+import { MOVING, revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
 import { deriveFilename } from '../../src/lib/storage/documentName';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -901,6 +904,62 @@ describe('around a recorded edit', () => {
     e.commands[settle](true);
     e.commands.undo();
     expect(e.getJSON()).toEqual(recorded);
+  });
+
+  // Three frames beside the text, lowest first; what the edit leaves of them, as they are painted.
+  const piled = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'word ' }] },
+    { type: 'paragraph', content: ['low', 'mid', 'top'].map((alt) => ({ type: 'image', attrs: { src: 'data:,', width: 80, height: 40, wrap: 'left', alt } })) },
+    { type: 'paragraph', content: [{ type: 'text', text: 'last' }] },
+  ] };
+  const named = (e: Editor, alt: string) => { let at = -1; e.state.doc.descendants((n, pos) => { if (n.attrs.alt === alt) at = pos; }); return at; };
+  const painted = (e: Editor) => paintOrder(e.state.doc, named(e, 'low')).map((p) => e.state.doc.nodeAt(p)!.attrs.alt);
+  const picked = (e: Editor, alt: string, to: number, copy = false) => {
+    e.commands.setNodeSelection(named(e, alt));
+    const { tr, selection } = e.state, node = e.state.doc.nodeAt(selection.from)!;
+    if (!copy) tr.deleteSelection().setMeta(MOVING, true);
+    const at = tr.mapping.map(to);
+    tr.insert(at, copy ? node.type.create({ ...node.attrs, alt: 'new' }) : node);
+    e.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at)).setMeta(FRAME_PLACED, true));
+  };
+  it.each<[string, Act, string[]]>([
+    ['a frame moved on keeps its place in the pile', (e) => picked(e, 'low', e.state.doc.content.size - 1), ['low', 'mid', 'top']],
+    ['a frame moved back keeps its place in the pile', (e) => picked(e, 'top', 1), ['low', 'mid', 'top']],
+    ['a frame copied lies on top', (e) => picked(e, 'low', 1, true), ['low', 'mid', 'top', 'new']],
+    ['a frame pasted over text lies on top', (e) => {
+      const frame = e.schema.nodes.image.create({ src: 'data:,', width: 80, height: 40, wrap: 'left', alt: 'new' });
+      const { tr } = e.state;
+      e.view.dispatch(tr.replaceWith(1, 5, frame).setMeta('paste', true).setMeta('uiEvent', 'paste'));
+    }, ['low', 'mid', 'top', 'new']],
+  ])('%s, and with it accepted or rejected', async (_name, act, order) => {
+    for (const settle of [null, 'acceptRevisions', 'rejectRevisions'] as const) {
+      const e = open(JSON.stringify(piled));
+      if (settle) setRecordChanges(true);
+      await edit(e, [act]);
+      if (settle) { expect(revisions(e.state.doc).length).toBeGreaterThan(0); e.commands[settle](true); }
+      expect(painted(e)).toEqual(settle === 'rejectRevisions' ? ['low', 'mid', 'top'] : order);
+      setRecordChanges(false);
+    }
+  });
+
+  it('a slow drag is one undo step of its own', async () => {
+    const e = open(framed('image', { wrap: 'inline' }));
+    setRecordChanges(true);
+    const group = {}, start = Date.now();
+    e.view.dispatch(e.state.tr.insertText('typed ', 1).setTime(start));
+    const typed = e.getJSON();
+    for (const [i, to] of ['three', 'four'].entries()) {
+      const pos = named(e, ''), node = e.state.doc.nodeAt(pos)!, tr = e.state.tr.setTime(start + i * 2000);
+      let at = -1;
+      e.state.doc.descendants((n, p) => { if (n.text === to) at = p; });
+      tr.delete(pos, pos + 1);
+      tr.insert(tr.mapping.map(at), node).setMeta(MOVING, true).setMeta('composition', group);
+      if (!i) closeGroup(tr);
+      e.view.dispatch(tr);
+    }
+    expect(revisions(e.state.doc).length).toBeGreaterThan(1);
+    e.commands.undo();
+    expect(e.getJSON()).toEqual(typed);
   });
 
   it('a selected object given another size is no change', () => {

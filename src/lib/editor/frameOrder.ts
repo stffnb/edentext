@@ -168,9 +168,12 @@ export function frameOrderPlugin(): Plugin {
       const mapping = new Mapping(trs.flatMap((t) => t.mapping.maps));
       const tr = state.tr;
       const was = old.selection, now = state.selection;
+      // Recorded, a move leaves the frame struck where it was, right under the moved one.
+      const stays = mapping.map(was.from), struck = (n: PMNode | null) => !!n?.marks.some((m) => m.type.name === 'deletion');
       if (was instanceof NodeSelection && now instanceof NodeSelection && was.node.type === now.node.type
-        && layerOf(was.node) && layerOf(was.node) === layerOf(now.node) && mapping.mapResult(was.from).deletedAfter) {
-        const order = paintOrder(old.doc, was.from).map((p) => (p === was.from ? now.from : mapping.map(p)));
+        && layerOf(was.node) && layerOf(was.node) === layerOf(now.node)
+        && (mapping.mapResult(was.from).deletedAfter || (!struck(was.node) && struck(state.doc.nodeAt(stays))))) {
+        const order = paintOrder(old.doc, was.from).flatMap((p) => (p !== was.from ? mapping.map(p) : struck(state.doc.nodeAt(stays)) ? [stays, now.from] : now.from));
         const layer = layerOf(now.node);
         setPaintOrder(tr, order.filter((p) => layerOf(state.doc.nodeAt(p)) === layer));
       } else {

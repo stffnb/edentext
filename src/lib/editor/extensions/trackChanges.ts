@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { MOVED_BLOCKS } from './sectionMerge';
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, type MarkType, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { closeGroup, isUndoRedo } from '../undo';
@@ -1190,8 +1189,7 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           const safe = keepsEdit(tr, marked, state) ? marked : strikeSelection(tr, state, author);
           if (!safe) { console.error('Recording would lose this edit: it passes unrecorded.'); return true; }
           guardTails(safe, [safe], revisionAttrs(author));
-          const moved = tr.getMeta(MOVED_BLOCKS);
-          if (moved) safe.setMeta(MOVED_BLOCKS, moved);
+          carryMeta(tr, safe);
           // Text an edit leaves selected stays so with what is struck in it: a case cycled on.
           const held = tr.selection, back = tr.mapping.invert();
           if (held instanceof TextSelection && !held.empty && safe.selection.empty) {
@@ -1583,6 +1581,16 @@ function recordTableFormat(tr: Transaction, at: number, before: PMNode, attrs: R
 // No edit of the user's: a command regrouping what is there, or a repair outside the history.
 const rebuilds = (tr: Transaction) => !!tr.getMeta(REBUILDING) || tr.getMeta('addToHistory') === false;
 
+// The recorded form of an edit is that edit to everyone else: a drop or paste, one of a group
+// for undo, a step of its own. A plugin's own state (`name$`) stays, as it holds positions or
+// steps of the edit itself: an input rule's undo.
+function carryMeta(from: Transaction, to: Transaction): void {
+  const { meta } = from as unknown as { meta: Record<string, unknown> };
+  for (const [key, value] of Object.entries(meta)) {
+    if (to.getMeta(key) === undefined && !(key.includes('$') && typeof value === 'object')) to.setMeta(key, value);
+  }
+}
+
 // Undo and redo, and what other plugins append to them.
 function fromHistory(tr: Transaction): boolean {
   const root = tr.getMeta('appendedTransaction') as Transaction | undefined;
@@ -1860,7 +1868,10 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
   // everything else leaves it after, where the edit continues.
   const backspace = steps.length === 1 && !steps[0].slice.size && sel.empty && sel.head === steps[0].to;
   const caret = backspace && back ? marked.mapping.slice(back.steps).map(back.pos, -1) : at(tr.selection.head, 1);
-  marked.setSelection(TextSelection.near(marked.doc.resolve(caret)));
+  // A moved frame stays selected, as the edit leaves it.
+  const held = tr.selection instanceof NodeSelection ? tr.selection.node : null, on = at(tr.selection.from, 1);
+  const kept = !!held && marked.doc.nodeAt(on)?.type === held.type;
+  marked.setSelection(kept ? NodeSelection.create(marked.doc, on) : TextSelection.near(marked.doc.resolve(caret)));
   if (tr.scrolledIntoView) marked.scrollIntoView();
   return marked;
 }

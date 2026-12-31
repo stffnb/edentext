@@ -91,10 +91,12 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
   const grip = (kind, b) => (kind === 'picture' ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : { x: b.x + b.width * 0.4, y: b.y + (kind === 'shape' ? 4 : 1) });
   const FRAMES = `${BODY} img[src]:visible, ${BODY} .textbox-rotor:visible`;
   let landed = true;
-  const carry = async (kind, to, dx) => {
+  const carry = async (kind, to, dx, key) => {
     const b = await page.locator(FRAMES).last().boundingBox(), t = await spot(to);
     const a = grip(kind, b);
+    if (key) await page.keyboard.down(key);
     await drag(a, { x: a.x + dx, y: a.y + t.y - 4 - b.y });
+    if (key) await page.keyboard.up(key);
     await quiet(500);
     const now = await page.locator(FRAMES).last().boundingBox();
     landed &&= Math.abs(now.y - t.y + 4) < 4 && Math.abs(now.x - b.x - dx) < 4;
@@ -105,6 +107,8 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
     ...[['beside the text', 'left', {}, 'undo'], ['between the lines', 'topBottom', {}, 'undo flow'], ['in front of the text', 'through', { inFront: true, wrapOffset: 4, wrapOffsetY: 0.5 }, 'undo unrecorded'], ['behind the text', 'through', { inFront: false, wrapOffset: 4, wrapOffsetY: 0.5 }, 'undo unrecorded']]
       .flatMap(([how, wrap, more, opts]) => [['another paragraph', 'eighth'], ['another page', 'page two next']]
         .map(([where, to]) => [`a ${kind} ${how} dragged to ${where}`, paged(frame(kind, wrap, more)), () => carry(kind, to, 30), opts])),
+    ...[['beside', 'left', {}], ['in front of', 'through', { inFront: true, wrapOffset: 4, wrapOffsetY: 0.5 }]].map(([how, wrap, more]) => [`a ${kind} ${how} the text copied by dragging`,
+      paged(frame(kind, wrap, more)), () => carry(kind, 'eighth', 30, COPY), 'undo']),
     [`a ${kind} beside the text dragged twice`, paged(frame(kind, 'left')), async () => { await carry(kind, 'eighth', 30); await quiet(600); await carry(kind, 'page two next', 20); }],
   ]);
 
@@ -174,6 +178,14 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
       await drag(at, await spot('second', -1));
       await page.keyboard.up(COPY);
     }],
+    ['a picture dragged slowly over the lines', [p('before ', image, ' after'), p('second line'), p('third line'), p('last')], async () => {
+      const at = await pick(page.locator(`${BODY} img[src]`).first());
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      for (const word of ['second', 'third', 'last']) { const s = await spot(word, -1); await page.mouse.move(s.x, s.y, { steps: 4 }); await quiet(1200); }
+      await page.mouse.up();
+      await quiet(250);
+    }, 'undo'],
     ['a picture dragged twice', [p('before ', image, ' after'), p('second line'), p('third line'), p('last')], async () => {
       await drag(await pick(page.locator(`${BODY} img[src]`).first()), await spot('third', -1));
       await quiet(600);
@@ -208,8 +220,13 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
       if (Array.isArray(n)) return n.map(plain);
       return Object.fromEntries(Object.entries(n).filter(([k, v]) => v != null && v !== false && !(k === 'marks' && !v.length)).map(([k, v]) => [k, plain(v)]));
     };
+    // Frames by what they lie over: ranks that paint alike are one.
+    const doc = plain(document.querySelector(body).editor.getJSON()), frames = [];
+    const walk = (n) => { if (n.attrs?.wrap) frames.push(n); n.content?.forEach(walk); };
+    walk(doc);
+    [...frames].sort((a, b) => (a.attrs.zIndex ?? 0) - (b.attrs.zIndex ?? 0)).forEach((n, i) => { n.attrs.zIndex = i; });
     const zones = ['header', 'footer'].map((k) => (document.querySelector(`.hf-layer .hf-zone.hf-${k}`)?.innerHTML ?? '').replace(/<br[^>]*>| (style|class|title)="[^"]*"/g, ''));
-    return JSON.stringify([plain(document.querySelector(body).editor.getJSON()), zones]);
+    return JSON.stringify([doc, zones]);
   }, [BODY]);
   const fill = async (content) => {
     await page.evaluate(([sel, content]) => document.querySelector(sel).editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content }).run(), [BODY, content]);
