@@ -8,6 +8,7 @@ import { Transform } from '@tiptap/pm/transform';
 import type { HfDoc } from '../storage/headerFooter';
 import { shareAuthors } from './authorColors';
 import { zoneExtensions } from './extensions';
+import { closeGroup } from './undo';
 import { StateStep } from './extensions/stateHistory';
 import { RECORDING, commentedDoc, revisions, settledDoc, type Revision } from './extensions/trackChanges';
 
@@ -80,6 +81,7 @@ export function zoneRevisions(): Revision[] {
 
 /** Settles the changes named, or every one, within a body transaction. */
 export function settleZones(tr: Transaction, accept: boolean, id?: string | string[]): void {
+  closeGroup(tr);
   for (const zone of host?.list() ?? []) {
     const node = nodeOf(zone.doc);
     if (!node || !revisions(node).some((r) => id == null || [id].flat().includes(r.id))) continue;

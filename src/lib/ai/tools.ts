@@ -1213,7 +1213,7 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
       // user decides on anyone's changes but the assistant's own.
       const others = all.filter((r) => picked.includes(r.id) && r.author !== ctx.author).length;
       if (others && !ctx.confirm?.(m.reviewOthers(accept, others))) throw new ToolError('the user did not allow settling other people\'s changes');
-      for (const id of picked) ctx.editor.commands[accept ? 'acceptRevision' : 'rejectRevision'](id);
+      ctx.editor.commands[accept ? 'acceptRevision' : 'rejectRevision'](picked);
       return { result: 'ok', summary: m.review(accept, picked.length) };
     }
     case 'reply_comment':

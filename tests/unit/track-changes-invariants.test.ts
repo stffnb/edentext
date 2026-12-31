@@ -877,3 +877,16 @@ describe('struck text is not there', () => {
     expect(revisions(pasted.state.doc)).toEqual([]);
   });
 });
+
+describe('around a recorded edit', () => {
+  it.each(['acceptRevisions', 'rejectRevisions'] as const)('%s straight after it is an undo step of its own', (settle) => {
+    const e = open('<p>one two three</p>');
+    setRecordChanges(true);
+    e.commands.insertContentAt({ from: 5, to: 8 }, 'new');
+    const recorded = e.getJSON();
+    e.commands[settle](true);
+    expect(revisions(e.state.doc)).toEqual([]);
+    e.commands.undo();
+    expect(e.getJSON()).toEqual(recorded);
+  });
+});

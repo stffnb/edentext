@@ -3,7 +3,7 @@
 import { MOVED_BLOCKS } from './sectionMerge';
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 import { Fragment, Mark as PMMark, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
-import { isUndoRedo } from '../undo';
+import { closeGroup, isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { resetOuterLines } from './tableEdges';
 import { partsAt } from './tableParts';
@@ -522,7 +522,7 @@ function targets(state: EditorState, all: boolean): Revision[] {
 function byId(state: EditorState, tr: Transaction, dispatch: unknown, id: string | string[], accept: boolean): boolean {
   const list = withIds(revisions(state.doc), id);
   if (!list.length) return false;
-  if (dispatch) apply(tr, list, accept);
+  if (dispatch) { closeGroup(tr); apply(tr, list, accept); }
   return true;
 }
 
@@ -965,17 +965,18 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
 
   addCommands() {
     const open = () => !this.options.locked();
+    // Settling is an undo step of its own, however soon it follows the edit it settles.
     return {
       acceptRevisions: (all = false) => ({ state, tr, dispatch }) => {
         const list = targets(state, all);
         if (!list.length || !open()) return false;
-        if (dispatch) { if (all) settleEverything(tr, true); else apply(tr, list, true); }
+        if (dispatch) { closeGroup(tr); if (all) settleEverything(tr, true); else apply(tr, list, true); }
         return true;
       },
       rejectRevisions: (all = false) => ({ state, tr, dispatch }) => {
         const list = targets(state, all);
         if (!list.length || !open()) return false;
-        if (dispatch) { if (all) settleEverything(tr, false); else apply(tr, list, false); }
+        if (dispatch) { closeGroup(tr); if (all) settleEverything(tr, false); else apply(tr, list, false); }
         return true;
       },
       acceptRevision: (id) => ({ state, tr, dispatch }) => open() && byId(state, tr, dispatch, id, true),

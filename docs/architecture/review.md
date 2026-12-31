@@ -69,6 +69,8 @@ A drop and a chapter moved in the navigator are recorded (`MOVING`, `replayTrack
 
 ## Reviewing
 
+Every accept and reject starts an undo step of its own (`closeGroup`), however soon it follows the edit.
+
 The pane filters by author, kind and day (`filterRevisions`), a move counting as a kind of its own; with a filter set it accepts or rejects what it shows, in one undo step (`settleRevisions`). The filter is the pane's alone: the page and the ribbon's "all" go on covering everything.
 
 The display menu (both chromes) also filters the view, as Word's Show Markup does: insertions and deletions, formatting, and each reviewer (`revisionShown`, `storage/markup.svelte.ts`, kept for the session only). A change left out reads as accepted on the page (`pm-off-ins` plain, `pm-off-del` gone), and the bars, balloons, pane and Next/Previous skip it; accepting or rejecting all still covers it. A paragraph mark or a row of a change left out keeps its place, and a block it empties stays. Hovering a change in all or simple markup names its author, date, kind and comment (`showRevTip`, `Editor.svelte`), the innermost one the filter shows; in the body only, not in an open header or footer.
