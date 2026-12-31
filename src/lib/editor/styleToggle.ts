@@ -10,6 +10,7 @@ import { regionText } from '../styles/tableStyles';
 import { styleLine, type TextProps } from '../styles/styleSheet';
 import { AUTO_COLOR } from '../utils/color';
 import { emptyMarkOf, emptyPieces, markEmptyPieces } from './emptyMark';
+import { placeIn } from './selectedBlocks';
 
 // Bold, italic, underline, strikethrough, super-/subscript and letter case toggled as both
 // word processors do: on text its style already draws the property, the toggle turns it off
@@ -127,7 +128,7 @@ export function pieces(state: EditorState | Transaction, spec: { mark?: string }
     doc.nodesBetween(r.$from.pos, r.$to.pos, (node, pos, parent) => {
       if (!node.isInline || !node.isLeaf || !parent || !types.some((t) => parent.type.allowsMarkType(t))) return true;
       const from = Math.max(pos, r.$from.pos), to = Math.min(pos + node.nodeSize, r.$to.pos);
-      if (from < to) out.push({ from, to, node, $pos: doc.resolve(from) });
+      if (from < to) out.push({ from, to, node, $pos: placeIn(doc, from) });
       return false;
     });
   }

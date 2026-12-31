@@ -210,14 +210,25 @@ export const ParagraphStyle = Extension.create<{ types: string[]; sheet: () => S
 // The sheet of the editor last set up, for code that meets a block without its editor:
 // the tab layout, spell check and the page break commands ask it for the block's style.
 let activeSheet: () => StyleSheet = () => ({ paragraph: {}, character: {}, table: {}, list: {} });
+// A sheet is replaced, never changed, so each keeps its resolved styles: a selection over a
+// long document asks for them once per run and ribbon button.
+const resolved = new WeakMap<StyleSheet, Map<string, ResolvedStyle>>();
+function styleIn(sheet: StyleSheet, name: string | null | undefined, family: 'paragraph' | 'character'): ResolvedStyle {
+  let own = resolved.get(sheet);
+  if (!own) resolved.set(sheet, own = new Map());
+  const key = `${family}:${name ?? ''}`;
+  let style = own.get(key);
+  if (!style) own.set(key, style = resolveStyle(sheet, name, family));
+  return style;
+}
 export function blockStyleOf(node: PMNode): ResolvedStyle {
-  return resolveStyle(activeSheet(), blockStyleName(node));
+  return styleIn(activeSheet(), blockStyleName(node), 'paragraph');
 }
 // The sheet the editors draw from.
 export const currentSheet = (): StyleSheet => activeSheet();
 // A character style's resolved text properties, from the same sheet.
 export function charStyleText(name: string): ResolvedStyle['text'] {
-  return resolveStyle(activeSheet(), name, 'character').text;
+  return styleIn(activeSheet(), name, 'character').text;
 }
 
 // The languages a run is in, per slot: its own, else its character style's (null: its block's).

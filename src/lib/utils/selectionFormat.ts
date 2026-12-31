@@ -15,7 +15,7 @@ import { styleLayers } from '../editor/styleToggle';
 import { ASIAN_SCRIPT_RE } from './script';
 import { asianLang, westLang } from '../storage/documentLanguage';
 import { emptyPieces } from '../editor/emptyMark';
-import { selectedBlocks } from '../editor/selectedBlocks';
+import { placeIn, selectedBlocks } from '../editor/selectedBlocks';
 
 export const DEFAULT_EDITOR_FONT = 'Liberation Serif';
 
@@ -64,7 +64,7 @@ export function uniformFont(state: EditorState): string {
   for (const { $from: { pos: from }, $to: { pos: to } } of state.selection.ranges) {
     state.doc.nodesBetween(from, to, (node, pos) => {
       if (!bearsMark(node as unknown as MarkedNode, 'textStyle')) return;
-      const src = runSource(node.marks, state.doc.resolve(Math.max(pos, from)));
+      const src = runSource(node.marks, placeIn(state.doc, Math.max(pos, from)));
       const text = node.text?.slice(Math.max(0, from - pos), to - pos) ?? '';
       if (!node.isText || /[^\s]/u.test(text.replace(new RegExp(ASIAN_SCRIPT_RE.source, 'gu'), ''))) fonts.add(west(src));
       if (ASIAN_SCRIPT_RE.test(text)) fonts.add(asian(src));
@@ -92,7 +92,7 @@ export function uniformFontSize(state: EditorState): string {
   const sizes = new Set<string>();
   for (const { $from: { pos: from }, $to: { pos: to } } of state.selection.ranges) {
     state.doc.nodesBetween(from, to, (node, pos) => {
-      if (bearsMark(node as unknown as MarkedNode, 'textStyle')) sizes.add(sizeOf(node.marks, state.doc.resolve(Math.max(pos, from))));
+      if (bearsMark(node as unknown as MarkedNode, 'textStyle')) sizes.add(sizeOf(node.marks, placeIn(state.doc, Math.max(pos, from))));
     });
   }
   for (const p of emptyPieces(state)) sizes.add(sizeOf([], p.$pos));

@@ -104,6 +104,27 @@ describe('shownColor', () => {
       e.destroy();
     } finally { setStyleSheet(was); }
   });
+
+  // What a selection shows is kept per document and sheet; either one replaced counts at once.
+  it('follows a changed style and a changed document', async () => {
+    const { putStyle, setStyleSheet, styleSheet } = await import('../../src/lib/styles/sheet.svelte');
+    const was = styleSheet();
+    const green = (color: string) => ({ name: 'Green', parent: 'Standard', next: null, para: {}, text: { color } });
+    try {
+      putStyle(green('#00AA00'));
+      const para = (text: string) => ({ type: 'paragraph', attrs: { styleName: 'Green' }, content: [{ type: 'text', text }] });
+      const e = makeEditor(doc(para('one'), para('two')));
+      e.commands.selectAll();
+      expect(shownColor(e.state, 'color')).toBe('#00AA00');
+      putStyle(green('#0000AA'));
+      expect(shownColor(e.state, 'color')).toBe('#0000AA');
+      e.chain().setTextSelection({ from: 6, to: 9 }).setColor('#AA0000').selectAll().run();
+      expect(shownColor(e.state, 'color')).toBe('');
+      expect(e.can().indentLess()).toBe(false);
+      expect(e.can().indentMore()).toBe(true);
+      e.destroy();
+    } finally { setStyleSheet(was); }
+  });
 });
 
 // The paragraph fields: the value a block is drawn with, its style's where it has none of

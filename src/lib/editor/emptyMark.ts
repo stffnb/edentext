@@ -5,6 +5,7 @@ import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from './undo';
+import { placeIn } from './selectedBlocks';
 import { emptyMarkRun, inMarkOrder, MARK_FONT_KEYS, type MarkJson } from '../utils/markRun';
 
 // The paragraph mark of a block without text is all the block holds, so formatting set
@@ -107,13 +108,14 @@ export type EmptyPiece = { pos: number; node: PMNode; $pos: ResolvedPos };
 export function emptyPieces(state: EditorState | Transaction | { doc: PMNode; selection: Selection }): EmptyPiece[] {
   const { doc, selection } = state;
   if (selection.empty) return [];
-  const out: EmptyPiece[] = [];
+  const out: EmptyPiece[] = [], seen = new Set<number>();
   for (const r of selection.ranges) {
     const from = r.$from.pos, to = r.$to.pos;
     doc.nodesBetween(from, to, (node, pos) => {
       if (!node.isTextblock) return true;
-      if (isEmptyMarkBlock(node) && from <= pos + 1 && pos + 1 <= to && !out.some((p) => p.pos === pos)) {
-        out.push({ pos, node, $pos: doc.resolve(pos + 1) });
+      if (isEmptyMarkBlock(node) && from <= pos + 1 && pos + 1 <= to && !seen.has(pos)) {
+        seen.add(pos);
+        out.push({ pos, node, $pos: placeIn(doc, pos + 1) });
       }
       return false;
     });

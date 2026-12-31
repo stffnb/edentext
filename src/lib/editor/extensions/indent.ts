@@ -4,7 +4,7 @@ import { Extension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { shortcutKeymap } from '../shortcutKeymap';
-import { selectedBlocks } from '../selectedBlocks';
+import { placeIn, selectedBlocks } from '../selectedBlocks';
 import { blockStyleOf } from './paragraphStyle';
 import { blockFontSize } from '../../utils/fontSize';
 
@@ -259,7 +259,7 @@ export const Indent = Extension.create({
         let changed = false;
         for (const { node, pos } of selectedBlocks(state)) {
           if (!types.includes(node.type.name)) continue;
-          if (state.doc.resolve(pos).parent.type.name === 'listItem' && attr !== 'indentRight' && attr !== 'indentRightChars') continue;
+          if (placeIn(state.doc, pos).parent.type.name === 'listItem' && attr !== 'indentRight' && attr !== 'indentRightChars') continue;
           const cm = attr.replace('Chars', '') as 'indent' | 'indentRight' | 'indentFirst';
           const lent = blockStyleOf(node).para[cm] ?? 0;
           const own = node.attrs[cm] ?? node.attrs[`${cm}Chars`];
@@ -267,10 +267,12 @@ export const Indent = Extension.create({
           // 0 is stored, in cm, only where it takes the style's indent away.
           const attrs = { [cm]: null, [`${cm}Chars`]: null, ...(value ? { [attr]: value } : { [cm]: lent ? 0 : null }) };
           if (Object.entries(attrs).every(([k, v]) => (node.attrs[k] ?? null) === v)) continue;
+          // The ribbon only asks whether anything would change.
+          if (!dispatch) return true;
           tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs });
           changed = true;
         }
-        if (changed && dispatch) dispatch(tr);
+        if (changed) dispatch?.(tr);
         return changed;
       };
 
