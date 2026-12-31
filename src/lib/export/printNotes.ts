@@ -820,7 +820,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       begin = at(spot).start;
       opened = spot;
       lead = leadOf(spot) + (put.rule ? band : 0);
-      repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.offsetHeight ?? 0 : 0;
+      repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.getBoundingClientRect().height ?? 0 : 0;
       sheet = sheetOf.get(topChild(spot.before))!;
       // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
       if (repeated && !spot.before.matches('.print-rest, .print-parts')) {

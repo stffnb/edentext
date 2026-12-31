@@ -1046,6 +1046,7 @@ export async function checkVectorRows({ page: tab, check }) {
   const row = (cells, attrs = {}, type = 'tableCell') => ({ type: 'tableRow', attrs, content: cells.map((c) => (c.content ? c : { type, content: c })) });
   const tall = (count, attrs) => Array.from({ length: count }, (_, i) => row([Array.from({ length: 3 + (i % 3) }, (_, j) => para(30 + ((i * 7 + j * 13) % 50), attrs)), Array.from({ length: 2 + (i % 4) }, (_, j) => para(20 + ((i * 11 + j * 17) % 60), attrs))]));
   const head = () => row([[para(3)], [para(3)]], {}, 'tableHeader');
+  const line = (pt) => `${pt}pt solid #000000`;
   const listed = (count) => Array.from({ length: count }, (_, i) => row([[{ type: 'orderedList', content: Array.from({ length: 6 }, (_, j) => ({ type: 'listItem', content: [para(35, { textAlign: 'justify' }, j === 3 ? `r${i}` : null)] })) }], [para(60)]]));
   const spanning = () => Array.from({ length: 3 }, () => [row([{ type: 'tableCell', attrs: { rowspan: 2 }, content: [para(150)] }, [para(90), para(50)]]), row([[para(120)]])]).flat();
   const kept = { keepNext: true, keepLines: true }, paras = (count) => Array.from({ length: count }, (_, i) => para(30 + ((i * 17) % 60)));
@@ -1060,6 +1061,9 @@ export async function checkVectorRows({ page: tab, check }) {
     'at any line': () => [para(30), { type: 'table', content: tall(10) }],
     'with wide line spacing': () => [para(30), { type: 'table', content: tall(8, { lineHeight: 1.8 }) }],
     'below a repeated header, some forbidding it': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...tall(8).map((r, i) => (i % 2 ? { ...r, attrs: { cantSplit: true } } : r))] }],
+    'between lines of several widths, a table inside': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...tall(9)].map((r, i) => ({ ...r, content: r.content.map((c, j) => ({ ...c,
+      attrs: { borderTop: line(i % 3 === 1 ? 4.5 : 0.5), borderBottom: line(i % 3 ? 0.5 : 4.5), borderLeft: line(j ? 2.25 : 6), borderRight: line(j ? 6 : 2.25) },
+      content: i % 4 === 2 && j ? [...c.content, { type: 'table', content: [row([[para(25)], [para(40)]])] }, para(3)] : c.content })) })) }],
     'beside a cell spanning rows': () => [para(30), { type: 'table', content: spanning() }],
     'with lists and footnotes': () => [para(30), { type: 'table', attrs: { repeatHeader: true }, content: [head(), ...listed(5)] },
       { type: 'noteSection', content: Array.from({ length: 5 }, (_, i) => ({ type: 'note', attrs: { id: `r${i}`, kind: 'footnote' }, content: [text(25)] })) }],
