@@ -166,6 +166,24 @@ describe('a note under a styled anchor paragraph', () => {
 });
 
 describe('a run in a note whose paragraph style differs from the text', () => {
+  // ODF states a raise as a share of the size the run has, which a style may set.
+  it('keeps its raise in points, by the note style, a style of its own or a character style', async () => {
+    const sheet = builtinStyleSheet();
+    sheet.paragraph['Small Note'] = { name: 'Small Note', parent: 'Standard', next: 'Small Note', para: {}, text: { fontSizePt: 7 } } as never;
+    sheet.character['Large'] = { name: 'Large', parent: null, para: {}, text: { fontSizePt: 24 } } as never;
+    const raised = { type: 'textStyle', attrs: { textPosition: 3 } };
+    for (const styleName of [null, 'Small Note']) for (const marks of [[raised], [{ type: 'charStyle', attrs: { name: 'Large' } }, raised]]) {
+      const d = doc('footnote');
+      d.content[1].content[0].attrs = { ...d.content[1].content[0].attrs, styleName };
+      d.content[1].content[0].content = [{ type: 'text', text: 'raised', marks }];
+      const args = [undefined, undefined, undefined, null, 'A4', sheet] as const;
+      for (const read of [importOdt(await buildOdt(d, ...args)), importDocx(await buildDocx(d, ...args))]) {
+        const run = read.content.content.find((n: any) => n.type === 'noteSection').content[0].content[0];
+        expect(run.marks.find((m: any) => m.type === 'textStyle').attrs.textPosition, `${styleName} ${marks.length}`).toBe(3);
+      }
+    }
+  });
+
   it('keeps what sets it back to the look of the text round the anchor', async () => {
     const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const file = docxOf('<w:p><w:r><w:t>text</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>', {

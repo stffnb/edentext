@@ -2257,7 +2257,8 @@ function replaceNotes(doc: TiptapNode, notes: NoteExport[]): TiptapNode {
     (bodies.get(id)?.paragraphs ?? [[]]).forEach((content, p) => hoisted.push({
       type: 'paragraph',
       // Its own properties make an automatic style over the note's, which applyNotes keeps.
-      ...(Object.keys(notes[i].own[p] ?? {}).length ? { attrs: { ...notes[i].own[p], styleName: noteStyleOf(notes[i], p) } } : {}),
+      // `noteStyle` alone tells the passes which style's size and font the text stands on.
+      attrs: { noteStyle: noteStyleOf(notes[i], p), ...(Object.keys(notes[i].own[p] ?? {}).length ? { ...notes[i].own[p], styleName: noteStyleOf(notes[i], p) } : {}) },
       content: [{ type: 'text', text: `${FNT}${p ? 'C' : 'B'}${i}${FNT}` }, ...content],
     }));
   });
@@ -6019,22 +6020,22 @@ function charFormatting(sheet: StyleSheet, name: string): Record<string, unknown
 // reads marks itself on its native paths, so the pre-pass is what reaches all of them.
 function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sheet?: StyleSheet, baseFont = ODFKIT_DEFAULT_FONT, inList = false): TiptapNode {
   if (node.type === 'text') {
-    let extra = odfExtraTextProps(node.marks, baseSizePt);
+    const cs = sheet && charStyleOf(node.marks);
+    const csSize = cs ? resolveStyle(sheet, cs, 'character').text.fontSizePt : null;
+    let extra = odfExtraTextProps(node.marks, csSize ?? baseSizePt);
     // odf-kit writes a list paragraph's runs itself and has no weight but bold.
     const weight = inList && node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontWeight;
     if (weight && !node.marks?.some((m) => m.type === 'bold')) extra = `${extra} fo:font-weight="${escapeXml(String(weight))}"`.trim();
     // LibreOffice keeps OpenType features in the font name, so the run names its family.
     const feats = node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontFeatures;
     if (normalizeFeatures(feats)) {
-      const csName = sheet && charStyleOf(node.marks);
       const own = node.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontFamily;
       const family = own ? directFontName(String(own))
-        : twinFontName(String((csName && resolveStyle(sheet!, csName, 'character').text.fontFamily) || baseFont));
+        : twinFontName(String((cs && resolveStyle(sheet!, cs, 'character').text.fontFamily) || baseFont));
       const name = joinFontName(family, feats).replace(/"/g, "'");
       extra = `${extra} style:font-name="${name}" fo:font-family="'${name}'"`.trim();
     }
     // A character style's automatic colour mints no span of its own: the extra props do.
-    const cs = sheet && charStyleOf(node.marks);
     if (cs && resolveStyle(sheet, cs, 'character').text.color === AUTO_COLOR && !/use-window-font-color/.test(extra)
       && !node.marks?.some((m) => m.type === 'textStyle' && m.attrs?.color)) {
       extra = `${extra} style:use-window-font-color="true"`.trim();
@@ -6071,14 +6072,15 @@ function markTextEffects(node: TiptapNode, baseSizePt = DEFAULT_FONT_SIZE_PT, sh
   if (!node.content?.length) return node;
   // A named style's size is the reference for a raised run's percentage (a Title's
   // -2pt is a smaller share of its 28pt); import resolves against the same chain.
-  const named = sheet && typeof node.attrs?.styleName === 'string'
-    ? resolveStyle(sheet, node.attrs.styleName, 'paragraph').text.fontSizePt : null;
+  const ownStyle = node.attrs?.styleName ?? node.attrs?.noteStyle;
+  const named = sheet && typeof ownStyle === 'string'
+    ? (node.attrs?.noteStyle && !sheet.paragraph[ownStyle] ? NOTE_FONT_SIZE_PT : resolveStyle(sheet, ownStyle, 'paragraph').text.fontSizePt) : null;
   const heading = node.type === 'heading' || node.type === CUST_H;
   // A heading in a style of its own (an outline level on body text) is that style's size.
   const base = named ?? (heading
     ? parseFloat(HEADING_STYLE_OVERRIDES[Math.min(Math.max(Number(node.attrs?.level) || 1, 1), HEADING_STYLE_OVERRIDES.length) - 1].fontSize)
     : baseSizePt);
-  const styleName = typeof node.attrs?.styleName === 'string' ? node.attrs.styleName : heading ? `Heading ${Number(node.attrs?.level) || 1}` : null;
+  const styleName = typeof ownStyle === 'string' ? ownStyle : heading ? `Heading ${Number(node.attrs?.level) || 1}` : null;
   const font = (typeof node.attrs?.fontFamily === 'string' && node.attrs.fontFamily)
     || (sheet && styleName && sheet.paragraph[styleName] ? resolveStyle(sheet, styleName, 'paragraph').text.fontFamily : null)
     || (heading ? 'Liberation Sans' : baseFont);
