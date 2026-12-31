@@ -518,7 +518,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const numberingDoc = files['word/numbering.xml'] ? parseXml(strFromU8(files['word/numbering.xml'])) : null;
   const theme = themeColors(themeDoc);
   const styles = new DocxStyles(stylesDoc, numberingDoc, themeDoc, (holder) => drawingColor(holder, { themeColors: theme }, W14), docSetting(files, 'doNotUseHTMLParagraphAutoSpacing'));
-  styles.ownStarts = ownFile(files);
+  styles.ownFile = ownFile(files);
   const warnings = new Set<string>();
 
   const styleNames = new Map<string, string>();
@@ -900,7 +900,7 @@ function tocSwitchAttrs(instr: string, ctx: Ctx): Record<string, unknown> {
   const { from, to, outline } = headingRange(instr);
   out.maxLevel = to;
   if (from > 1) out.minLevel = from;
-  if (!outline && !(ctx.styles.ownStarts && olderOwnContents(instr))) out.outline = false;
+  if (!outline && !(ctx.styles.ownFile && olderOwnContents(instr))) out.outline = false;
   const styles = listedStyles(instr).map(({ name, level }) => {
     const style = listedStyleName(name, ctx);
     return { style, level, ...(style.toLowerCase() !== name.toLowerCase() ? { name } : {}) };
@@ -2828,17 +2828,16 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
 
   // The block's size is the strut of every line. LibreOffice sets a line with text by its
   // runs alone (probed: a 28pt and a 10pt mark over 12pt text, 4.9mm pitch both), so runs
-  // agreeing on a size set it, runs of several sizes their smallest (a 12pt mark over 12pt
-  // and 10pt runs, a 10pt line 4.2mm), the mark's own (w:pPr/w:rPr) a block without text. A
-  // line holding only in-line objects takes the style's size (probed: a line shape under 5pt
-  // and 24pt marks and runs, 14pt style, 6.9mm both).
+  // agreeing on a size set it, runs of several sizes their smallest, the mark a block without text.
+  // A line of in-line objects takes its style's (probed), but in this editor's own file the
+  // size their runs and the mark agree on: the block's, which the export puts on both.
   const runSize = uniformRunSize(content);
   const ownSize = Math.abs(ownSizePt - defaults.fontSizePt) > 0.05 ? `${Math.round(ownSizePt * 10) / 10}pt` : null;
   const objectsOnly = !content.some((n) => n.type === 'text') && content.some((n) => (n.type === 'image' || n.type === 'textBox') && !n.attrs?.wrap);
   const strut = runSize === undefined ? smallestRunStrut(content, `${runDefaults.fontSizePt}pt`) : undefined;
   let fs = runSize !== undefined ? runSize ?? ownSize
     : strut !== undefined ? (Math.abs(parseFloat(strut) - runDefaults.fontSizePt) > 0.05 ? strut : ownSize)
-    : objectsOnly ? ownSize : paragraphMarkFontSize(ppr, ctx, baseRun, defaults.fontSizePt);
+    : objectsOnly && !(ctx.styles.base.ownFile && objectsAgree(el, ppr, ctx, baseRun)) ? ownSize : paragraphMarkFontSize(ppr, ctx, baseRun, defaults.fontSizePt);
   // Text with a mark of its own (`markRun`): a line holding only the mark (after a closing
   // break) is set by the mark in both word processors, so a smaller mark is the strut.
   const hasText = content.some((n) => n.type === 'text');
@@ -2952,7 +2951,7 @@ function hideSideRules(p: Element, ppr: Element | null, ctx: Ctx, styleId: strin
     const gap = pads[RULE_SIDES.indexOf(attr)];
     if (!parseBorderAttr(attrs[attr] as string) || attrs[attr] === 'none' || attrs[side === 'left' !== rtl ? 'indentChars' : 'indentRightChars'] != null || inset > gap) continue;
     const el = [fc(ppr, 'pBdr'), ...ctx.styles.paragraphBorders(styleId)].map((b) => fc(b, side)).find(Boolean), rule = el && hiddenRule(el);
-    if (!rule || (ctx.styles.ownStarts && el.getAttributeNS(W, 'frame') !== '0')) continue;
+    if (!rule || (ctx.styles.ownFile && el.getAttributeNS(W, 'frame') !== '0')) continue;
     kept = mergeParaRaw(kept, rule);
     delete attrs[attr];
   }
@@ -3139,12 +3138,22 @@ function uniformRunSize(content: Node[]): string | null | undefined {
   return sizes.size === 1 ? [...sizes][0] : undefined;
 }
 
-function paragraphMarkFontSize(ppr: Element | null, ctx: Ctx, baseRun: RunProps, defaultPt: number): string | null {
-  const rPr = fc(ppr, 'rPr');
+const halfPointsOf = (rPr: Element | null, ctx: Ctx, baseRun: RunProps): number | undefined => {
   const rStyle = fc(rPr, 'rStyle');
-  const props = mergeRunProps(mergeRunProps(baseRun, ctx.styles.styleOwn(rStyle ? wVal(rStyle) : null)), parseRunProps(rPr, ctx.styles.colorOf));
-  if (props.sizeHalfPt == null) return null;
-  const sizePt = props.sizeHalfPt / 2;
+  return mergeRunProps(mergeRunProps(baseRun, ctx.styles.styleOwn(rStyle ? wVal(rStyle) : null)), parseRunProps(rPr, ctx.styles.colorOf)).sizeHalfPt;
+};
+
+// Whether the runs of a block's in-line drawings all have its mark's size.
+const objectsAgree = (el: Element, ppr: Element | null, ctx: Ctx, baseRun: RunProps): boolean => {
+  const mark = halfPointsOf(fc(ppr, 'rPr'), ctx, baseRun);
+  const runs = Array.from(el.getElementsByTagNameNS(W, 'r')).filter((r) => r.closest('p') === el && r.querySelector('drawing, pict, object') && !r.querySelector('anchor'));
+  return runs.length > 0 && runs.every((r) => halfPointsOf(fc(r, 'rPr'), ctx, baseRun) === mark);
+};
+
+function paragraphMarkFontSize(ppr: Element | null, ctx: Ctx, baseRun: RunProps, defaultPt: number): string | null {
+  const halfPt = halfPointsOf(fc(ppr, 'rPr'), ctx, baseRun);
+  if (halfPt == null) return null;
+  const sizePt = halfPt / 2;
   return Math.abs(sizePt - defaultPt) > 0.05 ? `${Math.round(sizePt * 10) / 10}pt` : null;
 }
 

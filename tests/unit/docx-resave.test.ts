@@ -44,6 +44,15 @@ describe('a DOCX saved twice', () => {
     const { one, two } = await saves(p('<w:rPr><w:sz w:val="16"/></w:rPr>', picture));
     for (const x of [one, two]) expect(x).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:sz w:val="16"\/>/s);
   });
+  it.each(['', 'cell', 'cell with a floating picture'])("keeps the size a picture's line has from its style %s", async (where) => {
+    const css = styles() + style('Small', 'paragraph', '<w:sz w:val="16"/>'), block = p('<w:pStyle w:val="Small"/>', (where.includes('floating') ? floating : '') + picture);
+    const d = docWith(where ? `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${block}</w:tc></w:tr></w:tbl>` : block, { styles: css });
+    const bytes = docxOf(d.body, d.parts), one = await openAndSave(bytes);
+    const line = (n: any): any => (n.content?.some((c: any) => c.type === 'image') ? n : (n.content ?? []).map(line).find(Boolean));
+    const look = (b: Uint8Array) => { const { fontSize, styleName, markRun } = line(importDocx(b).content).attrs ?? {}; return { fontSize, styleName, markRun }; };
+    expect(look(one.bytes)).toEqual(look(bytes));
+    if (where) expect(look(bytes).fontSize).toBe('8pt');
+  });
   it("keeps a picture's size to the EMU", async () => {
     const { one, two } = await saves(p('', picture.replace('cx="360000" cy="360000"', 'cx="819150" cy="273050"')));
     for (const x of [one, two]) expect(x.match(/<wp:extent [^>]*>/)?.[0]).toMatch(/cx="81915\d" cy="2730\d\d"/);
@@ -70,3 +79,6 @@ describe('a DOCX saved twice', () => {
 /** An in-line picture. */
 const blip = '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="i"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdI"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>';
 const picture = `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="360000" cy="360000"/><wp:docPr id="1" name="i"/>${blip}</wp:inline></w:drawing></w:r>`;
+const floating = picture.replace('<wp:inline ', '<wp:anchor behindDoc="0" ').replace('</wp:inline>', '</wp:anchor>')
+  .replace('<wp:extent', '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent')
+  .replace('<wp:docPr', '<wp:wrapNone/><wp:docPr');

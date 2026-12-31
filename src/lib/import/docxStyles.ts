@@ -428,7 +428,7 @@ const WORD_SPACING: ParaSpacing = { after: 160, line: 278, lineRule: 'auto' };
 
 export class DocxStyles {
   base: DocxStyles = this; // the file's styles as they stand, where this is a table's view of them
-  ownStarts = false; // whether a replaced level's own start counts (ownFile)
+  ownFile = false; // written by this editor: a replaced level's own start counts, a picture run's size too
   private tableRun: RunProps | null = null; // that table style's run properties
   private defaultsRun: RunProps = { sizeHalfPt: 20 }; // Word's size where no w:sz is set: 10pt
   private ownRun = new Map<string, RunProps>(); // styleId → own w:rPr
@@ -1172,7 +1172,7 @@ export class DocxStyles {
       const own = this.numLevels.get(String(id))?.get(ilvl);
       // Word reads no start off a replaced level: only a w:startOverride moves the shared one.
       // EdenText up to 0.18 states a start the user set on the replaced level alone.
-      if (own && this.startOverride(id, ilvl) == null) return this.ownStarts ? own : { ...own, start: this.abstractLevels.get(abs)?.get(ilvl)?.start ?? own.start };
+      if (own && this.startOverride(id, ilvl) == null) return this.ownFile ? own : { ...own, start: this.abstractLevels.get(abs)?.get(ilvl)?.start ?? own.start };
       if (own && !this.sameButStart(own, abs, ilvl)) return own;
     }
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};

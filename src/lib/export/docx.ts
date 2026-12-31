@@ -2,7 +2,7 @@
 
 import { docxTimes, isMoment, momentOf, W16DU_NS } from '../utils/changeTime';
 import {
-  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, PositionalTab, Tab,
+  Document, Packer, Paragraph, TextRun, ColumnBreak, ImageRun, RunProperties, ExternalHyperlink, InternalHyperlink, BookmarkStart, BookmarkEnd, PositionalTab, Tab,
   FootnoteReference, EndnoteIdReference,
   TableOfContents,
   Table, TableRow, TableCell, Header, Footer, PageNumber, SimpleField, ImportedXmlComponent, XmlComponent, XmlAttributeComponent,
@@ -1580,17 +1580,17 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       const lone = !before || before.type === 'hardBreak' ? force : {};
       out.push(revisedRun(node, { ...(clearOf(node) ? { children: [new ClearBreak(clearOf(node)!)] } : { break: 1 }), ...runPropsFromMarks(node.marks, lone) }, lone));
     } else if (node.type === 'image') {
-      const img = imageRun(node);
+      const img = imageRun(node, lineSize(node, force));
       if (img) out.push(img);
     } else if (node.type === 'textBox') {
       // A marker run; applyTextBoxesDocx swaps it for the DrawingML shape, which the
       // `docx` package has no API for.
       docTextBoxes.push(textBoxDocxDescriptor(node));
-      out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
+      out.push(new TextRun({ size: lineSize(node, force), text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
     } else if (node.type === 'frameGroup') {
       // A group goes out as a box marker too, placed as one, its members in a wpg:wgp.
       docTextBoxes.push(groupDocxDescriptor(node));
-      out.push(new TextRun({ text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
+      out.push(new TextRun({ size: lineSize(node, force), text: `${TBX}${docTextBoxes.length - 1}${TBX}` }));
     } else if ((node.type === 'pageNumber' || node.type === 'pageCount') && asPageFieldFormat(node.attrs?.format)) {
       out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks, force));
     } else if (node.type === 'pageNumber') {
@@ -1970,7 +1970,17 @@ async function rasterizeZoneImages<T extends object>(hf: T): Promise<T> {
   return (await one(hf)) as T;
 }
 
-function imageRun(node: TiptapNode): ImageRun | null {
+// An in-line object sets its line with its run's font too, so the block's size goes there.
+const lineSize = (node: TiptapNode, force: TextProps): number | undefined =>
+  force.fontSizePt != null && (node.attrs?.wrap ?? 'inline') === 'inline' ? Math.round(force.fontSizePt * 2) : undefined;
+class SizedImageRun extends ImageRun {
+  constructor(options: ConstructorParameters<typeof ImageRun>[0], size?: number) {
+    super(options);
+    if (size) this.root.unshift(new RunProperties({ size }));
+  }
+}
+
+function imageRun(node: TiptapNode, size?: number): ImageRun | null {
   const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
   const ole = oleObjectFor(node.attrs, 'docx');
   const kept = chart ? null : ole ? keptPictureFor(node.attrs, 'docx') : ownPicture(node.attrs);
@@ -2010,14 +2020,14 @@ function imageRun(node: TiptapNode): ImageRun | null {
     : floatingFor(wrap, offsetCm, offsetYCm, node.attrs?.wrapAlign as string | null, node.attrs?.wrapDist, node.attrs?.inFront === true, node.attrs?.wrapFromPage === true, node.attrs?.wrapFromBody === true, wrap === 'through' && node.attrs?.wrapFromCarrier === true, asWrapSide(node.attrs?.wrapSide));
   if (!onPage) alignedAs(placed, node.attrs);
   const floating = onPage && placed ? { ...placed, horizontalPosition: { relative: HorizontalPositionRelativeFrom.PAGE, offset: Math.round((offsetCm ?? 0) * 360000) } } : placed;
-  return new ImageRun({
+  return new SizedImageRun({
     type: decoded.type,
     data: decoded.bytes,
     altText: alt ? { name: alt + mark, title: alt, description: alt } : mark ? { name: mark } : undefined,
     transformation: { width, height, rotation: rotation || undefined,
       flip: node.attrs?.flipH || node.attrs?.flipV ? { horizontal: !!node.attrs.flipH, vertical: !!node.attrs.flipV } : undefined },
     floating: floating && { ...floating, zIndex: relativeHeight(frameRank(node.attrs?.zIndex)) },
-  });
+  }, size);
 }
 
 // ---- text boxes / shapes ---------------------------------------------------
@@ -3189,9 +3199,9 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
       prev = xml;
       xml = xml.replace(
         new RegExp(`<w:r\\b[^>]*?>(?:(?!</w:r>)[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
-        (_m, idx: string) => {
+        (m, idx: string) => {
           const box = boxes[Number(idx)];
-          return box ? `<w:r>${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
+          return box ? `<w:r>${m.match(/<w:rPr>.*?<\/w:rPr>/s)?.[0] ?? ''}${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
         },
       );
     }
