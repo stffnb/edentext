@@ -141,7 +141,7 @@ reports its anchors, a table row's and a column section's included.
 A column section's flow (`columnsFlow.ts`) fills its page down to the notes too, counted from
 the marks in its own text (`noteRoom`): the notes the last pass found on the page follow the
 cut that the flow is about to make, and the two waited for each other, text over the notes.
-A line whose note no longer fits ends the fragment above it. Only the rest of a long note, anchored in the text before the fragment, comes from the last pass (`noteRestsOf`): it follows from the pages before alone, so the cuts settle page after page. The fragment with a long note's anchor ends with that line, or where the note has its share.
+A line whose note no longer fits ends the fragment above it. Only the rest of a long note, anchored in the text before the fragment, comes from the last pass (`noteRestsOf`): it follows from the pages before alone, so the cuts settle page after page. The fragment with a long note's anchor ends with that line, or where the note has its share. In a row that parts, the cells laid out before the anchor’s learn from the run before what the note takes on each page (`RowNote.parts`); a row with no room beside a rest parts there or goes on to a page that has it (`nextFor`).
 
 **The separator is drawn a pixel wider than it measures.** 0.5pt is 0.66px, which Chromium
 rounds away to nothing, so `editor.css` paints it at `max(1px, …)`. The reservation still
