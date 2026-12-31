@@ -1637,6 +1637,8 @@ type Leaf = {
   refs?: NoteAnchor[];
   // The block's text height without its breaks, and its anchors, as they are drawn now.
   remeasure?: () => { textHeight: number; refs: NoteAnchor[] };
+  // Where a block a spacer moved below a float would stand without that spacer (`unspaced`).
+  inPlace?: <T>(read: (top: number, height: number, up: number) => T) => T | null;
 };
 
 type NoteAnchor = { id: string; dy: number };
@@ -2704,6 +2706,28 @@ export const PageBreaks = Extension.create({
             return topWithin(el, elStyle) - cumulativeSpacerHeight + cumulativeDropped;
           }
 
+          // Runs `read` with the spacer before a block taken away, where that spacer cleared a
+          // float: `up` is what the clearing added, which no measured spacer height holds. The block
+          // would stand beside the float instead, and only there shows whether it needs the break.
+          function unspaced<T>(el: HTMLElement, read: (up: number) => T): T | null {
+            const climb = (from: HTMLElement) => {
+              let block = from;
+              while (block.parentElement && block.parentElement !== dom && !block.previousElementSibling) block = block.parentElement;
+              return block.previousElementSibling as HTMLElement | null;
+            };
+            const sp = climb(el);
+            const before = sp?.dataset.pageBreakSpacer ? previousNonSpacerSibling(sp) ?? climb(sp) : null;
+            if (!sp || !before) return null;
+            const flowEnd = before.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(before).marginBottom) || 0) * scaleFactor;
+            if (sp.getBoundingClientRect().top - flowEnd <= scaleFactor) return null;
+            const top = el.getBoundingClientRect().top, height = boxHeight(sp) + (parseFloat(sp.style.marginTop) || 0);
+            const { display } = sp.style, lines = placedLines;
+            sp.style.display = 'none';
+            placedLines = null;
+            const up = (top - el.getBoundingClientRect().top) / scaleFactor - height;
+            try { return up > 1 ? read(up) : null; } finally { sp.style.display = display; placedLines = lines; }
+          }
+
           // The footnote anchors this leaf holds, offset from its own top with the
           // spacers above each of them taken back out — measured within the leaf, so
           // naturalTopOf already carries everything above it.
@@ -2777,6 +2801,12 @@ export const PageBreaks = Extension.create({
               ? Math.max(0, dropped - (leaves[leaves.length - 1]?.spaceAfter ?? 0)) : 0;
             const tableTop = naturalTopOf(wrapperEl) + droppedAbove;
             cumulativeDropped += marginModel ? droppedAbove : dropped;
+            // Its first rows, down to `foot`, back beside a float: narrower there, they may stand taller.
+            let foot = wrapperEl;
+            const inPlace: Leaf['inPlace'] = inTableCell ? undefined : (read) => unspaced(wrapperEl, (up) => {
+              const height = (foot.getBoundingClientRect().bottom - wrapperEl.getBoundingClientRect().top) / scaleFactor;
+              return read(tableTop - up, height + (marginModel ? 0 : dropped), up);
+            });
             // Fallback: no rows found — measure the whole wrapper as one atomic leaf.
             if (realRows.length === 0 || keepRows) {
               cumulativeSpacerHeight += spacerHeight;
@@ -2788,6 +2818,7 @@ export const PageBreaks = Extension.create({
                 spaceAbove,
                 keepNext: keepNext && !inTableCell && realRows.length > 0,
                 refs: refsWithin(wrapperEl),
+                inPlace,
               });
               return;
             }
@@ -2853,6 +2884,7 @@ export const PageBreaks = Extension.create({
                 // A row its leader's cell spans into: it grows that leaf rather than
                 // opening a break candidate of its own.
                 openGroup.naturalHeight = naturalTopOf(tr) + rowHeight - openGroup.naturalTop;
+                if (openGroup.tableRow?.isFirstRow) foot = tr;
                 const dy = naturalTopOf(tr) - openGroup.naturalTop;
                 openGroup.refs = [...openGroup.refs ?? [], ...refsWithin(tr).map((r) => ({ ...r, dy: r.dy + dy }))];
                 seenRealRow = true;
@@ -2891,7 +2923,9 @@ export const PageBreaks = Extension.create({
                   tableRow: { columns, wrapperEl, isFirstRow: !seenRealRow, inHead: realRow < headerRows },
                   forceBreakBefore: freshPage && !seenRealRow,
                   refs: refsWithin(tr, spanCells),
+                  inPlace: seenRealRow ? undefined : inPlace,
                 };
+                if (!seenRealRow) foot = tr;
                 if (mayBreak && !rowLeaf.forceBreakBefore) {
                   const dropped = cumulativeDropped;
                   rowLeaf.cells = () => {
@@ -3152,16 +3186,18 @@ export const PageBreaks = Extension.create({
                 // A float hangs out of its paragraph's box, so offsetHeight stops above
                 // it and the image would walk off the page bottom. Reach down to the
                 // lowest float instead — that space belongs to this leaf.
-                let floatBottom = 0;
-                if (floats.length) {
-                  const top = child.getBoundingClientRect().top;
+                const floatFoot = () => {
+                  let floatBottom = 0;
+                  const top = floats.length ? child.getBoundingClientRect().top : 0;
                   for (const img of floats) {
                     // One placed on the page stays there wherever its text goes.
                     if (img.dataset.pageFloat != null) continue;
                     const below = (img.getBoundingClientRect().bottom - top) / scaleFactor;
                     floatBottom = Math.max(floatBottom, below);
                   }
-                }
+                  return floatBottom;
+                };
+                const floatBottom = floatFoot();
                 const cs = getComputedStyle(child);
                 // The block's own space above, and how much of it the last pass took off at
                 // a page top. A cell's first block never carries any (LibreOffice adds none
@@ -3194,11 +3230,17 @@ export const PageBreaks = Extension.create({
                 const hang = floats.length && child.dataset.bandLineless != null ? parseFloat(cs.lineHeight) || 0
                   : below ? atomHang(child, below / 2) : 0;
                 const boxAbove = boxSpace(child);
+                const boxTop = naturalTopOf(child, cs) + droppedAbove - rise - boxAbove;
+                const heightFrom = (from: number, foot: number) => Math.max(boxHeight(child), foot) - from - intraSpacerHeight + rise + boxAbove + (padded ? dropped : 0);
                 leaves.push({
                   el: child,
                   kind: isAtomic ? 'atomic' : 'splittable',
-                  naturalTop: naturalTopOf(child, cs) + lead + droppedAbove - rise - boxAbove,
-                  naturalHeight: Math.max(boxHeight(child), floatBottom) - lead - intraSpacerHeight + rise + boxAbove + (padded ? dropped : 0),
+                  naturalTop: boxTop + lead,
+                  naturalHeight: heightFrom(lead, floatBottom),
+                  inPlace: inTableCell ? undefined : (read) => unspaced(child, (up) => {
+                    const beside = floatLead(child, scaleFactor);
+                    return read(boxTop - up + beside, heightFrom(beside, floatFoot()), up);
+                  }),
                   spaceAfter: inTableCell ? 0 : parseFloat(cs.marginBottom) || 0,
                   spaceAbove,
                   lifted: !!band,
@@ -4093,15 +4135,14 @@ export const PageBreaks = Extension.create({
               // Keep with next: a heading that fits but whose successor's first line does
               // not is left stranded at the page foot, so it goes down with it. A run of
               // kept blocks goes down from its first one, whole, when it fits on a page.
-              if (
-                breaks.length === 0 && leaf.keepNext && i + 1 < leaves.length
-                && effectiveTop > contentStart + 0.5
-              ) {
+              // `beside`: the block is measured back beside a float, where the next one may start below it.
+              const strands = (top: number, bottom: number, end: number, beside = false): boolean => {
+                if (!leaf.keepNext || i + 1 >= leaves.length) return false;
                 // What the run needs below this block: its space below, the kept blocks with the margins
                 // between, the last one's padding (an atomic leaf has it) and first lines. A box may begin
                 // beside this block's float: only what lies below its bottom counts, no line beside it.
                 const from = leaf.naturalTop + leaf.naturalHeight + (leaf.spaceAfter ?? 0);
-                const run = (j: number) => leaves[j].naturalTop - from;
+                const run = (j: number) => leaves[j].naturalTop - from + (beside ? floatLead(leaves[j].el, scale) : 0);
                 const needs = (j: number) => {
                   const next = leaves[j];
                   const wantLines = next.el.getAttribute('data-widow-control') === 'false' ? 1 : MIN_KEPT_LINES;
@@ -4122,18 +4163,38 @@ export const PageBreaks = Extension.create({
                   while (last + 1 < leaves.length && leaves[last].keepNext && !leaves[last + 1].forceBreakBefore) last++;
                 }
                 let needed = needs(last);
-                if (last > i + 1 && effectiveBottom - effectiveTop + (leaf.spaceAfter ?? 0) + needed > contentEnd - contentStart) needed = needs(i + 1);
-                if (effectiveBottom + (leaf.spaceAfter ?? 0) + needed > contentEnd + LINE_FIT_SLACK_PX) {
-                  const target = pageContentStart(page + 1, topAt(page + 1), grid);
-                  const { docPos, row } = leafSpacer(leaf);
-                  breaks.push({
-                    height: target + headerExtra(page + 1) - effectiveTop,
-                    docPos,
-                    row,
-                    bandOpenY: target,
-                    reason: 'keep-with-next',
-                    naturalY: 0,
-                  });
+                if (last > i + 1 && bottom - top + (leaf.spaceAfter ?? 0) + needed > contentEnd - contentStart) needed = needs(i + 1);
+                return bottom + (leaf.spaceAfter ?? 0) + needed > end + LINE_FIT_SLACK_PX;
+              };
+              if (breaks.length === 0 && effectiveTop > contentStart + 0.5 && strands(effectiveTop, effectiveBottom, contentEnd)) {
+                const target = pageContentStart(page + 1, topAt(page + 1), grid);
+                const { docPos, row } = leafSpacer(leaf);
+                breaks.push({
+                  height: target + headerExtra(page + 1) - effectiveTop,
+                  docPos,
+                  row,
+                  bandOpenY: target,
+                  reason: 'keep-with-next',
+                  naturalY: 0,
+                });
+              }
+
+              // The spacer the last pass set clears the floats above it, so the block is measured
+              // below a float it would stand beside: where it fits there, the break goes.
+              if (breaks.length && breaks[0].bandOpenY !== null && !leaf.forceBreakBefore && !['line-split', 'pre-leaf-push-to-content-start'].includes(breaks[0].reason)) {
+                const up = leaf.inPlace?.((naturalTop, height, up) => {
+                  const top = naturalTop + cumulativeShift, end = endOn(grid.pageAt(top), -Infinity, top - effectiveTop);
+                  const room = textHeight(sectionIndex), hang = leaf.hang ?? 0;
+                  if (top >= end) return 0;
+                  if (top + height - hang > end + (leaf.kind === 'splittable' ? LINE_FIT_SLACK_PX : 0)) {
+                    const minLines = height <= room && leaf.el.getAttribute('data-widow-control') !== 'false' ? MIN_KEPT_LINES : 1;
+                    return leaf.kind === 'splittable' && findLineSplit(leaf.el, end - top, scale, minLines, room, height > room, hang) ? up : 0;
+                  }
+                  return strands(top, top + height, end, true) ? 0 : up;
+                });
+                if (up) {
+                  breaks.length = 0;
+                  droppedShift += up;
                 }
               }
 

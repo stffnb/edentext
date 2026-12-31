@@ -13,7 +13,7 @@
 // and 100%, then every kind of edit once ('tour'), print and PDF after edits ('print'), the
 // split view ('split'), a face landing after the columns were planned ('fontLate'), a layout
 // healed without an edit ('heal'), layout changes without an edit ('triggers'), a section
-// losing lines above its cut ('columnsPull') and text typed past a section's page
+// losing lines above its cut ('columnsPull'), a block let back beside a float ('besideFloat') and text typed past a section's page
 // ('columnsTyping'). The second tab is handed the document as a file
 // holds it (`whole`).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/layoutConsistency.mjs`. CONSISTENCY_ONLY=name
@@ -1073,6 +1073,38 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
     }
     // Lines that shrink their spaces are measured from the text alone: a face arriving late or
     // the layout before (its spans, page breaks, parts moved to a page's sides) changes none.
+    // A block beside a float of the block before it, pushed on by text above and let back by an
+    // undo: the spacer before it stood below the float, where the block found no room again.
+    if (want('besideFloat')) {
+      const many = (n, own = {}) => para('Words that fill a few lines beside it. '.repeat(n), own);
+      const tall = { type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 200, height: 320, wrap: 'inline' } }] };
+      const small = (n) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PNG, width: 200, height: n, wrap: 'inline' } }] });
+      const cases = {
+        'a picture': [tall],
+        'a picture with space above': [{ ...tall, attrs: { spaceBefore: 18 } }],
+        'kept lines': [many(28, { keepLines: true, spaceBefore: 6, spaceAfter: 12 })],
+        'a heading kept with a picture': [{ type: 'heading', attrs: { level: 2 }, content: [text('Heading')] }, small(270)],
+        'a table': [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: [220] }, content: [tall] }] }] }],
+        'a section in columns': [{ type: 'columns', attrs: { count: 2 }, content: [tall] }],
+        'a list': [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ ...tall }] }] }],
+      };
+      const off = [];
+      for (const [name, blocks] of Object.entries(cases)) for (const model of ['add', 'max']) {
+        const float = { type: 'image', attrs: { src: PNG, width: 200, height: 300, wrap: 'left' } };
+        const doc = { type: 'doc', content: [...Array.from({ length: 28 }, (_, i) => para(`Line ${i}`)), { type: 'paragraph', content: [float, text('Beside the float')] },
+          ...blocks, ...Array.from({ length: 6 }, (_, i) => para(`After ${i}`))] };
+        await open(tab, doc, { 'edentext-spacing-model': model }, 100);
+        const before = await tab.evaluate(painted);
+        await tab.evaluate((sel) => document.querySelector(sel).editor.commands.insertContentAt(0, Array.from({ length: 8 }, () => ({ type: 'paragraph' }))), ED);
+        await settle(tab, true, 30_000, 800);
+        const { sheets } = await tab.evaluate(painted);
+        await tab.evaluate((sel) => document.querySelector(sel).editor.commands.undo(), ED);
+        await settle(tab, true, 30_000, 800);
+        const diff = differences(await tab.evaluate(painted), before);
+        if (diff || sheets < 2) off.push(`${name}, ${model}: ${diff || 'not pushed on'}`);
+      }
+      check(!off.length, `a block pushed on from beside a float comes back beside it${off.length ? ` (${off.join(' | ')})` : ''}`);
+    }
     if (want('shrunk')) {
       const rnd = random(1), words = 'a of the solid little table golden garden nothing between different remember however suddenly wonder passage is and to in she was it that all key door under upon first other round'.split(' ');
       const doc = { type: 'doc', content: Array.from({ length: 240 }, () => ({ type: 'paragraph', attrs: { textAlign: 'justify', indentFirst: 0.6 },
