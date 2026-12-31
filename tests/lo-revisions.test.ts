@@ -130,8 +130,10 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
       return kinds.length && kinds.every((k) => k === 'ParagraphFormat') ? [] : [`${name}: ${kinds}`];
     });
     expect(blocks).toEqual([]);
-    // LibreOffice read a move as one: saved again, its two halves name one number.
-    const unpaired = MOVE_CASES.flatMap(([name], i) => ['odt', 'docx'].flatMap((ext) => {
+    // LibreOffice read a move as one: saved again, its two halves name one number. Not a picture's:
+    // it unpairs one in the line of a DOCX, and an ODT's insertion of a free one covers no
+    // character to it, so it drops the record.
+    const unpaired = MOVE_CASES.flatMap(([name], i) => (name.startsWith('a image') ? [] : ['odt', 'docx']).flatMap((ext) => {
       const saved = unzipSync(readFileSync(`${DIR}/c${bodyCases - MOVE_CASES.length + i}.${ext}.resaved.odt`));
       const ids = [...strFromU8(saved['content.xml']).matchAll(/<loext:move-id>(\d+)</g)].map((m) => m[1]);
       return ids.length >= 2 && ids.every((id) => ids.filter((o) => o === id).length >= 2) ? [] : [`${name}, ${ext}: ${ids}`];
