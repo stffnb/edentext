@@ -440,7 +440,10 @@ export async function pictureRoutes(main, check) {
       await page.waitForSelector(BODY);
       await prepare();
       await tab('review');
-      await set([para(text('Here'), image('first.png'), text('after'))], 'ed.chain().focus().setNodeSelection(5).run()');
+      // The same picture put over itself is no change, so the first one is another.
+      const first = image('first.png');
+      first.attrs.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+      await set([para(text('Here'), first, text('after'))], 'ed.chain().focus().setNodeSelection(5).run()');
       await page.locator('[data-cmd="trackChanges"]').first().click();
       await ed('ed.chain().focus().setNodeSelection(5).run()');
       await fire('paste', ['b.png', 'd.png']);
