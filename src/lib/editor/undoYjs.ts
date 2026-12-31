@@ -607,7 +607,8 @@ export function attachYjsUndo(
   const tracked = (tr: Transaction) => !tr.getMeta(ySyncPluginKey) && tr.getMeta(STATE_RESTORED) !== true && tr.getMeta('addToHistory') !== false;
   const before = ({ transaction: tr, nextState }: { transaction: Transaction; nextState: EditorState }) => {
     rescuing = !!tr.getMeta(RESCUED) || !!tr.getMeta(SETTLED);
-    if (!tr.docChanged || !tracked(tr)) return;
+    // One a filter turned down is no edit: what comes in its place (a recorded change) is.
+    if (!tr.docChanged || !tracked(tr) || nextState === editor.state) return;
     // y-tiptap shares an edit with what it appends in one go, under the last one's flag: a
     // recount after it (a caption's number, a table formula) must not take it off the history.
     const sync = ySyncPluginKey.getState(nextState);

@@ -16,7 +16,7 @@ const { browser, page: a, pageErrors } = await openApp(PORT);
 const URL0 = `http://localhost:${PORT}/`;
 async function client(name) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
-  await ctx.addInitScript((n) => { if (!localStorage.getItem('edentext-user-name')) localStorage.setItem('edentext-user-name', n); }, name);
+  await ctx.addInitScript((n) => { if (!localStorage.getItem('edentext-user-name')) localStorage.setItem('edentext-user-name', n); localStorage.setItem('edentext-markup-change-place', 'pane'); }, name);
   const page = await ctx.newPage();
   collectErrors(page, pageErrors, `${name}: `);
   page.on('dialog', (d) => d.accept().catch(() => {}));
@@ -34,7 +34,7 @@ const text = (page) => page.evaluate((q) => document.querySelector(q).editor.sta
 const all = async (pages, want) => { let got; const ok = await until(async () => { got = await Promise.all(pages.map(state)); return got.every((g) => g === want); }, 8000).then((r) => r !== false, () => false); return [ok && got.every((g) => g === want), got.join(' ')]; };
 try {
   await a.goto(URL0, { waitUntil: 'load' });
-  await a.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Anna'); });
+  await a.evaluate(() => { localStorage.clear(); localStorage.setItem('edentext-user-name', 'Anna'); localStorage.setItem('edentext-markup-change-place', 'pane'); });
   await a.reload({ waitUntil: 'load' });
   await ready(a);
   await a.click(ED);
@@ -125,6 +125,77 @@ try {
   check(ok, `its undo brings the shading and the record back (${got})`);
   await set(a, (m) => m.setRecordChanges(false));
   await all([a, b, d], 'off/open');
+
+  // A recorded drag is one move for both writers: its undo takes back that alone, the other's
+  // reject puts the thing back, and undoing the reject brings a record that can be rejected again.
+  const PIC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const p = (...content) => ({ type: 'paragraph', content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) });
+  const json = (page) => page.evaluate((q) => JSON.stringify(document.querySelector(q).editor.getJSON()), ED);
+  const spot = (word, from = 0) => a.evaluate(([q, word, from]) => {
+    const { view } = document.querySelector(q).editor;
+    let pos = -1;
+    view.state.doc.descendants((n, at) => { if (pos < 0 && n.isText && n.text.includes(word)) pos = at + n.text.indexOf(word) + (from < 0 ? word.length : from); });
+    const c = view.coordsAtPos(pos, from < 0 ? -1 : 1);
+    return { x: c.left, y: (c.top + c.bottom) / 2 };
+  }, [ED, word, from]);
+  const drag = async (from, to, hold) => {
+    await a.mouse.move(from.x, from.y); await a.mouse.down(); await a.waitForTimeout(hold);
+    await a.mouse.move(from.x + 6, from.y + 3, { steps: 3 }); await a.mouse.move(to.x, to.y, { steps: 12 });
+    await a.waitForTimeout(60); await a.mouse.up(); await a.waitForTimeout(300);
+  };
+  const cards = (page) => page.locator('.revisions-pane .card').evaluateAll((els) => els.map((el) => `${el.querySelector('b').textContent}:${el.querySelector('.kind').textContent}`).sort().join());
+  const even = async (want) => { let now; await until(async () => { now = await Promise.all([a, b].map(json)); return now[0] === now[1] && (want == null || now[0] === want); }, 8000).catch(() => {}); return now[0] === now[1] && (want == null || now[0] === want); };
+  const wrapped = { type: 'textBox', attrs: { width: 160, height: 80, wrap: 'left' }, content: [p('inside')] };
+  const DRAGS = [
+    ['text', 'alpha bravo charlie', async () => {
+      await drag(await spot('bravo '), await spot('bravo ', -1), 0);
+      await a.waitForTimeout(300);
+      await drag(await spot('bravo', 2), await spot('foxtrot', -1), 300);
+    }],
+    ['a picture in the line', { type: 'image', attrs: { src: PIC, width: 120, height: 60 } }, async () => {
+      const box = await a.locator(`${ED} img[src]:visible`).first().boundingBox();
+      await drag({ x: box.x + 60, y: box.y + 30 }, await spot('foxtrot', -1), 100);
+    }],
+    ['a text box beside the text', wrapped, async () => {
+      const box = await a.locator(`${ED} .textbox-rotor:visible`).first().boundingBox();
+      await drag({ x: box.x + 60, y: box.y + 1 }, { x: box.x + 90, y: (await spot('hotel')).y }, 100);
+    }],
+  ];
+  for (const [name, thing, act] of DRAGS) {
+    await a.evaluate(([q, content]) => document.querySelector(q).editor.commands.setContent({ type: 'doc', content }), [ED, [p(thing, ' delta'), p('echo foxtrot golf'), p('hotel india'), p('juliet'), p('Ben: ')]]);
+    await a.waitForTimeout(1200);
+    await set(a, (m) => m.setRecordChanges(true));
+    await all([a, b], 'on/open');
+    await b.click(ED);
+    await b.keyboard.press(`${MOD}+ArrowDown`);
+    await b.keyboard.type('first');
+    check(await even(), `${name}: both sides start equal`);
+    const before = await json(a);
+    await act();
+    const moved = await json(a);
+    check(moved !== before && await even(moved), `${name} dragged while recording: both sides equal`);
+    await b.keyboard.type(' more');
+    await b.waitForTimeout(300);
+    await even();
+    const lists = await Promise.all([a, b].map(cards));
+    check(lists.every((l) => l === 'Anna:Moved,Ben:Inserted'), `${name}: one move in both lists (${lists.join(' | ')})`);
+    const more = (doc) => doc.replace('"first"', '"first more"');
+    const both = await json(a);
+    await a.locator(ED).focus();
+    await a.keyboard.press(`${MOD}+z`);
+    check(await even(more(before)), `${name}: undo takes back the own move alone`);
+    await a.keyboard.press(`${MOD}+Shift+z`);
+    check(await even(both), `${name}: redo brings it again`);
+    for (const round of ['', ' again']) {
+      await b.locator('.revisions-pane li').filter({ hasText: 'Moved' }).locator('.actions button').last().click();
+      check(await even(more(before)), `${name}: the other's reject puts it back${round}`);
+      await b.locator(ED).focus();
+      await b.keyboard.press(`${MOD}+z`);
+      check(await even(both), `${name}: undoing the reject brings the record back${round}`);
+    }
+    await set(a, (m) => m.setRecordChanges(false));
+    await all([a, b], 'off/open');
+  }
 
   // Restrict Editing is the document's too: every writer enforces it, undo and a late joiner included.
   const ER = '/src/lib/storage/editRestriction.svelte.ts';
