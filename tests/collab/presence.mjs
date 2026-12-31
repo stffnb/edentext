@@ -677,6 +677,49 @@ try {
   }
   await mod(c, '/src/lib/storage/navigator.svelte.ts', (m) => m.setNavigator({ open: false }));
 
+  // The open context menu keeps to the object it was opened on, and to the row the caret was in.
+  const rows = [{ type: 'table', content: [0, 1, 2].map((n) => rowOf(`r${n}`)) }];
+  const texts = () => on(c, (ed) => { const o = []; ed.state.doc.descendants((n) => { if (n.isText) o.push(n.text); }); return o; });
+  const rowAt = (ed, n) => { let at = 1; for (let i = 0; i < n; i++) at += ed.state.doc.child(0).child(i).nodeSize; return [at, at + ed.state.doc.child(0).child(n).nodeSize]; };
+  const ROW_EDITS = {
+    before: `(ed) => { const [from, to] = (${rowAt})(ed, 0); ed.commands.deleteRange({ from, to }); }`,
+    beside: `(ed) => { ed.commands.insertContentAt((${rowAt})(ed, 1)[0] + 3, 'Q'); }`,
+    gone: `(ed) => { const [from, to] = (${rowAt})(ed, 1); ed.commands.deleteRange({ from, to }); }`,
+  };
+  const MENUS = [
+    ['indexEntry', FIELDS.indexEntry[0], ['Delete Entry'], '2; 0,2; 0,2 line'],
+    ['dateTimeField', FIELDS.dateTimeField[0], ['Lock Field'], 'NEW,2; 0,NEW,2; 0,2 line'],
+    ['dateTimeField', FIELDS.dateTimeField[0], ['Update Field'], 'NEW,2; 0,NEW,2; 0,2 line'],
+    ['image', FIELDS.image[0], ['Delete'], '2; 0,2; 0,2 line'],
+    ['image', FIELDS.image[0], ['Rotate', 'Rotate right 90°'], 'NEW,2; 0,NEW,2; 0,2 line'],
+    ['row', null, ['Delete', 'Delete row'], 'r2; r0,r2; r0,r2 line'],
+  ];
+  for (const [type, attrs, labels, want] of MENUS) {
+    const got = [];
+    for (const fn of Object.values(type === 'row' ? ROW_EDITS : EDITS)) {
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, type === 'row' ? rows : [0, 1, 2].map((n) => P('p', { type, attrs: attrs(n) }, 'z')));
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      const was = type === 'row' ? null : await objects(type);
+      const at = await on(c, (ed, [pos, row]) => {
+        const el = row ? ed.view.dom.querySelectorAll('td')[1].querySelector('p') : ed.view.nodeDOM(pos), r = el.getBoundingClientRect();
+        return [r.left + Math.min(r.width / 2, 8), r.top + r.height / 2];
+      }, [was?.[1][0], !was]);
+      await c.mouse.click(...at, { button: 'right' });
+      const entry = (label) => c.locator('.cm-menu').getByText(label, { exact: true }).last();
+      for (const label of labels.slice(0, -1)) await entry(label).click();
+      await entry(labels.at(-1)).waitFor({ timeout: 5000 });
+      await on(a, fn);
+      await alike();
+      await entry(labels.at(-1)).click();
+      await c.waitForTimeout(150);
+      const now = was ? (await objects(type)).map(([, x]) => { const i = was.findIndex(([, w]) => w === x); return i < 0 ? 'NEW' : i; }) : await texts();
+      got.push(`${now}${await goneLine() ? ' line' : ''}`);
+    }
+    check(got.join('; ') === want, `the menu's ${labels.at(-1)} (${type}) acts on what it was opened on: ${got.join('; ')}`);
+  }
+
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
   const switchOff = async (p) => {

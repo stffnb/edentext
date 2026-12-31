@@ -2,9 +2,10 @@
 
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { Transaction } from '@tiptap/pm/state';
+import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import * as Y from 'yjs';
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { FrameSelection } from './frameSelection';
 import { tellGone } from '../collab/gone.svelte';
 import { followed, partsLost } from './yjsGone';
 import { findSpan, keepSpan, placeIn, redraws, textIn, ySync, type Span, type YState } from './yjsPlaces';
@@ -152,6 +153,26 @@ export function holdSelection(editor: Editor, by?: 'own' | 'text'): () => boolea
     const there = !editor.isDestroyed && partsLost(editor, own) === lost && !(marked && editor.state.selection.empty);
     if (!there) tellGone();
     return there;
+  };
+}
+
+/** The open context menu's hold on what it was opened on. `there` tells whether an entry may
+ *  act, and first selects the picked objects again if the selection has left them. */
+export type MenuHold = { there: () => boolean; release: () => void };
+export function holdMenu(editor: Editor): MenuHold {
+  const { selection } = editor.state, several = selection instanceof FrameSelection;
+  if (!several && !(selection instanceof NodeSelection)) return { there: holdSelection(editor, 'text'), release: () => {} };
+  const held = (several ? selection.positions : [selection.from]).map((pos) => new HeldNode(editor, pos));
+  return {
+    there() {
+      const at = held.map((h) => h.take());
+      if (!at.every((pos) => pos !== null)) return false;
+      const { doc, selection: now, tr } = editor.state;
+      const picked = several ? new FrameSelection(doc, at) : NodeSelection.create(doc, at[0]);
+      if (!now.eq(picked)) editor.view.dispatch(tr.setSelection(picked));
+      return true;
+    },
+    release: () => held.forEach((h) => h.release()),
   };
 }
 

@@ -17,7 +17,7 @@
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
   import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
-  import { HeldText } from '../editor/held';
+  import { HeldText, holdMenu, type MenuHold } from '../editor/held';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
   import { setSpellingOn } from '../spell/spelling.svelte';
@@ -975,6 +975,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // The grammar finding the open menu's fixes belong to.
   let grammarTarget: { held: HeldText; message: string; text: string; fixes: GrammarFix[] } | null = null;
 
+  let menuHold: MenuHold | null = null;
+
   // The atoms the context menu has entries for (contextMenuItems.ts).
   const MENU_OBJECTS = new Set(['tableOfContents', 'formula', 'dateTimeField', 'noteRef', 'crossRef', 'bibliographyEntry', 'docInfoField', 'variableField', 'conditionalText', 'indexEntry']);
   // A node view's document position, from its outer element.
@@ -1063,7 +1065,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ctxMenu = {
       top: event.clientY - cRect.top + container.scrollTop,
       left: event.clientX - cRect.left - container.clientLeft + container.scrollLeft,
-      items: buildContextMenu(ed, { spell, grammar }),
+      items: buildContextMenu(ed, { spell, grammar, hold: menuHold = holdMenu(ed) }),
     };
   }
 
@@ -1095,7 +1097,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       ctxMenu = {
         top: at.bottom - cRect.top + container.scrollTop + 2,
         left: at.left - cRect.left - container.clientLeft + container.scrollLeft,
-        items: buildContextMenu(editor!, { spell: {
+        items: buildContextMenu(editor!, { hold: menuHold = holdMenu(editor!), spell: {
           suggestions: spellController.suggest(word, spellLangAt(view.state, range.from)).slice(0, 6),
           onReplace: (w) => { replaceSpellWord(w); walkOn(); },
           onAdd: personalDictionary ? () => { addSpellWord(); walkOn(); } : undefined,
@@ -1110,7 +1112,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   function dropTargets() {
     spellTarget?.held.release();
     grammarTarget?.held.release();
-    spellTarget = grammarTarget = null;
+    menuHold?.release();
+    spellTarget = grammarTarget = menuHold = null;
   }
 
   // The word just handled is behind the selection, so the next search starts past it.

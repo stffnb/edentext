@@ -18,6 +18,7 @@ import { openChartDialog } from './chart';
 import { asChartData } from '../utils/chartData';
 import { featureOn } from '../features';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
+import { holdMenu, type MenuHold } from './held';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
@@ -89,8 +90,11 @@ const pasteEntries = (editor: Editor): MenuEntry[] => [
   { kind: 'item', label: t().contextMenu.pasteWithoutFormatting, hint: shortcutHint('pastePlain'), run: () => void readClipboard(editor, true) },
 ];
 
-export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; grammar?: GrammarSection } = {}): MenuEntry[] {
+export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; grammar?: GrammarSection; hold?: MenuHold } = {}): MenuEntry[] {
   const m = t().contextMenu;
+  const hold = opts.hold ?? holdMenu(editor);
+  // Each entry acts only while what the menu was opened on is there; spelling holds its own word.
+  const done = (list: MenuEntry[], from = 0) => (editsHeld() ? list.map(readOnly) : list).map((e, i) => (i < from ? e : heldEntry(e, hold)));
   const entries: MenuEntry[] = [];
   const sel = editor.state.selection;
   const picked = sel instanceof NodeSelection ? sel.node : null;
@@ -110,11 +114,10 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
         { kind: 'item', label: t().image.groupFrames, disabled: !editor.can().groupFrames(), title: groupHint(editor.state), run: () => editor.chain().groupFrames().focus().run() },
       ] satisfies MenuEntry[] : []),
     ];
-    return editsHeld() ? several.map(readOnly) : several;
+    return done(several);
   }
   if (picked && (picked.type.name === 'image' || picked.type.name === 'textBox' || picked.type.name === 'frameGroup')) {
-    const frame = frameMenu(editor, picked, sel.from, body);
-    return editsHeld() ? frame.map(readOnly) : frame;
+    return done(frameMenu(editor, picked, body));
   }
 
   if (opts.spell) {
@@ -146,6 +149,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     entries.push({ kind: 'sep' });
   }
 
+  const own = entries.length;
   // The change under the caret, or all the selection touches.
   if (changesAt(editor.state)) {
     const { accept, reject } = t().revisions;
@@ -156,7 +160,7 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     );
   }
 
-  entries.push(...objectEntries(editor, picked, sel.from), ...noteEntries(editor), ...commentEntries(editor));
+  entries.push(...objectEntries(editor, picked), ...noteEntries(editor), ...commentEntries(editor));
 
   const hasSelection = !editor.state.selection.empty;
   entries.push(
@@ -271,14 +275,14 @@ export function buildContextMenu(editor: Editor, opts: { spell?: SpellSection; g
     { kind: 'item', label: m.clearFormatting, hint: shortcutHint('clearFormatting'), run: () => editor.commands.clearDirectFormatting() },
   );
 
-  return editsHeld() ? entries.map(readOnly) : entries;
+  return done(entries, own);
 }
 
 const sep: MenuEntry = { kind: 'sep' };
 const openCaption = () => window.dispatchEvent(new CustomEvent(OPEN_CAPTION_DIALOG_EVENT));
 
 // A picture or a text box itself (not the text in a box): what its toolbars offer.
-function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): MenuEntry[] {
+function frameMenu(editor: Editor, node: PMNode, body: boolean): MenuEntry[] {
   const m = t().contextMenu;
   // A group wraps and stacks as a picture does (setImageWrap takes one).
   const group = node.type.name === 'frameGroup';
@@ -309,30 +313,31 @@ function frameMenu(editor: Editor, node: PMNode, pos: number, body: boolean): Me
       { kind: 'item', label: im.flipHorizontal, checked: !!node.attrs.flipH, run: () => flipPicture(editor, 'flipH') },
     ] });
     entries.push({ kind: 'item', label: im.savePicture, run: () => void savePicture(editor) });
-    if (featureOn('charts') && asChartData(node.attrs.chart)) entries.push({ kind: 'item', label: t().chart.edit, run: () => openChartDialog(pos) });
+    if (featureOn('charts') && asChartData(node.attrs.chart)) entries.push({ kind: 'item', label: t().chart.edit, run: () => openChartDialog(editor.state.selection.from) });
   }
   entries.push(sep);
   if (body) entries.push({ kind: 'item', label: `${t().caption.title}…`, run: openCaption });
   const linked = node.marks.some((mk) => mk.type.name === 'link');
   entries.push({ kind: 'item', label: linked ? m.editLink : m.insertLink, hint: shortcutHint('link'), run: () => window.dispatchEvent(new CustomEvent(OPEN_LINK_DIALOG_EVENT)) });
-  entries.push({ kind: 'item', label: m.editAltText, run: () => openAltText(pos) });
+  entries.push({ kind: 'item', label: m.editAltText, run: () => openAltText(editor.state.selection.from) });
   return entries;
 }
 
 // A locked field keeps what it shows through every update (Word's Ctrl+F11).
-const lockEntry = (editor: Editor, pos: number, node: PMNode): MenuEntry =>
-  ({ kind: 'item', label: t().fields.lock, checked: fieldLocked(node) === true, run: () => editor.chain().focus().toggleFieldLock(pos).run() });
+const lockEntry = (editor: Editor, node: PMNode): MenuEntry =>
+  ({ kind: 'item', label: t().fields.lock, checked: fieldLocked(node) === true, run: () => editor.chain().focus().toggleFieldLock(editor.state.selection.from).run() });
 
-const editEntry = (pos: number, node: PMNode): MenuEntry => ({ kind: 'item', label: t().fields.edit, run: () => editField(pos, node.type.name) });
+const editEntry = (editor: Editor, node: PMNode): MenuEntry => ({ kind: 'item', label: t().fields.edit, run: () => editField(editor.state.selection.from, node.type.name) });
 
-// An index, a formula or a field picked by the click (Editor.svelte selects the atom).
-function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEntry[] {
+// An index, a formula or a field picked by the click (Editor.svelte selects the atom). An entry
+// takes the object's place from the selection, since others may have moved it meanwhile.
+function objectEntries(editor: Editor, node: PMNode | null): MenuEntry[] {
   const m = t().contextMenu;
   switch (node?.type.name) {
     case 'tableOfContents': {
       const r = t().ribbon;
       return [
-        { kind: 'item', label: t().indexDialog.title + '…', run: () => editField(pos, 'tableOfContents') },
+        { kind: 'item', label: t().indexDialog.title + '…', run: () => editField(editor.state.selection.from, 'tableOfContents') },
         { kind: 'item', label: r.tocUpdateAll, run: () => editor.chain().focus().updateIndexes('all').run() },
         { kind: 'item', label: r.tocUpdatePages, run: () => editor.chain().focus().updateIndexes('pages').run() },
         { kind: 'item', label: m.deleteIndex, run: () => editor.chain().focus().deleteSelection().run() },
@@ -340,27 +345,27 @@ function objectEntries(editor: Editor, node: PMNode | null, pos: number): MenuEn
       ];
     }
     case 'formula':
-      return [{ kind: 'item', label: m.editFormula, run: () => window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, {
-        detail: { pos, latex: node.attrs.latex, display: node.attrs.display, displayStyle: node.attrs.displayStyle, spacing: node.attrs.spacing, fonts: node.attrs.fonts ?? null },
-      })) },
+      return [{ kind: 'item', label: m.editFormula, run: () => {
+        const pos = editor.state.selection.from, { latex, display, displayStyle, spacing, fonts } = editor.state.doc.nodeAt(pos)!.attrs;
+        window.dispatchEvent(new CustomEvent(EDIT_FORMULA_EVENT, { detail: { pos, latex, display, displayStyle, spacing, fonts: fonts ?? null } }));
+      } },
       ...(editor.can().numberEquation() ? [{ kind: 'item', label: m.numberEquation, run: () => whenUnlocked(() => editor.chain().focus().numberEquation().run()) } as MenuEntry] : []),
       sep];
     // A fixed date or time keeps its moment until updated; the others are always current.
     case 'dateTimeField':
-      return [editEntry(pos, node), ...(node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {
-        if (tr.doc.nodeAt(pos)?.type.name !== 'dateTimeField') return false;
-        tr.setNodeAttribute(pos, 'value', toDateValue(new Date()));
+      return [editEntry(editor, node), ...(node.attrs.fixed ? [{ kind: 'item', label: m.updateField, run: () => editor.chain().focus().command(({ tr }) => {
+        tr.setNodeAttribute(tr.selection.from, 'value', toDateValue(new Date()));
         return true;
-      }).run() } as MenuEntry] : []), lockEntry(editor, pos, node), sep];
+      }).run() } as MenuEntry] : []), lockEntry(editor, node), sep];
     case 'crossRef':
     case 'docInfoField':
-      return [editEntry(pos, node), lockEntry(editor, pos, node), sep];
+      return [editEntry(editor, node), lockEntry(editor, node), sep];
     case 'bibliographyEntry':
     case 'variableField':
     case 'conditionalText':
-      return [editEntry(pos, node), sep];
+      return [editEntry(editor, node), sep];
     case 'indexEntry':
-      return [editEntry(pos, node), { kind: 'item', label: t().indexEntryDialog.remove, run: () => editor.chain().focus().updateIndexEntry(pos, null).run() }, sep];
+      return [editEntry(editor, node), { kind: 'item', label: t().indexEntryDialog.remove, run: () => editor.chain().focus().updateIndexEntry(editor.state.selection.from, null).run() }, sep];
     default:
       return [];
   }
@@ -451,6 +456,11 @@ function tableEntries(editor: Editor, body: boolean): MenuEntry[] {
   entries.push({ kind: 'item', label: t().tableProps.menu, run: () => openTableProperties() });
   entries.push(sep);
   return entries;
+}
+
+function heldEntry(entry: MenuEntry, hold: MenuHold): MenuEntry {
+  if (entry.kind === 'sub') return { ...entry, items: entry.items.map((e) => heldEntry(e, hold)) };
+  return entry.kind === 'item' ? { ...entry, run: () => { if (hold.there()) entry.run(); } } : entry;
 }
 
 // A reader's tab and Restrict Editing grey every entry that would edit: those marked `reads`
