@@ -16,6 +16,7 @@ import { refusesEdit } from '../collab/reading.svelte';
 import { modeInForce } from '../storage/editRestriction.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { ltrIsland } from '../i18n/shortcut';
+import { keepAligned } from '../utils/frameAlign';
 
 type Attrs = Record<string, unknown>;
 
@@ -64,12 +65,12 @@ export async function stillThere<T>(editor: Editor, work: Promise<T>): Promise<T
 const FILE_NAME = /^[^\n]+\.(png|jpe?g|jfif|gif|svgz?|webp|bmp|ico|avif|hei[cf]|tiff?|jxl|emf|wmf)$/i;
 
 /** The attributes of the picture `was` with another file in it, as both word processors change
- *  one: place, width, look and a written description stay, the height follows the new ratio. */
+ *  one: place and alignment, width, look and a written description stay, the height follows the new ratio. */
 export function changedPicture(was: Attrs, pic: { src: string; width: number; height: number }, name: string): Attrs {
   const w = typeof was.width === 'number' ? was.width : pic.width;
   const alt = String(was.alt ?? ''), unsaid = JSON.stringify(asDocxDrawing(was.docxDrawing)?.s.docExt ?? '').includes('adec:decorative');
-  return { ...was, src: pic.src, alt: FILE_NAME.test(alt.trim()) || (!alt.trim() && !unsaid) ? name : alt,
-    crop: null, object: null, original: null, linked: null, chart: null, width: w, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) };
+  return keepAligned(was, { ...was, src: pic.src, alt: FILE_NAME.test(alt.trim()) || (!alt.trim() && !unsaid) ? name : alt,
+    crop: null, object: null, original: null, linked: null, chart: null, width: w, height: framePx(Math.max(MIN_SIZE_PX, (w * pic.height) / pic.width)) });
 }
 
 // What was selected since `before` is not replaced: the picture goes after it. A picture

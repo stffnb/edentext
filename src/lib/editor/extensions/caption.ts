@@ -13,6 +13,7 @@ import { formatOrdinal } from '../../utils/orderedListTypes';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import type { NoteNumFormat } from '../../storage/noteSettings';
 import { formatTabStops } from './tabStops';
+import { framedPlace } from '../../utils/frameAlign';
 
 // A caption is an ordinary paragraph in the `Caption` style carrying one inline atom:
 // its running number (LibreOffice's sequence variable, Word's SEQ field). One counter
@@ -278,9 +279,6 @@ function frameSpanCm(view: EditorView, block: PMNode, blockPos: number): { left:
   return { left: left / PX_PER_CM, right: right / PX_PER_CM };
 }
 
-// The frame attrs a floating picture hands to the box that frames it with its caption.
-const FRAME_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapSide', 'wrapDist', 'wrapAlign', 'inFront', 'zIndex', 'wrapFromPage', 'wrapFromBody'] as const;
-
 // A selected floating picture and its caption go into one borderless box that takes the
 // picture's place and wrap, as LibreOffice frames a figure (Word puts the caption in a box
 // beside it): the two then move and wrap together. Not for a picture already in a box,
@@ -293,12 +291,11 @@ function figureFrame(state: EditorState, category: SeqCategory, caption: Record<
   const a = pic.attrs;
   if (!a.wrap || a.wrap === 'inline' || a.anchorPage || a.rotation || typeof a.width !== 'number') return null;
   for (let d = sel.$from.depth; d > 0; d--) if (sel.$from.node(d).type === textBox) return null;
-  const inner = image.create({ ...a, ...Object.fromEntries(FRAME_KEYS.map((k) => [k, image.spec.attrs?.[k]?.default ?? null])), wrap: 'inline' }, null, pic.marks);
+  const place = framedPlace(a, null, image.spec.attrs ?? {}), inner = image.create(place.inner, null, pic.marks);
   const capPara = paragraph.create({ styleName: CAPTION_STYLE }, caption.map((n) => state.schema.nodeFromJSON(n)));
   const picPara = paragraph.create(null, inner);
   const box = textBox.create({
-    ...Object.fromEntries(FRAME_KEYS.map((k) => [k, a[k]])),
-    width: a.width, height: null, paddingCm: 0, fillColor: null, strokeColor: null,
+    ...place.box, paddingCm: 0, fillColor: null, strokeColor: null,
   }, above ? [capPara, picPara] : [picPara, capPara], pic.marks);
   return { from: sel.from, to: sel.to, box };
 }

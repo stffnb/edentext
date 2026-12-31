@@ -1058,7 +1058,40 @@ export async function framesHeldInTextArea(browser, port, check, pageErrors) {
         if (back.doc !== was.doc || Math.abs(back.top - was.top) > 1) off.push(`${how} ${n} ${pageOf}: not undone`);
       }
     }
-    check(!off.length, `frames aligned in the text area are dragged, resized and cropped from where they show (${off.slice(0, 6).join('; ') || 'all'}${off.length > 6 ? `; ${off.length} in all` : ''})`);
+    // A caption's box, a pasted copy and a band picked in the menu start from where the frame shows too.
+    for (let n = 0; n < 8; n++) {
+      const share = n % 4 < 2 ? 1 : 0.5;
+      for (const how of ['copy', 'band', ...(n % 2 ? [] : ['caption'])]) {
+        await page.locator(FRAMES).nth(n).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await settle(page, true, 20_000, 500);
+        const was = await look(n);
+        await page.evaluate(([i, how]) => {
+          const { editor } = document.querySelector('.tiptap-host .tiptap'), at = [];
+          editor.state.doc.descendants((d, pos) => { if (d.type.name === 'image' || d.type.name === 'textBox') at.push(pos); });
+          editor.chain().focus(undefined, { scrollIntoView: false }).setNodeSelection(at[i]).run();
+          if (how === 'caption') editor.commands.insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'A', above: false });
+          if (how !== 'copy') return;
+          const { dom } = editor.view.serializeForClipboard(editor.state.selection.content());
+          editor.commands.setTextSelection(at[i] + editor.state.doc.nodeAt(at[i]).nodeSize);
+          editor.view.pasteHTML(dom.innerHTML);
+        }, [n, how]);
+        if (how === 'band') {
+          await page.locator('.image-toolbar, .tb-toolbar').locator('[data-cmd="wrapMenu"]').click();
+          await page.locator('.island-menu [data-cmd="wrap-topBottom"]').click();
+        }
+        await page.waitForTimeout(500);
+        const now = how === 'band' ? await page.evaluate(() => {
+          const r = document.querySelector('.tiptap-host .tiptap :is(.image-selected, .textbox-selected, .textbox-active)').getBoundingClientRect(), host = document.querySelector('.tiptap-host').getBoundingClientRect();
+          return { top: r.top - host.top, bottom: r.bottom - host.top };
+        }) : await look(how === 'copy' ? n + 1 : n);
+        const grown = how === 'caption' ? now.bottom - now.top - 80 : 0;
+        if (Math.abs(now.top - was.top + grown * share) > 2 || (how === 'caption' && grown < 10)) off.push(`${how} ${n}: ${Math.round(now.top)}-${Math.round(now.bottom)} from ${Math.round(was.top)}-${Math.round(was.bottom)}`);
+        await page.evaluate(`${ed}.commands.undo()`);
+        await page.waitForTimeout(300);
+        if ((await look(n)).doc !== was.doc) off.push(`${how} ${n}: not undone`);
+      }
+    }
+    check(!off.length, `frames aligned in the text area are dragged, resized, cropped, captioned, copied and wrapped from where they show (${off.slice(0, 6).join('; ') || 'all'}${off.length > 6 ? `; ${off.length} in all` : ''})`);
   } finally {
     await close();
   }

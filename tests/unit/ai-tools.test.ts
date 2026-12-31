@@ -12,6 +12,9 @@ import { blockLine, blockTexts, htmlToSlice, serializeDoc } from '../../src/lib/
 import { deleteStyle, setOutline, styleSheet } from '../../src/lib/styles/sheet.svelte';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { comments } from '../../src/lib/editor/extensions/comment';
+import { alignOf } from '../../src/lib/utils/frameAlign';
+import { isFrame } from '../../src/lib/ai/doc';
+import { changedPicture } from '../../src/lib/components/pictureFile';
 import { answerComment, mentionsAi, runTool, runTurn, type AiHost, type PageSetup, type TurnContext } from '../../src/lib/ai/tools';
 import type { ToolCall } from '../../src/lib/ai/client';
 import { TurnChanges } from '../../src/lib/ai/turnChanges';
@@ -542,6 +545,22 @@ describe('runTurn', () => {
     expect(runTool(ctx, call('frame', { paragraph: 1, frame: 2 })).result).toMatch(/has 1 frame/);
     expect(serializeDoc(editor.state)).toContain('frame 1: picture 3×5cm right gap 0.6cm');
     editor.destroy();
+  });
+
+  it('keeps a picture aligned in the text area at another size, with a caption and with another file', () => {
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+    const align = JSON.stringify({ v: { from: 'margin', align: 'bottom', at: '23.583||true|||80' } });
+    const editor = makeEditor(`<p>one <img src="data:image/png;base64,iVBORw0KGgo=" width="80" height="80" data-wrap="through" data-wrap-offset-y="23.583" data-wrap-from-body data-frame-align='${align}'></p>`);
+    const frame = () => { let out: PMNode | null = null; editor.state.doc.descendants((n) => { if (isFrame(n)) out ??= n; return !out; }); return out! as PMNode; };
+    const foot = (a: Record<string, unknown>) => (a.wrapOffsetY as number) + ((a.height as number) * 2.54) / 96;
+    const was = frame().attrs, other = changedPicture(was, { src: 'x', width: 80, height: 140 }, 'x.png');
+    expect(alignOf('v', other)).toEqual(['margin', 'bottom']);
+    for (const args of [{ height_cm: 3 }, { caption: 'A cat' }]) {
+      expect(runTool(turn(editor), call('frame', { paragraph: 1, ...args })).result).toBe('ok');
+      expect(alignOf('v', frame().attrs)).toEqual(['margin', 'bottom']);
+      expect(foot(frame().attrs)).toBeCloseTo(foot(was), 1);
+    }
+    expect(frame().type.name).toBe('textBox');
   });
 
   it('places, stacks, rotates, moves, captions and deletes a frame', () => {

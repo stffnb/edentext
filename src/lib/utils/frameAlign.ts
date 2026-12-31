@@ -95,6 +95,17 @@ export function dropHeight(attrs: Record<string, unknown>, size = attrs.height):
   if (v && typeof size === 'number') attrs.frameAlign = { ...asFrameAlign(attrs.frameAlign), v: { ...v, at: placeKey('v', attrs), size } };
 }
 
+// What places a floating frame, handed on by a picture to the box that frames it with its caption.
+const BOX_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapSide', 'wrapDist', 'wrapAlign', 'inFront', 'zIndex', 'wrapFromPage', 'wrapFromBody', 'wrapFromCarrier', 'anchorPage', 'frameAlign'];
+
+/** The place and width of a picture for the box around it, `height` high (null: its text decides), aligned
+ *  as the picture was; and what that leaves the picture, each at its default in `specs`. */
+export function framedPlace(pic: NonNullable<Attrs>, height: number | null, specs: Record<string, { default?: unknown }>): { box: Record<string, unknown>; inner: Record<string, unknown> } {
+  const box: Record<string, unknown> = Object.fromEntries([...BOX_KEYS, 'width', 'height'].map((k) => [k, pic[k]]));
+  if (height === null) dropHeight(box); else Object.assign(box, keepAligned(pic, { height }));
+  return { box: { ...box, height }, inner: { ...pic, ...Object.fromEntries(BOX_KEYS.map((k) => [k, specs[k]?.default ?? null])), wrap: 'inline' } };
+}
+
 const PAGE_LEFT = /^(page|leftMargin)$/;
 const X_FROM = /^(page|leftMargin|margin|column)$/;
 const xKey = (a: NonNullable<Attrs>): string => ['wrapOffset', 'wrapFromCarrier', 'anchorPage'].map((n) => a[n] || (a[n] === 0 ? 0 : '')).join('|');

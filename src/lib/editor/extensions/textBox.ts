@@ -1534,7 +1534,7 @@ class TextBoxView {
       // — and under a picture behind the text too (-1), which is the order LibreOffice
       // paints a cover page in; a box the file puts in front of the text sits above both.
       applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
-      noteBodyAlign(d, { ...a });
+      noteBodyAlign(d, this.placed());
       setAcross(d, edge, this.offX(), this.wrapperWidth());
       // Deferred: the frame has to be laid out before its own page can be read. Its
       // column only needs it in the document, so one already there lands at once.

@@ -53,6 +53,7 @@ import { DEFAULT_PAGE_BORDER, DEFAULT_WATERMARK, type PageDecor } from '../stora
 import type { DocProperties } from '../storage/docProperties';
 import { noteSettings, setNoteSettings } from '../storage/notes.svelte';
 import { LANGUAGES, codeForTag, findLanguage, odfFromTag, tagForLanguage, type DocumentLanguage } from '../storage/documentLanguage';
+import { framedPlace, keepAligned } from '../utils/frameAlign';
 
 // What a model writes anyway (semantic tags, plain CSS); ai/dialect.ts maps it onto the
 // editor's nodes. Short enough for a small local model to keep in view.
@@ -761,13 +762,11 @@ function pictureCss(css: string, state: Editor['state']): Record<string, unknown
 function captionFrame(ctx: TurnContext, pos: number, text: string): number {
   const { schema, doc } = ctx.editor.state;
   const pic = doc.nodeAt(pos)!;
-  const keep = ['width', 'wrap', 'wrapOffset', 'wrapOffsetY', 'wrapFromPage', 'wrapFromBody', 'wrapSide', 'wrapDist', 'anchorPage', 'zIndex', 'inFront'] as const;
-  const boxAttrs: Record<string, unknown> = { fillColor: null, strokeColor: null, paddingCm: 0 };
-  for (const k of keep) boxAttrs[k] = pic.attrs[k];
-  if (boxAttrs.wrap === 'inline') boxAttrs.wrap = 'topBottom';
   // At least the picture and a caption line; it grows with a longer caption.
-  boxAttrs.height = (pic.attrs.height as number) + Math.round(0.8 * (96 / 2.54));
-  const inner = pic.type.create({ ...pic.attrs, wrap: 'inline', ...droppedFrameAttrs('inline', false, pic.attrs.wrap), wrapDist: null, zIndex: 0 }, null, pic.marks);
+  const place = framedPlace(pic.attrs, (pic.attrs.height as number) + Math.round(0.8 * (96 / 2.54)), pic.type.spec.attrs ?? {});
+  const boxAttrs: Record<string, unknown> = { ...place.box, fillColor: null, strokeColor: null, paddingCm: 0 };
+  if (boxAttrs.wrap === 'inline') boxAttrs.wrap = 'topBottom';
+  const inner = pic.type.create(place.inner, null, pic.marks);
   const box = schema.nodes.textBox.create(boxAttrs, [
     schema.nodes.paragraph.create(null, inner),
     schema.nodes.paragraph.create({ styleName: CAPTION_STYLE }, schema.text(text)),
@@ -1107,10 +1106,10 @@ function run(ctx: TurnContext, call: ToolCall): ToolResult {
         const was = Object.fromEntries(['wrap', ...Object.keys(droppedFrameAttrs('left', false, null))].map((k) => [k, node.attrs[k]]));
         const group = {}; // history merges transactions sharing a composition value
         const set = (where: number, to: Record<string, unknown>) => dispatch(ctx, (tr) => tr.setNodeMarkup(where, undefined, to).setMeta('composition', group));
-        dispatch(ctx, (tr) => closeGroup(tr.setNodeMarkup(pos, undefined, { ...attrs, ...was }).setMeta('composition', group)));
+        dispatch(ctx, (tr) => closeGroup(tr.setNodeMarkup(pos, undefined, keepAligned(node.attrs, { ...attrs, ...was })).setMeta('composition', group)));
         at = wrapInPlace(ctx.editor.view, pos, wrapTo, (place) => set(pos, { ...attrs, ...place }), { group, atOnce: true });
         if (x != null) set(at, { ...ctx.editor.state.doc.nodeAt(at)!.attrs, wrapOffset: attrs.wrapOffset });
-      } else dispatch(ctx, (tr) => tr.setNodeMarkup(pos, undefined, attrs));
+      } else dispatch(ctx, (tr) => tr.setNodeMarkup(pos, undefined, keepAligned(node.attrs, attrs)));
       if (to) {
         const { state } = ctx.editor;
         restackFrame(state.apply(state.tr.setSelection(NodeSelection.create(state.doc, at))), (tr) => ctx.editor.view.dispatch(tr), to);

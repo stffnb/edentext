@@ -11,6 +11,7 @@ import { closeGroup } from './undo';
 import { memberJson, type FrameJson } from '../utils/frameGroups';
 import { drawnZoom } from '../utils/zoom';
 import { readVerticalMargins } from './extensions/pageBreaks';
+import { bodyAlign } from '../utils/frameAlign';
 
 /** The highest rank with a z-index of its own in front of the text (stackZ). */
 export const TOP_RANK = 19;
@@ -138,7 +139,7 @@ function shiftPasted(tr: Transaction, added: readonly number[], pageAt: (pos: nu
     const $at = tr.doc.resolve(pos);
     // In a cell or a box "page" is that cell or box, so there it counts from its block.
     const ofPage = (wrapFromPage || wrapFromBody) && $at.depth === 1;
-    return { on: ofPage ? `on ${pageAt(pos)} ${wrap === 'through'} ${!!wrapFromPage}` : paged ? `page ${anchorPage}` : `${$at.start()} ${wrap === 'through'} ${!!wrapFromPage} ${!!wrapFromBody}`, x: Number(x ?? 0), y: Number(y ?? 0) };
+    return { on: ofPage ? `on ${pageAt(pos)} ${wrap === 'through'} ${!!wrapFromPage}` : paged ? `page ${anchorPage}` : `${$at.start()} ${wrap === 'through'} ${!!wrapFromPage} ${!!wrapFromBody}`, x: Number(x ?? 0), y: Number(y ?? 0), held: !!bodyAlign(n.attrs) };
   };
   const there: NonNullable<ReturnType<typeof place>>[] = [], mine: typeof there = [];
   tr.doc.descendants((n, pos) => {
@@ -148,10 +149,12 @@ function shiftPasted(tr: Transaction, added: readonly number[], pageAt: (pos: nu
     return n.type.name !== 'frameGroup' || added.some((a) => a > pos && a < pos + n.nodeSize);
   });
   let by = 0;
-  while (mine.some((m) => there.some((t) => t.on === m.on && Math.abs(t.x - m.x - by) < 0.05 && Math.abs(t.y - m.y - by) < 0.05))) by += PASTE_STEP_CM;
+  while (mine.some((m) => there.some((t) => t.on === m.on && Math.abs(t.x - m.x - by) < 0.05 && Math.abs(t.y - m.y - (m.held ? 0 : by)) < 0.05))) by += PASTE_STEP_CM;
   if (by) for (const pos of added) {
     const p = place(pos);
-    if (p) tr.setNodeAttribute(pos, 'wrapOffset', Math.round((p.x + by) * 1000) / 1000).setNodeAttribute(pos, 'wrapOffsetY', Math.round((p.y + by) * 1000) / 1000);
+    if (p) tr.setNodeAttribute(pos, 'wrapOffset', Math.round((p.x + by) * 1000) / 1000);
+    // One aligned in the text area stays so.
+    if (p && !p.held) tr.setNodeAttribute(pos, 'wrapOffsetY', Math.round((p.y + by) * 1000) / 1000);
   }
 }
 

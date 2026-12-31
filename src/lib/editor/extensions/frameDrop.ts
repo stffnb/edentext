@@ -137,8 +137,10 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   const edge = home.getBoundingClientRect().left + (parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)) * zoom;
   const moves = (across || !home.contains(el)) && !(!room && home.closest('.paper[data-phone-flow]'));
   const x = clamp((to.left - edge) / zoom, 0, room);
+  // Back where its alignment has it a frame keeps that; anywhere else it stands by its offset alone.
+  const held = paged && a.wrapFromBody === true && typeof a.wrapOffsetY === 'number' && Math.abs(cm(y) + liftCm(el) - a.wrapOffsetY) < 0.03;
   const attrs = { ...a, ...(moves ? xAt(node, a, x, room, !!picked) : {}),
-    wrapOffsetY: Math.round((cm(y) + liftCm(el)) * 1000) / 1000, wrapFromPage: false, wrapFromBody: paged, wrapFromCarrier: false };
+    wrapOffsetY: held ? a.wrapOffsetY : Math.round(cm(y) * 1000) / 1000, wrapFromPage: false, wrapFromBody: paged, wrapFromCarrier: false };
   return { at, attrs, left: moves ? edge + x * zoom : to.left, top: from + (y - rise) * zoom - turn };
 }
 
