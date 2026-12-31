@@ -772,7 +772,8 @@ try {
   await ida.evaluate(() => { window.__line.away = false; });
   await live(ida);
   const backAt = Date.now();
-  const joGone = await ida.waitForFunction(() => !document.querySelector('.hf-held') && !window.__collab.view().peers.some((p) => p.name === 'Jo'), null, { timeout: 8000 })
+  // By a timer: a page in the back may get no animation frame for seconds, Playwright's default clock.
+  const joGone = await ida.waitForFunction(() => !document.querySelector('.hf-held') && !window.__collab.view().peers.some((p) => p.name === 'Jo'), null, { timeout: 8000, polling: 100 })
     .then(() => (Date.now() - backAt) / 1000, () => Infinity);
   check(heldByJo === 'Jo is editing' && joGone < 6, `a client back on its line drops a writer who left meanwhile, zone and all ("${heldByJo}", after ${joGone.toFixed(1)} s)`);
   await ida.waitForTimeout(3000);
@@ -837,7 +838,7 @@ try {
   await b.waitForTimeout(200);
   const droppedAt = Date.now();
   stall.on = true;
-  const release = b.waitForFunction(() => ![...document.querySelectorAll('.hf-held')].some((t) => /Gus/.test(t.textContent)), null, { timeout: 4 * PING })
+  const release = b.waitForFunction(() => ![...document.querySelectorAll('.hf-held')].some((t) => /Gus/.test(t.textContent)), null, { timeout: 4 * PING, polling: 100 })
     .then(() => (Date.now() - droppedAt) / 1000, () => Infinity);
   await b.waitForTimeout(4500);
   const lateHeld = await heldTag(b), second = [await repairs(b), await repairs(c)];
@@ -1609,7 +1610,7 @@ try {
     await caret(h, 'end');
     const t0 = Date.now();
     await h.keyboard.type(' Swift');
-    const quick = await iv.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.endsWith(' Swift'), null, { timeout: 15_000 })
+    const quick = await iv.waitForFunction(() => document.querySelector('.tiptap-host .tiptap').editor.state.doc.textContent.endsWith(' Swift'), null, { timeout: 15_000, polling: 20 })
       .then(() => Date.now() - t0, () => Infinity);
     const loading = await shown(iv);
     const serving = await h.evaluate(() => window.__served);
