@@ -83,9 +83,11 @@ export type HfFrame = {
   background?: string; // '#RRGGBB', filling the area inside its borders
 };
 export type HfFrames = { header?: HfFrame | null; footer?: HfFrame | null };
-// Section 1's frames, which the app keeps beside its zones.
-export type HfSetFrames = Pick<HfSet, 'frames' | 'framesFirst'>;
-export const NO_HF_FRAMES: HfSetFrames = { frames: null, framesFirst: null };
+// Section 1's frames and its first page's own margins and distances, which the app keeps beside its zones.
+export type HfSetFrames = Pick<HfSet, 'frames' | 'framesFirst' | 'marginsFirst' | 'distancesFirst'>;
+export const NO_HF_FRAMES: HfSetFrames = { frames: null, framesFirst: null, marginsFirst: null, distancesFirst: null };
+export const pickHfFrames = (s: HfSetFrames | null | undefined): HfSetFrames =>
+  ({ frames: s?.frames ?? null, framesFirst: s?.framesFirst ?? null, marginsFirst: s?.marginsFirst ?? null, distancesFirst: s?.distancesFirst ?? null });
 
 export type PageSide = 'odd' | 'even';
 
@@ -289,14 +291,14 @@ const FRAMES_KEY = docKey('edentext-hf-frames');
 export function loadHfFrames(): HfSetFrames {
   try {
     const p = JSON.parse(docStore.getItem(FRAMES_KEY) ?? 'null');
-    return p && typeof p === 'object' ? { frames: p.frames ?? null, framesFirst: p.framesFirst ?? null } : { ...NO_HF_FRAMES };
+    return pickHfFrames(p && typeof p === 'object' ? p : null);
   } catch {
     return { ...NO_HF_FRAMES };
   }
 }
 
 export function saveHfFrames(f: HfSetFrames): void {
-  if (f.frames || f.framesFirst) docStore.setItem(FRAMES_KEY, JSON.stringify(f));
+  if (Object.values(f).some(Boolean)) docStore.setItem(FRAMES_KEY, JSON.stringify(f));
   else docStore.removeItem(FRAMES_KEY);
 }
 

@@ -226,7 +226,8 @@
 .paper .tiptap {
   /* Driven by --user-margin-* set on :root from the Layout panel (pageMargins.ts).
      Fallbacks preserve the original hardcoded layout when unset. */
-  --page-margin-top: var(--user-margin-top, 96px);
+  /* Page one's own top margin where that is smaller: pagination only pushes down from it. */
+  --page-margin-top: var(--user-margin-top-first, var(--user-margin-top, 96px));
   --page-margin-bottom: var(--user-margin-bottom, 96px);
   --page-margin-left: var(--user-margin-left, 80px);
   --page-margin-right: var(--user-margin-right, 80px);

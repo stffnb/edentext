@@ -3,7 +3,7 @@
 // An ODT opened, saved, opened and saved again reads the same each time.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
-import { strFromU8, strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { openAndSave } from '../docxAudit';
 import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from '../kitchenSink';
 import { buildOdt } from '../../src/lib/export/odt';
@@ -54,6 +54,15 @@ const foreignOdt = (automatic: string, body: string, settings = '') => zipSync({
     + '<style:master-page style:name="Standard" style:page-layout-name="L1"/></office:master-styles></office:document-styles>'),
   'settings.xml': strToU8(`<office:document-settings ${NAMESPACES}><office:settings><config:config-item-set config:name="ooo:configuration-settings">${settings}</config:config-item-set></office:settings></office:document-settings>`),
 });
+/** One whose text opens on a page style of its own, `First`, that hands over to Standard. */
+const coverOdt = (first: string, rest: string, firstZones = '', restZones = '', body = '') => {
+  const layout = (name: string, xml: string) => `<style:page-layout style:name="${name}"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" ${xml}</style:page-layout>`;
+  const files = unzipSync(foreignOdt('<style:style style:name="P" style:family="paragraph" style:master-page-name="First"/><style:style style:name="Q" style:family="paragraph" style:master-page-name="Standard"/>',
+    `<text:sequence-decls><text:sequence-decl text:display-outline-level="0" text:name="Table"/></text:sequence-decls><text:p text:style-name="P">Cover</text:p><text:p>Next</text:p>${body}`));
+  files['styles.xml'] = strToU8(strFromU8(files['styles.xml']).replace(/<style:page-layout [\s\S]*<\/style:page-layout>/, layout('L1', rest) + layout('L2', first))
+    .replace(/<style:master-page [^>]*\/>/, `<style:master-page style:name="Standard" style:page-layout-name="L1">${restZones}</style:master-page><style:master-page style:name="First" style:page-layout-name="L2" style:next-style-name="Standard">${firstZones}</style:master-page>`));
+  return zipSync(files);
+};
 const nodesOf = (n: N, type: string): N[] => [...(n.type === type ? [n] : []), ...(n.content ?? []).flatMap((c: N) => nodesOf(c, type))];
 
 describe('an ODT saved twice', () => {
@@ -85,6 +94,28 @@ describe('an ODT saved twice', () => {
     const header = { type: 'doc', content: [{ type: 'paragraph', attrs: { spaceAfter: 18 }, content: [{ type: 'text', text: 'h' }] }] };
     const bytes = await buildOdt(doc, undefined, 'portrait', { header, footer: null, headerFirst: null, footerFirst: null, differentFirstPage: false } as N);
     expect(read(bytes).facts).toEqual(expect.arrayContaining(['header gap=18', 'content tableCell.backgroundColor=#FFD700', 'content tableCell.backgroundColor=#E0F0E0']));
+    await check(bytes);
+  });
+
+  // Page one's margins are its own, in the first section as in a later one that opens on such a pair.
+  const zones = '<style:header><text:p>Head</text:p></style:header><style:footer><text:p>Foot</text:p></style:footer>';
+  const box = (top: number, bottom = top, left = 2, right = left) => ({ top, bottom, left, right });
+  const cm = ({ top, bottom, left, right }: N) => `fo:margin-top="${top}cm" fo:margin-bottom="${bottom}cm" fo:margin-left="${left}cm" fo:margin-right="${right}cm"/>`;
+  const bands = '<style:header-style><style:header-footer-properties fo:min-height="1cm" fo:margin-bottom="0.5cm"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="1cm" fo:margin-top="0.5cm"/></style:footer-style>';
+  const again = '<text:p text:style-name="Q">Back</text:p><text:p text:style-name="P">Cover</text:p><text:p>End</text:p>';
+  it.each([
+    ['without the zones of the rest', coverOdt(cm(box(2)), cm(box(2)) + bands, '', zones, again), box(2), box(3, 3, 2)],
+    ['nearer the edge', coverOdt(cm(box(1, 1, 3, 1)), cm(box(2)) + bands, '', zones, again), box(1, 1, 3, 1), box(3, 3, 2)],
+    ['with zones of its own', coverOdt(cm(box(4, 4, 2)) + bands, cm(box(2)) + bands, zones.replace('Head', 'Title'), zones, again), box(5, 5, 2), box(3, 3, 2)],
+    ['without any zones', coverOdt(cm(box(2, 2, 5, 1)), cm(box(3, 3, 3)), '', '', again), box(2, 2, 5, 1), box(3, 3, 3)],
+  ])('keeps the margins of a first page %s', async (_name, bytes, first, rest) => {
+    const saved = (await openAndSave(bytes, 'odt')).bytes;
+    for (const file of [bytes, saved, (await openAndSave(saved, 'odt')).bytes]) {
+      const r = importOdt(file) as N, sets = r.hfSections as N[];
+      expect([sets.length, r.margins, sets[0].marginsFirst]).toEqual([3, rest, first]);
+      expect([sets[2].margins, sets[2].marginsFirst]).toEqual([rest, first]);
+      expect(sets[0].distancesFirst).toEqual(importOdt(bytes).hfSections[0].distancesFirst);
+    }
     await check(bytes);
   });
 

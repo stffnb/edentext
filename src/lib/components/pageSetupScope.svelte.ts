@@ -2,6 +2,7 @@
 
 import { DEFAULT_HF_DISTANCES } from '../storage/headerFooter';
 import { DEFAULT_MARGINS } from '../storage/pageMargins';
+import type { PageMargins } from '../storage/pageMargins';
 import type { DocSetup, SetupPatch, SetupScope } from './sectionSetup';
 
 // The scope both chromes' page setup controls share: the section they speak of (the
@@ -11,8 +12,11 @@ export const pageSetup = $state<{
   scope: SetupScope; section: number; count: number; shown: DocSetup;
   // `span`: these sections alone, whatever the scope (a ruler drag).
   apply: (patch: SetupPatch, span?: [number, number]) => void;
+  // The first section's first page's own margins alone.
+  firstMargins: (margins: PageMargins) => void;
 }>({
   scope: 'document', section: 0, count: 1,
   shown: { margins: DEFAULT_MARGINS, distances: DEFAULT_HF_DISTANCES, differentFirstPage: false, differentOddEven: false },
   apply: () => {},
+  firstMargins: () => {},
 });

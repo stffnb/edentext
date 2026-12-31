@@ -1842,7 +1842,12 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const masters = masterPagesOf(Array.from(body.children), resolver);
   resolver.setDefaultMaster(masters.dominant);
   const first = resolver.hasMasterPage(masters.leading) ? masters.leading : null;
-  const geo = resolver.pageGeometry(first) ?? resolver.pageGeometry();
+  // Where that master hands over, its layout governs page one and the successor's the rest,
+  // as in a later section (hfSetOfMasterPage).
+  const hf = resolver.masterPageHF(first);
+  const body1 = hf.restPage && !hf.mirrorPair ? hf.restPage : first;
+  const geo = resolver.pageGeometry(body1) ?? resolver.pageGeometry();
+  const geoFirst = body1 === first ? geo : resolver.pageGeometry(first);
   resolver.pageRtl = geo?.rtl ?? false;
   resolver.physicalEdges = odfPhysicalEdges(files);
   const contentWidthCm = contentWidthOf(geo);
@@ -1878,9 +1883,9 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
 
   // The zones are the first section's too; a later section carries its own setup where
   // it differs (hfSetOfMasterPage), so a chapter master's is not lost either.
-  const hf = resolver.masterPageHF(first);
   const geometry = geo;
-  const edge = resolver.edgeDistancesCm(first);
+  const edge = resolver.edgeDistancesCm(body1);
+  const edgeFirst = body1 === first ? edge : resolver.edgeDistancesCm(first);
 
   const fonts: EmbeddedFont[] = [];
   for (const s of resolver.embeddedFontSources()) {
@@ -1901,9 +1906,9 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     }
   }
 
-  const docNumFormat = resolver.pageNumberFormat(first);
+  const docNumFormat = resolver.pageNumberFormat(body1);
   const zoneOf = (el: Element | null, footer = false, first = false) =>
-    (el ? convertHfZone(el, ctx, geo, bandOf(hf, footer, first), footer) : null);
+    (el ? convertHfZone(el, ctx, first ? geoFirst : geo, bandOf(hf, footer, first), footer) : null);
   const headerFirst = zoneOf(hf.headerFirst, false, true);
   const footerFirst = zoneOf(hf.footerFirst, true, true);
   // The presence of a first-page element is the flag, even when it's empty (an empty
@@ -1918,6 +1923,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
   const footerEven = hf.footerLeft ? zoneOf(hf.footerLeft, true) : differentOddEven ? footer : null;
   const lines = sectionLineNumbering(body, ctx);
   const docMarks = masterMarks(first, resolver, ctx);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const zones = { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven };
   const decor: PageDecor = { ...withDocumentMarks(resolver.pageDecor(first), docMarks), border: wrapBlankZones(resolver.pageBorder(first, 'first'), zones, zonesOf(hf)) };
   const docLook: Look = { border: decor.border, marks: docMarks, lineNumbering: lines[0], rtl: geometry?.rtl ?? false };
@@ -1967,7 +1973,11 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     footerEven,
     differentOddEven,
     hfSections: linkedSections([
-      { ...zones, ...hfFramesOf(resolver, first, hf.restPage) },
+      {
+        ...zones, ...hfFramesOf(resolver, first, hf.restPage),
+        marginsFirst: geoFirst && !same(geoFirst.margins, geo?.margins) ? geoFirst.margins : null,
+        distancesFirst: edgeFirst && !same(edgeFirst, edge) ? { header: edgeFirst.top, footer: edgeFirst.bottom } : null,
+      },
       ...sections,
     ]),
     headerDistanceCm: hasHeader ? edge?.top ?? null : null,

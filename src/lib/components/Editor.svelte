@@ -328,13 +328,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ? pushed(Math.max(mTopPx, hfReachPx(headerEvenDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'headerEven'))), 0, 'headerEven') : 0);
   let evenBottomReach = $derived(differentOddEven ? pushed(hfReachPx(footerEvenDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footerEven')), 0, 'footerEven') : 0);
   let effTopRest = $derived(Math.max(pushed(Math.max(mTopPx, hfReachPx(headerDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'header'))), 0, 'header'), evenTopReach));
+  let firstMargins = $derived(hfFrames.marginsFirst ?? pageMargins);
+  let firstDist = $derived(hfFrames.distancesFirst ?? hfDistances ?? DEFAULT_HF_DISTANCES);
   let effTopFirst = $derived(differentFirstPage
-    ? pushed(Math.max(mTopPx, hfReachPx(headerFirstDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'headerFirst'))), 0, 'headerFirst')
-    : pushed(Math.max(mTopPx, hfReachPx(headerDoc ?? null, headerDistPx, false, zoneHeightPx(0, 'header'))), 0, 'header'));
+    ? pushed(Math.max(cmToPx(firstMargins.top), hfReachPx(headerFirstDoc ?? null, cmToPx(firstDist.header), false, zoneHeightPx(0, 'headerFirst'))), 0, 'headerFirst')
+    : pushed(Math.max(cmToPx(firstMargins.top), hfReachPx(headerDoc ?? null, cmToPx(firstDist.header), false, zoneHeightPx(0, 'header'))), 0, 'header'));
   let effBottomRest = $derived(Math.max(mBottomPx, pushed(hfReachPx(footerDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footer')), 0, 'footer'), evenBottomReach));
-  let effBottomFirst = $derived(Math.max(mBottomPx, differentFirstPage
-    ? pushed(hfReachPx(footerFirstDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footerFirst')), 0, 'footerFirst')
-    : pushed(hfReachPx(footerDoc ?? null, footerDistPx, true, zoneHeightPx(0, 'footer')), 0, 'footer')));
+  let effBottomFirst = $derived(Math.max(cmToPx(firstMargins.bottom), differentFirstPage
+    ? pushed(hfReachPx(footerFirstDoc ?? null, cmToPx(firstDist.footer), true, zoneHeightPx(0, 'footerFirst')), 0, 'footerFirst')
+    : pushed(hfReachPx(footerDoc ?? null, cmToPx(firstDist.footer), true, zoneHeightPx(0, 'footer')), 0, 'footer')));
   // Per-section reaches for pageBreaks, [topFirst, topRest, bottomFirst, bottomRest] in
   // px. Section 1 repeats the four vars below; a section with page margins of its own
   // measures against those (`marginsFirst` = page 1).
@@ -416,13 +418,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const half = (i: number) => Math.round(spare(i) / 2);
     const exact = (n: number) => Math.round(n * 1000) / 1000;
     return [
-      [half(0), exact(spare(0) - half(0)), half(0), exact(spare(0) - half(0))],
-      ...extraHfSections.map((s, i) => {
+      ...[{ margins: null, marginsFirst: hfFrames.marginsFirst }, ...extraHfSections].map((s, i) => {
         const rest = s.margins ?? null;
         const first = s.marginsFirst ?? rest;
         const d = (m: PageMargins | null, side: 'left' | 'right') =>
           m ? cmToPx(m[side]) - cmToPx(pageMargins[side]) : 0;
-        const left = half(i + 1), right = spare(i + 1) - left;
+        const left = half(i), right = spare(i) - left;
         return [d(first, 'left') + left, d(first, 'right') + right, d(rest, 'left') + left, d(rest, 'right') + right].map(exact);
       }),
     ].map((g) => g.join('|')).join(',');
@@ -432,7 +433,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // pair a mirrored section swaps. A section whose own margins mirror nothing — a cover
   // between mirrored pages — contributes 0, as does its first page where that differs.
   let sectionMirror = $derived([
-    [pageMargins, pageMargins],
+    [firstMargins, pageMargins],
     ...extraHfSections.map((s) => [s.marginsFirst ?? s.margins ?? pageMargins, s.margins ?? pageMargins]),
   ].map((g) => g.map((m) => (m.mirrored ? Math.round(cmToPx(m.right) - cmToPx(m.left)) : 0)).join('|')).join(','));
 
@@ -462,10 +463,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
   });
   let leftPageAt = $derived((page: number) => isLeftPage(printedNumberAt(page)));
 
+  // What section 1 holds of its own beside the document's values: its first page's.
+  let firstOwn = $derived<Partial<HfSet>>(hfFrames);
   // The margins a page's own section sets, its first page's where that differs — what
   // every layer drawing against the text area (border, change bars, line numbers) uses.
   let marginsAt = $derived((page: number, i = pageBoxes[page - 1]?.section ?? 0): PageMargins => {
-    const s = i > 0 ? extraHfSections[i - 1] : null;
+    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
     return (page === first ? s?.marginsFirst ?? s?.margins : s?.margins) ?? pageMargins;
   });
@@ -483,10 +486,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // on every page of a section that has one, at the section's own distances (`zoneEdges`).
   let zoneEdgesAt = $derived((page: number) => {
     const i = Math.min(pageBoxes[page - 1]?.section ?? 0, extraHfSections.length);
-    const s = i > 0 ? extraHfSections[i - 1] : null;
+    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
-    const z = s ?? { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
+    const z = i > 0 ? extraHfSections[i - 1] : { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
       footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc, differentFirstPage, differentOddEven };
     return zoneEdges(z, d, looks ? lookAt(i)!.border : pageDecor.border);
   });
@@ -522,7 +525,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // What the body text of the pages in `hfPageZones` has to clear instead.
   let ownReach = $derived(new Map(hfPageZones.map((z): [number, Reach] => {
     const i = pageBoxes[z.page - 1]?.section ?? 0;
-    const s = i > 0 ? extraHfSections[i - 1] : null;
+    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
     const first = z.page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const m = marginsAt(z.page);
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
@@ -605,9 +608,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const edge = m.mirrored && leftPageAt(rulerPage) && (shown === 'left' || shown === 'right')
       ? (shown === 'left' ? 'right' : 'left') : shown;
     const i = pageBoxes[rulerPage - 1]?.section ?? 0;
-    const s = i > 0 ? extraHfSections[i - 1] : null;
+    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
     if (rulerPage === first && s?.marginsFirst) {
+      if (!i) { pageSetup.firstMargins({ ...s.marginsFirst, [edge]: cm }); return; }
       extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } }, sectionCount(editor!.state.doc));
       return;
     }
@@ -656,6 +660,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     }).join(','));
     s.setProperty('--pb-content-top-rest', `${effTopRest}px`);
     s.setProperty('--pb-content-top-first', `${effTopFirst}px`);
+    if (firstMargins.top < pageMargins.top) s.setProperty('--user-margin-top-first', `${cmToPx(firstMargins.top)}px`);
+    else s.removeProperty('--user-margin-top-first');
     s.setProperty('--pb-content-bottom-rest', `${effBottomRest}px`);
     s.setProperty('--pb-content-bottom-first', `${effBottomFirst}px`);
     s.setProperty('--pb-section-reach', sectionReach);

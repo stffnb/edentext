@@ -6877,6 +6877,8 @@ async function writeDocx(
   exportChapterStyles = chapterStyles(docJson);
   exportWordLayout = wordLayout(spacingModel, rulesOutside);
   docFormulas = [];
+  // DOCX has no margins for a first page alone, so they are the section's where it is the only page.
+  if (hf?.pageCount === 1 && hf.sections?.length === 1) margins = hf.sections[0].marginsFirst ?? margins;
   docLefts = leftMargins(margins, hf?.sections);
   nextBookmarkId = 0;
   docBookmarkIds = new Map();

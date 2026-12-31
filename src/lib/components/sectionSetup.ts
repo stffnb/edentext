@@ -6,7 +6,7 @@ import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
 import { SECTION_SETUP, type SectionPart } from '../editor/extensions/sectionMerge';
-import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
 import { splitSect, withSectType } from '../storage/docxSection';
@@ -57,7 +57,7 @@ function asFirst(s: HfSet, first: FirstSection): FirstSection {
   return {
     margins: s.margins ?? first.margins, distances: s.distances ?? first.distances,
     differentFirstPage: s.differentFirstPage, differentOddEven: s.differentOddEven,
-    vAlign: s.vAlign ?? null, frames: s.frames ?? null, framesFirst: s.framesFirst ?? null,
+    vAlign: s.vAlign ?? null, ...pickHfFrames(s),
     docxSect: withSectType(s.docxSect, first.docxSect),
     format: s.format ?? first.format, orientation: s.orientation ?? first.orientation, zones,
     // Its page numbers too: a start or format of its own, else it counts on as before.
@@ -84,7 +84,7 @@ const cutOff = (s: HfSet): HfSet => ({
 // All a section's pages show, comparable between two sections.
 const shownKey = (s: HfSet, first: FirstSection): string => JSON.stringify([
   asFirst({ ...s, headerLinked: false, footerLinked: false }, { ...first, docxSect: null }),
-  s.marginsFirst ?? null, s.distancesFirst ?? null, s.startsOn ?? null, s.pageNumberStart ?? null, s.docxSect ?? null,
+  s.startsOn ?? null, s.pageNumberStart ?? null, s.docxSect ?? null,
 ], (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
 
 /** The page setups in the order of `parts` (of `count` sections before), each section showing
@@ -93,7 +93,7 @@ const shownKey = (s: HfSet, first: FirstSection): string => JSON.stringify([
 export function arrangeSections(sections: HfSet[], first: FirstSection, count: number, parts: SectionPart[], join: boolean): { sections: HfSet[]; first: FirstSection; joined: number[] } {
   const own: HfSet = {
     ...EMPTY_HF_SET, ...first.zones, differentFirstPage: first.differentFirstPage, differentOddEven: first.differentOddEven,
-    vAlign: first.vAlign, frames: first.frames, framesFirst: first.framesFirst, docxSect: withSectType(first.docxSect),
+    vAlign: first.vAlign, ...pickHfFrames(first), docxSect: withSectType(first.docxSect),
   };
   const all = linkZones([own, ...everySection(sections, count, first)]);
   const joined: number[] = [];
@@ -127,7 +127,7 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 // clamp to it), so its new set copies that page setup, its zones linked; after the first
 // section, what the layout holds, but for the first page, which only the document's shows.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false };
+  const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null };
   return { ...EMPTY_HF_SET, ...from, docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
@@ -181,7 +181,7 @@ export function shownSet(sections: HfSet[], section: number): HfSet | null {
 }
 
 /** The page setup the first section holds outside the sets, as far as a scope can split it. */
-export type DocSetup = { margins: PageMargins; distances: HfDistances; differentFirstPage: boolean; differentOddEven: boolean };
+export type DocSetup = { margins: PageMargins; distances: HfDistances; differentFirstPage: boolean; differentOddEven: boolean } & Pick<HfSet, 'marginsFirst' | 'distancesFirst'>;
 export type SetupPatch = { margins?: Partial<PageMargins>; distances?: Partial<HfDistances>; differentFirstPage?: boolean; differentOddEven?: boolean };
 
 /** What section `section` shows of the scoped page setup. */
@@ -227,6 +227,8 @@ export function applySetup(sections: HfSet[], doc: DocSetup, section: number, co
     distances: patch.distances ? { ...doc.distances, ...patch.distances } : doc.distances,
     differentFirstPage: patch.differentFirstPage ?? doc.differentFirstPage,
     differentOddEven: patch.differentOddEven ?? doc.differentOddEven,
+    marginsFirst: doc.marginsFirst && { ...doc.marginsFirst, ...patch.margins },
+    distancesFirst: doc.distancesFirst && { ...doc.distancesFirst, ...patch.distances },
   };
   if (scope === 'document' || count < 2) {
     return { sections: sections.map((s) => patchSet(s, doc, patch, false)), doc: nextDoc };

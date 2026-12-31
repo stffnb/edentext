@@ -78,11 +78,11 @@ writes numbering.xml ahead of its header parts.
 
 ODF sections write their own page layout and master-page variants. Header/footer distances are part of page geometry, not body margins, and may
 exceed them: the body then starts behind the zone. Only DOCX keeps a blank zone's inside the margin, as Word moves the body for an empty part; an
-ODF band is at least 0.2cm, so such a margin reopens as distance + 0.2cm. Each master writes an explicit zone, including blank ones where needed, so a
+ODF band is at least 0.2cm, so such a margin reopens as distance + 0.2cm; a first page of its own setup that shows no zone goes without the band (`bareFirst`). Each master writes an explicit zone, including blank ones where needed, so a
 section cannot inherit an unintended prior zone. Mirrored margins, right-to-left pages, running fields, and page-number formats travel with their applicable page
 layout or master. A first page with its own margins, distances or area frames gets a one-page
 master on its own layout, handing over by `style:next-style-name` (LibreOffice's title page;
-section 1 splits Standard). DOCX has no first-page margins: `w:titlePg` switches zones only, and
+section 1 splits Standard). DOCX has no first-page margins (those of a document's only page are written as the section's): `w:titlePg` switches zones only, and
 LibreOffice splits such a page into a section of its own, which needs the layout's page end. The space under a header's last paragraph goes out as the area's `fo:margin-bottom` (LibreOffice ignores the paragraph's own there), the running header's for all variants of a layout.
 
 ## DOCX post-pack

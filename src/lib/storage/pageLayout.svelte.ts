@@ -8,7 +8,7 @@ import type { OdtImportResult } from '../import/odt';
 import { loadPageMargins, savePageMargins, DEFAULT_MARGINS } from './pageMargins';
 import { loadOrientation, saveOrientation, type Orientation } from './pageOrientation';
 import { loadPageFormat, savePageFormat, type PageFormat } from './pageFormat';
-import { loadHfDistances, saveHfDistances, loadHfFrames, saveHfFrames, loadDifferentFirstPage, saveDifferentFirstPage, loadDifferentOddEven, saveDifferentOddEven, DEFAULT_HF_DISTANCES, NO_HF_FRAMES, type HfSet, type HfSetFrames } from './headerFooter';
+import { loadHfDistances, saveHfDistances, loadHfFrames, saveHfFrames, loadDifferentFirstPage, saveDifferentFirstPage, loadDifferentOddEven, saveDifferentOddEven, DEFAULT_HF_DISTANCES, NO_HF_FRAMES, pickHfFrames, type HfSet, type HfSetFrames } from './headerFooter';
 import { loadPageNumbering, savePageNumbering, DEFAULT_PAGE_NUMBERING } from './pageNumbering';
 import { loadPageDecor, savePageDecor, EMPTY_PAGE_DECOR } from './pageDecor';
 import { loadLineNumbering, saveLineNumbering, DEFAULT_LINE_NUMBERING, type LineNumbering } from './lineNumbering';
@@ -32,7 +32,7 @@ import { loadPageVAlign, savePageVAlign, type PageVAlign } from './pageVAlign';
 
 // `blank` gets the value in effect and gives a new document's; `opened` gives undefined
 // where the file keeps the value in effect.
-export type FirstSectionOwn = Pick<HfSet, 'differentFirstPage' | 'differentOddEven' | 'frames' | 'framesFirst' | 'vAlign' | 'docxSect'>;
+export type FirstSectionOwn = Pick<HfSet, 'differentFirstPage' | 'differentOddEven' | keyof HfSetFrames | 'vAlign' | 'docxSect'>;
 
 type Field<T> = {
   load: () => T;
@@ -53,7 +53,7 @@ const FIELDS = {
   }),
   hfFrames: field<HfSetFrames>({
     load: loadHfFrames, save: saveHfFrames, blank: () => ({ ...NO_HF_FRAMES }),
-    opened: (f) => ({ frames: f.hfSections?.[0]?.frames ?? null, framesFirst: f.hfSections?.[0]?.framesFirst ?? null }),
+    opened: (f) => pickHfFrames(f.hfSections?.[0]),
   }),
   pageVAlign: field<PageVAlign>({ load: loadPageVAlign, save: savePageVAlign, blank: () => 'top', opened: (f) => f.hfSections?.[0]?.vAlign ?? 'top' }),
   differentFirstPage: field({ load: loadDifferentFirstPage, save: saveDifferentFirstPage, blank: () => false, opened: (f) => f.differentFirstPage }),

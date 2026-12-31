@@ -80,7 +80,7 @@
   import type { SectionPart } from './lib/editor/extensions/sectionMerge';
   import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
-  import { loadHfDoc, saveHfDoc, hfIsEmpty, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
+  import { loadHfDoc, saveHfDoc, hfIsEmpty, pickHfFrames, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
   import { docInfoName } from './lib/components/toolbar/docInfoLabel';
   import { DOC_INFO_EMPTY_EVENT, OPEN_DOC_PROPERTIES_EVENT, setDocInfo, type DocInfoKind } from './lib/editor/extensions/docInfoField';
@@ -641,17 +641,24 @@
   const docSetup = $derived<DocSetup>({
     margins: layout.pageMargins, distances: layout.hfDistances,
     differentFirstPage: layout.differentFirstPage, differentOddEven: layout.differentOddEven,
+    marginsFirst: layout.hfFrames.marginsFirst, distancesFirst: layout.hfFrames.distancesFirst,
   });
   $effect(() => { pageSetup.shown = setupOf(extraHfSections, pageSetup.section, docSetup); });
   // A distance field hands over both values; only the one that changed is the change.
   const changedDistances = (v: HfDistances): Partial<HfDistances> =>
     Object.fromEntries((['header', 'footer'] as const).filter((k) => v[k] !== pageSetup.shown.distances[k]).map((k) => [k, v[k]]));
+  // The first section's first page follows a change to its margins or distances.
+  const keepFirstPage = ({ marginsFirst, distancesFirst }: DocSetup) => {
+    if (marginsFirst || distancesFirst) layout.hfFrames = { ...layout.hfFrames, marginsFirst, distancesFirst };
+  };
+  pageSetup.firstMargins = (marginsFirst) => { layout.hfFrames = { ...layout.hfFrames, marginsFirst }; };
   pageSetup.apply = (patch, span) => {
     const out = span ? applySetupSpan(extraHfSections, docSetup, span[0], span[1], pageSetup.count, patch)
       : applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
     extraHfSections = out.sections;
     if (patch.margins) layout.pageMargins = out.doc.margins;
     if (patch.distances) layout.hfDistances = out.doc.distances;
+    keepFirstPage(out.doc);
     layout.differentFirstPage = out.doc.differentFirstPage;
     layout.differentOddEven = out.doc.differentOddEven;
   };
@@ -697,7 +704,7 @@
     layout.pageMargins = f.margins; layout.hfDistances = f.distances;
     layout.differentFirstPage = f.differentFirstPage; layout.differentOddEven = f.differentOddEven;
     layout.pageFormat = f.format; layout.pageOrientation = f.orientation;
-    layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = { frames: f.frames, framesFirst: f.framesFirst };
+    layout.pageVAlign = f.vAlign ?? 'top'; layout.hfFrames = pickHfFrames(f);
     layout.docxSection = f.docxSect ?? null;
     if (JSON.stringify(f.look) !== JSON.stringify(was.look)) {
       layout.pageDecor = { ...withDocumentMarks(layout.pageDecor, f.look.marks), border: f.look.border };
@@ -747,6 +754,7 @@
           const out = applySetup(extraHfSections, docSetup, section - 1, count, 'section', { margins });
           extraHfSections = out.sections;
           layout.pageMargins = out.doc.margins;
+          keepFirstPage(out.doc);
         }
         if (format || orientation) {
           if (section > 1) extraHfSections = withSectionProps(extraHfSections, section - 1, { ...(format ? { format } : {}), ...(orientation ? { orientation } : {}) }, count);
@@ -766,6 +774,7 @@
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
         const next = fitMargins({ ...layout.pageMargins, ...margins }, dims.w, dims.h);
         extraHfSections = spreadMargins(extraHfSections, layout.pageMargins, next);
+        if (layout.hfFrames.marginsFirst) layout.hfFrames = spreadMargins([{ ...EMPTY_HF_SET, ...layout.hfFrames }], layout.pageMargins, next).map(pickHfFrames)[0];
         layout.pageMargins = next;
       }
       if (start != null) layout.pageNumbering = { ...layout.pageNumbering, start };

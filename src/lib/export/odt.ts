@@ -8547,7 +8547,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   zoneXml = cut.xml;
   const docZoneXml = Object.fromEntries(HF_ZONE_KEYS.map((key) =>
     [key, docZones[key] ? zoneXmlOf(hf?.[key], key.startsWith('header') ? 'header' : 'footer') : null])) as Record<HfZoneKey, string | null>;
-  const withHf = applyHfPostProcess(cut.bytes, margins, docZoneXml, headerDist, footerDist, hf?.sections?.[0]?.frames ?? null, hf?.sections?.[0]?.framesFirst ?? null, zoneSpaceCm(hf), firstSpaceDiffers(hf) || hf?.sections?.[0]?.framesFirst ? zoneSpaceCm(hf, true) : null);
+  const withHf = applyHfPostProcess(cut.bytes, margins, docZoneXml, headerDist, footerDist, hf?.sections?.[0], zoneSpaceCm(hf), firstSpaceDiffers(hf) ? zoneSpaceCm(hf, true) : null);
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
@@ -8804,11 +8804,20 @@ function firstSpaceDiffers(set: Partial<HfSet> | null | undefined): boolean {
   return (['header', 'footer'] as const).some((kind) => !hfIsEmpty(set[`${kind}First`] ?? null) && own[kind] !== rest[kind]);
 }
 
+// Whether a set's first page goes without a zone of a kind at all: it shows none, and its
+// margin has no room for the 0.2cm a blank one's band takes at least.
+function bareFirst(set: Partial<HfSet>, kind: 'header' | 'footer', margins: PageMargins, dist: number): boolean {
+  if (!set.differentFirstPage || !hfIsEmpty(set[`${kind}First`] ?? null)) return false;
+  const body = (set.marginsFirst ?? set.margins ?? margins)[kind === 'header' ? 'top' : 'bottom'];
+  return body - ((set.distancesFirst ?? set.distances)?.[kind] ?? dist) < 0.2;
+}
+
 // Header/footer post-processing on styles.xml: section 1's zones replace the sentinel
 // paragraphs odf-kit wrote (variants go in beside them), and the geometry is rewritten
 // to ODF's own mapping (page margin = HF distance, min-height fills up to the body margin).
-function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: Record<HfZoneKey, string | null>, headerDist: number, footerDist: number, frames: HfFrames | null = null, framesFirst: HfFrames | null = null, space = NO_ZONE_SPACE, spaceFirst: ZoneSpace | null = null): Uint8Array {
-  if (!Object.values(zones).some((z) => z != null)) return odtBytes;
+function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: Record<HfZoneKey, string | null>, headerDist: number, footerDist: number, own: HfSet | undefined, space: ZoneSpace, spaceFirst: ZoneSpace | null): Uint8Array {
+  const { frames = null, framesFirst = null, marginsFirst = null, distancesFirst = null } = own ?? {};
+  if (!marginsFirst && !Object.values(zones).some((z) => z != null)) return odtBytes;
   const files = unzipSync(odtBytes);
   const stylesBytes = files['styles.xml'];
   if (!stylesBytes) return odtBytes;
@@ -8844,7 +8853,19 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
   injectVariant('header', 'left', zones.headerEven);
   injectVariant('footer', 'first', zones.footerFirst);
   injectVariant('footer', 'left', zones.footerEven);
-  if (framesFirst || spaceFirst) styles = splitFirstPageMaster(styles, { frames: framesFirst ?? frames, space: spaceFirst ?? space });
+  if (own && (framesFirst || spaceFirst || marginsFirst || distancesFirst)) {
+    const setup = (kind: 'header' | 'footer') => {
+      const edge = kind === 'header' ? 'top' : 'bottom', dist = kind === 'header' ? headerDist : footerDist;
+      const body = (marginsFirst ?? margins)[edge], at = distancesFirst?.[kind] ?? dist, has = zones[kind] != null;
+      const bare = !has || bareFirst(own, kind, margins, dist);
+      return { by: (bare ? body : at) - (has ? dist : margins[edge]), minH: bare ? null : round3(Math.max(0.2, body - at)) };
+    };
+    const { left, right } = marginsFirst ?? margins;
+    styles = splitFirstPageMaster(styles, {
+      frames: framesFirst ?? frames, space: spaceFirst ?? (framesFirst ? zoneSpaceCm(own, true) : space),
+      header: setup('header'), footer: setup('footer'), left: left - margins.left, right: right - margins.right,
+    });
+  }
 
   files['styles.xml'] = strToU8(styles);
   return rezipOdt(files);
@@ -8853,7 +8874,9 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
 // Page one framed or spaced otherwise than the rest, or alone with or without the border: the Standard master governs it alone, on a layout
 // of its own, and hands over to a copy for the rest (LibreOffice's title-page idiom). Page
 // one is a right page, so it shows its first-page zones, else the running ones.
-function splitFirstPageMaster(styles: string, look: { frames: HfFrames | null; space: ZoneSpace } | null): string {
+// `by`, `left`, `right`: what its page margins have more (cm); `minH` null: it has no such zone.
+type FirstPageLook = { frames: HfFrames | null; space: ZoneSpace; left: number; right: number } & Record<'header' | 'footer', { by: number; minH: number | null }>;
+function splitFirstPageMaster(styles: string, look: FirstPageLook | null): string {
   const master = /<style:master-page style:name="Standard"[^>]*?(?:\/>|>[\s\S]*?<\/style:master-page>)/.exec(styles)?.[0];
   const layout = master && /style:page-layout-name="([^"]*)"/.exec(master)?.[1];
   const layoutXml = layout && new RegExp(`<style:page-layout\\b[^>]*style:name="${layout}"[\\s\\S]*?</style:page-layout>`).exec(styles)?.[0];
@@ -8868,16 +8891,20 @@ function splitFirstPageMaster(styles: string, look: { frames: HfFrames | null; s
   first = drop(first, 'first');
   for (const kind of ['header', 'footer'] as const) {
     const zone = own[kind];
-    if (zone) first = first.replace(new RegExp(`<style:${kind}>[\\s\\S]*?</style:${kind}>`), () => zone.replace(/-first>/g, '>'));
+    if (zone || look?.[kind].minH === null) first = first.replace(new RegExp(`<style:${kind}>[\\s\\S]*?</style:${kind}>`), () => (look?.[kind].minH === null ? '' : zone!.replace(/-first>/g, '>')));
   }
   first = first.replace(`style:page-layout-name="${layout}"`, `style:page-layout-name="${layout}First" style:next-style-name="Standard_20_Rest"`);
   const copy = layoutXml.replace(`style:name="${layout}"`, `style:name="${layout}First"`);
   const firstLayout = !look ? copy : copy.replace(
     /<style:(header|footer)-style>\s*<style:header-footer-properties\b([^>]*?)\/>\s*<\/style:\1-style>/g,
-    (m, kind: 'header' | 'footer', attrs: string) => {
-      const minH = Number(/fo:min-height="([\d.]+)cm"/.exec(attrs)?.[1] ?? NaN);
-      return Number.isFinite(minH) ? `<style:${kind}-style>${hfBandProps(kind, minH, look.frames?.[kind] ?? null, look.space[kind])}</style:${kind}-style>` : m;
-    });
+    (_m, kind: 'header' | 'footer') => {
+      const { minH } = look[kind];
+      return minH === null ? `<style:${kind}-style/>` : `<style:${kind}-style>${hfBandProps(kind, minH, look.frames?.[kind] ?? null, look.space[kind])}</style:${kind}-style>`;
+    })
+    .replace(/<style:page-layout-properties\b[^>]*/, (props) => props.replace(/fo:margin-(top|bottom|left|right)="([\d.]+)cm"/g, (_m, side: 'top' | 'bottom' | 'left' | 'right', v: string) => {
+      const by = side === 'top' ? look.header.by : side === 'bottom' ? look.footer.by : look[side];
+      return `fo:margin-${side}="${Math.max(0, Math.round((Number(v) + by) * 1000) / 1000)}cm"`;
+    }));
   return styles.replace(layoutXml, () => layoutXml + firstLayout).replace(master, () => first + rest);
 }
 
@@ -8992,7 +9019,7 @@ function cutZones(odtBytes: Uint8Array, count: number): { bytes: Uint8Array; xml
 // section's zones. ODF has no per-section header/footer other than this.
 // `part`: the whole section, the one right/left page it opens on, its first page of either
 // side (a first-page layout of its own), or the pages after it.
-function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, part: 'all' | 'right' | 'left' | 'first' | 'rest' = 'all', next?: string): string {
+function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: (doc: HfDoc, kind: 'header' | 'footer') => string, part: 'all' | 'right' | 'left' | 'first' | 'rest' = 'all', next?: string, bare: (kind: 'header' | 'footer') => boolean = () => false): string {
   // A variant and its running zone travel as a pair: ODF allows a first/left zone only
   // under a running one, and an absent left zone repeats the running one. Where either
   // is set both are written, the blank one as an empty paragraph, which blanks its side.
@@ -9015,8 +9042,8 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
     // zone — the left one on a left page.
     const one = (running: HfDoc, first: HfDoc, left: HfDoc): HfDoc =>
       set.differentFirstPage ? first : part === 'left' && set.differentOddEven ? left : running;
-    body = zone('header', null, one(set.header, set.headerFirst, set.headerEven), has.header)
-      + zone('footer', null, one(set.footer, set.footerFirst, set.footerEven), has.footer);
+    body = zone('header', null, one(set.header, set.headerFirst, set.headerEven), has.header && !bare('header'))
+      + zone('footer', null, one(set.footer, set.footerFirst, set.footerEven), has.footer && !bare('footer'));
   } else {
     const hFirst = part === 'all' && on(set.differentFirstPage, set.header, set.headerFirst);
     const hEven = on(set.differentOddEven, set.header, set.headerEven);
@@ -9237,7 +9264,10 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], z
     const space = zoneSpaceCm(set, first);
     const paper = set.format || set.orientation ? pageDimsCm(set.format ?? format, set.orientation ?? orientation) : null;
     const numFormat = set.pageNumberFormat ?? null;
-    const has = { header: !!(set.header || set.headerFirst || set.headerEven), footer: !!(set.footer || set.footerFirst || set.footerEven) };
+    const has = {
+      header: !!(set.header || set.headerFirst || set.headerEven) && !(first && bareFirst(set, 'header', margins, dists.header)),
+      footer: !!(set.footer || set.footerFirst || set.footerEven) && !(first && bareFirst(set, 'footer', margins, dists.footer)),
+    };
     const { border: shown, rtl } = lookOf(index > 0 ? set : null, docLook);
     const border = borderOn(shown, !!side || first) ? shown : null;
     const own = index > 0 && (set.border != null || rtl !== docLook.rtl || !!shown?.pages);
@@ -9310,7 +9340,8 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], z
     // So is one that alone shows the border, or alone does not.
     const first = !!(set.marginsFirst || set.distancesFirst || set.framesFirst || firstSpaceDiffers(set) || lookOf(set, docLook).border?.pages);
     if (side || first) {
-      pages.push(masterPageXml(name, layoutFor(index, set, side, first), set, zoneXmlOf, side ?? 'first', `${name}c`));
+      pages.push(masterPageXml(name, layoutFor(index, set, side, first), set, zoneXmlOf, side ?? 'first', `${name}c`,
+        (kind) => first && bareFirst(set, kind, margins, dists[kind])));
       pages.push(masterPageXml(`${name}c`, layoutFor(index, set, null), set, zoneXmlOf, 'rest'));
     } else {
       pages.push(masterPageXml(name, layoutFor(index, set, null), set, zoneXmlOf));
