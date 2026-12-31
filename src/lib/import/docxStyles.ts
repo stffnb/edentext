@@ -1178,11 +1178,11 @@ export class DocxStyles {
     return this.abstractLevels.get(abs)?.get(ilvl) ?? {};
   }
 
-  // Whether two numIds are one list: the same count and, on every level, the same look.
+  // Whether two numIds are one top list: the same count and the same look of its level. The
+  // levels below are lists of their own in the editor, each with its look.
   sameList(a: number, b: number): boolean {
     if (a === b) return true;
-    return this.counterKey(a) === this.counterKey(b)
-      && Array.from({ length: 9 }, (_, l) => l).every((l) => JSON.stringify(this.level(a, l)) === JSON.stringify(this.level(b, l)));
+    return this.counterKey(a) === this.counterKey(b) && JSON.stringify(this.level(a, 0)) === JSON.stringify(this.level(b, 0));
   }
 
   // A list made with the list tools (hybrid or single level, the level naming no

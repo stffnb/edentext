@@ -820,7 +820,8 @@ class Numbering {
   // list style). The fork copies the shallower levels so the importer's cycle walk
   // (listBaseCycle) still sees the ancestry.
   // `restarts`: an item's later sub-list, which counts afresh here but on in Word.
-  forkFor(reference: string, depth: number, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null = null, restarts = false, aboveCm = 0): string {
+  // `countsOn`: it opens an item without a label, so its levels go on with the counts there.
+  forkFor(reference: string, depth: number, node: TiptapNode, cycle: OrderedCycle, style: ListStyleDef | null = null, restarts = false, aboveCm = 0, countsOn = false): string {
     const levels = this.map.get(reference)!;
     const l = levels.find((lv) => lv.level === depth);
     if (!l) return reference;
@@ -848,6 +849,7 @@ class Numbering {
     if (!restarts && l.format === format && l.text === text && l.alignment === alignment && l.suffix === suffix
       && JSON.stringify(l.style?.paragraph?.indent) === JSON.stringify(indent)
       && JSON.stringify(l.style?.run ?? null) === JSON.stringify(markerRunProps(node, style, depth) ?? null)) return reference;
+    if (countsOn && !restarts) return this.chainMember(reference, depth, l, node, cycle, style, aboveCm + eff.indent);
     const fork = this.newReference();
     this.map.get(fork)!.push(...levels.filter((lv) => lv.level < depth));
     this.digitLevels.set(fork, (this.digitLevels.get(reference) ?? []).filter((l) => l <= depth));
@@ -908,7 +910,7 @@ class Numbering {
     if (same) return same[0];
     const fork = this.newReference();
     this.map.get(fork)!.push(...this.map.get(reference)!.filter((l) => l.level < depth));
-    this.mlRefs.add(fork);
+    if (this.mlRefs.has(reference)) this.mlRefs.add(fork);
     this.digitLevels.set(fork, this.digitLevels.get(reference) ?? []);
     for (const [l, docx] of Object.entries(this.carried.get(reference) ?? {})) if (Number(l) < depth) this.carry(fork, Number(l), docx);
     this.overrides.set(fork, from);
@@ -5364,8 +5366,9 @@ function listToParagraphs(
     for (const child of item.content ?? []) {
       if (child.type === 'bulletList' || child.type === 'orderedList') {
         // An item's opening sub-list mostly counts its level on (listStarts), whatever its start says.
-        const sub = child.attrs?.start != null && !statesStart(node, item, child) ? { ...child, attrs: { ...child.attrs, start: null } } : child;
-        const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm);
+        const counts = !statesStart(node, item, child);
+        const sub = child.attrs?.start != null && counts ? { ...child, attrs: { ...child.attrs, start: null } } : child;
+        const ref = num.forkFor(reference, depth + 1, sub, cChild, style, lists++ > 0 && child.type === 'orderedList', indentCm, counts);
         listToParagraphs(sub, depth + 1, ref, indentCm, num, out, cChild, style, ref === reference ? instance : 0, open);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         if (!numberedFirst) {

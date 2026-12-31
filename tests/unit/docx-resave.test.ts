@@ -74,6 +74,15 @@ describe('a DOCX saved twice', () => {
       for (const m of runs) expect(m.map((x: any) => x.type)).toEqual(['charStyle']);
     }
   });
+  it.each(['bullet', 'lowerLetter'])('counts a split list on where its %s sub-lists look different', async (format) => {
+    const level = (l: number, fmt: string, text: string) => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (l + 1)}" w:hanging="360"/></w:pPr></w:lvl>`;
+    const numbering = `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${level(0, 'decimal', '%1.')}${level(1, format, format === 'bullet' ? 'o' : '%2.')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
+    const li = (t: string, l = 1, rPr = '<w:b/>') => p(`<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="1"/></w:numPr>`, run(t, rPr)), gap = p('', run('gap'));
+    const bytes = docxOf([li('A', 1, ''), gap, li('B'), li('C'), gap, li('D'), gap, li('E', 0), li('F', 1, ''), li('G'), gap, li('H'), gap, li('I', 1, '')].join(''), { numbering });
+    const lists = (n: any): any => (n.type === 'text' ? n.text : [n.attrs?.start ?? null, !!n.attrs?.continueNumbering, ...(n.content ?? []).map(lists)]);
+    const was = lists(importDocx(bytes).content), docx = await openAndSave(bytes);
+    for (const doc of [importDocx(docx.bytes), importDocx((await openAndSave(docx.bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(lists(doc.content)).toEqual(was);
+  });
 });
 
 /** An in-line picture. */
