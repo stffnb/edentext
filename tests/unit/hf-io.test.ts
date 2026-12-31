@@ -164,6 +164,31 @@ describe('per-section header/footer', () => {
     expect(zoneText(back.hfSections[1].footer)).toBe('Second footer');
     expect(((back.content as N).content ?? []).filter((b: N) => b.attrs?.sectionBreak).length).toBe(1);
   });
+  // The master the first block names is the first section's, whatever stands ahead of the text.
+  const lead = '<text:p text:style-name="Lead">Cover</text:p>';
+  const index = `<text:table-of-content text:name="Toc"><text:table-of-content-source/><text:index-body><text:index-title text:name="Toc_Head">${lead}</text:index-title></text:index-body></text:table-of-content>`;
+  it.each([
+    ['a paragraph', lead],
+    ['declarations', `<office:forms/><text:sequence-decls><text:sequence-decl text:display-outline-level="0" text:name="Table"/></text:sequence-decls>${lead}`],
+    ['a shape on a page', `<draw:frame text:anchor-type="page" text:anchor-page-number="1" svg:width="3cm" svg:height="1cm"><draw:text-box><text:p>Box</text:p></draw:text-box></draw:frame>${lead}`],
+    ['a list', `<text:list><text:list-item>${lead}</text:list-item></text:list>`],
+    ['a table', '<table:table table:style-name="Grid"><table:table-column/><table:table-row><table:table-cell><text:p>Cover</text:p></table:table-cell></table:table-row></table:table>'],
+    ['a linked section', `<text:section text:name="S"><text:section-source xlink:href="x.odt"/>${lead}</text:section>`],
+    ['an index', index],
+  ])('opens on the page style its first block names, led by %s', async (_name, first) => {
+    const files = unzipSync(await buildOdt(body, MARGINS, 'portrait', hfOf({ footer: zone(p(t('Foot'))), pageCount: 2 })));
+    files['styles.xml'] = strToU8(strFromU8(files['styles.xml']).replace('</office:master-styles>',
+      '<style:master-page style:name="Cover" style:page-layout-name="pm1" style:next-style-name="Standard"/></office:master-styles>'));
+    files['content.xml'] = strToU8(strFromU8(files['content.xml'])
+      .replace(/<office:automatic-styles\/>|<\/office:automatic-styles>/, (tag) => `${tag.endsWith('/>') ? '<office:automatic-styles>' : ''}<style:style style:name="Lead" style:family="paragraph" style:master-page-name="Cover"/><style:style style:name="Grid" style:family="table" style:master-page-name="Cover"/></office:automatic-styles>`)
+      .replace(/(<office:text\b[^>]*>)[\s\S]*(?=<\/office:text>)/, `$1${first}<text:p>Next</text:p>`));
+    const read = importOdt(zipSync(files)) as N;
+    const back = importDocx(await buildDocx(read.content, MARGINS, 'portrait', hfOf({ ...read, sections: read.hfSections, pageCount: 2 }))) as N;
+    for (const r of [read, back]) {
+      expect([r.hfSections.length, r.differentFirstPage, zoneText(r.footer), zoneText(r.footerFirst)]).toEqual([1, true, 'Foot', null]);
+      expect(JSON.stringify(r.content)).not.toContain('"sectionBreak":true');
+    }
+  });
   // Word's "Link to previous" is a sectPr naming no part of that kind; ODF has none, so a
   // section whose zones are all the previous one's reads as linked.
   it.each(FORMATS)('keeps a header linked to the previous section through %s', async (name, roundTrip) => {

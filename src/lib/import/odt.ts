@@ -2266,11 +2266,18 @@ function odfPageNumberStart(resolver: StyleResolver, body: Element): number {
 function contentBefore(el: Element, body: Element): boolean {
   for (let node: Element | null = el; node && node !== body; node = node.parentElement) {
     for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
-      if (!(sib.namespaceURI === NS.text && /-decls$|^tracked-changes$/.test(sib.localName))
-        && !(sib.namespaceURI === NS.office && sib.localName === 'forms')) return true;
+      if (!isPrelude(sib)) return true;
     }
   }
   return false;
+}
+
+// What office:text may hold ahead of its first block without being one: declarations, the
+// tracked-changes registry, shapes anchored to a page (and a section, its link).
+function isPrelude(el: Element): boolean {
+  if (el.namespaceURI === NS.office) return el.localName === 'forms';
+  if (el.namespaceURI === NS.draw) return el.getAttributeNS(NS.text, 'anchor-type') === 'page';
+  return el.namespaceURI === NS.text && /-decls$|^tracked-changes$|-mark-file$|-source$/.test(el.localName);
 }
 
 // The first paragraph in document order, wherever the body keeps it (a section, a list,
@@ -5532,20 +5539,18 @@ function formatPt(v: number): string {
 
 // ---- lists -----------------------------------------------------------------------
 
-// The master governing the most body blocks, and the one the first paragraph starts on.
+const INDEX_EL = /-index$|^table-of-content$|^bibliography$/;
+
+// The master governing the most body blocks, and the one the first block starts on.
 // Mirrors convertBlocks' body-level dispatch: only a paragraph or heading can name one,
 // and '' is the file's own default.
 function masterPagesOf(elements: Element[], resolver: StyleResolver): { dominant: string | null; leading: string | null } {
   const counts = new Map<string, number>();
   let current = '';
-  // The master the first paragraph names; a paragraph naming none — or a leading block
-  // that is no paragraph at all, a table or a list — starts on Standard.
-  let leading: string | null = null;
-  const walk = (els: Element[], top = false): void => {
+  const walk = (els: Element[]): void => {
     for (const el of els) {
       if (el.namespaceURI === NS.text && (el.localName === 'p' || el.localName === 'h')) {
         const own = resolver.masterPageOf(el.getAttributeNS(NS.text, 'style-name'));
-        leading ??= own ?? 'Standard';
         current = own ?? current;
         counts.set(current, (counts.get(current) ?? 0) + 1);
       } else if (el.namespaceURI === NS.text && el.localName === 'list') {
@@ -5553,20 +5558,30 @@ function masterPagesOf(elements: Element[], resolver: StyleResolver): { dominant
         if (headings) walk(headings);
       } else if (el.namespaceURI === NS.text && el.localName === 'section') {
         walk(Array.from(el.children));
-      } else if (el.namespaceURI === NS.text && /-index$|^table-of-content$|^bibliography$/.test(el.localName)) {
+      } else if (el.namespaceURI === NS.text && INDEX_EL.test(el.localName)) {
         const indexBody = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
         if (indexBody) walk(Array.from(indexBody.children));
       }
-      if (top) leading ??= 'Standard';
     }
   };
-  walk(elements, true);
+  walk(elements);
   let dominant = '';
   let governed = 0;
   for (const [name, count] of counts) {
     if (count > governed) { dominant = name; governed = count; }
   }
-  return { dominant: dominant || null, leading };
+  return { dominant: dominant || null, leading: elements.length ? firstBlockMaster(elements, resolver) ?? 'Standard' : null };
+}
+
+// The master the first block names, read where that kind of block names one.
+function firstBlockMaster(elements: Element[], resolver: StyleResolver): string | null {
+  const el = elements.find((e) => !isPrelude(e));
+  if (!el) return null;
+  if (el.namespaceURI === NS.table) return resolver.masterPageOf(el.getAttributeNS(NS.table, 'style-name'), 'table');
+  if (el.namespaceURI !== NS.text) return null;
+  if (el.localName === 'p' || el.localName === 'h') return resolver.masterPageOf(el.getAttributeNS(NS.text, 'style-name'));
+  if (INDEX_EL.test(el.localName)) return resolver.masterPageOf(indexStyleName(el));
+  return /^(section|list|list-item|list-header)$/.test(el.localName) ? firstBlockMaster(Array.from(el.children), resolver) : null;
 }
 
 // The source a <text:section> is linked to (`text:section-source`), as the editor names it.
@@ -6086,10 +6101,14 @@ function tableSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null
     ctx.resolver.tableProps(styleName)['fo:break-before'] === 'page', ctx);
 }
 
+function indexStyleName(el: Element): string | null {
+  const body = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
+  return body?.getElementsByTagNameNS(NS.text, 'p')[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
+}
+
 // An index carries both on its first body paragraph — its title where it has one.
 function indexSectionFlow(el: Element, ctx: Ctx): Record<string, unknown> | null {
-  const body = el.getElementsByTagNameNS(NS.text, 'index-body')[0];
-  const styleName = body?.getElementsByTagNameNS(NS.text, 'p')[0]?.getAttributeNS(NS.text, 'style-name') ?? null;
+  const styleName = indexStyleName(el);
   return sectionFlowAttrs(el, ctx.resolver.masterPageOf(styleName),
     ctx.resolver.paraProps(styleName)['fo:break-before'] === 'page', ctx);
 }

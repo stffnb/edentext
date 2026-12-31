@@ -66,7 +66,8 @@ keeps the page setup of the section before and opens on its page rather than a n
 ODF keeps a section's master page on the **first thing on its page**, which for a table is
 its own table style and for an index its first body paragraph — both probed against
 LibreOffice's own conversion. So `masterPageOf` walks the table family too, and naming a
-master is a page break there as it is on a paragraph.
+master is a page break there as it is on a paragraph. The first block's master is the first section's
+(`firstBlockMaster`), past the declarations and page-anchored shapes ahead of it (`isPrelude`).
 
 Direct paragraph properties beat the numbering level's: a list item's own `w:ind w:left`
 is the list's indent, and a table's `w:tblW w:type="pct"` its width as a share of the
