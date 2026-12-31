@@ -825,6 +825,37 @@ export async function keptWithNotes(browser, port, check, pageErrors) {
   }
 }
 
+// A line left empty by a line break counts as one where a paragraph splits over the page end: the
+// text before it stays though the empty line has no room, and one that opens the paragraph is kept.
+export async function emptyLinesAtPageEnd(browser, port, check, pageErrors) {
+  for (const [name, pattern, split, least] of [
+    ['opening a paragraph', '-abcd', '0111', 1], ['twice in its middle', 'ab--cd', '0011', 3],
+  ]) {
+    const block = [...pattern].flatMap((c, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(c === '-' ? [] : [t(`${c}.`)])]);
+    const content = Array.from({ length: 12 }, (_, i) => [p('start', { breakBefore: 'page' }), ...plain(41 + i), { type: 'paragraph', content: block }]).flat();
+    const { page, close } = await opened(browser, port, pageErrors, `an empty line ${name}`, content);
+    try {
+      const got = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top);
+        const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+        const out = [], range = document.createRange();
+        let start = 0;
+        while (walk.nextNode()) {
+          if (!/^(start|[a-d]\.)$/.test(walk.currentNode.data)) continue;
+          range.selectNodeContents(walk.currentNode);
+          const on = sheets.filter((s) => range.getClientRects()[0].top >= s).length;
+          if (walk.currentNode.data === 'start') { start = on; out.push(''); } else out[out.length - 1] += on - start;
+        }
+        return out;
+      });
+      check(got.filter((g) => g === split).length >= least && got[0] === '0000' && got.at(-1) === '1111',
+        `an empty line ${name} is a line of it at the page end (${got.join(' ')})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185);
@@ -843,6 +874,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);
     await keptWithNotes(browser, port, check, pageErrors);
+    await emptyLinesAtPageEnd(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

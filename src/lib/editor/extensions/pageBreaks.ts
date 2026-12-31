@@ -2417,8 +2417,15 @@ export const PageBreaks = Extension.create({
               atomRects.add(rect);
             }
           }
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+          // A line break with nothing on its line before it draws a line of its own, without text.
+          let empty = true;
+          const emptyLines: DOMRect[] = [];
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
             acceptNode(node) {
+              if (node instanceof HTMLElement && node.tagName !== 'BR') {
+                if (node.matches('.image-node, .textbox-node, .formula') && !node.style.float && !node.style.position) empty = false;
+                return NodeFilter.FILTER_SKIP;
+              }
               let parent = node.parentElement;
               while (parent && parent !== el) {
                 if ((parent as HTMLElement).dataset?.pageBreakSpacer) {
@@ -2438,7 +2445,13 @@ export const PageBreaks = Extension.create({
           const zoom = drawnZoom(el);
           let textNode: Node | null;
           while ((textNode = walker.nextNode())) {
+            if (textNode instanceof HTMLElement) {
+              if (empty) emptyLines.push(...Array.from(textNode.getClientRects()).filter((r) => r.height > 0));
+              empty = true;
+              continue;
+            }
             if (!textNode.textContent || textNode.textContent.length === 0) continue;
+            empty = false;
             lineRange.selectNodeContents(textNode);
             const up = emphasisReach(textNode, runReach) * zoom;
             for (const rect of Array.from(lineRange.getClientRects())) {
@@ -2446,6 +2459,8 @@ export const PageBreaks = Extension.create({
               if (up > 0) reach.set(rect, up);
             }
           }
+          // The one line of an empty paragraph is its box, not text to break.
+          if (allRects.length || emptyLines.length > 1) allRects.push(...emptyLines);
           allRects.sort((a, b) => a.top - b.top);
           // Estimate the line advance (top-to-top distance) from the gaps between
           // rects, ignoring near-zero gaps (multiple runs on one line).
