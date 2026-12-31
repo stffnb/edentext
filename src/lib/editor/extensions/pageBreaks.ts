@@ -681,7 +681,7 @@ function exactLeft(view: EditorView, el: HTMLElement): number {
 }
 // Whole layout units (1/64 px), so a pass measuring the same place writes the same value.
 // A footnote anchored in a later cell of a row that breaks, and the page it landed on.
-interface RowNote { id: string; rows: HTMLElement[]; cell: number; page: number }
+interface RowNote { id: string; rows: HTMLElement[]; cell: number; page: number; parts?: Map<number, number> }
 
 // Where a leaf's text ends, spacers taken out.
 const footOf = (leaf: Leaf): number => leaf.naturalTop + leaf.naturalHeight;
@@ -3599,7 +3599,11 @@ export const PageBreaks = Extension.create({
             // A blank page before a section takes none of a rest.
             const restRoom = (pg: number) => (blankPages.includes(pg) ? -Infinity : noteShare * roomOf(pg) - (claimed.get(pg) ?? 0) - sepSpace);
             const unclaimed = (pg: number) => !claimed.get(pg) && !blankPages.includes(pg);
-            const partOut = (id: string, landed: number, textFoot: number) => {
+            // The lowest anchor's line that a long note began below on a page: one in the next cell may stand higher.
+            const anchorFeet = new Map<number, number>();
+            const partOut = (id: string, landed: number, lineFoot: number) => {
+              const textFoot = Math.max(lineFoot, anchorFeet.get(landed) ?? -Infinity);
+              anchorFeet.set(landed, textFoot);
               const lines = cutLines.get(id) ?? longNotes.get(id) ?? atOwnWidth(() => linesOfNote(footnotes.filter((n) => n.id === id), scale));
               const parts = partNote(lines, landed, (pg) => (pg === landed
                 ? Math.min(restRoom(pg), grid.contentBottomOf(pg) - textFoot - (claimed.get(pg) ?? 0) - sepSpace) : restRoom(pg)), unclaimed);
@@ -3627,7 +3631,7 @@ export const PageBreaks = Extension.create({
             const rowNotes: RowNote[] = [];
             let rowCell = 0;
             const besideOn = (row: HTMLElement | undefined, pg: number) => (row
-              ? beside.reduce((sum, n) => sum + (n.rows.includes(row) && n.cell > rowCell && n.page === pg ? noteHeights.get(n.id) ?? 0 : 0), 0) : 0);
+              ? beside.reduce((sum, n) => sum + (n.rows.includes(row) && n.cell > rowCell ? n.parts?.get(pg) ?? (n.page === pg ? noteHeights.get(n.id) ?? 0 : 0) : 0), 0) : 0);
             let cumulativeShift = 0;
             // Per-cell flow bracketing for a too-tall row (see Leaf flow markers): each
             // cell restarts from the shift inherited at the row top; the row then
@@ -4003,6 +4007,16 @@ export const PageBreaks = Extension.create({
                   i--;
                   continue;
                 }
+                // Beside the rest of a long note the next page may hold a part of it only.
+                const start = pageContentStart(page + 1, topAt(page + 1), grid);
+                if (carried.has(page + 1) && effectiveTop > contentStart + 0.5) {
+                  const free = endOn(page + 1, -Infinity, start - effectiveTop) - start - (leaf.tableRow ? headerOn(leaf.tableRow.wrapperEl, page + 1, () => least) : 0);
+                  if (least <= free && leaf.naturalHeight > free) {
+                    leaves.splice(i, 1, { el: leaf.el, kind: 'atomic', naturalTop: leaf.naturalTop, naturalHeight: 0, tableRow: leaf.tableRow, forceBreakBefore: true }, ...flow);
+                    i--;
+                    continue;
+                  }
+                }
                 // It goes to the next page, and breaks there if the header leaves room for a part of it.
                 const wrapper = leaf.tableRow?.wrapperEl;
                 if (wrapper && !leaf.tableRow?.isFirstRow && headerOf(wrapper) && effectiveTop > contentStart + 0.5) {
@@ -4050,6 +4064,16 @@ export const PageBreaks = Extension.create({
               const headerExtra = (pg: number, split = false) => (repeated && leaf.repeatWrapper
                 ? headerOn(leaf.repeatWrapper, pg, () => cellNeed(i, repeated.height, roomOf(pg)))
                 : leaf.noteBand && (split || !leaf.noteBand.first) ? leaf.noteBand.px : 0);
+              // The next page with room for a leaf that does not part: the rest of a long note may leave one too little.
+              const nextFor = (): number => {
+                let to = page + 1;
+                if (leaf.columnsFragment || leaf.kind !== 'atomic') return to;
+                for (; carried.has(to); to++) {
+                  const top = pageContentStart(to, topAt(to), grid) + headerExtra(to);
+                  if (top + leaf.naturalHeight - (leaf.hang ?? 0) <= endOn(to, -Infinity, top - effectiveTop)) break;
+                }
+                return to;
+              };
               // A section whose top page margin is smaller than the document's starts above
               // where .tiptap's own padding puts it. Only where nothing was pushed down onto
               // this page ahead of it — a spacer can add space, so only a lift is missing.
@@ -4267,10 +4291,10 @@ export const PageBreaks = Extension.create({
                   naturalY: 0,
                 });
               } else if (effectiveTop >= contentEnd) {
-                const target = pageContentStart(page + 1, topAt(page + 1), grid);
+                const next = nextFor(), target = pageContentStart(next, topAt(next), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
-                  height: target + headerExtra(page + 1) + rowOpenLift(leaf) - effectiveTop,
+                  height: target + headerExtra(next) + rowOpenLift(leaf) - effectiveTop,
                   docPos,
                   row,
                   bandOpenY: target,
@@ -4301,15 +4325,15 @@ export const PageBreaks = Extension.create({
                     // The index's rows are paragraphs in both word processors: it starts
                     // here and breaks between them, which its own view does.
                     noPushReason = 'index-breaks-rows';
-                  } else if (pageOpener && !cf) {
+                  } else if (pageOpener && !cf && !carried.has(page)) {
                     noPushReason = 'page-opener-no-push';
                   } else if (leaf.naturalHeight - (leaf.hang ?? 0) - topSpace <= textHeight(sectionIndex) + LINE_FIT_SLACK_PX || cf || leaf.indexHead !== undefined) {
                     // A columns fragment may be pushed even when taller than a page:
                     // the flow splits it again once it sits at the next page top.
-                    const target = pageContentStart(page + 1, topAt(page + 1), grid);
+                    const next = nextFor(), target = pageContentStart(next, topAt(next), grid);
                     const { docPos, row } = leafSpacer(leaf);
                     breaks.push({
-                      height: target + headerExtra(page + 1) + rowOpenLift(leaf) - effectiveTop,
+                      height: target + headerExtra(next) + rowOpenLift(leaf) - effectiveTop,
                       docPos,
                       row,
                       bandOpenY: target,
@@ -4750,6 +4774,10 @@ export const PageBreaks = Extension.create({
             for (const { parts } of noteParts.values()) {
               for (const { page } of parts) maxEffectiveBottom = Math.max(maxEffectiveBottom, grid.contentBottomOf(page) - 1);
             }
+            for (const note of rowNotes) {
+              const parted = noteParts.get(note.id);
+              if (parted) note.parts = new Map(parted.parts.map((p) => [p.page, partHeight(parted.lines, p)]));
+            }
             return {
               anchorPages, noteParts, maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
               pageTopBlocks, topCells, turnedParts, rowGaps, restHeads, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug, grid, noteInset, rowNotes, holeParts, belowHoles, plainReach, sectionFirstPages,
@@ -4780,7 +4808,7 @@ export const PageBreaks = Extension.create({
           // A note anchored in a row's later cell takes room from the cells before it as well: placed
           // again until the notes stay, each keeping the pages it was seen on from the third run.
           let beside: RowNote[] = [];
-          const noteKey = (notes: RowNote[]) => notes.map((n) => `${n.id}@${n.page}`).sort().join();
+          const noteKey = (notes: RowNote[]) => notes.map((n) => `${n.id}@${n.page}${n.parts ? `:${[...n.parts]}` : ''}`).sort().join();
           for (let run = 1; run < 6 && noteKey(placed.rowNotes) !== noteKey(beside); run++) {
             const seen = run < 3 ? [] : beside.filter((b) => !placed.rowNotes.some((n) => n.id === b.id && n.page === b.page));
             if (run >= 3 && beside.length === seen.length + placed.rowNotes.length) break;

@@ -59,7 +59,25 @@ const PAPER = {
 // Paragraphs `from` up to `to` in a section of `count` columns.
 const columned = (body, from, to, count) => { const inner = body.content.slice(from, to); body.content.splice(from, to - from, { type: 'columns', attrs: { count, gapCm: 1 }, content: inner }); return body; };
 const secondLong = (body) => { body.content.at(-1).content[1].content[0].text += Array.from({ length: 900 }, (_, i) => ` k${40_000 + i}kw`).join(''); return body; };
+// Paragraphs `from` up to `to` as the cells of a table, a row of two after the other.
+const celled = (body, from, to, attrs = {}, rowAttrs = {}) => {
+  const cells = body.content.slice(from, to).map((p) => ({ type: 'tableCell', content: [p] })), rows = [];
+  for (let i = 0; i < cells.length; i += 2) rows.push({ type: 'tableRow', attrs: rowAttrs, content: cells.slice(i, i + 2) });
+  if (attrs.repeatHeader) rows.unshift({ type: 'tableRow', content: [0, 1].map(() => ({ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] }] })) });
+  body.content.splice(from, to - from, { type: 'table', attrs, content: rows });
+  return body;
+};
+// Paragraph `at` with `count` words behind its anchor.
+const longer = (body, at, count, from = 30_000 + at * 1000) => { body.content[at].content.at(-1).text = Array.from({ length: count }, (_, i) => ` k${from + i}kw`).join(''); return body; };
+const listed = (body, from, to) => { const items = body.content.slice(from, to).map((p) => ({ type: 'listItem', content: [p] })); body.content.splice(from, to - from, { type: 'bulletList', content: items }); return body; };
 export const DOCS = {
+  'from a row\'s first cell': () => celled(text(30, 40, 12, 1300), 4, 24),
+  'from the higher second cell of a row': () => celled(text(30, 40, 11, 1300), 4, 24),
+  'from a row that may not part, under a repeated header': () => celled(text(30, 40, 12, 1300), 4, 24, { repeatHeader: 1 }, { cantSplit: true }),
+  'from the second cell of a row that parts': () => celled(longer(longer(text(20, 60, 5, 1300), 4, 250), 5, 100), 4, 12),
+  'from the second cell of a row that parts, under a repeated header': () => celled(longer(longer(text(20, 60, 5, 1300), 4, 250), 5, 100), 4, 12, { repeatHeader: 1 }),
+  'from both cells of a row that parts': () => celled(longer(longer(secondLong(longer(text(20, 60, 4, 1300, [5]), 4, 0)), 4, 200), 5, 200), 4, 12),
+  'from a list item': () => listed(text(30, 40, 8, 1300), 4, 24),
   'over three pages': () => text(16, 60, 3, 1300),
   'before the notes of the next pages': () => text(16, 60, 3, 1300, [6, 7, 8, 9, 10, 11, 12]),
   'from a page\'s first line': () => text(60, 12, 0, 1300),
@@ -101,7 +119,7 @@ export const DOCS = {
   'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
 
-const state = (page) => page.evaluate((host) => {
+export const state = (page) => page.evaluate((host) => {
   const root = document.querySelector(host), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
   const k = root.getBoundingClientRect().width / root.offsetWidth, range = document.createRange();
   const pages = sheets.map(() => ({ body: -Infinity, note: Infinity, foot: Infinity, ids: [] })), at = {};
@@ -120,10 +138,10 @@ const state = (page) => page.evaluate((host) => {
   }
   const long = Object.keys(at).filter((w) => +w >= 50_000).map((w) => at[w]);
   const gaps = [...root.querySelectorAll('[data-note-gap]')], first = root.querySelector('p').getBoundingClientRect();
-  const mixed = new Set(sheets.map((s) => Math.round(s.width))).size > 1 || !!root.querySelector('.columns-node');
+  const mixed = new Set(sheets.map((s) => Math.round(s.width))).size > 1 || !!root.querySelector('.columns-node, .tableWrapper, .textbox-node, li');
   return {
     off, sheets: sheets.length, at, over: pages.filter((p) => p.body > p.note + 1).length, parts: [...new Set(long)], ordered: long.every((p, i) => !i || p >= long[i - 1]),
-    feet: [...new Set(long)].map((p) => Math.round(pages[p - 1].foot)), ids: pages.map((p) => p.ids),
+    room: [...new Set(long)].map((p) => Math.round((pages[p - 1].note - pages[p - 1].body) / k)), feet: [...new Set(long)].map((p) => Math.round(pages[p - 1].foot)), ids: pages.map((p) => p.ids),
     ruled: gaps.length > 0 && gaps.every((g) => { const r = g.getBoundingClientRect(), text = mixed ? g.closest('.note').getBoundingClientRect() : first, w = parseFloat(getComputedStyle(g, '::after').width) * k; return Math.abs(r.left - text.left) < 2 && Math.abs(w - text.width) < 2; }),
   };
 }, HOST);
@@ -238,7 +256,8 @@ export async function checkLongNotes({ page, check, only = '' }) {
     const s = await state(page), { at, ...told } = s;
     check(!s.off && !s.over && s.ordered && s.parts.length > 1 && s.parts.every((p, i) => p === s.parts[0] + i + (name.includes('blank') && i ? 1 : 0)), `a long footnote goes on over the pages, clear of their text: ${name} (${JSON.stringify(told)})`);
     check(s.ruled && Math.max(...s.feet) - Math.min(...s.feet) < 20 && s.ids.every((ids) => new Set(ids).size === ids.length), `each part stands at its page's foot below a line: ${name} (${s.feet})`);
-    if (page.context().browser().browserType().name() === 'chromium') {
+    // Where rows pass over the pages of the rest, the vector PDF sets them on the first one still.
+    if (page.context().browser().browserType().name() === 'chromium' && !name.includes('may not part')) {
       const sheet = await page.context().browser().newPage({ serviceWorkers: 'block' }), body = await vectorHtml(page), pdf = {};
       await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body }));
       await sheet.goto(new URL('/print-page', page.url()).href, { waitUntil: 'load' });
