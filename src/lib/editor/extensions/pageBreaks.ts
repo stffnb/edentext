@@ -1156,6 +1156,15 @@ export function liftBand(el: HTMLElement): void {
   el.style.marginTop = top;
   // The block's own lines run above the band where they fit, as LibreOffice sets them.
   el.style.shapeOutside = y > 0 ? `inset(max(0px, ${top}) 0 0 0) margin-box` : '';
+  // A frame of an earlier block still beside this one pushes the whole column-wide float down:
+  // its height is part of the offset, which counts from the block alone.
+  if (y <= rise || p.closest('.columns-node')) return;
+  const own = parseFloat(getComputedStyle(el).marginTop) || 0, box = p.getBoundingClientRect(), scale = box.width / p.offsetWidth || 1;
+  const pushed = (el.getBoundingClientRect().top - box.top) / scale - (y - rise) - (parseFloat(getComputedStyle(p).borderTopWidth) || 0);
+  if (own <= 0 || pushed < 1) return;
+  const gap = Math.max(0, Math.round(own - pushed));
+  el.style.marginTop = `${gap}px`;
+  el.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
 }
 
 // Pagination moves the page grid under those frames, so every pass re-places them.

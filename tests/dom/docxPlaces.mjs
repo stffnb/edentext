@@ -551,6 +551,24 @@ const frameLayout = () => {
   }
   return out;
 };
+// A band's offset counts from its own paragraph, also where a side frame of the one before
+// reaches down beside it.
+async function bandBeside(page, port, check) {
+  const { fresh, calm } = filing(page, port);
+  const frame = (wrap, width, height, wrapOffsetY) => ({ ...PUSHED_KINDS.picture, attrs: { ...PUSHED_KINDS.picture.attrs, wrap, width, height, wrapOffsetY } });
+  const p = (...content) => ({ type: 'paragraph', content }), text = (t) => ({ type: 'text', text: t });
+  for (const spaceBefore of [0, 12]) {
+    await fresh();
+    await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d),
+      { type: 'doc', content: [p(frame('left', 140, 80, 0), text('One')), { ...p(frame('topBottom', 140, 40, 3), text('Two')), attrs: { spaceBefore } }, p(text('Three')), p(text('Four'))] });
+    await calm();
+    const y = await page.evaluate(() => {
+      const ps = [...document.querySelectorAll('.tiptap-host .tiptap > p')], [side, band] = [...document.querySelectorAll('.tiptap-host .image-rotor')].map((e) => e.getBoundingClientRect());
+      return { band: band.top - ps[0].getBoundingClientRect().bottom, side: side.bottom - ps[0].getBoundingClientRect().bottom };
+    });
+    check(y.side > 30 && Math.abs(y.band - 113.4) < 1.6, `a band 3cm under its paragraph's top beside a side frame of the one before, ${spaceBefore}pt above (${y.band.toFixed(1)}px, the side frame ends at ${y.side.toFixed(1)}px)`);
+  }
+}
 async function aboveReopened(page, port, check) {
   const { fresh, save, calm, open } = filing(page, port);
   for (const [kind, place] of [['picture', 'body'], ['picture', 'cell'], ['box', 'body'], ['shape', 'cell'], ['chart', 'body']]) {
@@ -643,6 +661,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
   if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
   if (!only || 'breaks reopened'.includes(only)) await breaksReopened(page, port, check);
   if (!only || 'pushed reopened'.includes(only)) await pushedReopened(page, port, check);
+  if (!only || 'band beside'.includes(only)) await bandBeside(page, port, check);
   if (!only || 'above reopened'.includes(only)) await aboveReopened(page, port, check);
   if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);
   await page.close();

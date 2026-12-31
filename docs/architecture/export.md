@@ -39,10 +39,8 @@ was most of the kitchen sink's ODT/DOCX drift in `lo-render-consistency.test.ts`
 still sees, DOCX against ODT: a block cleared below a top-and-bottom frame +13.9pt (LibreOffice's
 DOCX import always sets `AddVerticalFrameOffsets`, adding the block's space above below the frame;
 the editor and ODT absorb it, probed), shapes and lines -26.5pt, a CJK line +4.8pt (2026-11-30,
-LibreOffice 26.8); the DOCX import drops a chart inside a `wpg` group, and a DOCX endnote whose reference stands before
-a section in columns with more text after it can open a page of its own (probed, with and without a header:
-the kitchen sink with its header and footer has 7 pages as DOCX, 6 as ODT). A default list's label hangs
-0.635cm at every level in both files. `UseFormerLineSpacing=false` (LibreOffice's own for a
+LibreOffice 26.8); the DOCX import drops a chart inside a `wpg` group, and a DOCX endnote referenced before a section in columns
+with more text after it can open a page of its own (probed: 7 pages, 6 as ODT). A default list's label hangs 0.635cm at every level. `UseFormerLineSpacing=false` (LibreOffice's own for a
 new file) keeps a 150% line's extra below the text as DOCX does; absent, it merged with the space above.
 
 Sentinels carry editor features that `odf-kit` cannot express through every serializer path.
