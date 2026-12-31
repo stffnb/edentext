@@ -48,6 +48,14 @@ const full = () => {
   return body;
 };
 
+const margins = (left, right) => ({ top: 2, bottom: 2, left, right, mirrored: true });
+const MIRRORED = { 'edentext-page-margins': JSON.stringify(margins(4, 1.5)) };
+// Its last paragraphs are a section of their own.
+const lastSection = () => {
+  const body = doc(8, 150, { end: 1, long: 220 });
+  body.content[5].attrs = { breakBefore: 'page', sectionBreak: true };
+  return body;
+};
 const bare = settings(true);
 Object.assign(bare.endnote, { bareSeparator: true, bareContinuation: true });
 
@@ -62,6 +70,8 @@ export const DOCS = {
   'a list on a page of its own': [settings(false), () => doc(5, 60, { end: 2, foot: 3 })],
   'a list over several pages of its own': [settings(false), () => doc(30, 40, { end: 1, foot: 7, long: 90 })],
   'lines as wide as the text': [settings(true), full],
+  'mirrored margins': [settings(true), () => doc(8, 150, { end: 1, long: 220 }), MIRRORED],
+  'a last section with mirrored margins of its own': [settings(true), lastSection, { ...MIRRORED, 'edentext-hf-sections': JSON.stringify([{ margins: margins(5, 2.5) }]) }],
   'below collected footnotes': [settings(true, 'document'), () => doc(20, 40, { end: 3, foot: 2, long: 90 })],
 };
 
@@ -90,13 +100,16 @@ const separators = (page) => page.evaluate((host) => {
       range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
       const r = range.getBoundingClientRect(), at = pageOf(r.top);
       begun ||= at;
-      if (!due.has(at)) due.set(at, [begun < at, r.top]);
+      if (!due.has(at)) due.set(at, [begun < at, r.top, r.left]);
+      due.get(at)[2] = Math.min(due.get(at)[2], r.left);
     }
   }
+  const inset = notes[0] ? parseFloat(getComputedStyle(notes[0]).paddingLeft) : 0;
   const width = root.querySelector('.note-section')?.getBoundingClientRect().width, found = [...root.querySelectorAll('.note-rule')].map((el) => {
     const box = el.getBoundingClientRect(), at = pageOf(box.top), cs = getComputedStyle(el, '::after'), k = width / el.parentElement.closest('.note-section').offsetWidth;
-    // The line's own room, right above the page's first line.
-    const placed = Math.abs(box.width - width) < 2 && due.has(at) && due.get(at)[1] - box.bottom > -1 && due.get(at)[1] - box.bottom < 6 * k;
+    // The line's own room, right above the page's first line, from the text's edge on.
+    const placed = Math.abs(box.width - width) < 2 && due.has(at) && due.get(at)[1] - box.bottom > -1 && due.get(at)[1] - box.bottom < 6 * k
+      && Math.abs(box.left + inset * k - due.get(at)[2]) < 3;
     return `${at}:${cs.display === 'none' ? el.hasAttribute('data-goes-on') : Math.abs(parseFloat(cs.width) * k - width) < 2}:${cs.display !== 'none'}${placed ? '' : ' misplaced'}`;
   });
   return { due: [...due].slice(1).map(([at, [on]]) => `${at}:${on}:${drawn}`), found };
@@ -505,16 +518,9 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
   collectErrors(page, pageErrors, 'endnotes: ');
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
-    for (const [name, [notes, make]] of Object.entries(DOCS)) {
+    for (const [name, [notes, make, more = {}]] of Object.entries(DOCS)) {
       if (!name.includes(only)) continue;
-      await page.evaluate(([notes, body]) => {
-        localStorage.clear();
-        localStorage.setItem('edentext-notes', JSON.stringify(notes));
-        localStorage.setItem('edentext-doc', JSON.stringify(body));
-      }, [notes, make()]);
-      await page.reload({ waitUntil: 'load' });
-      await page.waitForSelector(`${HOST} .note`);
-      await settle(page, true);
+      await open(page, notes, make(), more);
       await printed(page, name, check);
       if (name === 'a list on a page of its own') await edited(page, check);
     }

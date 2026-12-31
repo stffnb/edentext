@@ -4582,7 +4582,8 @@ export const PageBreaks = Extension.create({
                   // Across the text, past the note's own indents.
                   const area = leaf.el.parentElement!, host = spacerHost(leaf, split, false), cs = getComputedStyle(host);
                   const [a, b] = [area.getBoundingClientRect(), host.getBoundingClientRect()];
-                  rule = { goesOn: split || leaf.noteBand.goesOn, left: Math.round((a.left - b.left) / scale - host.clientLeft - (host === area ? 0 : parseFloat(cs.paddingLeft) || 0)), width: area.offsetWidth };
+                  const drawn = host.matches('.pb-shift') ? parseFloat(cs.left) || 0 : 0;
+                  rule = { goesOn: split || leaf.noteBand.goesOn, left: Math.round((a.left - b.left) / scale + drawn - host.clientLeft - (host === area ? 0 : parseFloat(cs.paddingLeft) || 0)), width: area.offsetWidth };
                 }
                 placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, under: br.under, lead: br.reason === 'cell-align', header, rule });
                 placementsDebug.push({
@@ -4752,6 +4753,11 @@ export const PageBreaks = Extension.create({
               const round = (v: number) => Math.max(0, Math.floor(v * 10) / 10);
               return [{ from, to: from + node.nodeSize, height: round(part.height), lead: round(part.lead), above: part.above, rest: round(part.rest ?? 0) }];
             });
+            // A separator stands at its own page's sides, what `pb-shift` moves its host by aside.
+            for (const { rule, docPos } of placements) if (rule) {
+              const at = editorView.state.doc.resolve(docPos).parent.type.name === 'note';
+              for (const m of sideShifts) if (m.from <= docPos && docPos < m.to && (m.inline || !at)) rule.left += m.dx;
+            }
             // A page of a section aligned other than at the top moves its blocks down into the
             // room left below them, out of the flow (`pb-valign`, a translate the pass's own
             // measurement switches off). Only a page whose blocks all start and end on it.
