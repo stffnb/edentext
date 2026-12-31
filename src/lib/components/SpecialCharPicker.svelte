@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { heldRange } from './ribbon/selection';
   import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import CharGrid from './CharGrid.svelte';
@@ -22,8 +23,7 @@
   } = $props();
   backCloses(() => open, () => (open = false));
 
-  let savedFrom: number | null = null;
-  let savedTo: number | null = null;
+  const held = heldRange();
 
   function openPicker() {
     if (!editor) return;
@@ -32,8 +32,7 @@
       open = false;
       return;
     }
-    savedFrom = editor.state.selection.from;
-    savedTo = editor.state.selection.to;
+    held.open(editor);
     open = true;
   }
 
@@ -41,10 +40,10 @@
   // caret to just after the glyph so consecutive picks type out in sequence.
   function pick(char: string) {
     if (!editor) return;
-    const from = savedFrom ?? editor.state.selection.from;
-    const to = savedTo ?? editor.state.selection.to;
-    onInsert(char, { from, to });
-    savedFrom = savedTo = editor.state.selection.to;
+    const range = held.take(editor);
+    if (!range) { open = false; return; }
+    onInsert(char, range);
+    held.open(editor);
   }
 
 </script>

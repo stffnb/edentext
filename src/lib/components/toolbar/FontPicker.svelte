@@ -5,6 +5,7 @@
   import type { Editor } from '@tiptap/core';
   import { onMount } from 'svelte';
   import { fontFromLabel, fontLabel, fontMatches, isAsianFont } from '../ribbon/fontList.svelte';
+  import { heldRange } from '../ribbon/selection';
   import { clickOutside, closeMenu, isMenuOpen, showMenu } from '../ribbon/menu.svelte';
   import { uniformFont } from '../../utils/selectionFormat';
   import { detectInstalledFonts, queryLocalFontsIfAllowed, supportsLocalFontAccess } from '../../utils/fontDetect';
@@ -79,8 +80,7 @@
   let open = $derived(isMenuOpen(MENU));
   let inputFocused = $state(false);
   let inputValue = $state('');
-  let savedFrom: number | null = null;
-  let savedTo: number | null = null;
+  const held = heldRange();
 
   // The typed text survives the input's blur while the dropdown is open: clicking an
   // option blurs first, and re-expanding the list there would move the click target away.
@@ -98,8 +98,7 @@
   function toggle() {
     if (!editor) return;
     // Save selection before the picker button steals focus.
-    savedFrom = editor.state.selection.from;
-    savedTo = editor.state.selection.to;
+    held.open(editor);
     if (open) return closeMenu();
     // Detection normally runs on mount; this is the safety net for an early click.
     ensureDetectionRan();
@@ -135,11 +134,9 @@
     if (!editor) return;
     closeMenu();
     inputFocused = false;
-    const from = savedFrom ?? editor.state.selection.from;
-    const to = savedTo ?? editor.state.selection.to;
-    savedFrom = null;
-    savedTo = null;
-    const chain = editor.chain().focus().setTextSelection({ from, to });
+    const range = held.take(editor);
+    if (!range) return;
+    const chain = editor.chain().focus().setTextSelection(range);
     (isAsianFont(value) ? chain.setFontFamilyAsian(value) : chain.setFontFamily(value)).run();
 
     const next = [value, ...recentFonts.filter((f) => f !== value)].slice(0, MAX_RECENT_FONTS);

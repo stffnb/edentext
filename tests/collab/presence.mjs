@@ -882,6 +882,13 @@ try {
   const MERGE = '/src/lib/components/mailMerge.ts', INFO = '/src/lib/components/toolbar/docInfoLabel.ts';
   const prompt = (url, name) => () => on(c, async (ed, [url, name]) => { void (await import(url))[name](ed); }, [url, name]);
   const inRibbon = (cmd) => async () => { await c.click('.ribbon-tab:has-text("Layout")'); return `.ribbon [data-cmd="${cmd}"] input`; };
+  // The boxes and lists on the selected word: `opener` opens the list, `sel` is what takes the answer.
+  const atHome = (sel, opener, tab = 'Home') => async () => {
+    await c.locator(`.ribbon-tab:has-text("${tab}")`).first().click();
+    await on(c, (ed) => { const at = ed.state.doc.child(0).nodeSize; ed.commands.setTextSelection({ from: at + 1, to: at + 6 }); });
+    if (opener) await c.click(opener);
+    return sel;
+  };
   const entry = (label) => async () => {
     const at = await on(c, (ed) => { const r = ed.view.coordsAtPos(ed.state.selection.from); return [r.left, (r.top + r.bottom) / 2]; });
     await c.mouse.click(...at, { button: 'right' });
@@ -900,6 +907,11 @@ try {
     'a placeholder': [word, prompt(INFO, 'insertPlaceholder'), 'City', open],
     'the indent field': [word, inRibbon('indentLeft'), '1', done],
     'the spacing field': [word, inRibbon('spaceBefore'), '9', done],
+    'the font size': [word, atHome('.ribbon .rb-combo-input >> nth=1'), '30', done],
+    'the font name': [word, atHome('.ribbon .rb-combo-input >> nth=0'), 'Arial', done],
+    'the font colour': [word, atHome('.color-cell >> nth=5', '.ribbon [data-cmd="fontColor"] .color-chevron'), null, done],
+    // The date takes the whole word's place, so its paragraph has no text left to list.
+    'a date from the list': [word, atHome('.dt-cell', '.ribbon .dt-trigger', 'Insert'), null, '2; 0,2; 0,2 line'],
   };
   const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   await c.route('**/hs.png', (r) => r.fulfill({ contentType: 'image/png', body: PIXEL }));
@@ -919,10 +931,10 @@ try {
         if (over) ed.commands.setNodeSelection(at + 1); else ed.commands.setTextSelection(at + (note ? 5 : 2));
       }, [into, over, make === withNote]);
       const was = await blocks(), field = c.locator(await ask() ?? 'dialog[open] input').first();
-      await field.fill(value);
+      if (value !== null) await field.fill(value);
       await on(a, act);
       await alike();
-      await field.press('Enter');
+      if (value !== null) await field.press('Enter'); else await field.click();
       await c.waitForTimeout(400);
       const now = (await blocks()).map((x) => { const i = was.indexOf(x); return i < 0 ? 'NEW' : i; });
       got.push(`${now}${await c.locator('dialog[open]').count() ? ' open' : ''}${await goneLine() ? ' line' : ''}`);
@@ -931,6 +943,23 @@ try {
     }
     check(got.join('; ') === want && (!over || hits.join() === '2/0,3/0,2/0') && (make !== withNote || /^0.[1-9],0.[1-9],0.0$/.test(hits.join())), `${what} goes where it was asked for: ${got.join('; ')} (${hits})`);
   }
+
+  // A row's height typed while someone deletes that row goes into no other row.
+  await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [tableOf(0)]);
+  await alike();
+  await c.waitForTimeout(700);
+  await until(async () => !(await goneLine()), 12_000);
+  const rowsNow = () => on(c, (ed) => ed.state.doc.child(0).content.toJSON().map((r) => JSON.stringify(r)));
+  const wasRows = await rowsNow();
+  await on(c, (ed) => { ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection(ed.state.doc.child(0).child(0).nodeSize + 4); });
+  await c.locator('.ribbon-tab:has-text("Layout")').last().click();
+  await c.fill('.ribbon [data-cmd="rowHeight"] input', '3');
+  await on(a, (ed) => { const t = ed.state.doc.child(0), at = 1 + t.child(0).nodeSize; ed.commands.deleteRange({ from: at, to: at + t.child(1).nodeSize }); });
+  await alike();
+  await c.keyboard.press('Enter');
+  await c.waitForTimeout(300);
+  const leftRows = (await rowsNow()).map((r) => wasRows.indexOf(r)), rowLine = await goneLine();
+  check(leftRows.join() === '0,2' && rowLine === 1, `a row height goes into no other row once its own is deleted: ${leftRows} (${rowLine} line)`);
 
   // A margin drag on either ruler and the page setup menu stay with the section they began in;
   // that deleted, they change nothing. The columns menu holds the caret's own paragraph.

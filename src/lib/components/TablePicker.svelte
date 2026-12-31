@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { heldRange } from './ribbon/selection';
   import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import { popover } from './ribbon/menu.svelte';
@@ -52,8 +53,7 @@
   let rowsInput = $state('3');
   let colsInput = $state('3');
 
-  let savedFrom: number | null = null;
-  let savedTo: number | null = null;
+  const held = heldRange();
 
   function clamp(n: number, min: number, max: number): number {
     if (!Number.isFinite(n)) return min;
@@ -63,8 +63,7 @@
   function openPicker() {
     if (!editor) return;
     onOpen?.();
-    savedFrom = editor.state.selection.from;
-    savedTo = editor.state.selection.to;
+    held.open(editor);
     if (open) {
       open = false;
     } else {
@@ -77,11 +76,8 @@
   function insert(rows: number, cols: number) {
     if (!editor) return;
     open = false;
-    const from = savedFrom ?? editor.state.selection.from;
-    const to = savedTo ?? editor.state.selection.to;
-    savedFrom = null;
-    savedTo = null;
-    onInsert(rows, cols, { from, to });
+    const range = held.take(editor);
+    if (range) onInsert(rows, cols, range);
   }
 
   function insertFromInputs() {

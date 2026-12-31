@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import { heldRange } from '../ribbon/selection';
   import { clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../ribbon/menu.svelte';
   import { blockFontSize, coversWholeBlock, DEFAULT_FONT_SIZE, parseSize, sizeLabel, sizeMenu, type SizedBlock } from '../../utils/fontSize';
   import { locale, t } from '../../i18n/i18n.svelte';
@@ -47,8 +48,7 @@
   let inputFocused = $state(false);
   let inputValue = $state('');
   let namedSizes = $derived(locale() === 'zh-Hans');
-  let savedFrom: number | null = null;
-  let savedTo: number | null = null;
+  const held = heldRange();
 
   $effect(() => {
     if (!inputFocused) inputValue = currentFontSize ? sizeLabel(currentFontSize, namedSizes) : '';
@@ -56,17 +56,15 @@
 
   function save() {
     if (!editor) return;
-    savedFrom = editor.state.selection.from;
-    savedTo = editor.state.selection.to;
+    held.open(editor);
   }
 
   function apply(size: number) {
     if (!editor) return;
-    const from = savedFrom ?? editor.state.selection.from;
-    const to = savedTo ?? editor.state.selection.to;
-    savedFrom = null;
-    savedTo = null;
-    const chain = editor.chain().focus().setTextSelection({ from, to }).setFontSize(`${size}pt`);
+    const range = held.take(editor);
+    if (!range) return;
+    const { from, to } = range;
+    const chain = editor.chain().focus().setTextSelection(range).setFontSize(`${size}pt`);
     if (coversWholeBlock(editor.state.doc, from, to)) chain.setBlockFontSize(`${size}pt`);
     chain.run();
   }

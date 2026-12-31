@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { heldFields } from '../../heldFields';
   import type { Editor, ChainedCommands } from '@tiptap/core';
   import { isInTable, selectedRect } from '../../../editor/extensions/tableSelection';
   import { CELL_ALIGNS, TABLE_ALIGNS, TEXT_FLOWS, alignCells, TABLE_MOVES, TABLE_SELECTS, tableMoveState, cellAttr, cellHAlign, cellPadding, setCellMargin, repeatsHeader, rowMayBreak, toggleRepeatHeader } from '../../tableCells';
@@ -332,7 +333,7 @@
   <div class="ribbon-sep"></div>
 
   <RibbonGroup label={t().ribbon.groups.cellSize} onLauncher={() => openTableProperties('row')} launcherTitle={t().tableProps.title}>
-    <div class="gap-grid">
+    <div class="gap-grid" use:heldFields={editor}>
       <label class="field" data-cmd="rowHeight" title={rowHeight?.exact ? t().tableProps.exactly : t().tableProps.atLeast}>
         <span>{withUnit(t().toolbarExpanded.hfField(t().ribbon.rowHeight))}</span>
         <input type="number" {...lengthAttrs(rowHeight?.cm, 0, 50)} disabled={!rowHeight}
@@ -369,7 +370,7 @@
           active={geometry?.align === a.key} disabled={!geometry} onclick={() => run((c) => c.setTableAlign(a.key))} />
       {/each}
     </div>
-    <div class="gap-grid">
+    <div class="gap-grid" use:heldFields={editor}>
       <label class="field" data-cmd="tableWidth">
         <span>{withUnit(t().toolbarExpanded.hfField(t().image.width))}</span>
         <input type="number" {...lengthAttrs(geometry?.width, 1, 100)} disabled={!geometry?.width}

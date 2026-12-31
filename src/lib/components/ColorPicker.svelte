@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { heldRange } from './ribbon/selection';
   import { backCloses } from '../utils/backButton.svelte';
   import type { Editor } from '@tiptap/core';
   import type { Snippet } from 'svelte';
@@ -85,8 +86,6 @@
   const eyeDropperSupported =
     typeof window !== 'undefined' && 'EyeDropper' in window;
   let customSeed = $state('');
-  let savedFrom: number | null = null;
-  let savedTo: number | null = null;
   // The panels are `fixed` and placed from the button's rect, so a scrolling
   // ancestor (the style manager's field column) can't clip them.
   let split = $state<HTMLElement>();
@@ -112,19 +111,13 @@
     if (dx || dy) pos = { top: Math.max(8, pos.top - dy), left: Math.max(8, pos.left - dx) };
   }
 
-  // The range to restore when applying. No editor (style manager) = no range.
-  function takeRange(): { from: number; to: number } {
-    const from = savedFrom ?? editor?.state.selection.from ?? 0;
-    const to   = savedTo   ?? editor?.state.selection.to   ?? 0;
-    savedFrom = null;
-    savedTo   = null;
-    return { from, to };
-  }
+  // The range to apply to, null once others deleted it. No editor (style manager) = no range.
+  const held = heldRange();
+  const takeRange = () => (editor ? held.take(editor) : { from: 0, to: 0 });
 
   async function openPicker() {
     onOpen?.();
-    savedFrom = editor?.state.selection.from ?? null;
-    savedTo = editor?.state.selection.to ?? null;
+    held.open(editor);
     if (open) {
       open = false;
     } else {
@@ -140,23 +133,21 @@
     open = false;
     view = 'palette';
     lastColor = color;
-    onApply(color, takeRange());
+    const range = takeRange();
+    if (range) onApply(color, range);
     refocus();
   }
 
   function quickApplyColor() {
-    // Save selection here too because the main button doesn't go through openPicker.
-    if (savedFrom === null && editor) {
-      savedFrom = editor.state.selection.from;
-      savedTo = editor.state.selection.to;
-    }
+    held.release();
     applyColor(lastColor);
   }
 
   function clearColor() {
     open = false;
     view = 'palette';
-    onClear(takeRange());
+    const range = takeRange();
+    if (range) onClear(range);
     refocus();
   }
 
@@ -195,8 +186,7 @@
         const result = await new (window as any).EyeDropper().open();
         applyColor(String(result.sRGBHex).toUpperCase());
       } catch {
-        savedFrom = null;
-        savedTo = null;
+        held.release();
       }
       return;
     }
@@ -279,23 +269,21 @@
     }
     stopDomPickMode();
     if (hex) applyColor(hex);
-    else { savedFrom = null; savedTo = null; }
+    else held.release();
   }
 
   function onPickKey(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     stopDomPickMode();
-    savedFrom = null;
-    savedTo = null;
+    held.release();
   }
 
   function onOutsideMouseDown(e: MouseEvent) {
     const root = getEditorRoot();
     if (root && !root.contains(e.target as Node)) {
       stopDomPickMode();
-      savedFrom = null;
-      savedTo = null;
+      held.release();
     }
   }
 

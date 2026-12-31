@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor } from '@tiptap/core';
+import { onDestroy } from 'svelte';
+import { holdMenu, type MenuHold } from '../../editor/held';
 
-export type SavedRange = { from: number; to: number } | null;
+export type Range = { from: number; to: number };
 
-// A popover steals focus, which collapses the ProseMirror selection. Snapshot it
-// when the popover opens, replay it before the command runs.
-export function saveRange(editor: Editor | null): SavedRange {
-  if (!editor) return null;
-  const { from, to } = editor.state.selection;
-  return { from, to };
-}
-
-// Runs `fn` with the saved range restored; the chain it builds must be `.run()` by
-// the caller, as usual.
-export function withRange(editor: Editor | null, range: SavedRange, fn: () => void): void {
-  if (!editor) return;
-  if (range) editor.chain().focus().setTextSelection(range).run();
-  else editor.chain().focus().run();
-  fn();
+/** What a popover opened from the toolbar writes into: the selection at its opening, wherever
+ *  others move it meanwhile. `take` gives its place now, null (and a line) once it is gone. */
+export function heldRange() {
+  let hold: MenuHold | null = null;
+  const release = () => { hold?.release(); hold = null; };
+  onDestroy(release);
+  return {
+    open(editor: Editor | null) { release(); if (editor) hold = holdMenu(editor); },
+    take(editor: Editor): Range | null {
+      const there = hold?.there() ?? true;
+      release();
+      const { from, to } = editor.state.selection;
+      return there ? { from, to } : null;
+    },
+    release,
+  };
 }

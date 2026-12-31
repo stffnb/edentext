@@ -6,7 +6,7 @@
   import { anchored, clickOutside, isMenuOpen, showMenu, closeMenu } from '../menu.svelte';
   import { uniformFont } from '../../../utils/selectionFormat';
   import { canListAllFonts, ensureDetection, fontFromLabel, fontLabel, fontMatches, isAsianFont, listAllFonts, noteFontUse, otherFonts, recentFonts, WEB_SAFE_FONTS } from '../fontList.svelte';
-  import { saveRange, type SavedRange } from '../selection';
+  import { heldRange } from '../selection';
   import { t } from '../../../i18n/i18n.svelte';
   import { focusInPlace } from '../../../editor/extensions/overlay';
 
@@ -16,7 +16,7 @@
   let open = $derived(isMenuOpen(ID));
   let focused = $state(false);
   let value = $state('');
-  let range: SavedRange = null;
+  const held = heldRange();
 
   let current = $derived(tick >= 0 && editor ? uniformFont(editor.state) : '');
 
@@ -34,7 +34,7 @@
 
   function openBox() {
     if (!editor) return;
-    range = saveRange(editor);
+    held.open(editor);
     void ensureDetection();
     showMenu(ID);
   }
@@ -43,9 +43,9 @@
     closeMenu();
     focused = false;
     if (!editor) return;
-    const r = range ?? saveRange(editor);
-    range = null;
-    const chain = editor.chain().focus().setTextSelection(r!);
+    const r = held.take(editor);
+    if (!r) return;
+    const chain = editor.chain().focus().setTextSelection(r);
     (isAsianFont(font) ? chain.setFontFamilyAsian(font) : chain.setFontFamily(font)).run();
     noteFontUse(font);
   }
