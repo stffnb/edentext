@@ -6,7 +6,7 @@ import LinkBase from '@tiptap/extension-link';
 import type { Mark, Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform';
+import { AddMarkStep, RemoveMarkStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { changedRanges } from './spellCheck';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { shortcutKeymap } from '../shortcutKeymap';
@@ -122,6 +122,15 @@ function styledLinks({ doc, selection, schema }: EditorState): { from: number; t
   return out;
 }
 
+// Whether a step can end the word before it: by white space, by a new block, or by deleting
+// what followed. Text put within a line that ends in a letter cannot, nor can a mark.
+function endsWord(step: Step): boolean {
+  if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) return false;
+  if (!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return true;
+  const last = step.slice.content.lastChild;
+  return !last?.isText || /[\0-\x20\u180e\s]$/.test(last.text!) || step.slice.content.content.some((n) => !n.isInline);
+}
+
 // Hyperlink mark. Round-trips to ODF <text:a xlink:href> (odf-kit's native run path
 // and export/odt.ts applyRuns; import/odt.ts convertInline). openOnClick is off so a
 // click just places the cursor — Ctrl/Cmd+click opens the URL (Editor.svelte).
@@ -169,8 +178,8 @@ export const Link = LinkBase.configure({
       },
     };
   },
-  // Autolinking reads only typed or pasted text, and its changed-range walk is quadratic
-  // in steps: a format or language change across a long document took seconds in it.
+  // Autolinking reads only typed or pasted text that ends a word, and its changed-range walk is
+  // quadratic in steps: a format change or undoing Replace All in a long document took long in it.
   addProseMirrorPlugins() {
     const plugins = this.parent?.() ?? [];
     let leaveCell: (view: { state: EditorState; dispatch: (tr: Transaction) => void }) => void = () => {};
@@ -179,7 +188,7 @@ export const Link = LinkBase.configure({
       if (!append || !(p as unknown as { key: string }).key.startsWith('autolink')) continue;
       p.spec.appendTransaction = (trs, oldState, newState) => {
         if (!trs.some((tr) => tr.steps.some((s) => s instanceof ReplaceStep))) return undefined;
-        let tr = besideFrame(trs, newState) ? undefined : append(trs, oldState, newState);
+        let tr = besideFrame(trs, newState) || !trs.some((t) => t.steps.some(endsWord)) ? undefined : append(trs, oldState, newState);
         if (autoCorrect().urls && !trs.some((t) => t.getMeta('preventAutolink') || isUndoRedo(t) || isRemote(t))) {
           for (const at of wordEnds(trs, newState)) {
             const found = addressBefore(tr ? newState.apply(tr) : newState, at, append);

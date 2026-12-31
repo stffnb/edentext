@@ -2,6 +2,7 @@
 
 import './decorationLookup';
 import './deleteRange';
+import './longMapping';
 import type { Attributes, CommandProps, Editor } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
