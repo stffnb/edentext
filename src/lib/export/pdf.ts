@@ -349,6 +349,29 @@ function materializeOutlineLabels(root: HTMLElement): void {
   }
 }
 
+// html2canvas knows no clip-path, which keeps a note going on over pages off the text between
+// its parts (noteParts.ts): each part becomes a box of its own, the later ones under their line.
+function partNotes(root: HTMLElement): void {
+  const range = document.createRange();
+  for (const note of Array.from(root.querySelectorAll<HTMLElement>('.note:has([data-note-gap])'))) {
+    const gaps = Array.from(note.querySelectorAll<HTMLElement>('[data-note-gap]')), cs = getComputedStyle(note);
+    const top = note.getBoundingClientRect().top, from = parseFloat(cs.top) + (parseFloat(cs.marginTop) || 0);
+    const tops = gaps.map((gap) => from + gap.getBoundingClientRect().bottom - top);
+    note.style.clipPath = 'none';
+    gaps.reverse().forEach((gap, i) => {
+      const rest = note.cloneNode(false) as HTMLElement;
+      range.setStartAfter(gap);
+      range.setEnd(note, note.childNodes.length);
+      rest.append(range.extractContents());
+      gap.remove();
+      Object.assign(rest.dataset, { notePageFirst: 'true', noteGoesOn: '' });
+      rest.style.cssText += `;top:${tops[gaps.length - 1 - i]}px;margin-top:0;padding-top:0;border-top:0;text-indent:0`;
+      note.after(rest);
+      note.style.cssText += ';padding-bottom:0;border-bottom:0';
+    });
+  }
+}
+
 // html2canvas draws no column-rule, so a section's line between its columns becomes a
 // gradient strip in its background, between each two columns holding something, as tall as
 // the columns (the rule's own extent). Every box is read before the first one changes.
@@ -548,6 +571,7 @@ export async function renderPages(opts: PdfOptions, scale = 2): Promise<{
     materializeListMarkers(clone);
     materializeOutlineLabels(clone);
     materializeColumnRules(clone);
+    partNotes(clone);
     unturnSvgs(clone);
     await bakeFormulas(clone, scale);
     turnText();

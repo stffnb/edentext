@@ -27,7 +27,7 @@ const DOCS = {
 };
 
 // In the page: each `k…k` word and picture of `root` inside `frame`, as [x, y, width, height] in the sheet's own px.
-const wordsIn = `(root, frame, width) => {
+export const wordsIn = `(root, frame, width) => {
   const range = document.createRange(), at = frame.getBoundingClientRect(), k = at.width / width, out = {};
   for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
     for (const m of t.data.matchAll(/k(\\d+)k/g)) {
@@ -42,13 +42,13 @@ const wordsIn = `(root, frame, width) => {
   });
   return out;
 }`;
-const live = (page) => page.evaluate(([host, fn]) => {
+export const live = (page) => page.evaluate(([host, fn]) => {
   const words = (0, eval)(fn), root = document.querySelector(host);
   return [...document.querySelectorAll('.paper-scaler .page-sheet')].map((s) => words(root, s, s.offsetWidth));
 }, [HOST, wordsIn]);
 
 // What a copy leaves out, adds or sets elsewhere, over all pages.
-function apart(pages, copies) {
+export function apart(pages, copies) {
   const wrong = [];
   pages.forEach((want, i) => {
     const got = copies[i] ?? {};
@@ -60,7 +60,7 @@ function apart(pages, copies) {
   return { pages: pages.length, words: pages.reduce((n, p) => n + Object.keys(p).length, 0), wrong: wrong.length, first: wrong.slice(0, 4) };
 }
 
-async function preview(page, count) {
+export async function preview(page, count) {
   await page.click('.ribbon-tab-file');
   await page.click('[data-cmd="printPreview"]');
   const out = [];
@@ -76,7 +76,7 @@ async function preview(page, count) {
   return out;
 }
 
-async function thumbnails(page, count) {
+export async function thumbnails(page, count) {
   await page.evaluate((s) => document.querySelector(s).editor.commands.focus(), HOST);
   await page.keyboard.press('F5');
   await page.click('.navigator-pane [role="tab"]#nav-tab-pages');
@@ -121,7 +121,7 @@ async function searched(page) {
 }
 
 // The share of each page's words that have ink in its picture, by the source of the pictures.
-const inked = (page, pages, from) => page.evaluate(async ([pages, from]) => {
+export const inked = (page, pages, from) => page.evaluate(async ([pages, from]) => {
   let blobs;
   if (from === 'print') {
     const srcs = [...new DOMParser().parseFromString(window.__printHtml, 'text/html').images].map((i) => i.src);
@@ -151,7 +151,7 @@ const inked = (page, pages, from) => page.evaluate(async ([pages, from]) => {
   return { pages: pages.length, pictures: blobs.length, blank: blank.length, first: blank.slice(0, 4) };
 }, [pages, from]);
 
-async function rasterPdf(page) {
+export async function rasterPdf(page) {
   await page.evaluate(() => { window.__pdfBytes = null; window.__edentextPdfSink = (buf) => { window.__pdfBytes = new Uint8Array(buf); }; });
   await page.click('.ribbon-tab-file');
   await page.click('[data-cmd="export"]'); await page.click('dialog[open] [data-format="pdf"]'); await page.click('dialog[open] [data-export]');

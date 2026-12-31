@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { pdfPages } from '../smoke/pdfPages.mjs';
 import { doc, HOST, settings } from './endnotes.mjs';
+import { apart, inked, live, preview, rasterPdf, thumbnails } from './pageCopies.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
 // `count` paragraphs of `length` words, a note of `long` words at the one `at`, short ones at `more`.
@@ -31,6 +32,7 @@ function mixed(body, every = 9, kinds = 5) {
   for (let i = 0; i < words.length; i += every) note.content.push({ type: 'text', text: `${words.slice(i, i + every).join(' ')} ` }, between[(i / every) % kinds]);
   return body;
 }
+const shaded = (body) => { for (const n of body.content.at(-1).content) n.attrs.backgroundColor = '#ffff00'; return body; };
 export const DOCS = {
   'over three pages': () => text(16, 60, 3, 1300),
   'before the notes of the next pages': () => text(16, 60, 3, 1300, [6, 7, 8, 9, 10, 11, 12]),
@@ -45,6 +47,7 @@ export const DOCS = {
   'holding formulas, fields, links and changes': () => mixed(text(16, 60, 3, 900)),
   'its deletions hidden': () => mixed(text(16, 60, 3, 900)),
   'a formula after every word': () => mixed(text(16, 60, 3, 500), 1, 1),
+  'shaded': () => shaded(text(16, 60, 3, 1300, [6, 9])),
   'past the end of the text': () => text(5, 60, 4, 1500),
 };
 
@@ -99,6 +102,31 @@ const clicked = async (page, word) => {
   }, [HOST, word]);
 };
 
+// Every picture of a page has the words that stand on it and the line a part goes on below, none under the note's box.
+async function copied(page, check) {
+  const pages = await live(page), rules = await page.evaluate((host) => {
+    const sheets = [...document.querySelectorAll('.paper-scaler .page-sheet')], k = sheets[0].getBoundingClientRect().width / sheets[0].offsetWidth;
+    return [...document.querySelectorAll(`${host} [data-note-gap]`)].map((gap) => {
+      const box = gap.getBoundingClientRect(), cs = getComputedStyle(gap, '::after'), y = box.bottom - (parseFloat(cs.bottom) + parseFloat(cs.height)) * k;
+      const i = sheets.findIndex((s) => y < s.getBoundingClientRect().bottom), at = sheets[i].getBoundingClientRect();
+      return [i, (box.left - at.left) / k, (y - at.top) / k, parseFloat(cs.width)];
+    });
+  }, HOST);
+  const shown = apart(pages, await preview(page, pages.length));
+  check(shown.words > 500 && !shown.wrong, `the print preview shows each part of a long note on its page (${JSON.stringify(shown)})`);
+  const marked = pages.map((words, i) => ({ ...words, ...Object.fromEntries(rules.filter((r) => r[0] === i).flatMap(([, x, y, w]) => Array.from({ length: 9 }, (_, n) => [`rule${n}`, [x + 5 + (n * (w - 30)) / 8, y - 1, 20, 3]]))) }));
+  await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
+  await page.click('.print-preview [data-print-go]');
+  await page.waitForFunction(() => window.__printHtml, null, { timeout: 120_000 });
+  const print = await inked(page, marked, 'print');
+  check(rules.length > 1 && print.pictures === pages.length && !print.blank, `the raster print draws them and the line above (${JSON.stringify(print)})`);
+  const small = apart(pages, await thumbnails(page, pages.length));
+  check(small.words > 500 && !small.wrong, `the thumbnails show them (${JSON.stringify(small)})`);
+  await rasterPdf(page);
+  const pdf = await inked(page, marked, 'pdf');
+  check(pdf.pictures === pages.length && !pdf.blank, `the raster PDF draws them and the line above (${JSON.stringify(pdf)})`);
+}
+
 export async function open(page, body, markup = 'all') {
   await page.evaluate(([notes, body, markup]) => {
     localStorage.clear();
@@ -133,6 +161,7 @@ export async function checkLongNotes({ page, check, only = '' }) {
       const least = await page.evaluate((host) => Math.min(...[...document.querySelectorAll(`${host} .note .formula`)].map((f) => f.querySelector('math').getBoundingClientRect().left - f.getBoundingClientRect().left)), HOST);
       check(least > -1, `a formula in a note stands in its own box (${least})`);
     }
+    if (name === 'shaded') await copied(page, check);
     if (name !== 'over three pages') continue;
     const second = Object.keys(at).filter((w) => at[w] === s.parts[1]), body = second.filter((w) => +w < 50_000), rest = second.filter((w) => +w >= 50_000);
     check(await clicked(page, body[3]), 'a click on the text between two parts of a note lands in the text');
