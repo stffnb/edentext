@@ -4,6 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { nodeElements } from '../nodeElements';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, hideLineSpacers, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
@@ -328,15 +329,16 @@ export const JustifyShrink = Extension.create({
             };
             const blocks: { node: PmNode; pos: number; hit?: Measure }[] = [];
             const own = { from: Infinity, to: 0 };
+            let els = nodeElements(view);
             let restore = () => {};
             try {
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
                 // Beside a frame with text on both sides wrapBothSides.ts sets the lines.
-                const block = framed ? view.nodeDOM(pos) : null;
+                const block = framed ? els.get(pos) : null;
                 if (block instanceof HTMLElement && block.querySelector('[data-wrap-gap]')) return false;
                 let hit = cache.get(node);
-                const el = hit?.size == null ? null : view.nodeDOM(pos);
+                const el = hit?.size == null ? null : els.get(pos);
                 if (hit && hit.size !== (el instanceof HTMLElement ? sizeOf(el) : null)) hit = undefined;
                 blocks.push({ node, pos, hit });
                 if (!hit && live.find(pos + 1, pos + node.nodeSize - 1).length) {
@@ -345,11 +347,11 @@ export const JustifyShrink = Extension.create({
                 }
                 return false;
               });
-              if (own.to) drawBare(view, own);
+              if (own.to) { drawBare(view, own); els = nodeElements(view); }
               // A page break inside a block, and what it moves to its page's sides, stand
               // where the last layout had them. Only in what is measured: the page moves with them.
               const parted = blocks.flatMap((b) => {
-                const el = b.hit ? null : view.nodeDOM(b.pos);
+                const el = b.hit ? null : els.get(b.pos);
                 return el instanceof HTMLElement && el.querySelector('[data-page-break-spacer], .pb-shift') ? [el] : [];
               });
               if (parted.length) {
@@ -359,7 +361,7 @@ export const JustifyShrink = Extension.create({
               }
               for (let { node, pos, hit } of blocks) {
                 if (!hit) {
-                  const el = view.nodeDOM(pos);
+                  const el = els.get(pos);
                   if (!(el instanceof HTMLElement)) continue;
                   const cs = getComputedStyle(el);
                   if (cs.textAlign !== 'justify' || cs.direction === 'rtl') {
