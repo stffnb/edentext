@@ -406,17 +406,17 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
   }
 
   // So does a growing text box, whose place was worked out for the height its file wrote (30px);
-  // resized by a handle it keeps the edge the handle leaves.
+  // given another height or resized by a handle it stays aligned.
   {
     const bad = [];
     for (const [align, share, y] of [['center', 0.5, 14.453], ['bottom', 1, 28.906]]) {
       await load({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', content: Array.from({ length: 5 }, (_, i) => para(`Row ${i}`)),
         attrs: { width: 220, wrap: 'through', inFront: true, wrapOffset: 4, wrapOffsetY: y, wrapFromPage: true, frameAlign: { v: { from: 'page', align, at: `${y}|true||||`, size: 30 } } } }] }, para('Text')] });
-      const at = async (what, hold) => {
+      const at = async (what) => {
         await quiet(500);
         const [top, tall] = await ed(`const h = ed.view.dom.getBoundingClientRect(), z = h.width / ed.view.dom.offsetWidth, r = ed.view.dom.querySelector('.textbox-rotor').getBoundingClientRect();
           return [(r.top - h.top) / z, r.height / z];`);
-        if (hold != null ? Math.abs(top - hold) > 2 : Math.abs(top + tall * share - 1123 * share) > 2) bad.push(`${align} ${what}: ${top.toFixed(1)} + ${tall.toFixed(1)}`);
+        if (Math.abs(top + tall * share - 1123 * share) > 2) bad.push(`${align} ${what}: ${top.toFixed(1)} + ${tall.toFixed(1)}`);
         return [top, tall];
       };
       const [, low] = await at('opened');
@@ -424,10 +424,9 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); await page.keyboard.type('more'); }
       if ((await at('typed'))[1] < low + 30) bad.push(`${align}: the box did not grow`);
       for (let i = 0; i < 8 && await ed("return /more/i.test(ed.getText());"); i++) await undoAll(1);
-      const [top] = await at('undone');
-      // A height typed in the Size group keeps the top it is shown at.
+      await at('undone');
       await ed('ed.chain().setNodeSelection(1).setTextBoxAttrs({ height: 300 }).run();');
-      if ((await at('height set', top))[1] < low + 20) bad.push(`${align}: the height was not set`);
+      if ((await at('height set'))[1] < low + 20) bad.push(`${align}: the height was not set`);
       await undoAll(1);
       await at('height undone');
       if (share === 1) continue;
@@ -438,9 +437,9 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await page.mouse.down();
       await page.mouse.move(h.x + h.width / 2, h.y + 40, { steps: 4 });
       await page.mouse.up();
-      if ((await at('resized', top))[1] < low + 20) bad.push(`${align}: the handle did not resize it`);
+      if ((await at('resized'))[1] < low + 20) bad.push(`${align}: the handle did not resize it`);
     }
-    check(!bad.length, `a growing text box centred on its page or at the bottom stays so while its text grows and is undone, and resizes in place (${bad.join('; ') || 'all held'})`);
+    check(!bad.length, `a growing text box centred on its page or at the bottom stays so while its text grows and is undone, and at another size (${bad.join('; ') || 'all held'})`);
   }
 
   // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
