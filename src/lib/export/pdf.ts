@@ -44,7 +44,7 @@ import { NOTES_CSS, numberNotes, pageEnds, partRows, placeNotes, tuckBlankLines 
 import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
-import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeColumnCuts, takeColumnHyphens, takeLoneRows, withLooks } from './printLooks';
+import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeColumnCuts, takeColumnHyphens, takeLoneRows, takePartHeads, withLooks } from './printLooks';
 import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
@@ -1207,10 +1207,13 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
       if (p?.tagName === 'P' && !p.firstChild && !p.attributes.length) p.remove();
     }
   }
-  const percents: number[][] = [];
+  const percents: number[][] = [], goesOn: boolean[] = [];
   (function walk(n: Json) {
     if (!n) return;
-    if (n.type === 'table') percents.push(columnPercents(weightsFromRow(n.content?.[0])));
+    if (n.type === 'table') {
+      percents.push(columnPercents(weightsFromRow(n.content?.[0])));
+      goesOn.push(!!n.attrs?.joinPrev);
+    }
     for (const c of n.content ?? []) walk(c);
   })(json);
   host.querySelectorAll('table').forEach((table, i) => {
@@ -1218,6 +1221,8 @@ export function buildBodyHtml(json: Json, sheet: StyleSheet = styleSheet(), spot
     // page would lose its last columns and shrink every page's print.
     if (/px$/.test(table.style.width)) table.style.width = '';
     table.style.minWidth = '';
+    // A later part's first rows are not the ones it repeats (takePartHeads).
+    if (goesOn[i]) table.removeAttribute('data-repeat-header');
     const cols = percents[i];
     if (!cols?.length) return;
     table.querySelector(':scope > colgroup')?.remove();
@@ -1956,6 +1961,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}${paperLooks(quote)}>`,
     host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${spoken}>`,
   };
+  takePartHeads(host);
   partRows(host);
   const widths = textWidths(o);
   const ends = sectionEndPages(), fill = pageEnds(), carried = carriedSections(host, o, ends);

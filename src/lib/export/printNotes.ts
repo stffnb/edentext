@@ -846,7 +846,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       // On paper, columns filled in turn take all the page is high, and the foot would come on the next.
       const above = between ? blockAbove(withHoles(spot.before)) as El | null : null;
       if (room && above?.matches('.columns-node') && getComputedStyle(above).columnFill === 'auto') {
-        if (above.style.getPropertyValue('--col-height')) above.style.height = getComputedStyle(above).height;
+        if (above.style.getPropertyValue('--col-height')) above.style.height = `${px(getComputedStyle(above).height) + 0.5}px`; // whole again: a row may fill it
         else above.style.columnFill = 'balance';
       }
       let top = room;

@@ -133,6 +133,24 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
+/** The header rows a table going on in the next page's columns repeats, where the page shows them there. */
+export function takePartHeads(host: HTMLElement): void {
+  const tables = Array.from(livePage()?.querySelectorAll<HTMLTableElement>('.tableWrapper > table') ?? []), copies = host.querySelectorAll('table');
+  if (tables.length !== copies.length) return;
+  let head: HTMLTableSectionElement | null = null;
+  tables.forEach((table, i) => {
+    if (!table.parentElement!.matches('.columns-node > *')) return;
+    if (copies[i].tHead) head = copies[i].tHead;
+    else if (head && table.rows[0]?.dataset.colHeader) {
+      // The engine would repeat them in columns the page leaves without, too low for them and a row.
+      const spacers = Array.from(table.rows).filter((r) => r.dataset.colSpacer !== undefined), body = copies[i].tBodies[0];
+      const each = spacers.length > 0 && spacers.every((r) => (r.nextElementSibling as HTMLElement | null)?.dataset.colHeader), rows = head.cloneNode(true) as HTMLElement;
+      if (each) body.before(rows);
+      else body.prepend(...Array.from(rows.children));
+    }
+  });
+}
+
 // The hyphen a forced break drops: out of flow, as on the page (`col-hyphen`, editor.css).
 function lineHyphen(): HTMLElement {
   const el = document.createElement('span');
@@ -167,6 +185,11 @@ export function takeColumnCuts(host: HTMLElement): void {
       copies[i].style.columnFill = 'auto';
       // Its height on the page, less the half px it may be rounded up by, for a foot below it (printNotes.ts).
       copies[i].style.setProperty('--col-height', `${el.offsetHeight - 0.5}px`);
+    }
+    // Rows too high for these columns part between them, as on the page.
+    if (el.dataset.colFreeRows !== undefined) {
+      copies[i].dataset.colFreeRows = '';
+      for (const row of Array.from(copies[i].querySelectorAll('tr'))) row.classList.add('print-parts');
     }
     const blocks = Array.from(el.children).filter((c) => !c.matches('.ProseMirror-widget, [data-col-spacer], [data-page-break-spacer]'));
     if (el.dataset.colPlan === undefined || blocks.length !== copies[i].children.length) return;

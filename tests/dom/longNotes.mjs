@@ -116,6 +116,8 @@ export const DOCS = {
   },
   'in three columns, from the last': () => columned(text(30, 60, 8, 1300), 0, 30, 3),
   'from the text above into three columns': () => columned(text(24, 60, 2, 1300), 4, 24, 3),
+  'from a table in three low columns that repeats its header': () => columned(celled(text(90, 10, 20, 1300), 6, 80, { repeatHeader: 1 }), 2, 14, 3),
+  'above a table in two columns that repeats its header': () => columned(celled(text(150, 4, 4, 1300), 6, 140, { repeatHeader: 1 }), 2, 14, 2),
   'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
 
