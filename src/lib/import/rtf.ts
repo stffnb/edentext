@@ -42,6 +42,7 @@ import { TEXT_ANIMATIONS, type TextCombine } from '../utils/eastAsianLayout';
 import { tagOfLcid } from '../utils/lcid';
 import { codeForTag, NO_LANGUAGE } from '../storage/documentLanguage';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
+import { labelled, noteParagraphs } from './noteLists';
 import { NOTE_HANG_CM, noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
@@ -1432,7 +1433,8 @@ class Reader {
     // The sides are absolute; the one the text starts at is no formatting.
     const start = p.rtl ? 'right' : 'left';
     if ((p.align ?? start) !== (base.textAlign ?? start)) attrs.textAlign = p.align ?? start;
-    if (!numbered) {
+    // A note keeps where its list put the paragraph; elsewhere the list says so.
+    if (!numbered || sink.note) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
     }
@@ -1830,11 +1832,15 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   r.countHeadings(r.sheet.outline);
   if (!blocks.length) blocks.push({ type: 'paragraph' });
   if (r.notes.length) {
+    // The notes of a kind are one text, in which a list met again counts on.
+    const ends = { footnote: new Map<string, number>(), endnote: new Map<string, number>() };
     blocks.push({
       type: 'noteSection',
       content: r.notes.flatMap((n, i) => {
-        const paras = groupLists(n.sink.entries, new Map()).flatMap(flatParagraphs);
-        return (paras.length ? paras : [{ type: 'paragraph' }]).map((p, k) => {
+        const blocks = groupLists(n.sink.entries, ends[n.kind]);
+        if (blocks.some((b) => b.type !== 'paragraph' && b.type !== 'heading')) r.warnings.add(en.importWarn.structureRepaired);
+        const paras = noteParagraphs(blocks).map(({ node, label }) => ({ p: asParagraph(node), listed: label }));
+        return (paras.length ? paras : [{ p: { type: 'paragraph' } as Json, listed: '' }]).map(({ p, listed }, k) => {
           const attrs = noteAttrs(p.attrs ?? {}, r.sheet);
           // The tab to the mark's hang is the editor's to draw; without a hang it is the text's.
           const hangs = noteMarkHangs(attrs), space = hangs ? /^\s+/ : /^ +/;
@@ -1846,6 +1852,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
           if (!k && n.label && head?.type === 'text' && head.text!.startsWith(n.label)) {
             content = trimStart([{ ...head, text: head.text!.slice(n.label.length) }, ...content!.slice(1)].filter((c) => c.type !== 'text' || c.text), space);
           }
+          content = labelled(listed, content);
           return { type: 'note', attrs: { ...attrs, id: n.id, kind: n.kind, label: n.label, text: k ? '' : n.label ?? String(i + 1) }, ...(content?.length ? { content } : {}) };
         });
       }),
@@ -1907,15 +1914,16 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   };
 }
 
-// A note holds inline content only: its lists and tables as their paragraphs.
-function flatParagraphs(node: Json): Json[] {
-  if (node.type === 'paragraph' || node.type === 'heading') return [{ ...node, type: 'paragraph', attrs: { ...node.attrs, ...(node.type === 'heading' ? { styleName: `Heading ${node.attrs?.level}` } : {}) } }];
-  return (node.content ?? []).flatMap(flatParagraphs);
-}
+// A note's paragraph, a heading in it by its style.
+const asParagraph = (node: Json): Json =>
+  ({ ...node, type: 'paragraph', attrs: { ...node.attrs, ...(node.type === 'heading' ? { styleName: `Heading ${node.attrs?.level}` } : {}) } });
 
 // A note paragraph's style and own settings, the hang the editor draws by itself left out.
 function noteAttrs(a: Record<string, unknown>, sheet: StyleSheet): Record<string, unknown> {
   const { indent: _i, indentFirst: _f, ...own } = noteParaAttrs(a);
+  // Hyphenation and the line grid, which a note has no switch for, stay as from DOCX.
+  const flags = [a.noHyphenation === true && 'suppressAutoHyphens:val=1', a.snapToGrid === false && 'snapToGrid:val=0'].filter(Boolean).join(';');
+  if (flags) own.docxParaRaw = flags;
   const { para } = resolveStyle(sheet, a.styleName as string | undefined ?? null);
   const style = { left: para.indent ?? 0, first: para.indentFirst ?? 0 };
   const pair = { left: Number(a.indent ?? style.left), first: Number(a.indentFirst ?? style.first) };

@@ -11,11 +11,13 @@ import { buildOdt } from '../src/lib/export/odt';
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';
 import { importOdt } from '../src/lib/import/odt';
 import { normalize, firstDiff, unhoist, stripFontHoist, odtEffectFallback } from './normalize';
-import { zoneExtensions } from '../src/lib/editor/extensions';
+import { extensions, zoneExtensions } from '../src/lib/editor/extensions';
 import { HEADER_SHADE } from '../src/lib/editor/extensions/tableHeaderRow';
 import { builtinStyleSheet } from '../src/lib/styles/styleSheet';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
+import { rtfDocument } from '../src/lib/export/rtf';
+import { importRtf } from '../src/lib/import/rtf';
 import { docxOf } from './docxFixture';
 import { EMPTY_HF_SET } from '../src/lib/storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS } from '../src/lib/storage/noteSettings';
@@ -497,6 +499,51 @@ describe('Leg 1a2c: footnotes and endnotes', () => {
         content: [T('The endnote.')] },
     ] },
   ] });
+
+  // A note holds paragraphs: a list a file has in one keeps its labels and place as text. The
+  // files are our own with the body's list copied into the note, as the word processors write it.
+  it('keeps the labels of lists in a note, once, through every format', async () => {
+    const schema = getSchema(extensions);
+    const li = (...content: N[]): N => ({ type: 'listItem', content });
+    const list = [
+      { type: 'orderedList', attrs: { start: 5 }, content: [li(P(null, T('five')), P(null, T('more'))), li(P(null, T('six')), { type: 'orderedList', content: [li(P(null, T('sub')))] })] },
+      { type: 'bulletList', content: [li(P(null, T('dot')))] },
+    ];
+    const doc: N = { type: 'doc', content: [P(null, T('START'), REF('a', 'footnote', '1')), ...list, P(null, T('END')),
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'a', kind: 'footnote', text: '1' }, content: [T('NOTE')] }] }] };
+    const page = { widthCm: 21, heightCm: 29.7, margins };
+    const rtf = (d: N) => strToU8(rtfDocument(schema.nodeFromJSON(d), page, { title: '' }));
+    const edited = (bytes: Uint8Array, change: (part: Record<string, string>) => void, ...names: string[]) => {
+      const files = unzipSync(bytes), part = Object.fromEntries(names.map((n) => [n, strFromU8(files[n])]));
+      change(part);
+      for (const n of names) files[n] = strToU8(part[n]);
+      return zipSync(files);
+    };
+    const formats = {
+      odt: { read: importOdt, write: (d: N) => buildOdt(d, margins), make: async () => edited(await buildOdt(doc, margins), (p) => {
+        const lists = /<\/text:note>[\s\S]*?(<text:list[ >][\s\S]*<\/text:list>)/.exec(p['content.xml'])![1];
+        p['content.xml'] = p['content.xml'].replace('</text:note-body>', `${lists}</text:note-body>`);
+      }, 'content.xml') },
+      docx: { read: importDocx, write: (d: N) => buildDocx(d, margins), make: async () => edited(await buildDocx(doc, margins), (p) => {
+        const paras = p['word/document.xml'].match(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*<\/w:p>/g)!.slice(1, -1).join('');
+        p['word/footnotes.xml'] = p['word/footnotes.xml'].replace(/(NOTE<\/w:t><\/w:r><\/w:p>)/, `$1${paras}`);
+      }, 'word/document.xml', 'word/footnotes.xml') },
+      rtf: { read: importRtf, write: async (d: N) => rtf(d), make: async () => {
+        const text = strFromU8(rtf(doc)), paras = text.slice(text.indexOf('\\par\n', text.indexOf('START')), text.lastIndexOf('\\par\n', text.indexOf('END')));
+        return strToU8(text.replace('NOTE}', `NOTE${paras}}`));
+      } },
+    };
+    const notes = (content: N) => content.content.find((n: N) => n.type === 'noteSection').content
+      .map((n: N) => [(n.content ?? []).map((c: N) => c.text).join(''), Math.round((n.attrs.indent ?? 0) * 10), Math.sign(n.attrs.indentFirst ?? 0)]);
+    const want = [['NOTE', 0, 0], ['5.\tfive', 13, -1], ['more', 13, 0], ['6.\tsix', 13, -1], ['a.\tsub', 25, -1], ['•\tdot', 13, -1]];
+    for (const [name, { read, write, make }] of Object.entries(formats)) {
+      const first = await read(await make());
+      expect.soft(notes(first.content), name).toEqual(want);
+      const again = await read(await write(first.content));
+      expect.soft(notes(again.content), `${name} again`).toEqual(want);
+      expect.soft(again.warnings, name).toEqual([]);
+    }
+  });
 
   it('writes text:note at the anchor and reads it back', async () => {
     const bytes = await buildOdt(notesDoc(), margins, 'portrait');

@@ -69,6 +69,7 @@ import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
+import { labelled, noteParagraphs, type NotePara } from './noteLists';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionOfOdf, joinConditionalTexts } from '../editor/extensions/userFields';
@@ -4700,6 +4701,9 @@ function noteDefaults(para: Element, ctx: Ctx, kind: NoteKind, anchor: BlockDefa
   return out;
 }
 
+// A context for reading a bare copy of a note's paragraph, which must leave no trace.
+const quietCtx = (ctx: Ctx): Ctx => ({ ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() });
+
 // A note paragraph's own properties, beyond its named style's: those of its automatic style.
 function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   const raw = para.getAttributeNS(NS.text, 'style-name');
@@ -4711,9 +4715,27 @@ function noteParagraphAttrs(para: Element, ctx: Ctx): Record<string, unknown> {
   if (!raw || raw === named) return raw ? noteIndentPair(pair(raw), pair(raw)) : {};
   const bare = para.ownerDocument.createElementNS(NS.text, 'text:p');
   bare.setAttributeNS(NS.text, 'text:style-name', raw);
-  const read = convertParaLike(bare, { ...ctx, usedStyles: new Set(), usedCharStyles: new Set(), masterPages: [], masterPageStarts: [], sectionOpeners: [], sectionFlows: [], flow: NO_FLOW, openFlow: NO_FLOW, openInsertions: new Map() }, 'body').attrs;
+  const read = convertParaLike(bare, quietCtx(ctx), 'body').attrs;
   const { indent: _left, indentFirst: _first, ...attrs } = noteParaAttrs(read);
   return { ...attrs, ...noteIndentPair(pair(raw), pair(named)) };
+}
+
+// What the lists in a note's body give its paragraphs, by their place in `flat`: read off a
+// copy whose paragraphs hold that place, since each text is converted once, for the note.
+function noteLists(body: Element, flat: (el: Element) => Element[], ctx: Ctx): Map<number, NotePara<Node>> | null {
+  if (!body.getElementsByTagNameNS(NS.text, 'list').length) return null;
+  const copy = body.cloneNode(true) as Element;
+  flat(copy).forEach((para, i) => { para.textContent = String(i); });
+  const own: Ctx = { ...quietCtx(ctx), usedListStyles: new Set(), listEnds: new Map(ctx.listEnds) };
+  const tops = Array.from(copy.getElementsByTagNameNS(NS.text, 'list')).filter((l) => listsAround(l).length === 0);
+  const blocks = tops.flatMap((l) => convertList(l, own, null, 1));
+  // A list in a later note may name this one to count on from.
+  for (const [k, end] of own.listEnds) if (k.startsWith('id:')) ctx.listEnds.set(k, end);
+  const list = Object.fromEntries([...own.usedListStyles].map((n) => {
+    const name = displayStyleName(n, ctx.resolver.listStyleDisplayName(n));
+    return [name, listStyleFromOdf(name, ctx.resolver.listStyle(n)!, false, ctx.resolver)];
+  }));
+  return new Map(noteParagraphs(blocks, { list }).filter((p) => p.indent).map((p) => [Number(p.node.content?.[0]?.text), p]));
 }
 
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
@@ -4730,6 +4752,7 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
     (c.localName === 'p' || c.localName === 'h' ? [c] : c.namespaceURI === NS.text || c.namespaceURI === NS.table ? flat(c) : []));
   const paras = body ? flat(body) : [];
   if (paras.some((para) => para.parentElement !== body)) ctx.warnings.add(WARN.structureRepaired);
+  const lists = body ? noteLists(body, flat, ctx) : null;
   const paragraphs = paras
     .map((para) => ({
       content: convertInline(para, ctx, ctx.resolver.paraTextProps(noteStyleOf(para, ctx, kind)), noteDefaults(para, ctx, kind, defaults)).filter((n) => n.type !== REV_BREAK),
@@ -4737,6 +4760,11 @@ function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null
       attrs: noteParagraphAttrs(para, ctx),
     }));
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: noteBodyStyle(undefined, ctx, kind), attrs: {} });
+  lists?.forEach(({ label, indent }, i) => {
+    // LibreOffice shows the note's number in place of the label of an item that opens the note.
+    if (i) paragraphs[i].content = labelled(label, paragraphs[i].content)!;
+    Object.assign(paragraphs[i].attrs, indent);
+  });
   // The file's own id is unique within it, so it is the anchor's id too. The note takes
   // the paragraph style its notes-configuration names, so it renders at the file's own
   // size and indent rather than at LibreOffice's.

@@ -6,6 +6,7 @@
 
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { outlineLevelAt } from './outlineNumbering';
+import { drawnNoteHang } from '../utils/noteParagraph';
 import { headingStyleName, resolveStyle, type StyleSheet } from './styleSheet';
 
 type Box = Record<string, unknown>;
@@ -75,8 +76,11 @@ export function moveRuledIndents<T extends unknown[]>(parts: T, sheet: StyleShee
     // A list item's indent belongs to its list.
     if (listed && node.attrs.indent == null) return result;
     const name = (node.attrs.styleName as string | null) || (node.type === 'heading' ? headingStyleName(Number(node.attrs.level) || 1) : null);
-    const patch = moved(node.attrs, resolveStyle(sheet, name).para, resolveStyle(next, name).para, node.attrs.dir ? node.attrs.dir === 'rtl' : rtl);
-    return patch ? { ...result, attrs: { ...node.attrs, ...patch } } : result;
+    const style = resolveStyle(sheet, name).para;
+    // A note's drawn hang counts as its own, else the moved indent would stand in its place.
+    const hang = node.type === 'note' ? drawnNoteHang(node.attrs, style) : {};
+    const patch = moved({ ...node.attrs, ...hang }, style, resolveStyle(next, name).para, node.attrs.dir ? node.attrs.dir === 'rtl' : rtl);
+    return patch ? { ...result, attrs: { ...node.attrs, ...hang, ...patch } } : result;
   };
   return [parts.map((p) => walk(p)) as T, next];
 }

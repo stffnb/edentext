@@ -41,7 +41,7 @@ export interface ListLevelLook {
  *  around it, its place in the default numbering and the numbers of the items it is in. */
 export interface ListPlace { style: ListStyle | null; depth: number; outerCm: number; cycle: OrderedCycle; chain: boolean; numbers: (string | null)[] }
 
-export const topListPlace = (list: PMNode, sheet: StyleSheet | undefined): ListPlace =>
+export const topListPlace = (list: PMNode, sheet: Pick<StyleSheet, 'list'> | undefined): ListPlace =>
   ({ style: sheet?.list?.[String(list.attrs.listStyleName ?? '')] ?? null, depth: 0, outerCm: 0, cycle: ROOT_ORDERED_CYCLE, chain: false, numbers: [] });
 
 /** The blocks with every ordered list that counts on from another naming its start itself:

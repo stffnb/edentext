@@ -46,6 +46,7 @@ import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphF
 import { hiddenRule, mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
+import { labelled, noteParagraphs, type NotePara } from './noteLists';
 import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -152,6 +153,8 @@ type Ctx = {
   listCounted: Map<string, number>; // counter → how many items it has numbered
   listCounters: Map<string, Map<number, number>>; // counter (abstract) → ilvl → last number used
   listKept: Map<number, { key: string; at: number }>; // ilvl → the last list there counting on over the level above, and `listCounted` then
+  // The lists' counts in the footnotes and in the endnotes, each a text of its own.
+  noteCounts: Partial<Record<NoteKind, Pick<Ctx, 'listCounters' | 'listCounted' | 'listKept' | 'listOverridden'>>>;
   listOverridden: Set<string>; // `numId:ilvl` whose w:startOverride has been applied
   // Heading level → the first w:numPr a heading of it states on itself, for chapter
   // numbering where the heading style carries none.
@@ -545,7 +548,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   const contentWidthCm = sectionContentWidthCm(sectPr);
   const leftMarginCm = twipToCm(sideMarginsTw(sectPr).left);
   const rightMarginCm = twipToCm(sideMarginsTw(sectPr).right);
-  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), outline: null, outlineNums: [], numLevels: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, formulaSigns: wordSigns(docLangs.main ?? 'en', docCompatSwitches(files, 15)), hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
+  const ctx: Ctx = { styles, styleNames, usedStyles: new Set(), noteCounts: {}, charStyleNames, usedCharStyles: new Set(), warnings, files, rels: parseRels(files['word/_rels/document.xml.rels']), imageCache: new Map(), convertedImages, listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set(), headingNumPr: new Map(), outline: null, outlineNums: [], numLevels: new Map(), bodyNumLevels: new Set(), usedListStyles: new Map(), contentWidthCm, leftMarginCm, rightMarginCm, mirrored: docHasMirrorMargins(files), ...sectionHeightsCm(sectPr), pageRtl: sectPrRtl(groups[0].sectPr ?? sectPr), sectionDir: sectionDirOnly(files, styles), furtherMarked: furtherMarked(files), mainLang: docLangs.main, formulaSigns: wordSigns(docLangs.main ?? 'en', docCompatSwitches(files, 15)), hyphenate: docSetting(files, 'autoHyphenation'), mathJc: docMathJc(files), mathLims: docMathLims(files), tableStyleYields: !(compatSetting(files, 'overrideTableStyleFontSizeAndJustification') ?? wordCompatMode(files) >= 15), compatMode: wordCompatMode(files), accents: themeAccents(themeDoc), themeColors: theme, themeLineWidths: Array.from(themeDoc?.getElementsByTagNameNS(A, 'lnStyleLst')[0]?.children ?? [], (ln) => (Number(ln.getAttribute('w')) || 12700) / 12700), openBookmarks: new Map(), pointBookmarks: new Set(), openComments: new Map(), commentDefs: docxComments(files), moveNames: moveNames(body), bibSources: docxSources(files), citationStyle: docxCitationStyle(files), notes: [], noteParts: {
     footnote: noteParts(files, 'footnotes', 'footnote'),
     endnote: noteParts(files, 'endnotes', 'endnote'),
   }, noteBookmarks: new Map() };
@@ -3544,6 +3547,9 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, label: string
     .map((para) => ({ content: convertInline(para, noteCtx, ...ownRun(para)), styleName: styleOf(para), attrs: { ...noteParagraphAttrs(para, noteCtx), ...(sdtRef(para) ? { docxSdt: sdtRef(para) } : {}) } as Record<string, unknown> }));
   if (!paragraphs.length) paragraphs.push({ content: [], styleName: null, attrs: {} });
   const content = paragraphs[0].content;
+  const lists = paras.some((para) => paragraphNum(para, noteCtx)) ? noteLists(note, flat, noteCtx, kind) : null;
+  if (lists) ctx.warnings.add(WARN.structureRepaired);
+  lists?.forEach(({ indent }, i) => Object.assign(paragraphs[i].attrs, indent));
   // Word opens the note with its own marker run and a tab; the editor draws both from
   // the note's own indent, so the leading tab would be a second one. Exactly one — both
   // products write one, and a second is the note's own text.
@@ -3574,9 +3580,28 @@ function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, label: string
   }
   // Without a style or an indent of its own the note takes the stock hang, which needs the tab.
   if (hangs && !tabbed && (paragraphs[0].styleName || ownNoteIndent(attrs))) attrs.markerTab = false;
+  lists?.forEach(({ label }, i) => { paragraphs[i].content = labelled(label, paragraphs[i].content)!; });
   const id = `${kind}${wid}`;
   ctx.notes.push({ id, kind, label, text, paragraphs });
   return { type: 'noteRef', attrs: { id, kind, text } };
+}
+
+// What the lists in a note give its paragraphs, by their place in `flat`: read off a copy
+// whose paragraphs hold that place. The notes of a kind are one text its lists count through.
+function noteLists(note: Element, flat: (el: Element) => Element[], ctx: Ctx, kind: NoteKind): Map<number, NotePara<Node>> {
+  const copy = note.cloneNode(true) as Element;
+  flat(copy).forEach((para, i) => {
+    Array.from(para.children).forEach((c) => { if (c.localName !== 'pPr') c.remove(); });
+    const run = para.ownerDocument.createElementNS(W, 'w:r'), text = para.ownerDocument.createElementNS(W, 'w:t');
+    text.textContent = String(i);
+    run.append(text);
+    para.append(run);
+  });
+  const counts = ctx.noteCounts[kind] ??= { listCounters: new Map(), listCounted: new Map(), listKept: new Map(), listOverridden: new Set() };
+  const own: Ctx = { ...ctx, ...counts, usedStyles: new Set(), usedCharStyles: new Set(), usedListStyles: new Map() };
+  const blocks = convertBlocks(Array.from(copy.children), own, 'zone');
+  const list = Object.fromEntries([...own.usedListStyles].map(([numId, name]) => [name, listStyleFromDocx(name, ctx, numId)]));
+  return new Map(noteParagraphs(blocks, { list }).filter((p) => p.indent).map((p) => [Number(p.node.content?.[0]?.text), p]));
 }
 
 // A note paragraph's own properties, beyond its style's: a body paragraph's, read off its w:pPr.

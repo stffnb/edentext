@@ -719,7 +719,9 @@ class RtfWriter {
   private notePara(b: PMNode, mark: string | null): string {
     const a = b.attrs, named = typeof a.styleName === 'string' && this.sheet?.paragraph[a.styleName] ? a.styleName : null;
     const above = named ? resolveStyle(this.sheet!, named).para : {};
-    const own = { ...noteParaAttrs(a), ...drawnNoteHang(a, above) };
+    // The switches a note keeps from its file only (`noteAttrs`, import/rtf.ts).
+    const kept = String(a.docxParaRaw ?? '').split(';');
+    const own = { ...noteParaAttrs(a), ...drawnNoteHang(a, above), ...(kept.includes('suppressAutoHyphens:val=1') ? { noHyphenation: true } : {}), ...(kept.includes('snapToGrid:val=0') ? { snapToGrid: false } : {}) };
     const look = named ? `${this.styleNo(named)}${this.styleProps(named)}` : `${this.stockNote(a.kind === 'endnote' ? 'endnote' : 'footnote')}\\rtlch\\afs20\\ltrch\\fs20`;
     const tab = mark != null && a.markerTab !== false && noteMarkHangs(a) ? '\\tab ' : '';
     return `\\pard\\plain${look}${this.blockProps(own, above)}${this.direction(b, named)} ${mark ?? ''}${tab}${this.inline(b)}`;

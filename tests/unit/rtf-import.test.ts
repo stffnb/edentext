@@ -297,6 +297,19 @@ describe('reading RTF', () => {
     expect(back.child(1).attrs).toMatchObject({ styleName: 'Quotations', indent: 0 });
   });
 
+  it('keeps a note\'s rules, tabs, links and switches as a body paragraph\'s', () => {
+    const own = [{ borderTop: '1pt solid #FF0000', borderRight: '2pt solid #0000FF', borderBottom: '1pt solid #FF0000', borderLeft: '2pt solid #0000FF' },
+      { backgroundColor: '#FFFF00', tabStops: '3c;8r.' }, { docxParaRaw: 'suppressAutoHyphens:val=1;snapToGrid:val=0' }];
+    const link = { type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href: 'https://example.org/' } }] };
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: own.map((_, i) => ({ type: 'noteRef', attrs: { id: `n${i}`, kind: 'footnote' } })) },
+      { type: 'noteSection', content: own.map((attrs, i) => ({ type: 'note', attrs: { id: `n${i}`, kind: 'footnote', ...attrs }, content: [{ type: 'text', text: 'a\tb ' }, link] })) }] });
+    const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, builtinStyleSheet());
+    const back = notesOf(schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtf)).content));
+    // Side rules stand outside the text in RTF: the hang moves in by them and stays a hang.
+    expect(back).toEqual(own.map((attrs, i) => ({ text: 'a\tb link', kind: 'footnote', ...attrs, ...(i ? {} : { indent: 0.67, indentFirst: -0.6, indentRight: 0.07 }) })));
+    expect(rtf.match(/HYPERLINK/g)).toHaveLength(own.length);
+  });
+
   it('keeps what a paragraph style gives in a cell and a list', () => {
     const sheet = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s9\\i\\fs20 caption;}{\\s8\\li567 Quotations;}}`;
     const { doc } = read('\\trowd\\cellx3000\\pard\\intbl\\plain\\s9\\i\\fs20 a\\cell\\row\\pard\\plain\\s9\\i\\fs20 {\\*\\pn\\pnlvlblt{\\pntxtb -}}b\\par\\pard\\plain\\s8\\li567 {\\*\\pn\\pnlvlblt{\\pntxtb -}}c\\par\\pard\\plain d\\par', sheet);
