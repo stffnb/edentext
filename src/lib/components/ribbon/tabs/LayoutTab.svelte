@@ -9,7 +9,7 @@
   import RibbonButton from '../RibbonButton.svelte';
   import { anchored, clickOutside, isMenuOpen, toggleMenu, closeMenu } from '../menu.svelte';
   import { shownIndent, shownPara } from '../../../utils/selectionFormat';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
@@ -75,8 +75,8 @@
   // and export on the same condition.
   const foldMarksFit = $derived(pageFormat === 'A4' && pageOrientation === 'portrait');
 
-  // In an open header or footer the section is its page's, not the zone editor's own count.
-  let currentSection = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
+  // The cursor's section, an open header's or footer's, or the one a menu was opened on.
+  let currentSection = $derived(editor ? pageSetup.section : 0);
   // The paper and orientation the section sets itself — null where it takes the
   // document's, so the menu can mark that row instead of one it never chose.
   // The first section's own values are the document's: with later sections, it can set them alone.
@@ -88,6 +88,7 @@
   // The cursor's section's vertical alignment: section 1's is the layout's own.
   let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, currentSection) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
+    if (!pageSetup.there()) return;
     if (currentSection > 0) extraHfSections = withSectionProps(extraHfSections, currentSection, { vAlign: v === 'top' ? null : v }, pageSetup.count);
     else {
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
@@ -106,6 +107,7 @@
   }
 
   function setSectionProp(props: Partial<HfSet>): void {
+    if (!pageSetup.there()) return;
     if (currentSection > 0) {
       extraHfSections = withSectionProps(extraHfSections, currentSection, props, pageSetup.count);
       return;
@@ -126,6 +128,7 @@
     editor?.commands.focus();
   }
   function changeSectionStart(start: SectionStart): void {
+    if (!pageSetup.there()) return;
     const out = editor ? setSectionStart(editor, extraHfSections, currentSection, start) : null;
     if (out) extraHfSections = out;
   }
@@ -168,7 +171,7 @@
   // Columns on a bare caret are the page setup of a section or the document: the text is
   // given its focus back where the reader is, not scrolled to the caret.
   function columnsInPlace(n: number) {
-    if (editor?.commands.setColumns(n)) focusInPlace(editor.view);
+    if (pageSetup.there(true) && editor?.commands.setColumns(n)) focusInPlace(editor.view);
   }
 
   function setColumns(n: number) {
@@ -375,7 +378,7 @@
               inputmode="decimal"
               value={fmtCm(colState.gapCm)}
               disabled={!colState.inColumns}
-              onchange={(e) => applyLength((v) => { if (editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, (e.currentTarget as HTMLInputElement).value)}
+              onchange={(e) => applyLength((v) => { if (pageSetup.there(true) && editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, (e.currentTarget as HTMLInputElement).value)}
             />
           </label>
         </div>
@@ -385,7 +388,7 @@
             data-cmd="columnSeparator"
             checked={colState.separator}
             disabled={!colState.inColumns}
-            onchange={(e) => { if (editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }}
+            onchange={(e) => { if (pageSetup.there(true) && editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }}
           />
           {t().toolbarExpanded.columnSeparator}
         </label>

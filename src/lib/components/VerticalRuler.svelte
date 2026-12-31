@@ -17,7 +17,8 @@
       header: Band; footer: Band; editing: 'header' | 'footer' | null };
     end?: boolean; // the interface's end side: on the right in a right-to-left interface
     editable?: boolean;
-    onMargin: (edge: 'top' | 'bottom', cm: number) => void;
+    // Called on the press; what it returns ends the drag and writes the margin.
+    onMargin: () => (edge?: 'top' | 'bottom', cm?: number) => void;
   } = $props();
 
   const MAX_MARGIN_CM = 10; // the page setup fields' own limit
@@ -55,19 +56,24 @@
   // Rounded to the hundredth, so a stored margin never carries the snap's float noise.
   const clamp = (edge: Edge, cm: number) => Math.round(snapCm(Math.min(maxOf(edge), Math.max(0, cm))) * 1000) / 1000;
   const handleCm = (edge: Edge) => (edge === 'top' ? marginOf('top') : pageCm - marginOf('bottom'));
-  const pointerCm = (clientY: number) => (clientY - strip!.getBoundingClientRect().top) / scale / PX_PER_CM;
+
+  let setMargin: ReturnType<typeof onMargin> | undefined;
+  $effect(() => () => setMargin?.());
 
   function start(event: PointerEvent, edge: Edge) {
     if (!editable || event.button !== 0) return;
     event.preventDefault(); // the caret, and thus the measured page, stays put
     strip!.setPointerCapture(event.pointerId);
-    // Moved by the pointer's travel, so a grab off the handle's centre does not nudge it.
-    drag = { edge, cm: page.margins[edge], from: page.margins[edge], grab: pointerCm(event.clientY) };
+    setMargin?.();
+    setMargin = onMargin();
+    // Moved by the pointer's own travel: a grab off the handle's centre does not nudge it, nor
+    // does the ruler moving to another page under it by others' edits.
+    drag = { edge, cm: page.margins[edge], from: page.margins[edge], grab: event.clientY };
   }
 
   function move(event: PointerEvent) {
     if (!drag) return;
-    const travel = pointerCm(event.clientY) - drag.grab;
+    const travel = (event.clientY - drag.grab) / scale / PX_PER_CM;
     drag = { ...drag, cm: clamp(drag.edge, drag.from + (drag.edge === 'top' ? travel : -travel)) };
   }
 
@@ -76,7 +82,8 @@
     const { edge, cm, from } = drag;
     drag = null;
     strip!.releasePointerCapture(event.pointerId);
-    if (cm !== from) onMargin(edge, cm);
+    if (cm !== from) setMargin?.(edge, cm); else setMargin?.();
+    setMargin = undefined;
   }
 
   // The arrow moves the boundary the way it points, one snap step at a time.
@@ -85,7 +92,7 @@
     event.preventDefault();
     const down = event.key === 'ArrowDown' ? 1 : -1;
     const next = clamp(edge, page.margins[edge] + (edge === 'top' ? down : -down) * snapStepCm());
-    if (next !== page.margins[edge]) onMargin(edge, next);
+    if (next !== page.margins[edge]) onMargin()(edge, next);
   }
 
   const label = (edge: Edge) => (edge === 'top' ? t().ruler.topMargin : t().ruler.bottomMargin);

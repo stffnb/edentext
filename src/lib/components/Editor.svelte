@@ -17,7 +17,7 @@
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
   import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
-  import { HeldText, holdMenu, type MenuHold } from '../editor/held';
+  import { HeldText, holdMenu, holdSection, holdSelection, type MenuHold, type SectionHold } from '../editor/held';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
   import { setSpellingOn } from '../spell/spelling.svelte';
@@ -80,6 +80,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { isUndoRedo } from '../editor/undo';
   import { idleKeys } from '../editor/yjsGone';
   import { pageSetup } from './pageSetupScope.svelte';
+  import { openMenu } from './ribbon/menu.svelte';
+  import { tellGone } from '../collab/gone.svelte';
   import { editsHeld } from '../collab/reading.svelte';
   import { readableDocument } from '../import/newerContent';
   import { saveDocument, loadDocument, markDocumentLoaded, docWithoutDefaults } from '../storage/autosave';
@@ -532,8 +534,27 @@ import type { PageVAlign } from '../storage/pageVAlign';
   $effect(() => {
     if (tick < 0 || !editor) return;
     pageSetup.count = sectionCount(editor.state.doc);
-    pageSetup.section = hfActive ? pageBoxes[hfEditingPage - 1]?.section ?? 0 : sectionAt(editor.state);
+    pageSetup.section = setupHold?.now() ?? shownSection();
   });
+  const shownSection = () => (hfActive ? pageBoxes[hfEditingPage - 1]?.section ?? 0 : editor ? sectionAt(editor.state) : 0);
+  const sectionUid = (i: number) => extraHfSections[i - 1]?.uid;
+  // An open menu or a field in use keeps to the section it began on.
+  let inField = $state(false), setupHold = $state.raw<SectionHold | null>(null);
+  let caretHold: (() => boolean) | null = null;
+  const setupField = (el: EventTarget | null) => el instanceof Element && el.matches('input, select') && !el.closest('dialog, .editor');
+  const setupOpen = $derived(inField || openMenu() !== null);
+  $effect(() => {
+    if (!setupOpen || !editor) return;
+    const hold = setupHold = untrack(() => holdSection(editor!, shownSection(), sectionUid));
+    caretHold = untrack(() => holdSelection(editor!));
+    return () => { hold.release(); setupHold = caretHold = null; };
+  });
+  pageSetup.there = (caret) => {
+    if (caret) return caretHold?.() ?? true;
+    if (!setupHold || setupHold.now() !== null) return true;
+    tellGone();
+    return false;
+  };
 
   // Leaving a zone (Escape, its close button, the ribbon) hands the keys back to the body:
   // the caret where it was if that is on the zone's page, else at that page's start.
@@ -588,22 +609,30 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // A margin dragged on either ruler changes the cursor's section (or the selection's)
   // whatever the page setup fields' scope; a section's own first-page margins take it
   // alone on that page. A mirrored even page shows its sides swapped, so its left edge is the right.
-  function setRulerMargin(shown: keyof Omit<PageMargins, 'mirrored'>, cm: number): void {
+  // From press to release the drag keeps to what it began on; without a value it only ends.
+  type MarginEdge = keyof Omit<PageMargins, 'mirrored'>;
+  function grabMargin(): (shown?: MarginEdge, cm?: number) => void {
     const m = marginsAt(rulerPage);
-    const edge = m.mirrored && leftPageAt(rulerPage) && (shown === 'left' || shown === 'right')
-      ? (shown === 'left' ? 'right' : 'left') : shown;
+    const swapped = m.mirrored && leftPageAt(rulerPage);
     const i = pageBoxes[rulerPage - 1]?.section ?? 0;
-    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
-    const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
-    if (rulerPage === first && s?.marginsFirst) {
-      if (!i) { pageSetup.firstMargins({ ...s.marginsFirst, [edge]: cm }); return; }
-      extraHfSections = withSectionProps(extraHfSections, i, { marginsFirst: { ...s.marginsFirst, [edge]: cm } }, sectionCount(editor!.state.doc));
-      return;
-    }
+    const own = (at: number) => (at > 0 ? extraHfSections[at - 1] : firstOwn)?.marginsFirst;
+    const first = rulerPage === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1) && !!own(i);
     // The cursor's section, or the sections the selection spans; never the whole document.
-    const sel = editor?.state.selection;
-    const span: [number, number] = hfActive || !sel ? [i, i] : [sectionAtPos(sel.$from.doc, sel.from), sectionAtPos(sel.$from.doc, sel.to)];
-    pageSetup.apply({ margins: { [edge]: cm } }, span);
+    const body = editor, sel = body?.state.selection;
+    const span = first || hfActive || !sel ? [i] : [sectionAtPos(sel.$from.doc, sel.from), sectionAtPos(sel.$from.doc, sel.to)];
+    const held = body ? span.map((at) => holdSection(body, at, sectionUid)) : [];
+    return (shown, cm) => {
+      const now = held.map((h) => h.now());
+      held.forEach((h) => h.release());
+      if (!shown || cm === undefined || !body || body.isDestroyed) return;
+      const [from, to = from] = now;
+      if (from === null || to === null) { tellGone(); return; }
+      const edge = swapped && (shown === 'left' || shown === 'right') ? (shown === 'left' ? 'right' : 'left') : shown;
+      const marginsFirst = first && own(from);
+      if (!marginsFirst) pageSetup.apply({ margins: { [edge]: cm } }, [from, to]);
+      else if (!from) pageSetup.firstMargins({ ...marginsFirst, [edge]: cm });
+      else extraHfSections = withSectionProps(extraHfSections, from, { marginsFirst: { ...marginsFirst, [edge]: cm } }, sectionCount(body.state.doc));
+    };
   }
 
   // The names the formatting marks give a break (editor.css), in the UI language.
@@ -2569,7 +2598,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 </script>
 
-<svelte:window onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)}
+<svelte:window onfocusin={(e) => (inField = setupField(e.target))} onfocusout={() => (inField = false)} onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)}
   onkeydowncapture={(e) => { inputs++; typedAt(e); }} onpointerdowncapture={(e) => { inputs++; pointerAt(e); }} onpointermove={pointerAt} />
 
 <div class="editor-panes" class:grid={multiPage} bind:this={panesEl}>
@@ -2651,7 +2680,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   <!-- Follows the edited header/footer zone: its stops are what a left/centre/right
        running head rides on, and the zone spans the same text column as the body. -->
   {#if hRuler}
-    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
+    <Ruler editor={hfActive ? hfEditor : editor} tick={hfActive ? hfTick : tick} zoom={appliedZoom} width={scaledWidth} page={rulerGeometry} gutter={scaledCanvasWidth - scaledWidth} {pageRtl} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={grabMargin} />
   {/if}
   {#if showPageLabels && scaledWidth && !pageless}
     <PageLabelLayer {pageBoxes} zoom={appliedZoom} width={scaledCanvasWidth} height={scaledHeight} />
@@ -2660,7 +2689,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
        Before the first measure (size 0) it's left unsized so .paper isn't clipped. -->
   <div class="paper-scaler" style={scaledWidth ? `width: ${scaledCanvasWidth}px; height: ${scaledHeight}px;` : ''}>
     {#if vRuler}
-      <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={setRulerMargin} />
+      <VerticalRuler zoom={appliedZoom} page={verticalRulerGeometry} end={uiRtl()} editable={!editsHeld() && tick >= 0 && !!editor?.isEditable} onMargin={grabMargin} />
     {/if}
     {#if scaledWidth && !pageless && !settling}
       <PageShadowLayer {pageBoxes} zoom={appliedZoom} />

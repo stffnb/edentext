@@ -25,7 +25,8 @@
     gutter?: number; // the balloon strip .paper-scaler reserves beside the page
     pageRtl?: boolean;
     editable?: boolean;
-    onMargin?: (edge: 'left' | 'right', cm: number) => void; // the page's sides as shown
+    // Called on the press; what it returns ends the drag, writing the page's side as shown.
+    onMargin?: () => (edge?: 'left' | 'right', cm?: number) => void;
   } = $props();
 
   const TYPES: TabAlign[] = ['left', 'center', 'right', 'decimal'];
@@ -190,10 +191,12 @@
     Math.max(0, Math.min(MAX_MARGIN_CM, pageCm - page.margins[otherSide(edge)] - MIN_CONTENT_CM));
   const clampMargin = (edge: Side, cm: number) =>
     Math.round(snapCm(Math.min(maxMargin(edge), Math.max(0, cm))) * 100) / 100;
-  const pageCmAt = (clientX: number) => (clientX - strip.getBoundingClientRect().left) / scale / PX_PER_CM;
   const marginLabel = (edge: Side) => (page.inner
     ? (edge === page.inner ? t().ruler.innerMargin : t().ruler.outerMargin)
     : edge === 'left' ? t().ruler.leftMargin : t().ruler.rightMargin);
+
+  let setMargin: ReturnType<NonNullable<typeof onMargin>> | undefined;
+  $effect(() => () => setMargin?.());
 
   function grabMargin(event: PointerEvent, edge: Side) {
     if (!editable || !onMargin || event.button !== 0) return;
@@ -201,13 +204,15 @@
     event.stopPropagation(); // no tab stop where the press lands
     strip.setPointerCapture(event.pointerId);
     click = { x: event.clientX };
+    setMargin?.();
+    setMargin = onMargin();
     const from = page.margins[edge];
-    marginDrag = { edge, cm: from, from, grab: pageCmAt(event.clientX) };
+    marginDrag = { edge, cm: from, from, grab: event.clientX };
   }
 
   function moveMargin(event: PointerEvent): boolean {
     if (!marginDrag) return false;
-    const travel = pageCmAt(event.clientX) - marginDrag.grab;
+    const travel = (event.clientX - marginDrag.grab) / scale / PX_PER_CM;
     const { edge, from } = marginDrag;
     marginDrag = { ...marginDrag, cm: clampMargin(edge, from + (edge === 'left' ? travel : -travel)) };
     return true;
@@ -218,8 +223,9 @@
     const { edge, cm, from } = marginDrag;
     marginDrag = null;
     strip.releasePointerCapture(event.pointerId);
-    if (cm !== from) onMargin?.(edge, cm);
-    else if (edge === (rtl ? 'left' : 'right') && clicked(event)) addStop(event);
+    if (cm !== from) setMargin?.(edge, cm); else setMargin?.();
+    setMargin = undefined;
+    if (cm === from && edge === (rtl ? 'left' : 'right') && clicked(event)) addStop(event);
     return true;
   }
 
@@ -229,7 +235,7 @@
     event.preventDefault();
     const right = event.key === 'ArrowRight' ? 1 : -1;
     const next = clampMargin(edge, page.margins[edge] + (edge === 'left' ? right : -right) * snapStepCm());
-    if (next !== page.margins[edge]) onMargin(edge, next);
+    if (next !== page.margins[edge]) onMargin()(edge, next);
   }
   const marginX = (edge: Side) => (edge === 'left' ? margins.left : pageCm - margins.right) * PX_PER_CM * scale;
 

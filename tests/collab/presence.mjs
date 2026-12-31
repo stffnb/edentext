@@ -815,6 +815,81 @@ try {
     check(got.join('; ') === want, `the ${what} dialog writes where it was opened: ${got.join('; ')}`);
   }
 
+  // A margin drag on either ruler and the page setup menu stay with the section they began in;
+  // that deleted, they change nothing. The columns menu holds the caret's own paragraph.
+  const SCOPE = '/src/lib/components/pageSetupScope.svelte.ts';
+  const opening = (text) => ({ ...P(text), attrs: { sectionBreak: true, breakBefore: 'page' } });
+  const sectioned = [P('zero'), P('zero b'), opening('one'), P('one b'), opening('two'), P('two b'), opening('three'), P('three b')];
+  const cutOut = (from, to) => () => on(a, (ed, [from, to]) => { const at = []; ed.state.doc.forEach((n, o) => { if (n.textContent === from) at[0] = o; if (n.textContent === to) at[1] = o + n.nodeSize; }); ed.commands.deleteRange({ from: at[0], to: at[1] }); }, [from, to]);
+  const caretTo = (page, text) => on(page, (ed, text) => { let at = 0; ed.state.doc.forEach((n, o) => { if (n.textContent === text) at = o + 2; }); ed.chain().focus(null, { scrollIntoView: false }).setTextSelection(at).scrollIntoView().run(); }, text);
+  const breakIn = async () => {
+    await caretTo(a, 'zero b');
+    await a.click('.ribbon-tab:has-text("Layout")');
+    await a.click('.ribbon [data-cmd="breaks"]');
+    await a.locator('.ribbon [data-cmd^="sectionBreak-"]').first().click();
+  };
+  const SECTION_EDITS = [breakIn, cutOut('one', 'one b'), cutOut('two b', 'two b'), cutOut('two', 'two b')];
+  // Each block's left and top margin and its columns.
+  const setups = () => on(c, async (ed, url) => {
+    const { pageSetup } = await import(url), o = {}, at = [];
+    ed.state.doc.descendants((n, pos, parent) => { if (n.isTextblock && n.textContent) at.push([n.textContent, pos + 1, parent.type.name === 'columns']); });
+    for (const [text, pos, columns] of at) {
+      ed.commands.setTextSelection(pos);
+      await new Promise((r) => setTimeout(r, 30));
+      o[text] = `${pageSetup.shown.margins.left.toFixed(1)}/${pageSetup.shown.margins.top.toFixed(1)}${columns ? ' columns' : ''}`;
+    }
+    return o;
+  }, SCOPE);
+  const marginDrag = (sel, dx, dy) => async (act) => {
+    // The top handle clear of the horizontal ruler.
+    if (dy) await c.evaluate(() => { document.querySelector('.editor').scrollTop -= 200; });
+    await c.waitForTimeout(200);
+    const [x, y] = await mid(c.locator(sel).first());
+    await c.mouse.move(x, y);
+    await c.mouse.down();
+    await c.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 });
+    await act();
+    await c.mouse.move(x + dx, y + dy, { steps: 3 });
+    await c.mouse.up();
+  };
+  const setupMenu = (menu, entry) => async (act) => {
+    await c.click('.ribbon-tab:has-text("Layout")');
+    await c.click(`.ribbon [data-cmd="${menu}"]`);
+    if (menu === 'margins') await c.locator('.ribbon [data-cmd="setupScope"]').first().selectOption('section');
+    await act();
+    await c.click(`.ribbon [data-cmd="${entry}"]`);
+  };
+  const HELD = 'two,two b; two,two b; two; line';
+  for (const [what, way, want] of [
+    ['a side margin on the ruler', marginDrag('.ruler .page-margin', 40, 0), HELD],
+    ['a top margin on the ruler', marginDrag('.vruler-rail .handle', 0, 40), HELD],
+    ['the margins menu', setupMenu('margins', 'margins-narrow'), HELD],
+    ['the columns menu', setupMenu('columns', 'columns-2'), 'two,two b; two,two b; line; line'],
+  ]) {
+    const got = [], values = new Set();
+    for (const fn of SECTION_EDITS) {
+      await on(a, async (ed, [content, url]) => {
+        ed.commands.setContent({ type: 'doc', content });
+        const { pageSetup } = await import(url);
+        pageSetup.scope = 'document';
+        pageSetup.apply({ margins: { top: 2, bottom: 2, left: 2, right: 2 } });
+      }, [sectioned, SCOPE]);
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      const was = await setups();
+      await caretTo(c, 'two b');
+      await c.waitForTimeout(300);
+      await way(async () => { await fn(); await alike(); await c.waitForTimeout(300); });
+      await c.waitForTimeout(300);
+      const line = await goneLine(), now = await setups();
+      const changed = Object.keys(now).filter((k) => now[k] !== was[k]);
+      changed.forEach((k) => values.add(now[k]));
+      got.push([changed.join(), line ? 'line' : ''].filter(Boolean).join(' '));
+    }
+    check(got.join('; ') === want && values.size === 1, `${what} stays with its section: ${got.join('; ')} (${[...values]})`);
+  }
+
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
   const switchOff = async (p) => {

@@ -10,6 +10,10 @@ import type { DocSetup, SetupPatch, SetupScope } from './sectionSetup';
 // goes to it alone. `App.svelte` keeps it current and applies the changes.
 export const pageSetup = $state<{
   scope: SetupScope; section: number; count: number; shown: DocSetup;
+  // Whether that section still is there: while a menu or field is open it stays the one it
+  // was opened on. Gone, a write is dropped and a line says so.
+  // `caret`: the same for the part the caret was in, whose columns are changed.
+  there: (caret?: boolean) => boolean;
   // `span`: these sections alone, whatever the scope (a ruler drag).
   apply: (patch: SetupPatch, span?: [number, number]) => void;
   // The first section's first page's own margins alone.
@@ -19,6 +23,7 @@ export const pageSetup = $state<{
 }>({
   scope: 'document', section: 0, count: 1,
   shown: { margins: DEFAULT_MARGINS, distances: DEFAULT_HF_DISTANCES, differentFirstPage: false, differentOddEven: false },
+  there: () => true,
   apply: () => {},
   firstMargins: () => {},
   spreadMargins: () => {},

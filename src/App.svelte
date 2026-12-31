@@ -661,6 +661,7 @@
     layout.pageMargins = next;
   };
   pageSetup.apply = (patch, span) => {
+    if (!span && pageSetup.scope === 'section' && !pageSetup.there()) return;
     const out = span ? applySetupSpan(extraHfSections, docSetup, span[0], span[1], pageSetup.count, patch)
       : applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
     extraHfSections = out.sections;

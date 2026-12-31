@@ -11,7 +11,7 @@
   import IslandMenu from './IslandMenu.svelte';
   import PageDecorDialog from '../PageDecorDialog.svelte';
   import { closeMenu } from '../ribbon/menu.svelte';
-  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
+  import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
   import { shownIndent, shownPara } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
   import { DEFAULT_MARGINS, gutterEdge, gutterOf, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
@@ -76,14 +76,15 @@
   const foldMarksFit = $derived(pageFormat === 'A4' && pageOrientation === 'portrait');
 
   // Word's "apply to this section": the section's own page setup, null where it takes the document's.
-  // In an open header or footer the section is its page's, not the zone editor's own count.
-  let section = $derived(tick >= 0 && editor ? (hfActive ? pageSetup.section : sectionAt(editor.state)) : 0);
+  // The cursor's section, an open header's or footer's, or the one a menu was opened on.
+  let section = $derived(editor ? pageSetup.section : 0);
   // The first section's own values are the document's: with later sections, it can set them alone.
   let ownSection = $derived(section > 0 || pageSetup.count > 1);
   let sectionFormat = $derived(section > 0 ? sectionValue(extraHfSections, section, 'format') : pageFormat);
   let sectionOrientation = $derived(section > 0 ? sectionValue(extraHfSections, section, 'orientation') : pageOrientation);
   let sectionVAlign = $derived<PageVAlign>((shownSet(extraHfSections, section) ?? { vAlign: layout.pageVAlign }).vAlign ?? 'top');
   function setVAlign(v: PageVAlign): void {
+    if (!pageSetup.there()) return;
     if (section > 0) extraHfSections = withSectionProps(extraHfSections, section, { vAlign: v === 'top' ? null : v }, pageSetup.count);
     else {
       extraHfSections = withSection(extraHfSections, pageSetup.count - 1);
@@ -104,12 +105,14 @@
     editor?.commands.focus();
   }
   function changeSectionStart(start: SectionStart): void {
+    if (!pageSetup.there()) return;
     const out = editor ? setSectionStart(editor, extraHfSections, section, start) : null;
     if (out) extraHfSections = out;
   }
   let sectionPageStart = $derived(sectionValue(extraHfSections, section, 'pageNumberStart'));
 
   function setSectionProp(props: Partial<HfSet>): void {
+    if (!pageSetup.there()) return;
     if (section > 0) {
       extraHfSections = withSectionProps(extraHfSections, section, props, pageSetup.count);
       return;
@@ -179,7 +182,7 @@
   // Columns on a bare caret are the page setup of a section or the document: the text is
   // given its focus back where the reader is, not scrolled to the caret.
   function columnsInPlace(n: number) {
-    if (editor?.commands.setColumns(n)) focusInPlace(editor.view);
+    if (pageSetup.there(true) && editor?.commands.setColumns(n)) focusInPlace(editor.view);
   }
 </script>
 
@@ -290,12 +293,12 @@
       <label class="im-field" title={colState.inColumns ? withUnit(t().toolbarExpanded.columnGap) : t().toolbarExpanded.columnGapNeedsColumns}>
         <span>{withUnit(t().toolbarExpanded.columnGap)}</span>
         <input type="text" inputmode="decimal" value={fmtCm(colState.gapCm)} disabled={!colState.inColumns}
-          onchange={(e) => applyLength((v) => { if (editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, e.currentTarget.value)} />
+          onchange={(e) => applyLength((v) => { if (pageSetup.there(true) && editor?.commands.setColumnGap(v)) focusInPlace(editor.view); }, e.currentTarget.value)} />
       </label>
     </div>
     <label class="im-row" title={colState.inColumns ? undefined : t().toolbarExpanded.columnGapNeedsColumns}>
       <input type="checkbox" data-cmd="columnSeparator" checked={colState.separator} disabled={!colState.inColumns}
-        onchange={(e) => { if (editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }} />
+        onchange={(e) => { if (pageSetup.there(true) && editor?.commands.setColumnSeparator(e.currentTarget.checked)) focusInPlace(editor.view); }} />
       {t().toolbarExpanded.columnSeparator}
     </label>
   </IslandMenu>

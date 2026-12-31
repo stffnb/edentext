@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { FrameSelection } from './frameSelection';
 import { tellGone } from '../collab/gone.svelte';
+import { sectionOpeners } from '../utils/sectionOpener';
 import { followed, partsLost } from './yjsGone';
 import { findSpan, keepSpan, placeIn, redraws, textIn, ySync, type Span, type YState } from './yjsPlaces';
 
@@ -177,6 +178,23 @@ export function holdMenu(editor: Editor): MenuHold {
       return true;
     },
     release: () => held.forEach((h) => h.release()),
+  };
+}
+
+/** A hold on section `index`: by its page setup's own id (`uidOf`), else by the block that
+ *  opens it. `now` is its number, null once it is gone; the first one always is there. */
+export type SectionHold = { now: () => number | null; release: () => void };
+export function holdSection(editor: Editor, index: number, uidOf: (index: number) => string | undefined): SectionHold {
+  const opener = index > 0 ? sectionOpeners(editor.state.doc)[index - 1] : null;
+  if (!opener) return { now: () => index, release: () => {} };
+  const uid = uidOf(index), held = new HeldNode(editor, opener.pos);
+  return {
+    now() {
+      const openers = sectionOpeners(editor.state.doc);
+      const at = openers.findIndex((o, i) => (uid ? uidOf(i + 1) === uid : o.pos === held.pos));
+      return at < 0 ? null : at + 1;
+    },
+    release: () => held.release(),
   };
 }
 
