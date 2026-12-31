@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { tellGone } from '../collab/gone.svelte';
   import type { Editor } from '@tiptap/core';
   import { untrack } from 'svelte';
   import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText, bibSources, bibliographyEntries, type BibSource } from '../editor/extensions/bibliographyEntry';
@@ -87,6 +88,8 @@
     const source = record();
     if (view === 'library') putLibrarySource(source, picked);
     else if (!editor) return;
+    // Deleted by others meanwhile, the source would be written nowhere.
+    else if (picked !== null && !bibliographyEntries(editor.state.doc).some((e) => e.identifier === picked)) { tellGone(); return; }
     else if (picked === null) editor.chain().focus().insertBibliographyEntry(source).run();
     else editor.chain().updateBibSource(picked, source).run();
     reload();

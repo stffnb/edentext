@@ -1,14 +1,19 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
+  import type { Editor } from '@tiptap/core';
+  import { holdCell } from '../editor/held';
   import { t } from '../i18n/i18n.svelte';
   // Word/LibreOffice "Split Cells…" popover: collects column + row counts. The parent
   // mounts it and runs the splitCellInto command against the saved cell selection
   // (focus moves to the inputs, like LinkDialog/TablePicker).
   let {
+    editor,
     onApply,
     onClose,
   }: {
+    editor: Editor | null;
     onApply: (cols: number, rows: number) => void;
     onClose: () => void;
   } = $props();
@@ -31,8 +36,11 @@
     return Math.max(MIN, Math.min(MAX, n));
   }
 
+  const held = untrack(() => holdCell(editor));
+  onDestroy(held.closed);
+
   function apply() {
-    onApply(clamp(colsInput), clamp(rowsInput));
+    if (held.there()) onApply(clamp(colsInput), clamp(rowsInput));
   }
 
   function onKeydown(e: KeyboardEvent) {

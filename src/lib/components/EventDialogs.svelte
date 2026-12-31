@@ -54,6 +54,7 @@
   let linkUrl = $state('');
   let linkText = $state('');
   let linkKept: (() => boolean) | null = null;
+  let placeKept: (() => boolean) | null = null;
   let linkPlaces = $state<RefTarget[]>([]);
   let bookmarkOpen = $state(false);
   let crossRefOpen = $state(false);
@@ -76,7 +77,6 @@
   // so it has its own.
   let held = $state.raw<HeldNode | null>(null);
   let heldRef = $state.raw<HeldNode | null>(null);
-  let citationPos = $state<number | null>(null);
   let dateOpen = $state(false);
   let citationOpen = $state(false);
   let indexOpen = $state(false);
@@ -94,7 +94,7 @@
     held = editor && pos != null ? new HeldNode(editor, pos) : null;
   }
   $effect(() => {
-    if (!(formulaOpen || controlOpen || dateOpen || indexOpen || entryOpen || chartOpen)) untrack(() => hold(null));
+    if (!(formulaOpen || controlOpen || dateOpen || indexOpen || entryOpen || chartOpen || citationOpen)) untrack(() => hold(null));
   });
 
   function openLink() {
@@ -105,13 +105,13 @@
     const range = getMarkRange(state.selection.$from, state.schema.marks.link) ?? { from, to };
     linkText = state.doc.textBetween(range.from, range.to, ' ', ' ');
     linkPlaces = ['heading', 'bookmark'].flatMap((k) => refTargets(state.doc, k as 'heading' | 'bookmark', styleSheet(), noteSettings()));
-    linkKept = holdSelection(editor);
+    linkKept = holdSelection(editor, 'text');
     linkOpen = true;
   }
-  // The window is modeless: a click in the text gives it another place.
+  // Both windows are modeless: a click in the text gives them another place.
   $effect(() => {
-    const ed = linkOpen ? editor : null;
-    const again = () => { linkKept = ed && holdSelection(ed); };
+    const ed = linkOpen || bookmarkOpen ? editor : null;
+    const again = () => { linkKept = placeKept = ed && holdSelection(ed, 'text'); };
     ed?.on('focus', again);
     return () => { ed?.off('focus', again); };
   });
@@ -159,6 +159,7 @@
   function openBookmark() {
     if (!editor) return;
     crossRefOpen = false;
+    placeKept = holdSelection(editor, 'text');
     bookmarkOpen = true;
   }
 
@@ -239,7 +240,7 @@
     const onEditField = (e: Event) => {
       const { pos, type } = (e as CustomEvent<EditFieldDetail>).detail;
       if (type === 'crossRef') { openCrossRef(pos); return; }
-      if (type === 'bibliographyEntry') { citationPos = pos; citationOpen = true; return; }
+      if (type === 'bibliographyEntry') { hold(pos); citationOpen = true; return; }
       hold(pos);
       if (type === 'dateTimeField') dateOpen = true;
       else if (type === 'tableOfContents') indexOpen = true;
@@ -270,10 +271,10 @@
 </script>
 
 <LinkDialog open={linkOpen} initialUrl={linkUrl} initialText={linkText} places={linkPlaces} canRemove={isLink} onApply={applyLink} onRemove={() => { if (!linkKept?.()) return; linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
-<BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={canBookmark} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
+<BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={canBookmark} onApply={(n) => { if (!placeKept?.()) return; bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
 <CrossRefDialog open={crossRefOpen} {editor} {tick} held={heldRef} onClose={closeCrossRef} />
 <DateFieldDialog bind:open={dateOpen} {held} />
-<BibliographyDialog bind:open={citationOpen} {editor} editPos={citationPos} />
+<BibliographyDialog bind:open={citationOpen} {editor} {held} />
 <IndexDialog bind:open={indexOpen} {held} />
 <IndexEntryDialog bind:open={entryOpen} {editor} {held} />
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} displayStyle={formulaStyle} spacing={formulaSpacing} fonts={formulaObject} onApply={applyFormula} />

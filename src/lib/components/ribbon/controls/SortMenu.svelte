@@ -41,9 +41,9 @@
     {#if asking}
       <div class="sort-panel" use:anchored>
         {#if kind === 'table'}
-          <TableSortDialog {...sortSetup(editor.state)} onApply={apply} onClose={cancel} />
+          <TableSortDialog {editor} {...sortSetup(editor.state)} onApply={apply} onClose={cancel} />
         {:else}
-          <TableSortDialog paragraphs onApply={apply} onClose={cancel} />
+          <TableSortDialog {editor} paragraphs onApply={apply} onClose={cancel} />
         {/if}
       </div>
     {:else}

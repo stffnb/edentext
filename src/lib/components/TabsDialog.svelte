@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { formatLength, parseLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
   import { activeTabStops, type TabStop } from '../editor/extensions/tabStops';
+  import { holdSelection } from '../editor/held';
   import TabStopList from './TabStopList.svelte';
   import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
   import { t } from '../i18n/i18n.svelte';
@@ -31,8 +33,13 @@
     return activeTabStops(editor.state)?.stops ?? [];
   });
 
+  // Each change goes to the paragraphs the dialog opened on, none once others deleted them.
+  let kept: (() => boolean) | null = null, refused = false;
+  $effect(() => { if (open) kept = untrack(() => editor && holdSelection(editor)); });
+
   function write(next: TabStop[]) {
-    editor?.chain().focus().setTabStops(next).run();
+    refused = !kept?.();
+    if (!refused) editor?.chain().focus().setTabStops(next).run();
   }
 
   const fmt = (v: number) => formatLength(v);
@@ -62,7 +69,7 @@
       <button class="secondary" disabled={stops.length === 0} onclick={() => write([])}>{t().tabsDialog.clearAll}</button>
       <span class="spacer"></span>
       <!-- A stop typed but not added counts too. -->
-      <button class="primary" onclick={() => { list?.add(); open = false; }}>{t().common.close}</button>
+      <button class="primary" onclick={() => { refused = false; list?.add(); if (!refused) open = false; }}>{t().common.close}</button>
     </div>
   </div>
 </dialog>

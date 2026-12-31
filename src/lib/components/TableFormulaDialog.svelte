@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
+  import type { Editor } from '@tiptap/core';
+  import { holdCell } from '../editor/held';
   import { t } from '../i18n/i18n.svelte';
   import { FORMULA_FUNCTIONS } from '../utils/tableFormula';
   import { CELL_FORMATS, type CellFormat } from '../utils/cellFormat';
@@ -9,6 +11,7 @@
   // paste from and the number format its result is printed in (Word's own dialog has
   // both). The parent mounts it and holds the cell the formula is set on.
   let {
+    editor,
     cell = null,
     initial = '=SUM(ABOVE)',
     initialFormat = null,
@@ -16,6 +19,7 @@
     onApply,
     onClose,
   }: {
+    editor: Editor | null;
     /** The cell's name (A1), which is how a formula refers to it. */
     cell?: string | null;
     initial?: string;
@@ -38,8 +42,11 @@
   });
 
   // A formula the cell no longer has is an empty field, which clears it.
+  const held = untrack(() => holdCell(editor));
+  onDestroy(held.closed);
+
   function apply() {
-    onApply(text.trim().replace(/^=/, ''), format === 'general' ? null : format);
+    if (held.there()) onApply(text.trim().replace(/^=/, ''), format === 'general' ? null : format);
   }
 
   function paste(fn: string) {

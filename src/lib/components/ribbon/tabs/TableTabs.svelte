@@ -243,7 +243,7 @@
       </button>
       {#if isMenuOpen('tableSplit')}
         <div class="table-dialog" use:anchored>
-          <TableSplitDialog
+          <TableSplitDialog {editor}
             onApply={(cols, rows) => { closeMenu(); editor?.chain().focus().splitCellInto(cols, rows).run(); }}
             onClose={cancel}
           />
@@ -397,7 +397,7 @@
       </button>
       {#if isMenuOpen('tableSort') && inTable}
         <div class="table-dialog" use:anchored>
-          <TableSortDialog
+          <TableSortDialog {editor}
             {...sortSetup(editor!.state)}
             onApply={(options) => { closeMenu(); editor?.chain().focus().sortTable(options).run(); }}
             onClose={cancel}
@@ -411,7 +411,7 @@
       </button>
       {#if isMenuOpen('tableFormula') && inTable}
         <div class="table-dialog" use:anchored>
-          <TableFormulaDialog
+          <TableFormulaDialog {editor}
             cell={grid.cell}
             initial={grid.formula}
             initialFormat={grid.format}

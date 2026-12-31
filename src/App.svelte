@@ -168,7 +168,7 @@
   import DictationConsent from './lib/components/DictationConsent.svelte';
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
   import { commentDraft, draftGone, commentIdAt, comments, findDraftPlace, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
-  import { HeldNode } from './lib/editor/held';
+  import { HeldNode, holdSelection } from './lib/editor/held';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
@@ -598,6 +598,7 @@
   let variablesOpen = $state(false);
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
+  let hiddenKept: (() => boolean) | null = null;
   let hiddenParagraphCondition = $state('');
   // The conditional text being edited, null for a new one.
   let conditionalEdit: { held: HeldNode; fields: { condition: string; then: string; else: string } } | null = $state.raw(null);
@@ -1099,6 +1100,7 @@
       let condition = '';
       from?.parent.forEach((c) => { if (c.type.name === 'hiddenParagraph') condition = c.attrs.condition; });
       hiddenParagraphCondition = condition;
+      hiddenKept = activeEditor && holdSelection(activeEditor as Editor);
       hiddenParagraphOpen = true;
     };
     const onDocProps = (e: Event) => openDocProps((e as CustomEvent<{ focus?: string }>).detail?.focus ?? null);
@@ -4486,7 +4488,7 @@
   <LabelsDialog {editor} onApply={(data) => void applyLabels(data)} />
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
   <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
-    onApply={(f) => { (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run(); }} />
+    onApply={(f) => { if (!hiddenKept?.()) return false; (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run(); }} />
   <DocPropertiesDialog bind:open={docPropsOpen} focus={docPropsFocus} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void restored().then(() => startCollab(sessionApp, name))} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

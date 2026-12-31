@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { holdSelection } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import { SEQ_CATEGORIES, docSeqCategories, type SeqCategory } from '../editor/extensions/caption';
   import { formatOrdinal } from '../utils/orderedListTypes';
@@ -43,8 +45,10 @@
 
   // Opening on a table proposes the table category, captioned above, as both word
   // processors do.
+  let kept: (() => boolean) | null = null;
   $effect(() => {
     if (!open || !editor) return;
+    kept = untrack(() => holdSelection(editor));
     const inTable = editor.isActive('table');
     category = inTable ? 'table' : 'figure';
     above = inTable;
@@ -56,7 +60,7 @@
   });
 
   function insert() {
-    if (!counter) return;
+    if (!counter || !kept?.()) return;
     const shown = category === NEW ? (label ?? counter) : shownLabel;
     open = false;
     editor?.chain().focus().insertCaption({ category: counter, label: shown, separator, text, above, format, chapterLevel, chapterSep }).run();

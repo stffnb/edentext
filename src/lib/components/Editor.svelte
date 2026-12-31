@@ -2773,7 +2773,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   {#if tableUi.visible && tableDialog}
     <div class="table-dialog" bind:clientHeight={tableDialogH} style="top: {tableDialogTop}px; left: {tableUi.left}px;">
       {#if tableDialog === 'split'}
-        <TableSplitDialog
+        <TableSplitDialog editor={uiEditor}
           onApply={(cols, rows) => {
             uiEditor?.chain().focus().splitCellInto(cols, rows).run();
             tableDialog = null;
@@ -2781,7 +2781,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           onClose={cancelTableDialog}
         />
       {:else if tableDialog === 'sort'}
-        <TableSortDialog
+        <TableSortDialog editor={uiEditor}
           {...sortSetup(uiEditor!.state)}
           onApply={(options) => {
             uiEditor?.chain().focus().sortTable(options).run();
@@ -2790,7 +2790,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
           onClose={cancelTableDialog}
         />
       {:else}
-        <TableFormulaDialog
+        <TableFormulaDialog editor={uiEditor}
           cell={tableGrid.cell}
           initial={tableGrid.formula}
           initialFormat={tableGrid.format}

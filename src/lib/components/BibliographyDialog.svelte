@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { holdSelection, type HeldNode } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import { BIB_COMMON_TYPES, BIB_FIELDS, bibRowText, bibSources, bibliographyEntries, type BibSource } from '../editor/extensions/bibliographyEntry';
   import { untrack } from 'svelte';
@@ -12,7 +13,7 @@
   // type and its fields. The record rides the citation itself: the sources offered are the
   // ones the document cites, then the library's (`sourceLibrary.svelte.ts`), and a source
   // changed here changes in every citation of it. With `editPos` the citation there is edited.
-  let { open = $bindable(false), editor, editPos = null }: { open?: boolean; editor: Editor | null; editPos?: number | null } = $props();
+  let { open = $bindable(false), editor, held = null }: { open?: boolean; editor: Editor | null; held?: HeldNode | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let identifier = $state('');
@@ -22,6 +23,7 @@
   // The source picked from the list, by its short name; '' is a new one.
   let picked = $state('');
   let edited = $state<string | null>(null);
+  let kept: (() => boolean) | null = null;
 
   $effect(() => {
     const el = dialogEl;
@@ -32,8 +34,9 @@
 
   $effect(() => {
     if (!open) return;
-    const ed = editor, at = editPos;
+    const ed = editor, at = held?.pos ?? null;
     untrack(() => {
+      kept = ed && holdSelection(ed, 'own');
       sources = ed ? bibSources(bibliographyEntries(ed.state.doc)) : [];
       const node = at !== null ? ed?.state.doc.nodeAt(at) : null;
       edited = node?.type.name === 'bibliographyEntry' ? String(node.attrs.identifier ?? '').trim() : null;
@@ -58,6 +61,10 @@
   function insert() {
     if (!editor || !identifier.trim()) return;
     const source = { identifier: identifier.trim(), type, fields: { ...fields } };
+    const at = edited !== null ? held?.take() ?? null : null;
+    if (edited !== null ? at === null : !kept?.()) return;
+    // Its identifier by now: others can have given the source another.
+    if (at !== null) edited = String(editor.state.doc.nodeAt(at)?.attrs.identifier ?? '').trim();
     const chain = editor.chain().focus();
     if (edited !== null) chain.updateBibSource(edited, source);
     else {

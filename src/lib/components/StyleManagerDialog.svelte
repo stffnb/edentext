@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { tellGone } from '../collab/gone.svelte';
   import TabStopList from './TabStopList.svelte';
   import { LANGUAGES, isAsianTag, tagForLanguage } from '../storage/documentLanguage';
   import { formatTabStops, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
@@ -325,6 +326,23 @@
       selectedList = listStyleNameAt(editor.state as never) ?? Object.keys(sheet.list ?? {})[0] ?? '';
       if (openName) select(openName);
       void tick().then(() => dialogEl?.querySelector('.entry.active')?.scrollIntoView({ block: 'nearest' }));
+    });
+  });
+
+  // The style shown, deleted by others: the list goes to another one, and the fields are made
+  // anew so that what is typed in one is not written into that style.
+  let lost = $state(0), seen = '';
+  $effect(() => {
+    if (!open) { seen = ''; return; }
+    const key = `${family}/${current}`, there = isTable ? sheet.table?.[current] : isList ? sheet.list?.[current] : styles[current];
+    if (there) { seen = key; return; }
+    if (seen !== key) return;
+    untrack(() => {
+      const next = isTable ? tStyle : isList ? lStyle : style;
+      seen = '';
+      lost++;
+      if (next) select(next.name);
+      tellGone();
     });
   });
 
@@ -671,7 +689,7 @@
       </ul>
       </div>
 
-      <div class="fields">
+      {#key lost}<div class="fields">
         {#if outlineTab}
           <!-- Each level's label as the headings show it, from the definition's start values. -->
           <div class="preview list-preview" dir="ltr">
@@ -1127,7 +1145,7 @@
           {t().borders.between}</label>
         {/if}
         {/if}
-      </div>
+      </div>{/key}
     </div>
 
     <footer>

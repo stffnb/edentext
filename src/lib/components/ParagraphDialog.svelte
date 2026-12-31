@@ -223,7 +223,7 @@
   </select>
 {/snippet}
 
-<DraftDialog bind:open title={t().paragraphDialog.title} {changed} onapply={(focus) => !!live && !!kept?.() && applyDraft(live, inOrder(steps), focus)} onreset={reset}>
+<DraftDialog bind:open title={t().paragraphDialog.title} {changed} edited={Object.keys(steps).length > 0} onapply={(focus) => !!live && !!kept?.() && applyDraft(live, inOrder(steps), focus)} onreset={reset}>
   <div class="tabs" role="tablist">
     <button role="tab" class:active={pane === 'indents'} aria-selected={pane === 'indents'} onclick={() => (pane = 'indents')}>{t().paragraphDialog.indentsTab}</button>
     <button role="tab" class:active={pane === 'breaks'} aria-selected={pane === 'breaks'} onclick={() => (pane = 'breaks')}>{t().paragraphDialog.breaksTab}</button>

@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { holdSelection } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import { shownRange } from '../editor/extensions/trackChanges';
   import { t } from '../i18n/i18n.svelte';
@@ -22,15 +24,17 @@
   });
 
   // The selected text is the base, as it is in both dialogs.
+  let kept: (() => boolean) | null = null;
   $effect(() => {
     if (!open || !editor) return;
+    kept = untrack(() => holdSelection(editor, 'text'));
     const { from, to } = editor.state.selection;
     base = to > from ? shownRange(editor.state.doc, from, to, ' ') : '';
     reading = '';
   });
 
   function insert() {
-    if (!base.trim()) return;
+    if (!base.trim() || !kept?.()) return;
     editor?.chain().focus().insertRuby({ base, text: reading }).run();
     open = false;
   }

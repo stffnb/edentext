@@ -6,11 +6,13 @@
 
   // The frame of a dialog whose changes wait in a draft: OK and Apply hand it over, OK
   // closing; Cancel, Escape and a click beside drop it. Enter in a typed field is OK.
-  let { open = $bindable(false), title, changed, width = 'max-content', minWidth = '560px', onapply, onreset, children, extra }: {
+  let { open = $bindable(false), title, changed, edited = false, width = 'max-content', minWidth = '560px', onapply, onreset, children, extra }: {
     open?: boolean;
     title: string;
     /** Whether the draft would change anything. */
     changed: boolean;
+    /** Whether the draft holds anything: it may no longer change what others changed or deleted. */
+    edited?: boolean;
     width?: string;
     minWidth?: string;
     /** Writes the draft; `focus` hands the keys back to the text. False: nothing to write it to. */
@@ -49,7 +51,7 @@
   }
   function apply(focus = false): boolean {
     commitField();
-    if (changed && onapply(focus) === false) return false;
+    if ((changed || edited) && onapply(focus) === false) return false;
     reset();
     return true;
   }

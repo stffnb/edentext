@@ -9,6 +9,7 @@
   import type { Editor } from '@tiptap/core';
   import type { EditorState } from '@tiptap/pm/state';
   import { t } from '../i18n/i18n.svelte';
+  import { holdSelection } from '../editor/held';
   import { uniformFont, uniformFontSize } from '../utils/selectionFormat';
   import { WEB_SAFE_FONTS, fontLabel, isAsianFont, noteFontUse, otherFonts } from './ribbon/fontList.svelte';
   import { LINE_STYLES } from './formatCommands';
@@ -40,8 +41,9 @@
   function put(key: string, step: DraftStep, shows: (state: EditorState) => unknown, more = false) {
     if (live) steps = addStep(steps, key, step, (list) => shows(stateWith(list)), more);
   }
+  let kept: (() => boolean) | null = null;
   function apply(focus: boolean) {
-    if (!live) return;
+    if (!live || !kept?.()) return false;
     applyDraft(live, steps.map((s) => s.step), focus);
     if (steps.some((s) => s.key.startsWith('font'))) noteFontUse(picked);
   }
@@ -142,7 +144,7 @@
     (s) => shownOf(s, (run) => run.get('textBorderPadding')));
 </script>
 
-<DraftDialog bind:open title={t().characterDialog.title} {changed} onapply={apply} onreset={() => (steps = [])}>
+<DraftDialog bind:open title={t().characterDialog.title} {changed} edited={steps.length > 0} onapply={apply} onreset={() => { kept = editor && holdSelection(editor, 'text'); steps = []; }}>
   <div class="tabs" role="tablist">
     <button role="tab" class:active={pane === 'font'} aria-selected={pane === 'font'} onclick={() => (pane = 'font')}>{t().characterDialog.fontTab}</button>
     <button role="tab" class:active={pane === 'position'} aria-selected={pane === 'position'} onclick={() => (pane = 'position')}>{t().characterDialog.positionTab}</button>

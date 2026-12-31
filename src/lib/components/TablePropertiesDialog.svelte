@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { holdColumns, holdSelection } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import type { EditorState } from '@tiptap/pm/state';
   import { t } from '../i18n/i18n.svelte';
@@ -38,7 +40,12 @@
   // The editor the fields read, none while the dialog is closed or outside a table.
   let live = $derived(open && editor && tick >= 0 && !editor.isDestroyed && isInTable(editor.state) ? editor : null);
   // Nothing to show once the selection leaves the table (an undo, a collaborator's edit).
-  $effect(() => { if (open && editor && !live) open = false; });
+  $effect(() => { if (open && editor && untrack(() => !live)) open = false; });
+  // Fields of the caret's row, column or cell need that one still there, the others the table.
+  const OF_CELL = /^(height|rule|cantSplit|cellFormat|colWidth|borders|margin\d|backgroundColor|textFlow|verticalAlign)$/;
+  let kept: (() => boolean) | null = null;
+  let whole: ReturnType<typeof holdColumns> | null = null;
+  $effect(() => { if (open) return () => { whole?.closed(); whole = null; }; });
 
   let steps = $state.raw<KeyedSteps<DraftStep>>([]);
   // A table the page still shows in the text goes into its frame last: what is measured on the
@@ -57,8 +64,15 @@
   function put(key: string, step: DraftStep, shows: (state: EditorState) => unknown, more = false) {
     if (live) steps = addStep(steps, key, step, (list) => shows(stateWith(list)), more);
   }
+  function hold() {
+    kept = editor && holdSelection(editor, 'own');
+    whole?.closed();
+    whole = holdColumns(editor);
+    steps = [];
+  }
   function apply(focus: boolean) {
-    if (live) applyDraft(live, ordered(steps), focus);
+    if (!(steps.some((s) => OF_CELL.test(s.key)) ? kept?.() : whole?.now([])) || !live) return false;
+    applyDraft(live, ordered(steps), focus);
   }
 
   const num = (v: number | null | undefined) => formatLength(v);
@@ -182,7 +196,7 @@
   <label class="check" {title}><input type="checkbox" {...tickOf(on)} onchange={(e) => commitTick(e.currentTarget, on, set)} /><span>{label}</span></label>
 {/snippet}
 
-<DraftDialog bind:open title={t().tableProps.title} {changed} onapply={apply} onreset={() => (steps = [])}>
+<DraftDialog bind:open title={t().tableProps.title} {changed} edited={steps.length > 0} onapply={apply} onreset={hold}>
   <div class="tabs" role="tablist">
     {#each TABS as k}
       <button role="tab" data-tab={k} class:active={tab === k} aria-selected={tab === k} onclick={() => (tab = k)}>{tabLabel(k)}</button>

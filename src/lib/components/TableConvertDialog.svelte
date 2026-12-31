@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { holdColumns, holdSelection } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import { TABLE_SEPARATORS, type TableSeparator } from '../editor/extensions/tableConvert';
   import { t } from '../i18n/i18n.svelte';
@@ -20,9 +22,20 @@
     else if (!mode && el.open) el.close();
   });
 
+  let kept: (() => boolean) | null = null;
+  $effect(() => {
+    if (mode === 'toTable') kept = untrack(() => editor && holdSelection(editor, 'text'));
+    if (mode !== 'toText') return;
+    // The whole table turns into text, whichever cell the caret is in by then.
+    const table = untrack(() => holdColumns(editor));
+    kept = () => !!table.now([]);
+    return table.closed;
+  });
+
   const LABEL = { tab: 'sepTabs', semicolon: 'sepSemicolons', comma: 'sepCommas', paragraph: 'sepParagraphs' } as const;
 
   function apply() {
+    if (!kept?.()) return;
     const chain = editor?.chain().focus();
     if (mode === 'toTable') chain?.textToTable(separator, Math.max(1, Math.min(63, Math.round(columns) || 1))).run();
     else if (mode === 'toText') chain?.tableToText(separator).run();

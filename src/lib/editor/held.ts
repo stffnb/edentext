@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import * as Y from 'yjs';
+import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { tellGone } from '../collab/gone.svelte';
 import { followed, partsLost } from './yjsGone';
 import { findSpan, keepSpan, placeIn, redraws, textIn, ySync, type Span, type YState } from './yjsPlaces';
@@ -143,12 +144,52 @@ export class HeldText extends Held {
 }
 
 /** For a dialog that acts on the selection: whether what it opened on is still there. `own`:
- *  only the loss of a note, box or cell counts, not that of a paragraph in it. */
-export function holdSelection(editor: Editor, own = false): () => boolean {
-  const lost = partsLost(editor, own);
+ *  only the loss of a note, box or cell counts, not that of a paragraph in it; `text`: also
+ *  that of the whole selected text. */
+export function holdSelection(editor: Editor, by?: 'own' | 'text'): () => boolean {
+  const own = by === 'own', lost = partsLost(editor, own), marked = by === 'text' && !editor.state.selection.empty;
   return () => {
-    const there = !editor.isDestroyed && partsLost(editor, own) === lost;
+    const there = !editor.isDestroyed && partsLost(editor, own) === lost && !(marked && editor.state.selection.empty);
     if (!there) tellGone();
     return there;
+  };
+}
+
+/** A panel's hold on the cell it opened in. It closes with the last caret in its table: a
+ *  line then says why, as at OK. */
+export function holdCell(editor: Editor | null): { there: () => boolean; closed: () => void } {
+  const there = editor && holdSelection(editor, 'own');
+  let done = false;
+  return {
+    there: () => (done = !!there?.()),
+    closed: () => { if (!done && there) there(); },
+  };
+}
+
+/** A sort panel's hold on its table and that table's columns, each by its cell in the first row. */
+export function holdColumns(editor: Editor | null): { now: (columns: number[]) => number[] | null; closed: () => void } {
+  if (!editor || !isInTable(editor.state)) return { now: (columns) => columns, closed: () => {} };
+  const { map, tableStart } = selectedRect(editor.state), { width } = map;
+  const table = new HeldNode(editor, tableStart - 1);
+  const cells = map.map.slice(0, width).map((at, i) => ({ held: new HeldNode(editor, tableStart + at), by: i - map.colCount(at) }));
+  let done = false;
+  return {
+    now(columns) {
+      const at = table.take();
+      if (at === null) return null;
+      const grid = TableMap.get(editor.state.doc.nodeAt(at)!), row = cells.some((c) => c.held.pos !== null);
+      const now = columns.map((c) => {
+        if (c < 0 || (!row && grid.width === width)) return c;
+        const pos = cells[c].held.pos;
+        return pos === null ? null : grid.colCount(pos - at - 1) + cells[c].by;
+      });
+      done = now.every((c) => c !== null);
+      if (!done) tellGone();
+      return done ? now as number[] : null;
+    },
+    closed() {
+      if (!done) table.take();
+      for (const held of [table, ...cells.map((c) => c.held)]) held.release();
+    },
   };
 }

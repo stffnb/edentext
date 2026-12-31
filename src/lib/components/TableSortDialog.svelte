@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
+  import type { Editor } from '@tiptap/core';
+  import { holdColumns, holdSelection } from '../editor/held';
   import { t } from '../i18n/i18n.svelte';
   import { colName } from '../utils/tableFormula';
   import type { SortKey, SortType, TableSortOptions } from '../editor/extensions/tableSort';
@@ -9,6 +11,7 @@
   // later ones off at column "none". The parent holds the cell selection it runs against.
   // `paragraphs` asks for one key without a column, for a sort of paragraphs.
   let {
+    editor,
     paragraphs = false,
     columns = 1,
     column = 0,
@@ -17,6 +20,7 @@
     onApply,
     onClose,
   }: {
+    editor: Editor | null;
     paragraphs?: boolean;
     columns?: number;
     /** The cursor's column, which is what the dialog offers first. */
@@ -49,7 +53,13 @@
     { v: 'text', label: t().table.sortTypeText },
   ]);
 
-  const apply = () => onApply({ keys: keys.filter((k) => k.column >= 0), headerRow: header });
+  const kept = untrack(() => (paragraphs && editor ? holdSelection(editor, 'text') : null));
+  const held = untrack(() => holdColumns(paragraphs ? null : editor));
+  onDestroy(held.closed);
+  function apply() {
+    const picked = keys.filter((k) => k.column >= 0), now = held.now(picked.map((k) => k.column));
+    if (now && (!kept || kept())) onApply({ keys: picked.map((k, i) => ({ ...k, column: now[i] })), headerRow: header });
+  }
 
   function onKeydown(e: KeyboardEvent) {
     // On a button Enter is its own click: Cancel cancels.
