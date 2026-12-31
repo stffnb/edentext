@@ -49,7 +49,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, zoneEdges, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { drawnNoteHang, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
@@ -6996,10 +6996,7 @@ async function writeDocx(
   // Different odd & even pages is a document setting (w:evenAndOddHeaders), not a
   // section one, so any section asking for it turns it on.
   const differentOddEven = hfSets.some((s) => s.differentOddEven);
-  // Word's model: header/footer distance is from the page edge; the body still starts
-  // at the body margin. Clamp the distance below the margin (matches odt.ts).
-  const headerDist = Math.min(hf?.headerDistanceCm ?? HF_DISTANCE_CM, margins.top);
-  const footerDist = Math.min(hf?.footerDistanceCm ?? HF_DISTANCE_CM, margins.bottom);
+  const docDistances = { header: hf?.headerDistanceCm ?? HF_DISTANCE_CM, footer: hf?.footerDistanceCm ?? HF_DISTANCE_CM };
 
   // Page geometry rides every sectPr (Word requires it per section): size and margins
   // alike are the section's own where it has them. Fresh Header/Footer instances per
@@ -7012,9 +7009,12 @@ async function writeDocx(
     // **portrait** box — handed the swapped one it writes a portrait page merely
     // labelled landscape, which is what LibreOffice then renders.
     const dims = formatDimsCm(s.format ?? pageFormat);
-    // A section's own edge→zone distances, where its page setup gives it others.
-    const hDist = s.distances ? Math.min(s.distances.header, m.top) : Math.min(headerDist, m.top);
-    const fDist = s.distances ? Math.min(s.distances.footer, m.bottom) : Math.min(footerDist, m.bottom);
+    // The section's edge→zone distances, past its margins too: the body then starts behind the
+    // zone. A blank zone's stays within them, or Word moves the body for a part it writes empty.
+    const dist = s.distances ?? docDistances;
+    const edges = zoneEdges(s, dist, lookOf(i > 0 ? s : null, docLook).border);
+    const hDist = edges.headerCm ?? Math.min(dist.header, m.top);
+    const fDist = edges.footerCm ?? Math.min(dist.footer, m.bottom);
     return {
       size: { width: cmToTwip(dims.w), height: cmToTwip(dims.h), orientation: sectionLandscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
       margin: {

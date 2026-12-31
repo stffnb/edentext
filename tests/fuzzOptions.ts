@@ -200,7 +200,7 @@ function genHf(r: Rng, nSections: number): HfExport | undefined {
     headerEven: top.headerEven, footerEven: top.footerEven, differentOddEven: top.differentOddEven,
     pageCount: nSections + 2,
   };
-  // Distances stay under the smallest margin (the export clamps them there).
+  // Distances stay under the smallest margin (past it an ODT's margin reopens larger).
   if (top.header && maybe(r, 0.4)) hf.headerDistanceCm = pick(r, [0.8, 1]);
   if (top.footer && maybe(r, 0.4)) hf.footerDistanceCm = pick(r, [0.8, 1]);
   if (nSections > 1) hf.sections = linkZones([top, ...Array.from({ length: nSections - 1 }, () => section(r))]);

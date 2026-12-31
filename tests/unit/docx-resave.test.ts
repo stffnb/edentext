@@ -133,6 +133,25 @@ describe('a DOCX saved twice', () => {
     const kept = (n: any) => boxes(n).map((a) => [a.paddingCm ?? 0.15, a.paddingBottomCm ?? null]);
     expect(kept(importOdt((await openAndSave(bytes, 'odt')).bytes).content)).toEqual(kept(importDocx(bytes).content));
   });
+  it('keeps a zone further from the paper\'s edge than the margin, section by section', async () => {
+    const part = (tag: string, t: string) => `<?xml version="1.0"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${p('', t && run(t))}</w:${tag}>`;
+    const sect = (refs: [string, string][], header: number, footer: number, margin: number) => refs.map(([zone, id]) => `<w:${zone}Reference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="${id}"/>`).join('')
+      + `<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${margin}" w:right="1134" w:bottom="${margin}" w:left="1134" w:header="${header}" w:footer="${footer}" w:gutter="0"/>`;
+    // The first section's header is blank: there the distance stays inside the margin.
+    const d = docWith(p(`<w:sectPr>${sect([['header', 'rHB'], ['footer', 'rF']], 1701, 1417, 567)}</w:sectPr>`, run('one')), {
+      styles: styles(), sect: sect([['header', 'rH'], ['footer', 'rF']], 1984, 850, 1134),
+      rels: [['rHB', 'header', 'header1.xml'], ['rH', 'header', 'header2.xml'], ['rF', 'footer', 'footer1.xml']],
+      files: { 'word/header1.xml': part('hdr', ''), 'word/header2.xml': part('hdr', 'Top'), 'word/footer1.xml': part('ftr', 'Foot') },
+    });
+    const bytes = docxOf(d.body, d.parts), docx = await openAndSave(bytes);
+    const pages = (strFromU8(docx.files['word/document.xml']).match(/<w:pgMar [^>]*>/g) ?? []).map((m) => ['header', 'footer', 'top', 'bottom'].map((k) => Number(new RegExp(`w:${k}="(\\d+)"`).exec(m)![1])));
+    [[567, 1417, 567, 567], [1984, 850, 1134, 1134]].forEach((want, i) => want.forEach((tw, k) => expect(Math.abs(pages[i][k] - tw), `${i} ${k}: ${pages[i][k]}`).toBeLessThan(4)));
+    for (const to of ['docx', 'odt'] as const) {
+      const r = (to === 'odt' ? importOdt : importDocx)((await openAndSave((await openAndSave(bytes, to)).bytes, to)).bytes);
+      const own = r.hfSections[1].distances;
+      expect([r.footerDistanceCm, own?.header ?? r.headerDistanceCm, own?.footer ?? r.footerDistanceCm].map((v) => Math.round(v! * 10) / 10), to).toEqual([2.5, 3.5, 1.5]);
+    }
+  });
 });
 
 /** An in-line picture. */

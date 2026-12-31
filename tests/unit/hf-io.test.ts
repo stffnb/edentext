@@ -189,14 +189,12 @@ describe('per-section header/footer', () => {
   it('carries a section-only edge distance through both formats', async () => {
     // A header that starts 4cm down, in a body whose own starts at 1.25.
     const own = { ...hf, sections: [sections[0], { ...sections[1], distances: { header: 4, footer: 3 } }] };
-    const [odt, docx] = await Promise.all(FORMATS.map(([, roundTrip]) => roundTrip(doc, own)));
-    expect(odt.hfSections[0].distances ?? null).toBe(null);
-    expect(odt.hfSections[1].distances?.header).toBeCloseTo(4, 2);
-    expect(odt.hfSections[1].distances?.footer).toBeCloseTo(3, 2);
-    expect(docx.hfSections[0].distances ?? null).toBe(null);
-    // Word clamps the distance below the section's own margin, as both products do.
-    expect(docx.hfSections[1].distances?.header).toBeCloseTo(2, 2);
-    expect(docx.hfSections[1].distances?.footer).toBeCloseTo(2, 2);
+    for (const [name, roundTrip] of FORMATS) {
+      const back = await roundTrip(doc, own);
+      expect(back.hfSections[0].distances ?? null, name).toBe(null);
+      expect(back.hfSections[1].distances?.header, name).toBeCloseTo(4, 2);
+      expect(back.hfSections[1].distances?.footer, name).toBeCloseTo(3, 2);
+    }
   });
   // A zone's area border and padding are ODF's alone (LibreOffice drops them on DOCX
   // export), and keep the zone's paragraphs free of their space.

@@ -70,6 +70,13 @@ describe('an ODT saved twice', () => {
     await check(await buildOdt(kitchenSinkDoc() as N, o.margins, o.orientation, o.hf, o.language ?? null, o.pageFormat, kitchenSinkSheet()));
   });
 
+  it('keeps zones further from the paper\'s edge than the margins', async () => {
+    const o = kitchenSinkOptions() as N, far = { ...o.hf, headerDistanceCm: 4, footerDistanceCm: 3.5 };
+    const bytes = await buildOdt(kitchenSinkDoc() as N, o.margins, o.orientation, far, o.language ?? null, o.pageFormat, kitchenSinkSheet());
+    await check(bytes);
+    for (const b of [bytes, (await openAndSave(bytes, 'odt')).bytes]) expect([importOdt(b).headerDistanceCm, importOdt(b).footerDistanceCm]).toEqual([4, 3.5]);
+  });
+
   it("keeps a header's gap and a styled table's own cell colours", async () => {
     const doc = { type: 'doc', content: [{ type: 'table', attrs: { tableStyle: 'Academic', marginLeft: -1 }, content: [
       { type: 'tableRow', content: [cell('a', { backgroundColor: '#FFD700' }), cell('b')] },

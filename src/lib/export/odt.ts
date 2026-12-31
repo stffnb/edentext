@@ -8263,9 +8263,9 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     return id == null ? `<text:p text:style-name="${kind === 'header' ? 'Header' : 'Footer'}"/>` : zoneXml[id] ?? '';
   };
   // Distance from the page edge to the header (top) / footer (bottom). Becomes the
-  // ODF page margin; clamped below the body margin so the body still starts at it.
-  const headerDist = Math.min(hf?.headerDistanceCm ?? HF_DISTANCE_CM, margins.top);
-  const footerDist = Math.min(hf?.footerDistanceCm ?? HF_DISTANCE_CM, margins.bottom);
+  // ODF page margin; past the body margin, the body starts behind the band.
+  const headerDist = hf?.headerDistanceCm ?? HF_DISTANCE_CM;
+  const footerDist = hf?.footerDistanceCm ?? HF_DISTANCE_CM;
   let json = injectCustomTypes(raw);
   if (docZones.header || docZones.footer) {
     json = { ...json, content: [{ type: CUST_HF }, ...(json.content ?? [])] };
@@ -8744,7 +8744,7 @@ function applyHfPostProcess(odtBytes: Uint8Array, margins: PageMargins, zones: R
   const round3 = (v: number) => Math.round(v * 1000) / 1000;
   const band = (kind: 'header' | 'footer', bodyMarginCm: number, distCm: number) => {
     // min-height fills the gap between the edge→zone distance and the body margin,
-    // so the body still starts at bodyMarginCm (page margin was set to distCm).
+    // so the body still starts at bodyMarginCm unless the zone reaches further.
     const minH = round3(Math.max(0.2, bodyMarginCm - distCm));
     styles = styles.replace(
       new RegExp(`<style:${kind}-style>[\\s\\S]*?</style:${kind}-style>`),
