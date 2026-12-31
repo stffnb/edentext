@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+import type { Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Transaction } from '@tiptap/pm/state';
+import * as Y from 'yjs';
+import { tellGone } from '../collab/gone.svelte';
+import { followed, partsLost } from './yjsGone';
+import { findSpan, keepSpan, placeIn, redraws, textIn, ySync, type Span, type YState } from './yjsPlaces';
+
+// What a dialog edits, kept from its opening to its OK through every change of the document,
+// so OK writes into that object and no other. docs/architecture/collab.md, "Caret".
+
+type Change = { transaction: Transaction; appendedTransactions?: Transaction[] };
+
+abstract class Held {
+  protected at: number | null;
+  private theirs = false;
+
+  constructor(readonly editor: Editor, at: number, private readonly onGone: (theirs: boolean) => void) {
+    this.at = at;
+    editor.on('transaction', this.follow);
+    editor.on('destroy', this.closed);
+  }
+
+  /** Where it is; null while it is deleted, or its editor (a header's) closed. */
+  get pos(): number | null { return this.editor.isDestroyed ? null : this.at; }
+
+  /** The same for OK: null means write nothing, and a line says so if others deleted it. */
+  take(): number | null {
+    if (this.pos === null && (this.theirs || this.editor.isDestroyed)) tellGone();
+    return this.pos;
+  }
+
+  release(): void {
+    this.editor.off('transaction', this.follow);
+    this.editor.off('destroy', this.closed);
+  }
+
+  /** Its place behind `t`; `y` where that is the shared document's redraw. */
+  protected abstract through(t: Transaction, at: number | null, y: YState | null): number | null;
+  /** Whether it still is what it was; keeps what finds it again. */
+  protected abstract settle(at: number, redrawn: boolean): boolean;
+
+  private closed = () => { this.onGone(false); };
+
+  private follow = ({ transaction, appendedTransactions = [] }: Change) => {
+    const all = [transaction, ...appendedTransactions];
+    if (!all.some((t) => t.docChanged)) return;
+    const was = this.at;
+    let at = was;
+    for (const t of all) at = this.through(t, at, redraws(t) ? ySync(this.editor.state) : null);
+    this.at = at !== null && this.settle(at, redraws(transaction)) ? at : null;
+    if (was === null || this.at !== null) return;
+    this.theirs = redraws(transaction, true);
+    this.onGone(this.theirs);
+  };
+}
+
+/** The node at a position: by its own element of the shared document, else by mapping. */
+export class HeldNode extends Held {
+  private item: Y.Item | null = null;
+  private node: PMNode | null;
+
+  constructor(editor: Editor, pos: number, onGone: (theirs: boolean) => void = () => {}) {
+    super(editor, pos, onGone);
+    this.node = editor.state.doc.nodeAt(pos);
+    if (this.node) this.find(); else this.at = null;
+  }
+
+  private find(): void {
+    const y = ySync(this.editor.state);
+    this.item = null;
+    if (!y) return;
+    for (const [type, node] of y.binding.mapping) {
+      if (node === this.node && type._item && !type._item.deleted && placeIn(y, type._item) === this.at) { this.item = type._item; return; }
+    }
+  }
+
+  protected settle(at: number, redrawn: boolean): boolean {
+    const now = this.editor.state.doc.nodeAt(at);
+    if (!now || now.type !== this.node?.type) return false;
+    this.node = now;
+    this.at = at;
+    if (!redrawn || !this.item) this.find();
+    return true;
+  }
+
+  protected through(t: Transaction, at: number | null, y: YState | null): number | null {
+    if (!y) {
+      if (at === null) return null;
+      // Replaced where it stands (its attributes set anew) it is still the one.
+      const before = t.mapping.map(at, -1), behind = t.mapping.mapResult(at, 1);
+      return !behind.deletedAfter ? behind.pos : behind.pos > before ? before : null;
+    }
+    const item = this.item && followed(y.doc, this.item.id).item;
+    if (item instanceof Y.Item && !item.deleted) { this.item = item; return placeIn(y, item); }
+    // Written anew: moved or repaired, there are as many like it as before; or it was deleted
+    // and another client's undo brings it back.
+    const was = this.like(t.before), now = this.like(t.doc);
+    this.item = null;
+    if (at === null) return !was.length && now.length === 1 ? now[0] : null;
+    return was.length === now.length ? now[was.indexOf(at)] ?? null : null;
+  }
+
+  private like(doc: PMNode): number[] {
+    const at: number[] = [], { node } = this;
+    if (node) doc.descendants((n, pos) => { if (n.type === node.type && n.eq(node)) at.push(pos); });
+    return at;
+  }
+}
+
+/** A stretch of text as it reads: by its own letters, else by mapping. */
+export class HeldText extends Held {
+  private readonly text: string;
+  private span: Span | null;
+
+  constructor(editor: Editor, from: number, to: number) {
+    super(editor, from, () => {});
+    const { doc } = editor.state, y = ySync(editor.state);
+    this.text = textIn(doc, from, to);
+    this.span = y && keepSpan(y, doc, from, to);
+  }
+
+  /** The stretch for OK, as `take`. */
+  range(): { from: number; to: number } | null {
+    const from = this.take();
+    return from === null ? null : { from, to: from + this.text.length };
+  }
+
+  protected settle(at: number, redrawn: boolean): boolean {
+    const { state } = this.editor, y = ySync(state), to = at + this.text.length;
+    if (textIn(state.doc, at, to) !== this.text) return false;
+    // Letters an undo wrote anew have places of their own.
+    if (y && redrawn) this.span = keepSpan(y, state.doc, at, to) ?? this.span;
+    return true;
+  }
+
+  protected through(t: Transaction, at: number | null, y: YState | null): number | null {
+    if (y && this.span) return findSpan(y, t.doc, this.span)?.[0] ?? null;
+    return at === null ? null : t.mapping.map(at, 1);
+  }
+}
+
+/** For a dialog that acts on the selection: whether what it opened on is still there. `own`:
+ *  only the loss of a note, box or cell counts, not that of a paragraph in it. */
+export function holdSelection(editor: Editor, own = false): () => boolean {
+  const lost = partsLost(editor, own);
+  return () => {
+    const there = !editor.isDestroyed && partsLost(editor, own) === lost;
+    if (!there) tellGone();
+    return there;
+  };
+}

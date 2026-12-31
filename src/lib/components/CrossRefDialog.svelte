@@ -4,6 +4,7 @@
   import { backCloses } from '../utils/backButton.svelte';
   import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { focusInPlace } from '../editor/extensions/overlay';
   import { t } from '../i18n/i18n.svelte';
   import { dragWindow } from '../utils/dragWindow';
@@ -18,15 +19,16 @@
   // The cross-reference window, modelled on Word's: reference type × what to insert,
   // over the list of targets. Modeless so the document stays readable and scrollable
   // while a target is picked, and draggable by its bar.
-  // With `editPos`, the reference there is edited: its target and format picked, Apply
+  // With `held`, that reference is edited: its target and format picked, Apply
   // puts a new reference in its place.
-  let { open, editor, tick = 0, editPos = null, onClose }: {
+  let { open, editor: active, tick = 0, held = null, onClose }: {
     open: boolean;
     editor: Editor | null;
     tick?: number;
-    editPos?: number | null;
+    held?: HeldNode | null;
     onClose: () => void;
   } = $props();
+  const editor = $derived(held?.editor ?? active);
   backCloses(() => open, () => onClose());
 
   let kind = $state<RefTargetKind>('heading');
@@ -70,12 +72,12 @@
     if (picked >= targets.length) picked = 0;
   });
   // Once per edit: the edited reference's own target, kind and format.
-  let filledFor: number | null = null;
+  let filledFor: HeldNode | null = null;
   $effect(() => {
-    if (!open || editPos === null) { filledFor = null; return; }
-    if (!all || !doc || filledFor === editPos) return;
-    filledFor = editPos;
-    const node = doc.nodeAt(editPos);
+    if (!open || !held) { filledFor = null; return; }
+    if (!all || !doc || filledFor === held) return;
+    filledFor = held;
+    const node = held.pos === null ? null : doc.nodeAt(held.pos);
     if (node?.type.name !== 'crossRef') return;
     for (const k of Object.keys(all) as RefTargetKind[]) {
       const i = all[k].findIndex((x) => x.name === node.attrs.name);
@@ -126,7 +128,8 @@
 
   function insert() {
     if (!editor || !target || !doc) return;
-    const at = editPos !== null && doc.nodeAt(editPos)?.type.name === 'crossRef' ? editPos : null;
+    const at = held ? held.take() : null;
+    if (held && at === null) return;
     // The edited reference goes first, so a target behind it moves back by its one place.
     const found = refRange(doc, target, format);
     const range = at === null ? found : { from: found.from - (found.from > at ? 1 : 0), to: found.to - (found.to > at ? 1 : 0) };
@@ -207,7 +210,7 @@
 
   <div class="xr-actions">
     <button onclick={onClose}>{t().common.close}</button>
-    <button class="xr-apply" onclick={insert} disabled={!target}>{editPos !== null ? t().common.apply : t().common.insert}</button>
+    <button class="xr-apply" onclick={insert} disabled={!target}>{held ? t().common.apply : t().common.insert}</button>
   </div>
 </div>
 

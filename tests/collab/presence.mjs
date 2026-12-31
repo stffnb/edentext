@@ -3,7 +3,7 @@
 // Who is in a session and where: a name asked once on starting or joining (none makes a
 // guest, numbered alike everywhere), colours that differ and hold, the circles in the status
 // bar, going to and following someone's caret or zone, lines on who came or went, the caret
-// in a part someone else deletes, a comment's box there, and `@Name` in a comment reaching the one named. Real relay
+// in a part someone else deletes, a comment's box and a dialog there, and `@Name` in a comment reaching the one named. Real relay
 // and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
@@ -465,6 +465,91 @@ try {
     await c.locator('.balloon textarea').first().press('Escape').catch(() => {});
   }
   await setHandled(true);
+
+  // The person closes the field themselves while others type on: no line about a part gone.
+  const typeOn = async (close) => {
+    await a.bringToFront();
+    const typing = on(a, async (ed) => { for (let i = 0; i < 30; i++) { ed.commands.insertContentAt(1, 'q'); await new Promise((r) => setTimeout(r, 50)); } });
+    await a.waitForTimeout(300);
+    await close();
+    await typing;
+    await c.waitForTimeout(300);
+    return goneLine();
+  };
+  const CLOSED = {
+    'a reply posted': async () => { await c.keyboard.type('ab'); await c.locator('.balloon button.primary').first().click(); },
+    'a reply given up by Escape': () => c.keyboard.press('Escape'),
+    'a reply cancelled': () => c.locator('.balloon button', { hasText: 'Cancel' }).first().click(),
+    'the chat': async () => { await c.locator('.chat-pane textarea, .collab-chat textarea, textarea[placeholder^="Message"]').first().focus({ timeout: 3000 }); await c.keyboard.press('Escape'); },
+  };
+  for (const [what, close] of Object.entries(CLOSED)) {
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [P('Alpha'), P('Beta MARK two')]);
+    await alike();
+    await c.waitForTimeout(700);
+    await until(async () => !(await goneLine()), 12_000);
+    if (/reply/.test(what)) {
+      await select(a);
+      await on(a, (ed) => { ed.commands.addComment({ author: 'Ann', text: 'hello' }); });
+      await alike();
+      await c.locator('.balloon button', { hasText: 'Reply' }).first().click();
+      await c.waitForSelector('.balloon textarea:focus', { timeout: 5000 });
+    } else if (!await c.locator('textarea[placeholder^="Message"]').count()) await c.click('[data-cmd="collabChat"]');
+    const line = await typeOn(close);
+    check(line === 0, `${what} while another types: ${line} line`);
+  }
+
+  // A dialog writes into the object it was opened on, whatever others do meanwhile: its place
+  // moves with a paragraph gone before it, a letter in its own and an undo of its deletion.
+  // Deleted, OK writes nothing, the dialog stays with what was typed and a line says so.
+  const EDITS = {
+    before: (ed) => ed.commands.deleteRange({ from: 0, to: ed.state.doc.child(0).nodeSize }),
+    beside: (ed) => ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + 1, 'Q'),
+    gone: (ed) => { const at = ed.state.doc.child(0).nodeSize; ed.commands.deleteRange({ from: at, to: at + ed.state.doc.child(1).nodeSize }); },
+  };
+  const series = [{ name: 's', color: '#ff0000', values: [1] }];
+  const field = (type) => ['odf-edit-field', { type }];
+  // The node and its attributes by number, the event that opens it, its field and the value;
+  // a text node: the dialog acts on the selection in it.
+  const FIELDS = {
+    formula: [(n) => ({ latex: `x${n}` }), ['odf-edit-formula', { latex: 'x1', display: false }], 'textarea', 'NEW'],
+    contentControl: [(n) => ({ alias: `c${n}` }), ['odf-form-control-dialog'], 'input', 'NEW'],
+    dateTimeField: [(n) => ({ value: `200${n}-01-01T00:00:00.000Z`, fixed: true }), field('dateTimeField'), 'input[type=checkbox]', true],
+    tableOfContents: [(n) => ({ title: `T${n}` }), field('tableOfContents'), 'input', 'NEW'],
+    indexEntry: [(n) => ({ term: `t${n}` }), field('indexEntry'), '[data-field=term]', 'NEW'],
+    image: [(n) => ({ src: 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', width: 90, height: 60, chart: { kind: 'bar', title: `c${n}`, categories: ['x'], series } }), ['edentext-open-chart-dialog'], '[data-chart-title]', 'NEW'],
+    conditionalText: [(n) => ({ condition: `a == ${n}`, then: 'y', else: 'n' }), field('conditionalText'), 'input', 'NEW == 1'],
+    text: [, ['odf-open-paragraph-dialog'], 'select', 'center'],
+  };
+  const objects = (type) => on(c, (ed, type) => { const o = []; ed.state.doc.forEach((block, at) => {
+    if (type === 'text') o.push([at + 1, JSON.stringify([block.attrs.textAlign, block.textContent.slice(-1)])]);
+    else if (block.type.name === type) o.push([at, JSON.stringify(block.attrs)]);
+    else block.forEach((n, off) => { if (n.type.name === type) o.push([at + 1 + off, JSON.stringify(n.attrs)]); });
+  }); return o; }, type);
+  for (const [type, [attrs, [event, detail], sel, value]] of Object.entries(FIELDS)) {
+    const got = [];
+    for (const [act, fn] of Object.entries(EDITS)) {
+      const one = (n) => (type === 'text' ? P(`word${n}`) : type === 'tableOfContents' ? { type, attrs: attrs(n) } : P('p', { type, attrs: attrs(n) }, 'z'));
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [0, 1, 2].map(one));
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      const was = await objects(type);
+      if (type === 'text') await on(c, (ed, at) => { ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection(at + 2); }, was[1][0]);
+      await c.evaluate(([e, d]) => window.dispatchEvent(new CustomEvent(e, { detail: d })), [event, type === 'text' ? null : { ...detail, pos: was[1][0] }]);
+      const input = c.locator(`dialog[open] ${sel}`).first();
+      await input.waitFor({ timeout: 5000 });
+      if (value === true) await input.check(); else if (sel === 'select') await input.selectOption(value); else await input.fill(value);
+      await on(a, fn);
+      await alike();
+      await c.locator('dialog[open] .primary').click();
+      await c.waitForTimeout(150);
+      const now = (await objects(type)).map(([, x]) => { const i = was.findIndex(([, w]) => w === x); return i < 0 ? 'NEW' : i; });
+      const open = await c.locator('dialog[open]').count(), kept = !open || value === true || await input.inputValue() === value;
+      got.push(`${now}${open ? ` open${kept ? '' : ' emptied'}` : ''}${await goneLine() ? ' line' : ''}`);
+      await c.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
+    }
+    check(got.join('; ') === 'NEW,2; 0,NEW,2; 0,2 open line', `the ${type} dialog writes into its own object: ${got.join('; ')}`);
+  }
 
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.

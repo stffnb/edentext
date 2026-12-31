@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { formatControlDate, type ContentControlAttrs, type ControlItem } from '../editor/extensions/contentControl';
   import { autoTextFromNode } from '../editor/autoTextContent';
   import { t } from '../i18n/i18n.svelte';
@@ -9,7 +9,7 @@
 
   // A form control's properties: its title and tag, the placeholder it shows while
   // empty, a list's items (one per line), a date's picture and a checkbox's symbols.
-  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+  let { open = $bindable(false), held }: { open?: boolean; held: HeldNode | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let kind = $state<ContentControlAttrs['kind']>('text');
@@ -30,8 +30,8 @@
   });
 
   $effect(() => {
-    if (!open || !editor || pos === null) return;
-    const node = editor.state.doc.nodeAt(pos);
+    if (!open || !held) return;
+    const node = held.pos === null ? null : held.editor.state.doc.nodeAt(held.pos);
     if (node?.type.name !== 'contentControl') { open = false; return; }
     const a = node.attrs as ContentControlAttrs;
     kind = a.kind;
@@ -63,18 +63,20 @@
   }
 
   function apply() {
-    if (!editor || pos === null) return;
-    editor.chain().focus().updateContentControl(edited(), pos).run();
+    const pos = held?.take() ?? null;
+    if (!held || pos === null) return;
+    held.editor.chain().focus().updateContentControl(edited(), pos).run();
     open = false;
   }
 
   // Keeps the control as the dialog shows it, for use again from Quick Parts.
   function saveAutoText() {
-    const node = pos === null ? null : editor?.state.doc.nodeAt(pos);
-    if (!editor || node?.type.name !== 'contentControl') return;
+    const pos = held?.take() ?? null;
+    const node = held && pos !== null ? held.editor.state.doc.nodeAt(pos) : null;
+    if (!held || node?.type.name !== 'contentControl') return;
     const attrs = edited();
     if (kind === 'date') attrs.text = formatControlDate(node.attrs.date, attrs.dateFormat ?? '', node.attrs.dateLang);
-    void askAutoText(autoTextFromNode(editor, node, attrs), alias);
+    void askAutoText(autoTextFromNode(held.editor, node, attrs), alias);
   }
 </script>
 

@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import { NodeSelection } from '@tiptap/pm/state';
+  import { HeldNode, holdSelection } from '../editor/held';
   import LinkDialog from './LinkDialog.svelte';
   import BookmarkDialog from './BookmarkDialog.svelte';
   import CrossRefDialog from './CrossRefDialog.svelte';
@@ -51,6 +53,7 @@
   let linkOpen = $state(false);
   let linkUrl = $state('');
   let linkText = $state('');
+  let linkKept: (() => boolean) | null = null;
   let linkPlaces = $state<RefTarget[]>([]);
   let bookmarkOpen = $state(false);
   let crossRefOpen = $state(false);
@@ -60,35 +63,39 @@
   let formulaStyle = $state<boolean | null>(null);
   let formulaSpacing = $state<'lo' | null>(null);
   let formulaObject = $state<FormulaFonts | null>(null);
-  let formulaPos = $state<number | null>(null);
   let tabsOpen = $state(false);
   let captionOpen = $state(false);
   let controlOpen = $state(false);
-  let controlPos = $state<number | null>(null);
   let charOpen = $state(false);
   let paraOpen = $state(false);
   let paraPane = $state<'indents' | 'breaks' | 'dropCaps'>('indents');
   let tablePropsOpen = $state(false);
   let tablePropsTab = $state<TablePropertiesTab>('table');
   let convertMode = $state<'toTable' | 'toText' | null>(null);
-  // Edit Field: the dialog of the field at `fieldPos`; a cross-reference reuses its window.
-  let fieldPos = $state<number | null>(null);
-  let crossRefPos = $state<number | null>(null);
+  // What the open dialog edits, null for a new one; the cross-reference window is modeless,
+  // so it has its own.
+  let held = $state.raw<HeldNode | null>(null);
+  let heldRef = $state.raw<HeldNode | null>(null);
+  let citationPos = $state<number | null>(null);
   let dateOpen = $state(false);
   let citationOpen = $state(false);
   let indexOpen = $state(false);
-  // An index entry: the one at `entryPos`, or a new one where that is null.
   let entryOpen = $state(false);
-  let entryPos = $state<number | null>(null);
-  // The chart dialog: on the chart at `chartPos`, or a new chart where that is null.
   let chartOpen = $state(false);
-  let chartPos = $state<number | null>(null);
 
   // A bare caret takes the bookmark on the word there (`bookmarkPlace`); an empty paragraph cannot hold one.
   let canBookmark = $derived(tick >= 0 && !!editor && (!editor.state.selection.empty || !!bookmarkPlace(editor.state)));
   let isLink = $derived(tick >= 0 && !!editor?.isActive('link'));
   // Read for the open dialog only: the names take a walk over the whole document.
   let bmNames = $derived(bookmarkOpen && tick >= 0 && editor ? bookmarkNames(editor.state.doc) : []);
+
+  function hold(pos: number | null | undefined) {
+    held?.release();
+    held = editor && pos != null ? new HeldNode(editor, pos) : null;
+  }
+  $effect(() => {
+    if (!(formulaOpen || controlOpen || dateOpen || indexOpen || entryOpen || chartOpen)) untrack(() => hold(null));
+  });
 
   function openLink() {
     if (!editor) return;
@@ -98,8 +105,16 @@
     const range = getMarkRange(state.selection.$from, state.schema.marks.link) ?? { from, to };
     linkText = state.doc.textBetween(range.from, range.to, ' ', ' ');
     linkPlaces = ['heading', 'bookmark'].flatMap((k) => refTargets(state.doc, k as 'heading' | 'bookmark', styleSheet(), noteSettings()));
+    linkKept = holdSelection(editor);
     linkOpen = true;
   }
+  // The window is modeless: a click in the text gives it another place.
+  $effect(() => {
+    const ed = linkOpen ? editor : null;
+    const again = () => { linkKept = ed && holdSelection(ed); };
+    ed?.on('focus', again);
+    return () => { ed?.off('focus', again); };
+  });
 
   // A bare host or e-mail gets a scheme, as in Word and LibreOffice.
   function normalizeUrl(raw: string): string {
@@ -113,6 +128,7 @@
   // The address, or a heading or bookmark of the document (a heading gets a bookmark to
   // be linked by, as in both formats); a text given replaces the link's text.
   function applyLink(raw: string, text: string, place: RefTarget | null) {
+    if (!linkKept?.()) return;
     linkOpen = false;
     if (!editor) return;
     let name = place?.name ?? '';
@@ -148,9 +164,17 @@
 
   function openCrossRef(editPos: number | null = null) {
     if (!editor) return;
-    crossRefPos = editPos;
+    heldRef?.release();
+    // Deleted by this person themselves, there is nothing left to edit.
+    heldRef = editPos === null ? null : new HeldNode(editor, editPos, (theirs) => { if (!theirs) closeCrossRef(); });
     bookmarkOpen = false;
     crossRefOpen = true;
+  }
+
+  function closeCrossRef() {
+    crossRefOpen = false;
+    heldRef?.release();
+    heldRef = null;
   }
 
   // The window stays open on a jump: it is modeless and movable, so the point of the
@@ -161,11 +185,14 @@
     editor.chain().focus().setTextSelection({ from: found.from, to: found.to }).scrollIntoView().run();
   }
 
-  function applyFormula(latex: string, display: boolean) {
-    if (!editor) return;
-    if (formulaPos != null) editor.chain().focus().updateFormula(formulaPos, { latex, display }).run();
-    else editor.chain().focus().insertFormula({ latex, display }).run();
-    formulaPos = null;
+  function applyFormula(latex: string, display: boolean): boolean {
+    if (!editor) return true;
+    if (held) {
+      const pos = held.take();
+      if (pos === null) return false;
+      held.editor.chain().focus().updateFormula(pos, { latex, display }).run();
+    } else editor.chain().focus().insertFormula({ latex, display }).run();
+    return true;
   }
 
   $effect(() => {
@@ -188,7 +215,7 @@
       formulaStyle = d?.displayStyle ?? null;
       formulaSpacing = d?.spacing ?? null;
       formulaObject = d?.fonts ?? null;
-      formulaPos = d ? d.pos : null;
+      hold(d?.pos);
       formulaLatex = d ? d.latex : '';
       formulaDisplay = d ? d.display : false;
       formulaOpen = true;
@@ -200,8 +227,8 @@
     window.addEventListener(OPEN_TABS_DIALOG_EVENT, onTabs);
     window.addEventListener(OPEN_CAPTION_DIALOG_EVENT, onCaption);
     const onControl = (e: Event) => {
-      controlPos = (e as CustomEvent<{ pos: number }>).detail?.pos ?? null;
-      controlOpen = controlPos !== null;
+      hold((e as CustomEvent<{ pos: number }>).detail?.pos);
+      controlOpen = held !== null;
     };
     window.addEventListener(OPEN_FORM_CONTROL_DIALOG_EVENT, onControl);
     window.addEventListener(OPEN_CHARACTER_DIALOG_EVENT, onChar);
@@ -211,17 +238,17 @@
     window.addEventListener(OPEN_TABLE_CONVERT_EVENT, onConvert);
     const onEditField = (e: Event) => {
       const { pos, type } = (e as CustomEvent<EditFieldDetail>).detail;
-      fieldPos = pos;
+      if (type === 'crossRef') { openCrossRef(pos); return; }
+      if (type === 'bibliographyEntry') { citationPos = pos; citationOpen = true; return; }
+      hold(pos);
       if (type === 'dateTimeField') dateOpen = true;
-      else if (type === 'crossRef') openCrossRef(pos);
-      else if (type === 'bibliographyEntry') citationOpen = true;
       else if (type === 'tableOfContents') indexOpen = true;
-      else if (type === 'indexEntry') { entryPos = pos; entryOpen = true; }
+      else if (type === 'indexEntry') entryOpen = true;
     };
     window.addEventListener(EDIT_FIELD_EVENT, onEditField);
-    const onIndexEntry = () => { entryPos = null; entryOpen = true; };
+    const onIndexEntry = () => { hold(null); entryOpen = true; };
     window.addEventListener(OPEN_INDEX_ENTRY_EVENT, onIndexEntry);
-    const onChart = (e: Event) => { chartPos = (e as CustomEvent<{ pos: number } | null>).detail?.pos ?? null; chartOpen = true; };
+    const onChart = (e: Event) => { hold((e as CustomEvent<{ pos: number } | null>).detail?.pos); chartOpen = true; };
     window.addEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
     return () => {
       window.removeEventListener(OPEN_CHART_DIALOG_EVENT, onChart);
@@ -242,19 +269,19 @@
   });
 </script>
 
-<LinkDialog open={linkOpen} initialUrl={linkUrl} initialText={linkText} places={linkPlaces} canRemove={isLink} onApply={applyLink} onRemove={() => { linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
+<LinkDialog open={linkOpen} initialUrl={linkUrl} initialText={linkText} places={linkPlaces} canRemove={isLink} onApply={applyLink} onRemove={() => { if (!linkKept?.()) return; linkOpen = false; editor?.chain().focus().extendMarkRange('link').unsetLink().run(); }} onClose={() => (linkOpen = false)} />
 <BookmarkDialog open={bookmarkOpen} names={bmNames} canApply={canBookmark} onApply={(n) => { bookmarkOpen = false; editor?.chain().focus().setBookmark(n).run(); }} onRemove={(n) => editor?.chain().focus().removeBookmark(n).run()} onRename={(from, to) => !!editor?.chain().focus().renameBookmark(from, to).run()} onGoTo={goToBookmark} onClose={() => (bookmarkOpen = false)} />
-<CrossRefDialog open={crossRefOpen} {editor} {tick} editPos={crossRefPos} onClose={() => { crossRefOpen = false; crossRefPos = null; }} />
-<DateFieldDialog bind:open={dateOpen} {editor} pos={fieldPos} />
-<BibliographyDialog bind:open={citationOpen} {editor} editPos={fieldPos} />
-<IndexDialog bind:open={indexOpen} {editor} pos={fieldPos} />
-<IndexEntryDialog bind:open={entryOpen} {editor} pos={entryPos} />
+<CrossRefDialog open={crossRefOpen} {editor} {tick} held={heldRef} onClose={closeCrossRef} />
+<DateFieldDialog bind:open={dateOpen} {held} />
+<BibliographyDialog bind:open={citationOpen} {editor} editPos={citationPos} />
+<IndexDialog bind:open={indexOpen} {held} />
+<IndexEntryDialog bind:open={entryOpen} {editor} {held} />
 <FormulaDialog bind:open={formulaOpen} initialLatex={formulaLatex} initialDisplay={formulaDisplay} displayStyle={formulaStyle} spacing={formulaSpacing} fonts={formulaObject} onApply={applyFormula} />
 <TabsDialog bind:open={tabsOpen} {editor} {tick} bind:tabIntervalCm />
 <CaptionDialog bind:open={captionOpen} {editor} />
 <TableConvertDialog bind:mode={convertMode} {editor} />
-<ChartDialog bind:open={chartOpen} {editor} pos={chartPos} />
-<FormControlDialog bind:open={controlOpen} {editor} pos={controlPos} />
+<ChartDialog bind:open={chartOpen} {editor} {held} />
+<FormControlDialog bind:open={controlOpen} {held} />
 <CharacterDialog bind:open={charOpen} {editor} {tick} />
 <ParagraphDialog bind:open={paraOpen} bind:pane={paraPane} {editor} {tick} onTabs={() => (tabsOpen = true)} />
 <TablePropertiesDialog bind:open={tablePropsOpen} bind:tab={tablePropsTab} {editor} {tick} />

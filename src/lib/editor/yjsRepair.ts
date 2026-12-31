@@ -8,7 +8,7 @@ import * as Y from 'yjs';
 import { updateYFragment, ySyncPluginKey, type ProsemirrorBinding } from '@tiptap/y-tiptap';
 import { alignChildren } from './yjsAlign';
 import { fromShared, withMarks } from './yjsMarks';
-import { partGone, settleCaret, stopTyping, type Gone } from './yjsGone';
+import { noteLost, partGone, settleCaret, stopTyping, type Gone } from './yjsGone';
 import { setLayoutWriter } from './layoutWriter';
 import { collectNoteRefs, noteParagraphs } from './extensions/notes';
 
@@ -408,6 +408,7 @@ export function attachRepair(editor: Editor, ydoc: Y.Doc, binding: Binding, onPa
   const observe = binding._observeFunction;
   binding._observeFunction = (events, t) => {
     gone = trustShared(binding, editor.state, t);
+    noteLost(editor, gone);
     if (!t.local) typing.heard(gone?.own ? gone : null);
     try { observe(events, t); } catch (e) {
       if (!(e instanceof RangeError)) throw e;

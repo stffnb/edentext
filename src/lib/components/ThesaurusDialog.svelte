@@ -4,6 +4,7 @@
   import { editsHeld } from '../collab/reading.svelte';
   import { untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
+  import { HeldText } from '../editor/held';
   import { synonyms } from '../spell/thesaurus';
   import { spellController } from '../spell/controller';
   import { wordRangeAt } from '../editor/extensions/spellCheck';
@@ -21,7 +22,7 @@
   let busy = $state(false);
   // The range the dialog opened on. A modal freezes the selection, and the term above
   // may wander off it while the replacement still belongs to this word.
-  let target = $state<{ from: number; to: number } | null>(null);
+  let target = $state.raw<HeldText | null>(null);
   // Which thesaurus is asked, as both dialogs show and let you switch: a word is looked
   // up in one language, and the document's own may not be the one being typed.
   let lang = $state<DocumentLanguage>('en');
@@ -47,11 +48,11 @@
   // the pass writes the state it reads, so tracked it would re-run on its own result
   // and wipe every lookup the moment it arrives.
   $effect(() => {
-    if (!open) return;
+    if (!open) { untrack(() => target?.release()); return; }
     untrack(() => {
       const view = editor?.view;
       const range = view ? wordRangeAt(view.state, view.state.selection.from) : null;
-      target = range ? { from: range.from, to: range.to } : null;
+      target = editor && range ? new HeldText(editor, range.from, range.to) : null;
       lang = startLanguage();
       void lookUp(range?.word ?? '');
     });
@@ -71,12 +72,13 @@
 
   // Replace the looked-up range, preserving the word's marks (font/bold/etc.).
   function replace(word: string) {
-    const view = editor?.view;
-    if (view && target) {
-      const { state } = view;
-      const from = state.doc.resolve(target.from);
-      const marks = from.marksAcross(state.doc.resolve(target.to)) ?? from.marks();
-      view.dispatch(state.tr.replaceWith(target.from, target.to, state.schema.text(word, marks)).scrollIntoView());
+    if (target) {
+      const at = target.range();
+      if (!at) return;
+      const { view, state } = target.editor;
+      const from = state.doc.resolve(at.from);
+      const marks = from.marksAcross(state.doc.resolve(at.to)) ?? from.marks();
+      view.dispatch(state.tr.replaceWith(at.from, at.to, state.schema.text(word, marks)).scrollIntoView());
       view.focus();
     }
     open = false;

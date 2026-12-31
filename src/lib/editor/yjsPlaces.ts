@@ -10,23 +10,28 @@ import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
 // changed one to the last, so mapping a position through that finds it deleted; its place in
 // the shared document holds. docs/architecture/collab.md, "Caret".
 
-type YState = { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<Y.AbstractType<unknown>, unknown> } };
+export type YState = { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<Y.AbstractType<unknown>, unknown> } };
 
 export function ySync(state: EditorState): YState | null {
   const y = ySyncPluginKey.getState(state) as YState | undefined;
   return y?.binding && y.type && y.doc ? y : null;
 }
 
-/** The binding's redraw: another client's change, or one's own undo. */
-export const redraws = (tr: Transaction): boolean =>
-  !!(tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin;
+/** The binding's redraw: another client's change, or one's own undo unless `theirs`. */
+export function redraws(tr: Transaction, theirs = false): boolean {
+  const y = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean; isUndoRedoOperation?: boolean } | undefined;
+  return !!y?.isChangeOrigin && !(theirs && y.isUndoRedoOperation);
+}
 
 const abs = (y: YState, rel: Y.RelativePosition): number | null =>
   relativePositionToAbsolutePosition(y.doc, y.type, rel, y.binding.mapping as never);
 
+/** An element's own place. */
+export const placeIn = (y: YState, item: Y.Item): number | null => abs(y, Y.createRelativePositionFromJSON({ item: item.id }));
+
 export type Span = { from: Y.RelativePosition; to: Y.RelativePosition; text: string };
 
-const textIn = (doc: PMNode, from: number, to: number) => (from < 0 || to > doc.content.size ? '' : doc.textBetween(from, to, '\n', '\ufffc'));
+export const textIn = (doc: PMNode, from: number, to: number) => (from < 0 || to > doc.content.size ? '' : doc.textBetween(from, to, '\n', '\ufffc'));
 
 /** A stretch of text by its own first and last letter, so what is typed beside it stays out. */
 export function keepSpan(y: YState, doc: PMNode, from: number, to: number): Span | null {

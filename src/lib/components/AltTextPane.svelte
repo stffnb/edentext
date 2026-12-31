@@ -3,8 +3,10 @@
 <script lang="ts">
   import { tick as settled, untrack } from 'svelte';
   import type { Editor } from '@tiptap/core';
-  import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+  import { NodeSelection } from '@tiptap/pm/state';
   import type { Node as PmNode } from '@tiptap/pm/model';
+  import { HeldNode } from '../editor/held';
+  import { tellGone } from '../collab/gone.svelte';
   import { altTextTarget } from './frameCommands';
   import { altTextRequest } from './altTextState.svelte';
   import { objectOf } from '../utils/accessibility';
@@ -31,7 +33,8 @@
   const setLayout = (patch: Partial<PaneLayout>) => setPaneLayout('altText', patch);
   const setWidth = (w: number) => setLayout({ width: clampPaneWidth(w, MIN_WIDTH) });
 
-  let target = $state<{ ed: Editor; pos: number } | null>(null);
+  // Its place moves with edits before it (another client's too).
+  let target = $state.raw<HeldNode | null>(null);
   let preview = $state<{ label: string; src: string; excerpt: string } | null>(null);
   let text = $state('');
   let areaEl = $state<HTMLTextAreaElement | null>(null);
@@ -62,15 +65,15 @@
   function flush() {
     clearTimeout(timer);
     timer = undefined;
-    const tg = target;
-    if (!tg || tg.ed.isDestroyed || locked || text === written) return;
-    const node = tg.ed.state.doc.nodeAt(tg.pos);
+    const ed = target?.editor, pos = target?.pos ?? null;
+    if (!ed || pos === null || locked || text === written) return;
+    const node = ed.state.doc.nodeAt(pos);
     const value = text.trim();
     if (!node || !('alt' in node.attrs) || value === altOf(node)) return;
-    const tr = tg.ed.state.tr.setNodeAttribute(tg.pos, 'alt', value);
+    const tr = ed.state.tr.setNodeAttribute(pos, 'alt', value);
     closeGroup(tr);
     written = value;
-    tg.ed.view.dispatch(tr);
+    ed.view.dispatch(tr);
   }
 
   /** Takes up the selected frame, or keeps the current one and picks up a change from elsewhere. */
@@ -79,7 +82,7 @@
     const pos = ed ? altTextTarget(ed) : null;
     const node = ed && pos != null ? ed.state.doc.nodeAt(pos) : null;
     const frame = !!node && 'alt' in node.attrs;
-    if (target && ed && target.ed === ed && target.pos === pos && frame) {
+    if (target && ed && pos != null && target.editor === ed && target.pos === pos && frame) {
       if (altOf(node) !== written) {
         clearTimeout(timer);
         timer = undefined;
@@ -89,7 +92,8 @@
       return;
     }
     flush();
-    target = ed && frame && pos != null ? { ed, pos } : null;
+    target?.release();
+    target = ed && frame && pos != null ? new HeldNode(ed, pos, (theirs) => { if (theirs && text !== written) tellGone(); }) : null;
     written = text = frame ? altOf(node) : '';
     if (ed && frame && pos != null) describe(ed, pos, node);
     else preview = null;
@@ -99,20 +103,6 @@
     void tick;
     void editor;
     untrack(follow);
-  });
-
-  // The frame's place moves with edits before it (another client's too).
-  $effect(() => {
-    const ed = editor;
-    if (!ed) return;
-    const onTr = ({ transaction }: { transaction: Transaction }) => {
-      if (target?.ed !== ed || !transaction.docChanged) return;
-      // A frame deleted takes its target along, so no text meant for it lands on the next one.
-      const at = transaction.mapping.mapResult(target.pos, 1);
-      target = at.deletedAfter ? null : { ed, pos: at.pos };
-    };
-    ed.on('transaction', onTr);
-    return () => { ed.off('transaction', onTr); };
   });
 
   // A request (`openAltText`) selects its frame, brings it into view and focuses the text.
@@ -140,7 +130,7 @@
   /** Scrolls the frame into view where it is not, a third of the way down. */
   function reveal() {
     const tg = target;
-    const dom = tg ? (tg.ed.view.nodeDOM(tg.pos) as HTMLElement | null) : null;
+    const dom = tg?.pos != null ? (tg.editor.view.nodeDOM(tg.pos) as HTMLElement | null) : null;
     const scroller = dom?.closest?.('.editor');
     if (!dom || !scroller) return;
     const r = dom.getBoundingClientRect(), box = scroller.getBoundingClientRect();
@@ -158,7 +148,7 @@
     if (e.key !== 'Escape') return;
     e.preventDefault();
     flush();
-    if (target) focusInPlace(target.ed.view);
+    if (target) focusInPlace(target.editor.view);
   }
 
   function close() {
@@ -166,7 +156,7 @@
     onClose();
   }
 
-  $effect(() => () => flush());
+  $effect(() => () => { flush(); target?.release(); });
 
   // A phone may never bring a hidden page back: written before the autosave, which listens on
   // the document, stores the text.

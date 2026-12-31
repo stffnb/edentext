@@ -27,7 +27,7 @@ const nameOf = (type: YType | null) => (type instanceof Y.XmlElement ? type.node
 // A deleted element still holds its last id until Yjs drops its content, after the observers.
 const idOf = (type: YType) => String(type._map.get('id')?.content.getContent()[0] ?? '');
 
-const followed = (doc: Y.Doc, id: Y.ID): { item: unknown; id: Y.ID } => {
+export const followed = (doc: Y.Doc, id: Y.ID): { item: unknown; id: Y.ID } => {
   for (;;) {
     const item = Y.getItem(doc.store, id) as Y.Item;
     if (!(item instanceof Y.Item) || !item.redone) return { item, id };
@@ -112,6 +112,17 @@ function placeOf(binding: Binding, rel: Y.RelativePosition, $was: ResolvedPos, w
   let column = 0;
   for (let d = $was.depth; d > 0; d--) if ($was.node(d).type.name === 'tableRow') { column = $was.index(d); break; }
   return { at: beside(top, behind, t), note: id, column, own };
+}
+
+// How often others deleted the part an editor's selection stood in, in text or a text of its own.
+const losses = new WeakMap<Editor, { text: number; own: number }>();
+export const partsLost = (editor: Editor, own: boolean): number => losses.get(editor)?.[own ? 'own' : 'text'] ?? 0;
+
+/** Counts a loss for the dialogs that act on the selection; half a selection is none. */
+export function noteLost(editor: Editor, gone: Gone | null): void {
+  if (!gone?.anchor || !gone.head) return;
+  const was = losses.get(editor) ?? { text: 0, own: 0 };
+  losses.set(editor, { text: was.text + 1, own: was.own + (gone.own ? 1 : 0) });
 }
 
 /** Where the caret's part was, if `t` deleted it; `moved`: its text now stands elsewhere. */

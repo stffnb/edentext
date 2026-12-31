@@ -17,6 +17,7 @@
   import { buildContextMenu, type MenuEntry, type SpellSection, type GrammarSection } from '../editor/contextMenuItems';
   import { nextSpellError, spellErrorAt, spellLangAt } from '../editor/extensions/spellCheck';
   import { grammarErrorAt, grammarFix } from '../editor/extensions/grammarCheck';
+  import { HeldText } from '../editor/held';
   import { ignoreGrammar, type GrammarFix } from '../spell/grammar.svelte';
   import { spellController, personalDictionary } from '../spell/controller';
   import { setSpellingOn } from '../spell/spelling.svelte';
@@ -988,9 +989,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // --- Right-click context menu (text menu, spelling suggestions merged in) ---
   let ctxMenu = $state<{ top: number; left: number; items: MenuEntry[] } | null>(null);
   // The misspelled range the open menu's suggestions belong to.
-  let spellTarget: { from: number; to: number; word: string } | null = null;
+  let spellTarget: { held: HeldText; word: string } | null = null;
   // The grammar finding the open menu's fixes belong to.
-  let grammarTarget: { from: number; to: number; message: string; text: string; fixes: GrammarFix[] } | null = null;
+  let grammarTarget: { held: HeldText; message: string; text: string; fixes: GrammarFix[] } | null = null;
 
   // The atoms the context menu has entries for (contextMenuItems.ts).
   const MENU_OBJECTS = new Set(['tableOfContents', 'formula', 'dateTimeField', 'noteRef', 'crossRef', 'bibliographyEntry', 'docInfoField', 'variableField', 'conditionalText', 'indexEntry']);
@@ -1045,14 +1046,14 @@ import type { PageVAlign } from '../storage/pageVAlign';
       view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(coords.pos))));
     }
 
-    spellTarget = null;
+    dropTargets();
     spellWalk = false;
     menuZone = hfActive && hfEditor ? hfEditor : null;
     let spell: SpellSection | undefined;
     const range = coords && objectPos == null && spellController.isEnabled() ? spellErrorAt(view.state, coords.pos) : null;
     if (range) {
       const word = view.state.doc.textBetween(range.from, range.to);
-      spellTarget = { ...range, word };
+      spellTarget = { held: new HeldText(ed, range.from, range.to), word };
       spell = {
         suggestions: spellController.suggest(word, spellLangAt(view.state, range.from)).slice(0, 6),
         onReplace: replaceSpellWord,
@@ -1064,11 +1065,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
     // Spelling wins where both cover the click — the narrower correction, as in both
     // word processors.
-    grammarTarget = null;
     let grammar: GrammarSection | undefined;
     const found = !range && coords && objectPos == null ? grammarErrorAt(view.state, coords.pos) : null;
     if (found) {
-      grammarTarget = found;
+      grammarTarget = { ...found, held: new HeldText(ed, found.from, found.to) };
       grammar = {
         message: found.message,
         suggestions: found.fixes.map((f) => (f.kind === 'remove' ? t().grammar.removeFix : f.text)),
@@ -1103,7 +1103,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     view.focus();
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, range.from, range.to)).scrollIntoView());
     const word = view.state.doc.textBetween(range.from, range.to);
-    spellTarget = { ...range, word };
+    dropTargets();
+    spellTarget = { held: new HeldText(editor!, range.from, range.to), word };
     spellWalk = true;
     requestAnimationFrame(() => {
       if (view.isDestroyed) return;
@@ -1124,6 +1125,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
     });
     return true;
   }
+  function dropTargets() {
+    spellTarget?.held.release();
+    grammarTarget?.held.release();
+    spellTarget = grammarTarget = null;
+  }
+
   // The word just handled is behind the selection, so the next search starts past it.
   const walkOn = () => { if (spellWalk) queueMicrotask(() => nextSpellingError()); };
 
@@ -1142,10 +1149,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
   }
 
   function applyGrammarFix(index: number) {
-    const ed = spellEditor();
-    const fix = grammarTarget?.fixes[index];
-    if (!ed || !grammarTarget || !fix) return;
-    ed.view.dispatch(grammarFix(ed.view.state, grammarTarget, fix));
+    const fix = grammarTarget?.fixes[index], at = grammarTarget?.held.range();
+    if (!grammarTarget || !fix || !at) return;
+    const ed = grammarTarget.held.editor;
+    ed.view.dispatch(grammarFix(ed.view.state, at, fix));
     ed.view.focus();
   }
 
@@ -1156,9 +1163,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // Replace the misspelled range, preserving the word's marks (font/bold/etc.).
   function replaceSpellWord(replacement: string) {
-    const ed = spellEditor();
-    if (!ed || !spellTarget) return;
-    const { from, to } = spellTarget;
+    const at = spellTarget?.held.range();
+    if (!spellTarget || !at) return;
+    const { from, to } = at, ed = spellTarget.held.editor;
     const { state } = ed.view;
     const marks = state.doc.resolve(from).marksAcross(state.doc.resolve(to)) ?? state.doc.resolve(from).marks();
     ed.view.dispatch(state.tr.replaceWith(from, to, state.schema.text(replacement, marks)).scrollIntoView());

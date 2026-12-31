@@ -13,8 +13,8 @@
     changed: boolean;
     width?: string;
     minWidth?: string;
-    /** Writes the draft; `focus` hands the keys back to the text. */
-    onapply: (focus: boolean) => void;
+    /** Writes the draft; `focus` hands the keys back to the text. False: nothing to write it to. */
+    onapply: (focus: boolean) => boolean | void;
     /** Empties the draft: on opening and once it is written. */
     onreset: () => void;
     children: Snippet;
@@ -47,14 +47,14 @@
     const el = document.activeElement;
     if (el instanceof HTMLInputElement && dialogEl?.contains(el)) el.blur();
   }
-  function apply(focus = false) {
+  function apply(focus = false): boolean {
     commitField();
-    if (changed) onapply(focus);
+    if (changed && onapply(focus) === false) return false;
     reset();
+    return true;
   }
   function ok() {
-    apply(true);
-    open = false;
+    if (apply(true)) open = false;
   }
   // Enter in a field is OK, unless it ends an input method's composition.
   function onKeydown(e: KeyboardEvent) {

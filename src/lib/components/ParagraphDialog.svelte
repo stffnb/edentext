@@ -4,6 +4,7 @@
   import { formatDecimal, parseDecimal } from '../i18n/number';
   import { formatLength, lengthAttrs, parseLength, readLength, unitSymbol } from '../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
+  import { holdSelection } from '../editor/held';
   import DraftDialog from './DraftDialog.svelte';
   import { shownAlign, shownBlocks, shownIndent, shownPara, type ShownView } from '../utils/selectionFormat';
   import { commitTick, commitTyped, pickedIn, tickOf } from '../utils/fieldCommit';
@@ -47,7 +48,10 @@
   let seen = $derived(read(draft));
   let changed = $derived(!!live && !!draft && !draft.state.doc.eq(live.state.doc));
 
+  // Whether what the dialog opened on is still there: another client can delete it.
+  let kept: (() => boolean) | null = null;
   function reset() {
+    kept = editor && holdSelection(editor);
     steps = {};
     unitPicked = {};
     unitBack = {};
@@ -219,7 +223,7 @@
   </select>
 {/snippet}
 
-<DraftDialog bind:open title={t().paragraphDialog.title} {changed} onapply={(focus) => live && applyDraft(live, inOrder(steps), focus)} onreset={reset}>
+<DraftDialog bind:open title={t().paragraphDialog.title} {changed} onapply={(focus) => !!live && !!kept?.() && applyDraft(live, inOrder(steps), focus)} onreset={reset}>
   <div class="tabs" role="tablist">
     <button role="tab" class:active={pane === 'indents'} aria-selected={pane === 'indents'} onclick={() => (pane = 'indents')}>{t().paragraphDialog.indentsTab}</button>
     <button role="tab" class:active={pane === 'breaks'} aria-selected={pane === 'breaks'} onclick={() => (pane = 'breaks')}>{t().paragraphDialog.breaksTab}</button>

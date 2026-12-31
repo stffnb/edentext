@@ -18,7 +18,8 @@
     record?: Record<string, string> | null;
     initial?: Fields | null;
     hidden?: boolean;
-    onApply: (fields: Fields) => void;
+    /** False: nothing written, the dialog stays. */
+    onApply: (fields: Fields) => boolean | void;
   } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
@@ -53,8 +54,7 @@
 
   function apply() {
     if (!ready) return;
-    onApply({ ...draft });
-    open = false;
+    if (onApply({ ...draft }) !== false) open = false;
   }
 </script>
 

@@ -2,6 +2,7 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { locale, t } from '../i18n/i18n.svelte';
   import { numberLocale } from '../utils/tableFormula';
   import ColorPicker from './ColorPicker.svelte';
@@ -10,8 +11,8 @@
   import { axisAfterEdit, CHART_KINDS, chartNumber, DEFAULT_ACCENTS, MAX_ROWS, MAX_SERIES, sampleChart, type ChartData, type ChartKind } from '../utils/chartData';
 
   // Insert ▸ Chart and Edit Chart…: type, title, legend and a small table of categories
-  // (rows) by series (columns), with a live preview. `pos` is the chart being edited.
-  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+  // (rows) by series (columns), with a live preview. `held` is the chart being edited.
+  let { open = $bindable(false), editor, held }: { open?: boolean; editor: Editor | null; held: HeldNode | null } = $props();
 
   type Row = { category: string; values: string[]; colors: (string | null)[] };
   type Col = { name: string; color: string };
@@ -32,11 +33,11 @@
     else if (!open && el.open) el.close();
   });
 
-  // Filled once per opening, from the chart at `pos` or the sample table.
+  // Filled once per opening, from the chart `held` or the sample table.
   $effect(() => {
     if (!open) return;
-    const found = editor && pos != null ? chartAt(editor, pos) : null;
-    if (pos != null && !found) { open = false; return; }
+    const found = held?.pos != null ? chartAt(held.editor, held.pos) : null;
+    if (held && !found) { open = false; return; }
     const d = found ?? sampleChart({ category: t().chart.category, series: t().chart.series });
     kind = d.kind;
     stacked = d.stacked;
@@ -77,7 +78,9 @@
 
   function apply() {
     if (!editor || !cols.length || !rows.length) return;
-    applyChart(editor, $state.snapshot(data) as ChartData, pos);
+    const pos = held ? held.take() : null;
+    if (held && pos === null) return;
+    applyChart(held?.editor ?? editor, $state.snapshot(data) as ChartData, pos);
     open = false;
   }
 </script>
@@ -86,10 +89,10 @@
   bind:this={dialogEl}
   onclose={() => !dialogEl?.open && (open = false)}
   onclick={(e) => e.target === dialogEl && (open = false)}
-  aria-label={pos == null ? t().chart.insertTitle : t().chart.editTitle}
+  aria-label={!held ? t().chart.insertTitle : t().chart.editTitle}
 >
   <div class="body">
-    <h2>{pos == null ? t().chart.insertTitle : t().chart.editTitle}</h2>
+    <h2>{!held ? t().chart.insertTitle : t().chart.editTitle}</h2>
 
     <div class="top">
       <div class="fields">
@@ -149,7 +152,7 @@
     <div class="actions">
       <span class="spacer"></span>
       <button onclick={() => (open = false)}>{t().common.cancel}</button>
-      <button class="primary" data-chart-apply onclick={apply}>{pos == null ? t().common.insert : t().common.ok}</button>
+      <button class="primary" data-chart-apply onclick={apply}>{!held ? t().common.insert : t().common.ok}</button>
     </div>
   </div>
 </dialog>

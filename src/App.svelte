@@ -168,6 +168,7 @@
   import DictationConsent from './lib/components/DictationConsent.svelte';
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
   import { commentDraft, draftGone, commentIdAt, comments, findDraftPlace, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
+  import { HeldNode } from './lib/editor/held';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
@@ -598,8 +599,8 @@
   let conditionalOpen = $state(false);
   let hiddenParagraphOpen = $state(false);
   let hiddenParagraphCondition = $state('');
-  // The conditional text being edited (its position and fields), null for a new one.
-  let conditionalEdit: { pos: number; editor: Editor; fields: { condition: string; then: string; else: string } } | null = $state(null);
+  // The conditional text being edited, null for a new one.
+  let conditionalEdit: { held: HeldNode; fields: { condition: string; then: string; else: string } } | null = $state.raw(null);
   let pdfDialogOpen = $state(false);
   let exportOpen = $state(false);
   // The name File ▸ Export… gave a PDF, used once its options are confirmed.
@@ -1125,14 +1126,19 @@
   function openConditional(pos: number | null) {
     const ed = activeEditor as Editor | null;
     const node = ed && pos !== null ? ed.state.doc.nodeAt(pos) : null;
+    conditionalEdit?.held.release();
     conditionalEdit = ed && node?.type.name === 'conditionalText'
-      ? { pos: pos!, editor: ed, fields: { condition: node.attrs.condition, then: node.attrs.then, else: node.attrs.else } } : null;
+      ? { held: new HeldNode(ed, pos!), fields: { condition: node.attrs.condition, then: node.attrs.then, else: node.attrs.else } } : null;
     conditionalOpen = true;
   }
 
-  function applyConditional(fields: { condition: string; then: string; else: string }) {
-    if (conditionalEdit) conditionalEdit.editor.chain().focus().updateConditionalText(conditionalEdit.pos, fields).run();
-    else (activeEditor as Editor | null)?.chain().focus().insertConditionalText(fields).run();
+  function applyConditional(fields: { condition: string; then: string; else: string }): boolean {
+    if (conditionalEdit) {
+      const { held } = conditionalEdit, pos = held.take();
+      if (pos === null) return false;
+      held.editor.chain().focus().updateConditionalText(pos, fields).run();
+    } else (activeEditor as Editor | null)?.chain().focus().insertConditionalText(fields).run();
+    return true;
   }
 
   function applyVariables(variables: UserVariable[]) {
@@ -4478,7 +4484,7 @@
   <LabelsDialog {editor} onApply={(data) => void applyLabels(data)} />
   <ConditionalTextDialog bind:open={conditionalOpen} variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={conditionalEdit?.fields ?? null} onApply={applyConditional} />
   <ConditionalTextDialog bind:open={hiddenParagraphOpen} hidden variables={docProps.variables ?? []} columns={mailMerge.source?.fields} record={mailMerge.record} initial={{ condition: hiddenParagraphCondition, then: '', else: '' }}
-    onApply={(f) => (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run()} />
+    onApply={(f) => { (activeEditor as Editor | null)?.chain().focus().setHiddenParagraph(f.condition.trim() ? f.condition : null).run(); }} />
   <DocPropertiesDialog bind:open={docPropsOpen} focus={docPropsFocus} props={docProps} stats={docPropsOpen && editor ? { ...countText(editor.state.doc, 0, editor.state.doc.content.size), pages: numPages } : null} onApply={(p) => { docProps = p; saveDocProperties(p); }} />
   <CollabDialog bind:this={collabDialog} bind:open={collabOpen} bind:asking={collabAsking} bind:opening={collabOpening} bind:notice={collabNotice} bind:naming={collabNaming} view={sessionView}
     onStart={(name) => void restored().then(() => startCollab(sessionApp, name))} onNamed={(name) => { collabNamed?.(name); collabNamed = null; }} onLeave={(c) => void leaveSession(c)} />

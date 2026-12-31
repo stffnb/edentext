@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { indexTitle, levelLeaders, pagelessLevels, tocRange, tocSourceStyles } from '../editor/extensions/tableOfContents';
   import { styleSheet } from '../styles/sheet.svelte';
   import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -11,8 +11,8 @@
 
   // Edit Field on an index (a double-click on it, its context menu, the ribbon's options):
   // its title, the levels a table of contents lists, the page numbers and the character
-  // filling the gap to them — for the index at `pos`, whichever of several it is.
-  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+  // filling the gap to them — for the index `held`, whichever of several it is.
+  let { open = $bindable(false), held }: { open?: boolean; held: HeldNode | null } = $props();
 
   const LEADERS = ['.', '-', '_', ''] as const;
   const leaderName = (l: string) => t().indexDialog.leaders[l === '.' ? 'dots' : l === '-' ? 'dashes' : l === '_' ? 'line' : 'none'];
@@ -49,8 +49,9 @@
   });
 
   $effect(() => {
-    if (!open || !editor || pos === null) return;
-    const node = editor.state.doc.nodeAt(pos);
+    if (!open || !held) return;
+    const { editor, pos } = held;
+    const node = pos === null ? null : editor.state.doc.nodeAt(pos);
     if (node?.type.name !== 'tableOfContents') { open = false; return; }
     const family = String(node.attrs.index ?? 'toc');
     kind = family;
@@ -73,7 +74,8 @@
   });
 
   function apply() {
-    if (!editor || pos === null || editor.state.doc.nodeAt(pos)?.type.name !== 'tableOfContents') return;
+    const pos = held?.take() ?? null;
+    if (!held || pos === null) return;
     const attrs: Record<string, unknown> = { title: title.trim() };
     if (kind === 'toc') {
       attrs.maxLevel = Math.min(10, Math.max(leastLevel, Math.round(maxLevel) || leastLevel));
@@ -93,7 +95,7 @@
       attrs.index = seqCategory === 'table' ? 'tables' : 'figures';
       attrs.seqCategory = seqCategory === 'table' || seqCategory === 'figure' ? null : seqCategory;
     }
-    setIndexAttrs(editor, pos, attrs);
+    setIndexAttrs(held.editor, pos, attrs);
     open = false;
   }
 </script>

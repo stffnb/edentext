@@ -2,14 +2,15 @@
 
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { shownRange } from '../editor/extensions/trackChanges';
   import { cleanIndexEntry } from '../editor/extensions/indexEntry';
   import { t } from '../i18n/i18n.svelte';
 
   // Marks a place for the alphabetical index (References ▸ Index Entry), or edits the
-  // entry at `pos` (a double-click on it, Edit Field…): the term, the keys it files
+  // entry `held` (a double-click on it, Edit Field…): the term, the keys it files
   // under, a cross-reference printed for the page, and on a new one "mark all".
-  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+  let { open = $bindable(false), editor, held }: { open?: boolean; editor: Editor | null; held: HeldNode | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let term = $state('');
@@ -30,7 +31,7 @@
 
   $effect(() => {
     if (!open || !editor) return;
-    const node = pos === null ? null : editor.state.doc.nodeAt(pos);
+    const node = held?.pos == null ? null : held.editor.state.doc.nodeAt(held.pos);
     editing = node?.type.name === 'indexEntry';
     if (editing) {
       ({ term, key1, key2, seeAlso } = cleanIndexEntry(node!.attrs));
@@ -47,14 +48,18 @@
   function apply() {
     if (!editor || !term.trim()) return;
     const attrs = { term, key1, key2, seeAlso };
-    if (editing && pos !== null) editor.chain().focus().updateIndexEntry(pos, attrs).run();
-    else if (markAll && selected) editor.chain().focus().markAllIndexEntries(selected, attrs).run();
+    if (editing) {
+      const pos = held?.take() ?? null;
+      if (!held || pos === null) return;
+      held.editor.chain().focus().updateIndexEntry(pos, attrs).run();
+    } else if (markAll && selected) editor.chain().focus().markAllIndexEntries(selected, attrs).run();
     else editor.chain().focus().setTextSelection(editor.state.selection.to).insertIndexEntry(term, key1, key2, seeAlso).run();
     open = false;
   }
 
   function remove() {
-    if (editor && pos !== null) editor.chain().focus().updateIndexEntry(pos, null).run();
+    const pos = held?.pos ?? null;
+    if (held && pos !== null) held.editor.chain().focus().updateIndexEntry(pos, null).run();
     open = false;
   }
 </script>

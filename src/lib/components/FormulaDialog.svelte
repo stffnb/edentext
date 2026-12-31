@@ -24,7 +24,8 @@
     displayStyle?: boolean | null;
     spacing?: 'lo' | null;
     fonts?: FormulaFonts | null;
-    onApply: (latex: string, display: boolean) => void;
+    /** False: nothing written, the dialog stays. */
+    onApply: (latex: string, display: boolean) => boolean | void;
   } = $props();
 
   let latex = $state('');
@@ -127,8 +128,7 @@
   function apply() {
     const src = latex.trim();
     if (!src) return;
-    onApply(src, display);
-    open = false;
+    if (onApply(src, display) !== false) open = false;
   }
 
   function onKeydown(e: KeyboardEvent) {

@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
-  import type { Editor } from '@tiptap/core';
+  import type { HeldNode } from '../editor/held';
   import { dateFormatsFor, timeFormatsFor, findFormat, renderFormat, localeTag, editedDateField } from '../utils/dateTime';
   import { t, locale } from '../i18n/i18n.svelte';
 
   // Edit Field on a date or time: its format (a date one or a time one) and whether it
   // keeps its moment or always shows the current one. Opened by a double-click on the field.
-  let { open = $bindable(false), editor, pos }: { open?: boolean; editor: Editor | null; pos: number | null } = $props();
+  let { open = $bindable(false), held }: { open?: boolean; held: HeldNode | null } = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
   let format = $state('');
@@ -23,8 +23,8 @@
   });
 
   $effect(() => {
-    if (!open || !editor || pos === null) return;
-    const node = editor.state.doc.nodeAt(pos);
+    if (!open || !held) return;
+    const node = held.pos === null ? null : held.editor.state.doc.nodeAt(held.pos);
     if (node?.type.name !== 'dateTimeField') { open = false; return; }
     format = String(node.attrs.format);
     auto = !node.attrs.fixed;
@@ -38,11 +38,12 @@
   };
 
   function apply() {
-    if (!editor || pos === null) return;
-    const node = editor.state.doc.nodeAt(pos);
+    const at = held?.take() ?? null;
+    if (!held || at === null) return;
+    const { editor } = held;
+    const node = editor.state.doc.nodeAt(at);
     // Nothing changed: OK acts as Cancel, so the document and its history stay alone.
     const attrs = node?.type.name === 'dateTimeField' ? editedDateField(node.attrs, format, auto, new Date()) : null;
-    const at = pos;
     if (attrs) editor.chain().focus().command(({ tr }) => { tr.setNodeMarkup(at, undefined, attrs); return true; }).run();
     else editor.commands.focus();
     open = false;
