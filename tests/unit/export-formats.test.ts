@@ -478,7 +478,7 @@ describe('a document as its page shows it', () => {
     expect(rtf.match(/\\sectd/g)).toHaveLength(5);
     // One on the paper of the section before it goes on on its page.
     expect(rtf).toMatch(/\\marglsxn2268[^{]*\\sbknone/);
-    expect(rtf).toMatch(/\\pgnrestart\\pgnstarts3\\pgnlcrm/);
+    expect(rtf).toMatch(/\\pgnlcrm[^{]*\\pgnrestart\\pgnstarts3/);
     expect(rtf).toMatch(/\\sbknone\\cols2\\colsx567\\linebetcol/);
     expect(rtf).toMatch(/left half/);
     expect(rtf).toMatch(/\\sbkpage[^{]*\\lndscpsxn|\\lndscpsxn[^{]*\\sbkpage/);

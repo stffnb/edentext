@@ -12,6 +12,11 @@ import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/p
 import type { HfExport } from './odt';
 import type { HfDoc, HfSet } from '../storage/headerFooter';
 import type { PageNumbering } from '../storage/pageNumbering';
+import { borderPaddings, borderSides, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
+import { documentMarks } from '../storage/pageMarks';
+import { DEFAULT_LINE_NUMBERING } from '../storage/lineNumbering';
+import type { PageMargins } from '../storage/pageMargins';
+import { lookOf, type Look } from '../storage/sectionLook';
 import { asPageFieldFormat, pageFieldInstr, pageFieldNumber } from '../utils/pageFieldFormat';
 import { pageDimsCm } from '../storage/pageFormat';
 import { getSchema } from '@tiptap/core';
@@ -113,10 +118,12 @@ export interface RtfPage {
   /** Paper in cm, as laid out (landscape already swapped). */
   widthCm: number;
   heightCm: number;
-  margins: { top: number; bottom: number; left: number; right: number };
+  margins: PageMargins;
   /** The zones and every section's own page setup (`hfOpts`); none, no header or footer. */
   hf?: HfExport;
   pageNumbering?: PageNumbering;
+  /** Page colour, border and watermark. */
+  decor?: PageDecor;
   rtl?: boolean;
   /** 'max': a paragraph's space above and the one below it overlap (`storage/spacingModel.ts`). */
   spacingModel?: 'add' | 'max';
@@ -1435,8 +1442,13 @@ class RtfWriter {
     else if (set.orientation) [w, h] = set.orientation === 'landscape' ? [Math.max(w, h), Math.min(w, h)] : [Math.min(w, h), Math.max(w, h)];
     const m = set.margins ?? page.margins;
     this.textWidth = twips(w - m.left - m.right);
-    const out = `\\sectd${page.rtl ? '\\rtlsect' : '\\ltrsect'}\\pgwsxn${twips(w)}\\pghsxn${twips(h)}${w > h ? '\\lndscpsxn' : ''}`
-      + `\\marglsxn${twips(m.left)}\\margrsxn${twips(m.right)}\\margtsxn${twips(m.top)}\\margbsxn${twips(m.bottom)}`;
+    const docLook = docLookOf(page), look = lookOf(i > 0 ? set : null, docLook);
+    const out = `\\sectd${look.rtl ? '\\rtlsect' : '\\ltrsect'}\\pgwsxn${twips(w)}\\pghsxn${twips(h)}${w > h ? '\\lndscpsxn' : ''}`
+      + `\\marglsxn${twips(m.left)}\\margrsxn${twips(m.right)}\\margtsxn${twips(m.top)}\\margbsxn${twips(m.bottom)}${m.gutter ? `\\guttersxn${twips(m.gutter)}` : ''}${m.mirrored ? '\\margmirsxn' : ''}`
+      + (({ center: '\\vertalc', bottom: '\\vertalb', both: '\\vertalj' } as Record<string, string>)[set.vAlign ?? ''] ?? '')
+      + (PGN[set.pageNumberFormat ?? page.pageNumbering?.format ?? ''] ?? '')
+      + this.pageBorder(look.border)
+      + (hf ? `\\headery${twips(set.distances?.header ?? hf.headerDistanceCm ?? 1.25)}\\footery${twips(set.distances?.footer ?? hf.footerDistanceCm ?? 1.25)}` : '');
     let colWords = '', narrow = this.textWidth;
     if (cols) {
       const n = Math.max(1, Number(cols.attrs.count) || 2);
@@ -1446,28 +1458,72 @@ class RtfWriter {
       const own = columnWidthsFor(cols.attrs.widths, n, gap, twipsToCm(this.textWidth));
       own?.widths.forEach((width, c) => { colWords += `\\colno${c + 1}\\colw${width}${own.gaps[c] == null ? '' : `\\colsr${own.gaps[c]}`}`; });
     }
-    const count = page.lineNumbering;
-    if (count?.on) colWords += `\\linemod${count.interval}${count.distanceCm == null ? '' : `\\linex${twips(count.distanceCm)}`}\\linestarts${count.start ?? 1}${{ continuous: '\\linecont', page: '\\lineppage', section: '\\linerestart' }[count.restart]}`;
+    const count = look.lineNumbering;
+    if (count.on) colWords += `\\linemod${count.interval}${count.distanceCm == null ? '' : `\\linex${twips(count.distanceCm)}`}\\linestarts${count.start ?? 1}${{ continuous: '\\linecont', page: '\\lineppage', section: '\\linerestart' }[count.restart]}`;
     if (mode === 'continue') { this.textWidth = narrow; return `${out}\\sbknone${colWords}`; }
     let props = colWords;
     const opens = set.startsOn === 'odd' ? '\\sbkodd' : set.startsOn === 'even' ? '\\sbkeven' : null;
     props += i > 0 ? opens ?? (mode === 'flow' && set.pageNumberStart == null ? '\\sbknone' : '\\sbkpage') : '';
-    props += ({ center: '\\vertalc', bottom: '\\vertalb', both: '\\vertalj' } as Record<string, string>)[set.vAlign ?? ''] ?? '';
     const numbering = i === 0 ? page.pageNumbering : null;
     const start = set.pageNumberStart ?? (numbering && numbering.start !== 1 ? numbering.start : null);
     if (start != null) props += `\\pgnrestart\\pgnstarts${start}`;
-    props += PGN[set.pageNumberFormat ?? numbering?.format ?? ''] ?? '';
-    if (!hf) { this.textWidth = narrow; return out + props; }
-    props += `\\headery${twips(set.distances?.header ?? hf.headerDistanceCm ?? 1.25)}\\footery${twips(set.distances?.footer ?? hf.footerDistanceCm ?? 1.25)}`;
-    // A blank zone is written too, so a section never takes the one before it.
-    const zone = (word: string, json: HfDoc | undefined) => `{\\${word} ${this.zone(json) || '\\pard\\plain\\s0 \\par'}}`;
-    if (set.differentFirstPage) props += `\\titlepg${zone('headerf', set.headerFirst)}${zone('footerf', set.footerFirst)}`;
-    if (set.differentOddEven) props += zone('headerr', set.header) + zone('headerl', set.headerEven) + zone('footerr', set.footer) + zone('footerl', set.footerEven);
-    else props += zone('header', set.header) + zone('footer', set.footer);
+    const marked = !!(look.marks.default || look.marks.first || look.marks.even);
+    if (!hf && !marked) { this.textWidth = narrow; return out + props; }
+    // A blank zone is written too, so a section never takes the one before it, but where it is linked.
+    const before = i > 0 ? lookOf(i > 1 ? hf?.sections?.[i - 1] : null, docLook).marks : null;
+    const sameMarks = JSON.stringify(before) === JSON.stringify(look.marks);
+    const area = [w - m.left - m.right, h - m.top - m.bottom].map((v) => (v / 2.54) * 72);
+    const zone = (word: string, json: HfDoc | undefined, mark?: PageMark | null) => ((i > 0 && (word[0] === 'h' ? set.headerLinked && sameMarks : set.footerLinked)) ? ''
+      : `{\\${word} ${mark ? this.pageMark(mark, area[0], area[1]) : ''}${this.zone(json) || '\\pard\\plain\\s0 \\par'}}`);
+    const { default: run, first = run, even = run } = look.marks;
+    if (set.differentFirstPage) props += `\\titlepg${zone('headerf', set.headerFirst, first)}${zone('footerf', set.footerFirst)}`;
+    if (set.differentOddEven) props += zone('headerr', set.header, run) + zone('headerl', set.headerEven, even) + zone('footerr', set.footer) + zone('footerl', set.footerEven);
+    // Left and right pages are the whole document's: a section without the difference says its zones for both.
+    else if (facingPages(page)) props += zone('headerr', set.header, run) + zone('headerl', set.header, run) + zone('footerr', set.footer) + zone('footerl', set.footer);
+    else props += zone('header', set.header, run) + zone('footer', set.footer);
     this.textWidth = narrow;
     return out + props;
   }
+
+  /** `\\pgbrdr…`: each side's rule and gap; `\\pgbrdropt` 1 and 2 the pages, 32 measured from the edge. */
+  private pageBorder(b: PageBorder | null): string {
+    if (!b) return '';
+    const gaps = borderPaddings(b), opt = (b.pages === 'first' ? 1 : b.pages === 'rest' ? 2 : 0) + (b.from === 'page' ? 32 : 0);
+    const sides = borderSides(b).map((s, k) => (s ? `\\pgbrdr${'trbl'[k]}${this.border(`${s.widthPt}pt ${s.line ?? 'solid'} ${s.color}`)}\\brsp${twips(gaps[k])}` : ''));
+    return `${b.skipHeader ? '' : '\\pgbrdrhead'}${b.skipFooter ? '' : '\\pgbrdrfoot'}${sides.join('')}\\pgbrdropt${opt}`;
+  }
+
+  /** A watermark as the shape in a header Word knows it by, centred on the text area (pt) behind the text. */
+  private pageMark(mark: PageMark, areaW: number, areaH: number): string {
+    const wm = mark.watermark, pic = mark.picture;
+    const { w, h } = wm ? watermarkSize(wm, areaW) : pictureMarkSize(pic!, areaW, areaH);
+    const left = round((areaW - w) * 10), top = round((areaH - h) * 10);
+    let look = '';
+    if (wm) {
+      look = sp('shapeType', 136) + sp('rotation', round((((-wm.angle % 360) + 360) % 360) * 65536)) + sp('gtextUNICODE', rtfText(wm.text)) + sp('gtextFont', rtfText(wm.font))
+        + sp('fGtext', 1) + (wm.trim ? sp('gtextFShrinkFit', 1) : '') + sp('fillColor', bgr(wm.color)) + sp('fillOpacity', round((1 - wm.transparency / 100) * 65536)) + sp('fFilled', 1) + sp('fLine', 0) + sp('wzName', 'PowerPlusWaterMarkObject1');
+    } else {
+      const node = this.markPicture(pic!, w, h);
+      if (!node) return '';
+      look = sp('shapeType', 75) + sp('pib', node) + (pic!.washout ? sp('pictureContrast', 19661) + sp('pictureBrightness', 22938) : '') + sp('fLine', 0) + sp('wzName', 'WordPictureWatermark1');
+    }
+    return `{\\shp{\\*\\shpinst\\shpleft${left}\\shptop${top}\\shpright${left + round(w * 20)}\\shpbottom${top + round(h * 20)}\\shpfhdr1\\shpbxmargin\\shpbymargin\\shpwr3\\shpwrk0\\shpfblwtxt1\\shpz0`
+      + `${look}${sp('posh', 2)}${sp('posrelh', 0)}${sp('posv', 2)}${sp('posrelv', 0)}${sp('fBehindDocument', 1)}}}`;
+  }
+
+  /** The picture of a watermark, `w`×`h` pt: `\\pict` with PNG, JPEG or its kept metafile. */
+  private markPicture(pic: { src: string; original?: string }, w: number, h: number): string {
+    const kept = keptPictureFor(pic, 'docx'), wmf = kept?.ext === 'wmf' || kept?.ext === 'emf';
+    const m = /^data:image\/(png|jpe?g);base64,(.*)$/i.exec(pic.src);
+    if (!wmf && !m) return '';
+    const bytes = wmf ? kept!.bytes : Uint8Array.from(atob(m![2]), (c) => c.charCodeAt(0));
+    const kind = wmf ? (kept!.ext === 'emf' ? 'emfblip' : 'wmetafile8') : m![1].toLowerCase() === 'png' ? 'pngblip' : 'jpegblip';
+    return `{\\pict\\${kind}\\picwgoal${round(w * 20)}\\pichgoal${round(h * 20)}\n${hexLines(bytes)}\n}`;
+  }
 }
+
+const facingPages = (page: RtfPage) => [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
+const docLookOf = (page: RtfPage): Look => ({ border: page.decor?.border ?? null, marks: documentMarks(page.decor ?? EMPTY_PAGE_DECOR), lineNumbering: page.lineNumbering ?? DEFAULT_LINE_NUMBERING, rtl: page.rtl === true });
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
@@ -1513,7 +1569,9 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
     const next = kids[k + 1];
     if (cols && next && !opensSection(next) && next.type.name !== 'columns') parts.push(`${SECT}\\sect${w.sectionProps(page, section, 'continue')}`);
   });
-  const facing = [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
+  const colour = hexColor(page.decor?.background);
+  const background = colour ? `\\viewbksp1{\\*\\background{\\shp{\\*\\shpinst\\shpleft0\\shptop0\\shpright0\\shpbottom0${sp('shapeType', 1)}${sp('fillColor', bgr(page.decor!.background!))}${sp('fFilled', 1)}${sp('fLine', 0)}${sp('fBackground', 1)}}}}` : '';
+  const facing = facingPages(page);
   const m = page.margins;
   // Before the font and colour tables: a label's format names its own.
   const lists = w.listTables();
@@ -1523,7 +1581,7 @@ ${w.colorTable()}
 ${w.stylesheet()}
 ${lists}
 {\\info{\\title ${rtfText(meta.title)}}${([["author", meta.author], ["subject", meta.subject], ["keywords", meta.keywords], ["doccomm", meta.description]] as const).map(([k, v]) => (v?.trim() ? `{\\${k} ${rtfText(v.trim())}}` : "")).join("")}}
-\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}${noteWords(page.notes ?? DEFAULT_NOTE_SETTINGS)}
+\\paperw${twips(page.widthCm)}\\paperh${twips(page.heightCm)}\\margl${twips(m.left)}\\margr${twips(m.right)}\\margt${twips(m.top)}\\margb${twips(m.bottom)}${m.gutter ? `\\gutter${twips(m.gutter)}${m.gutterTop ? '\\gutterprl' : ''}` : ''}${m.mirrored ? '\\margmirror' : ''}${page.widthCm > page.heightCm ? '\\landscape' : ''}${facing ? '\\facingp' : ''}${page.rtl ? '\\rtldoc' : ''}${noteWords(page.notes ?? DEFAULT_NOTE_SETTINGS)}${background}
 ${first}
 ${joinParts(parts)}}
 `;

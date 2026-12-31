@@ -30,10 +30,13 @@ import { kindOfShapeType, WARP_TYPES } from '../utils/rtfShapes';
 import { isLineKind } from '../utils/shapes';
 import { cropOf, wrapGapAttr } from '../editor/extensions/image';
 import { headerRowAttr } from '../utils/headerRows';
-import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
+import { EMPTY_PAGE_DECOR, ownWatermarkSize, readBorder, type BorderSide as PageBorderSide, type PageMark } from '../storage/pageDecor';
+import { readMarks, withDocumentMarks } from '../storage/pageMarks';
+import { ownLook, type Look } from '../storage/sectionLook';
+import { firstGapCm, storeColumnWidths, twipsToCm } from '../utils/columnWidths';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_LINE_GRID } from '../storage/lineGrid';
-import { DEFAULT_PAGE_NUMBERING } from '../storage/pageNumbering';
+import { type PageNumFormat } from '../storage/pageNumbering';
 import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { mathFromRtf } from '../math/rtfMath';
@@ -51,7 +54,7 @@ import { NOTE_HANG_CM, noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteInde
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
 const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'aa', auc: 'AA', rlc: 'i', ruc: 'I', chi: '*' };
 import { EMPTY_DOC_PROPERTIES, type DocProperties } from '../storage/docProperties';
-import { EMPTY_HF_SET, type HfDoc } from '../storage/headerFooter';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, type HfDoc, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { foldChapterNames, styleRefDisplay } from '../utils/chapterField';
 import type { OdtImportResult } from './odt';
 import { boundedLength } from './importLimits';
@@ -228,7 +231,26 @@ class Sink {
   box = false;
   // The text this export lays over a dark drawn shape, its automatic colour written as white.
   onDark = false;
+  // A header's watermark.
+  mark: PageMark | null = null;
 }
+
+// `\\pgn…`, a letter format repeating its letter as Word counts it.
+const PAGE_FORMAT: Record<string, PageNumFormat> = { pgndec: '1', pgnlcrm: 'i', pgnucrm: 'I', pgnlcltr: 'aa', pgnucltr: 'AA', pgnid: '-1-' };
+type ZoneSinks = Partial<Record<HfZoneKey, Sink>>;
+// What one section says: `page` its paper, margins and distances under the document's own words,
+// `from` the first entry of the body in it, `breaks` whether it opens a page.
+interface RtfSection {
+  from: number; page: Record<string, number>; landscape: boolean; titlePage: boolean; mirrored: boolean; breaks: boolean;
+  opens: 'odd' | 'even' | null; vAlign: 'center' | 'bottom' | 'both' | null; format: PageNumFormat; restart: boolean; start: number;
+  lines: LineNumbering; rtl: boolean | null; border: (Border | null)[]; borderOpt: number; around: { header: boolean; footer: boolean };
+  cols: number; colGap: number; colLine: boolean; colAt: number; colWidths: number[]; colGaps: number[]; zones: ZoneSinks;
+}
+const plainSection = (from: number, zones: ZoneSinks): RtfSection => ({
+  from, zones, page: {}, landscape: false, titlePage: false, mirrored: false, breaks: true, opens: null, vAlign: null, format: '1', restart: false, start: 1,
+  lines: { ...DEFAULT_LINE_NUMBERING, interval: 0 }, rtl: null, border: [null, null, null, null], borderOpt: 0, around: { header: false, footer: false },
+  cols: 1, colGap: 720, colLine: false, colAt: 0, colWidths: [], colGaps: [],
+});
 
 class Reader {
   private src: string;
@@ -256,11 +278,14 @@ class Reader {
   private openBookmarks: string[] = [];
   private listEnds = new Map<string, number>();
   body = new Sink();
-  zones: Partial<Record<'header' | 'footer' | 'headerFirst' | 'footerFirst' | 'headerEven' | 'footerEven', Sink>> = {};
+  sections: RtfSection[] = [plainSection(0, {})];
+  private get sect(): RtfSection { return this.sections[this.sections.length - 1]; }
   notes: { id: string; kind: 'footnote' | 'endnote'; sink: Sink; label: string | null; depth: number }[] = [];
   page: Record<string, number> = {};
   landscape = false;
-  titlePage = false;
+  mirrored = false;
+  gutterTop = false;
+  background: string | null = null;
   // The document's note settings (`\\ftnn…`, `\\aftnn…`), and the text round a note's number.
   noteWords = { footnote: { ...DEFAULT_NOTE_SETTINGS.footnote }, endnote: { ...DEFAULT_NOTE_SETTINGS.endnote } };
   noteAround: Record<'footnote' | 'endnote', { prefix?: string; suffix?: string }> = { footnote: {}, endnote: {} };
@@ -268,7 +293,6 @@ class Reader {
   // The document's own language numbers, line numbers, hyphenation, tab interval and direction.
   deflang = 0;
   deflangfe = 0;
-  lines: LineNumbering = { ...DEFAULT_LINE_NUMBERING, interval: 0 };
   hyphenate = false;
   tabCm: number | null = null;
   rtl = false;
@@ -277,11 +301,8 @@ class Reader {
   props: DocProperties = { ...EMPTY_DOC_PROPERTIES };
   warnings = new Set<string>();
   sheet: StyleSheet = builtinStyleSheet();
-  private sectBreak = true;
-  private sections = 0;
   private fontName = '';
   private defaultsSet = false;
-  private pendingSect = false;
 
   constructor(src: string) {
     this.src = src;
@@ -462,25 +483,29 @@ class Reader {
       case 'ansicpg': this.ansiCp = cpLabel(n); return;
       case 'mac': this.ansiCp = 'macintosh'; return;
       case 'deff': this.deff = n; g.chars.f = n; return;
-      case 'paperw': case 'paperh': case 'margl': case 'margr': case 'margt': case 'margb': case 'headery': case 'footery':
+      case 'paperw': case 'paperh': case 'margl': case 'margr': case 'margt': case 'margb': case 'gutter':
         this.page[name] = n; return;
-      case 'pgwsxn': case 'pghsxn': case 'marglsxn': case 'margrsxn': case 'margtsxn': case 'margbsxn':
-        if (!this.body.started) this.page[name.replace(/sxn$/, '').replace(/^pgw$/, 'paperw').replace(/^pgh$/, 'paperh')] = n;
+      case 'headery': case 'footery': this.sect.page[name] = n; return;
+      case 'pgwsxn': case 'pghsxn': case 'marglsxn': case 'margrsxn': case 'margtsxn': case 'margbsxn': case 'guttersxn':
+        this.sect.page[name.replace(/sxn$/, '').replace(/^pgw$/, 'paperw').replace(/^pgh$/, 'paperh')] = n;
         return;
       case 'deflang': this.deflang = n; return;
       case 'deflangfe': this.deflangfe = n; return;
       case 'hyphauto': this.hyphenate = on; return;
       case 'deftab': if (n > 0) this.tabCm = cm(n); return;
       case 'rtldoc': this.rtl = true; return;
-      case 'linemod': if (!this.sections) this.lines.interval = n; return;
-      case 'linex': if (!this.sections) this.lines.distanceCm = n ? cm(n) : null; return;
-      case 'linestarts': if (!this.sections && n > 1) this.lines.start = n; return;
+      case 'linemod': this.sect.lines.interval = n; return;
+      case 'linex': this.sect.lines.distanceCm = n ? cm(n) : null; return;
+      case 'linestarts': if (n > 1) this.sect.lines.start = n; return;
       case 'lineppage': case 'linerestart': case 'linecont':
-        if (!this.sections) this.lines.restart = name === 'lineppage' ? 'page' : name === 'linerestart' ? 'section' : 'continuous';
+        this.sect.lines.restart = name === 'lineppage' ? 'page' : name === 'linerestart' ? 'section' : 'continuous';
         return;
       case 'landscape': this.landscape = true; return;
-      case 'lndscpsxn': if (!this.body.started) this.landscape = true; return;
-      case 'titlepg': this.titlePage = true; return;
+      case 'lndscpsxn': this.sect.landscape = true; return;
+      case 'titlepg': this.sect.titlePage = true; return;
+      case 'margmirror': this.mirrored = true; return;
+      case 'margmirsxn': this.sect.mirrored = true; return;
+      case 'gutterprl': this.gutterTop = true; return;
       case 'facingp': this.facing = true; return;
       case 'uc': g.uc = n; return;
       case 'u': {
@@ -490,10 +515,36 @@ class Reader {
         return;
       }
       // sections
-      case 'sect': this.endPara(true); this.pendingSect = true; this.sections++; return;
-      case 'sectd': this.sectBreak = true; return;
-      case 'sbknone': this.sectBreak = false; return;
-      case 'sbkpage': case 'sbkodd': case 'sbkeven': case 'sbkcol': this.sectBreak = true; return;
+      case 'sect': {
+        this.endPara(true);
+        this.closeTable(this.body);
+        const was = this.sect;
+        // Without a \\sectd it goes on in the look of the one before.
+        this.sections.push({ ...structuredClone({ ...was, zones: {} }), zones: {}, from: this.body.entries.length });
+        return;
+      }
+      case 'sectd': this.sections[this.sections.length - 1] = plainSection(this.sect.from, this.sect.zones); return;
+      case 'sbknone': case 'sbkcol': this.sect.breaks = false; return;
+      case 'sbkpage': case 'sbkodd': case 'sbkeven':
+        this.sect.breaks = true; this.sect.opens = name === 'sbkodd' ? 'odd' : name === 'sbkeven' ? 'even' : null; return;
+      case 'rtlsect': case 'ltrsect': this.sect.rtl = name === 'rtlsect'; return;
+      case 'vertalc': this.sect.vAlign = 'center'; return;
+      case 'vertal': case 'vertalb': this.sect.vAlign = 'bottom'; return;
+      case 'vertalj': this.sect.vAlign = 'both'; return;
+      case 'pgnrestart': this.sect.restart = true; return;
+      case 'pgnstart': this.sections[0].start = n; this.sections[0].restart = true; return;
+      case 'pgnstarts': this.sect.start = n; return;
+      case 'pgndec': case 'pgnlcrm': case 'pgnucrm': case 'pgnlcltr': case 'pgnucltr': case 'pgnid': this.sect.format = PAGE_FORMAT[name]; return;
+      case 'pgbrdrt': case 'pgbrdrr': case 'pgbrdrb': case 'pgbrdrl': this.border = this.sect.border['trbl'.indexOf(name[6])] = { line: null, w: 0, cf: 0 }; return;
+      case 'pgbrdropt': this.sect.borderOpt = n; this.border = null; return;
+      case 'pgbrdrhead': this.sect.around.header = true; return;
+      case 'pgbrdrfoot': this.sect.around.footer = true; return;
+      case 'cols': this.sect.cols = n; return;
+      case 'colsx': this.sect.colGap = n; return;
+      case 'linebetcol': this.sect.colLine = true; return;
+      case 'colno': this.sect.colAt = Math.max(0, Math.min(n, 45) - 1); return;
+      case 'colw': this.sect.colWidths[this.sect.colAt] = n; return;
+      case 'colsr': this.sect.colGaps[this.sect.colAt] = n; return;
       // paragraphs
       case 'pard': g.para = { ...plainPara(), pn: null }; this.border = null; return;
       // A deleted paragraph mark, accepted, joins the paragraph to the next.
@@ -833,6 +884,7 @@ class Reader {
         this.open('fldinst', () => { if (field) field.instr += this.g.collect?.text ?? ''; }, true);
         return true;
       }
+      case 'background': this.pageColour(); return true;
       case 'fldrslt': this.openResult(); return true;
       case 'bkmkstart': case 'bkmkend':
         this.open('collect', () => {
@@ -843,11 +895,11 @@ class Reader {
         }, true);
         return true;
       case 'header': case 'headerr': case 'footer': case 'footerr': case 'headerl': case 'footerl': case 'headerf': case 'footerf': {
-        // A later section's zones: the editor keeps the first section's.
-        if (this.sections) { this.skip(); return true; }
         const zone = ({ header: 'header', headerr: 'header', footer: 'footer', footerr: 'footer', headerl: 'headerEven', footerl: 'footerEven', headerf: 'headerFirst', footerf: 'footerFirst' } as const)[name];
         const sink = new Sink();
-        this.zones[zone] = sink;
+        this.sect.zones[zone] = sink;
+        // Named for no side, it is on the left pages too.
+        if (name === 'header' || name === 'footer') this.sect.zones[`${name}Even`] = sink;
         this.openSink(sink);
         return true;
       }
@@ -990,6 +1042,51 @@ class Reader {
 
   // ---- drawings ------------------------------------------------------------
 
+  /** The shape of a page background: its fill. */
+  private pageColour(): void {
+    const start = this.src.lastIndexOf('{', this.pos - 1), inst = this.src.slice(this.pos, groupEnd(this.src, start));
+    const c = shapeProp(inst, 'fillColor');
+    if (c != null && shapeProp(inst, 'fFilled') !== 0) this.background = hexOfBgr(c);
+    this.skip();
+  }
+
+  /** A header's shape by the names Word gives watermarks, null for any other. */
+  private watermark(inst: string): PageMark | null {
+    const name = this.plainText(shapeText(inst, 'wzName') ?? ''), r = this.shapeRect(inst), widthPt = r.w / 20, heightPt = r.h / 20;
+    const text = shapeText(inst, 'gtextUNICODE');
+    if (/PowerPlusWaterMark/.test(name) && text) {
+      const p = { ...this.docPage(), ...this.sect.page }, turn = (shapeProp(inst, 'rotation') ?? 0) / 65536;
+      const area = [(p.paperw - p.margl - p.margr) / 20];
+      const mark = { text: this.plainText(text), font: this.plainText(shapeText(inst, 'gtextFont') ?? '') || 'Calibri', color: hexOfBgr(shapeProp(inst, 'fillColor') ?? 0xc0c0c0),
+        angle: ((Math.round(-turn) % 360) + 360) % 360, transparency: Math.round((1 - (shapeProp(inst, 'fillOpacity') ?? 65536) / 65536) * 100),
+        ...ownWatermarkSize(widthPt, heightPt, area), ...(shapeProp(inst, 'gtextFShrinkFit') ? { trim: true as const } : {}) };
+      return { watermark: mark };
+    }
+    const pib = /WordPictureWatermark/.test(name) ? shapeText(inst, 'pib') : null;
+    if (!pib || !(widthPt > 0) || !(heightPt > 0)) return null;
+    const sub = new Reader(`{\\rtf1 ${pib}}`);
+    sub.run();
+    const entry = sub.body.entries[0], pic = entry && 'node' in entry ? entry.node.content?.find((n) => n.type === 'image')?.attrs : null;
+    if (typeof pic?.src !== 'string') return null;
+    return { picture: { src: pic.src, widthPt, heightPt, scale: 100, washout: shapeProp(inst, 'pictureBrightness') != null, ...(typeof pic.original === 'string' ? { original: pic.original } : {}) } };
+  }
+
+  /** The document's paper and margins in twips: Letter, 1 inch, 1.25 inch at the sides where it says none. */
+  docPage(): Record<string, number> {
+    const pg = this.page;
+    return { ...pg, paperw: pg.paperw > 0 ? pg.paperw : 12240, paperh: pg.paperh > 0 ? pg.paperh : 15840,
+      margt: pg.margt ?? 1440, margb: pg.margb ?? 1440, margl: pg.margl ?? 1800, margr: pg.margr ?? 1800 };
+  }
+
+  /** A section's page border. */
+  borderOf(s: RtfSection) {
+    const sides = s.border.map((b): PageBorderSide | null => (b?.line && b.w ? { widthPt: (b.line === 'double' ? 3 * b.w : b.w) / 20, color: this.colors[b.cf] ?? '#000000', line: b.line } : null));
+    if (!sides.some(Boolean)) return null;
+    const pages = s.borderOpt & 7;
+    return readBorder({ sides, paddings: s.border.map((b) => cm(b?.sp ?? 0)), ...(s.borderOpt & 32 ? { from: 'page' } : {}), ...(pages === 1 ? { pages: 'first' } : pages === 2 ? { pages: 'rest' } : {}),
+      ...(s.around.header ? {} : { skipHeader: true }), ...(s.around.footer ? {} : { skipFooter: true }) });
+  }
+
   // A shape: a text box where it holds text, else its result's picture or text.
   private drawing(): void {
     const g = this.g;
@@ -998,6 +1095,8 @@ class Reader {
     if (this.shapeDepth >= MAX_SHAPE_DEPTH) { this.warnings.add(en.importWarn.drawingsRemoved); this.skip(); return; }
     const close = groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1));
     const inst = this.src.slice(this.pos, close);
+    const mark = Object.values(this.sect.zones).includes(g.sink) ? this.watermark(inst) : null;
+    if (mark) { g.sink.mark ??= mark; this.skip(); return; }
     const next = /^\s*\{\s*\\shprslt(?![a-z])/.exec(this.src.slice(close, close + 32));
     const at = next ? close + next[0].indexOf('{') : -1;
     const end = next ? groupEnd(this.src, at) : close;
@@ -1040,7 +1139,7 @@ class Reader {
       return;
     }
     if (!pict && !words && !/\\dptxbxtext(?![a-z])/.test(rslt)) this.warnings.add(en.importWarn.drawingsRemoved);
-    else if (pict) this.shapeWrap = { ...shapeWrap(inst, this.page.margl ?? 1800), ...this.turnOf(inst) };
+    else if (pict) this.shapeWrap = { ...shapeWrap(inst, this.sect.page.margl ?? this.page.margl ?? 1800), ...this.turnOf(inst) };
     this.skip();
   }
 
@@ -1080,7 +1179,7 @@ class Reader {
     const type = prop('shapeType') ?? 202, kind = kindOfShapeType(type);
     const known = !!kind && !isLineKind(kind);
     if (!known) this.warnings.add(en.importWarn.drawingsRemoved);
-    const attrs: Record<string, unknown> = { ...shapeWrap(this.group?.inst ?? inst, this.page.margl ?? 1800), ...sizeOf(w, h), shapeKind: known ? kind : 'textbox' };
+    const attrs: Record<string, unknown> = { ...shapeWrap(this.group?.inst ?? inst, this.sect.page.margl ?? this.page.margl ?? 1800), ...sizeOf(w, h), shapeKind: known ? kind : 'textbox' };
     if (prop('fPseudoInline')) Object.assign(attrs, { wrap: 'inline', wrapOffset: null, wrapOffsetY: null });
     attrs.fillColor = prop('fFilled') === 0 || (!known && prop('fFilled') == null) ? null : color('fillColor', '#FFFFFF');
     attrs.strokeColor = prop('fLine') === 0 ? null : color('lineColor', '#000000');
@@ -1210,7 +1309,7 @@ class Reader {
       const format = pageFieldFormatOf(instr);
       this.inline({ type: kind === 'PAGE' ? 'pageNumber' : 'pageCount', ...(format ? { attrs: { format } } : {}) });
       this.skip();
-    } else if (kind === 'STYLEREF' && Object.values(this.zones).includes(g.sink)) {
+    } else if (kind === 'STYLEREF' && Object.values(this.sect.zones).includes(g.sink)) {
       // A running head: the level's number, or the digit of a (localized) heading name.
       const level = Number(/^STYLEREF\s+"?[^"\d\\]*(\d)"?(?:\s|$)/i.exec(instr)?.[1] ?? 0);
       if (!level) return;
@@ -1489,11 +1588,7 @@ class Reader {
       if (p.slmult) { const f = Math.round((Math.abs(p.sl) / 240) * 100) / 100; if (f !== 1) attrs.lineHeight = String(f); }
       else attrs.lineHeight = p.sl > 0 ? atLeastValue(pt(p.sl)) : `${pt(-p.sl)}pt`;
     }
-    if (p.pagebb || sink.breakNext || (this.pendingSect && sink === this.body && this.sectBreak)) attrs.breakBefore = 'page';
-    if (this.pendingSect && sink === this.body) {
-      this.warnings.add(en.importWarn.sectionsMerged);
-      this.pendingSect = false;
-    }
+    if (p.pagebb || sink.breakNext) attrs.breakBefore = 'page';
     sink.breakNext = false;
     if (p.keepn !== heading) attrs.keepNext = p.keepn;
     if (p.keep) attrs.keepLines = true;
@@ -1773,7 +1868,7 @@ const SKIPPED = new Set([
   'filetbl', 'revtbl', 'rsidtbl', 'generator', 'pgdsctbl', 'xmlnstbl', 'objdata', 'objclass', 'objname', 'fldtype',
   'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'mmathPr', 'userprops', 'docvar', 'xe', 'tc', 'txe',
   'rxe', 'template', 'buptim', 'printim', 'revtim', 'creatim', 'operator', 'comment', 'company', 'category', 'manager',
-  'hlinkbase', 'listpicture', 'background', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'ftncn', 'aftncn', 'blipuid',
+  'hlinkbase', 'listpicture', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'ftncn', 'aftncn', 'blipuid',
   'picprop', 'listtext', 'pntext', 'nonshppict', 'nonesttables', 'listname', 'levelnumbers', 'falt', 'panose', 'fname', 'version', 'vern', 'edmins', 'nofpages', 'nofwords', 'nofchars', 'id',
 ]);
 
@@ -1888,6 +1983,66 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
   return { node: { type: first.bullet ? 'bulletList' : 'orderedList', ...(Object.keys(attrs).length ? { attrs } : {}), content: listItems }, count, start };
 }
 
+const hexOfBgr = (c: number) => `#${[c, c >> 8, c >> 16].map((v) => (v & 255).toString(16).padStart(2, '0')).join('')}`;
+// The blocks that carry a section's start; a list or columns has it on its first one.
+const SECTION_CARRIERS = new Set(['paragraph', 'heading', 'table', 'tableOfContents']);
+const firstBlock = (n: Json | undefined): Json | undefined => (n && /^(bulletList|orderedList|listItem|columns)$/.test(n.type) ? firstBlock(n.content?.[0]) : n);
+
+/** The body's blocks and a set per section. A continuous section that changes only its columns is none of its own. */
+function readSections(r: Reader): { blocks: Json[]; sets: HfSet[]; looks: Look[]; page: Record<string, number>; mirrored: boolean; landscape: boolean; start: number; format: PageNumFormat } {
+  const zone = (sink: Sink | undefined): HfDoc => {
+    if (!sink) return null;
+    const content = groupLists(sink.entries, new Map());
+    content.forEach(foldChapterNames);
+    // An empty line alone is how a blank zone is written.
+    return content.length && !(content.length === 1 && content[0].type === 'paragraph' && !content[0].content?.length) ? { type: 'doc', content } : null;
+  };
+  const blocks: Json[] = [], sets: HfSet[] = [], looks: Look[] = [], ends = new Map<string, number>(), doc = r.docPage();
+  // A section without a block of its own is none: the end of the file closes the last one so.
+  const said = r.sections.filter((s, i) => (r.sections[i + 1]?.from ?? r.body.entries.length) > s.from);
+  const list = said.length ? said : r.sections.slice(0, 1);
+  const first = list[0], firstPage = { ...doc, ...first.page };
+  const wide = (s: RtfSection, p: Record<string, number>) => s.landscape || (s === first && r.landscape) || p.paperw > p.paperh;
+  const setup = (s: RtfSection) => {
+    const p = { ...doc, ...s.page }, gutter = cm(p.gutter ?? 0);
+    const margins = { top: cm(p.margt), bottom: cm(p.margb), left: cm(p.margl), right: cm(p.margr), ...(gutter > 0 ? { gutter, ...(r.gutterTop ? { gutterTop: true } : {}) } : {}), ...(r.mirrored || s.mirrored ? { mirrored: true } : {}) };
+    return { margins, format: pageFormatOf(cm(p.paperw), cm(p.paperh)), orientation: wide(s, p) ? 'landscape' as const : 'portrait' as const,
+      distances: { header: cm(p.headery ?? 720), footer: cm(p.footery ?? 720) }, border: r.borderOf(s), lines: s.lines, vAlign: s.vAlign, pageFormat: s.format, rtl: s.rtl ?? r.rtl };
+  };
+  let zones: ZoneSinks = {}, before = '';
+  list.forEach((s, i) => {
+    const until = list[i + 1]?.from ?? Infinity, inner = groupLists(r.body.entries.slice(i ? s.from : 0, until), ends);
+    const own = setup(s), now = JSON.stringify(own), head = firstBlock(inner[0]);
+    const states = { header: Object.keys(s.zones).some((k) => k.startsWith('h')), footer: Object.keys(s.zones).some((k) => k.startsWith('f')) };
+    const colsOnly = i > 0 && !s.breaks && now === before && !s.restart && !states.header && !states.footer;
+    if (i && !colsOnly && head && s.breaks) head.attrs = { ...head.attrs, breakBefore: 'page' };
+    if (!i || (!colsOnly && head && SECTION_CARRIERS.has(head.type))) {
+      if (i) head!.attrs = { ...head!.attrs, sectionBreak: true };
+      // A zone a section does not state is the one before's.
+      zones = { ...zones, ...s.zones };
+      const kept = zones, docs = Object.fromEntries(HF_ZONE_KEYS.map((k) => [k, (k.endsWith('First') && !s.titlePage) || (k.endsWith('Even') && !r.facing) ? null : zone(kept[k])])) as Record<HfZoneKey, HfDoc>;
+      const marks = readMarks({ default: zones.header?.mark ?? null, ...(s.titlePage ? { first: zones.headerFirst?.mark ?? null } : {}), ...(r.facing ? { even: zones.headerEven?.mark ?? null } : {}) });
+      looks.push({ border: own.border, marks, lineNumbering: s.lines.interval > 0 ? { ...s.lines, on: true } : DEFAULT_LINE_NUMBERING, rtl: own.rtl });
+      const base = i ? setup(first) : null;
+      sets.push({ ...EMPTY_HF_SET, ...docs, differentFirstPage: s.titlePage, differentOddEven: r.facing, startsOn: i ? s.opens : null, ...(s.vAlign ? { vAlign: s.vAlign } : {}),
+        ...(base ? {
+          margins: own.margins,
+          ...(own.format !== base.format || own.orientation !== base.orientation ? { format: own.format, orientation: own.orientation } : {}),
+          ...(JSON.stringify(own.distances) !== JSON.stringify(base.distances) ? { distances: own.distances } : {}),
+          pageNumberStart: s.restart ? s.start : null, pageNumberFormat: s.format !== first.format ? s.format : null,
+          ...(states.header ? {} : { headerLinked: true }), ...(states.footer ? {} : { footerLinked: true }),
+        } : {}) });
+      before = now;
+    }
+    if (s.cols > 1 && inner.length) {
+      const p = { ...doc, ...s.page }, n = Math.min(s.cols, 45), text = p.paperw - p.margl - p.margr - (p.gutter ?? 0);
+      const widths = s.colWidths.filter((v) => v > 0).length === n ? storeColumnWidths(twipsToCm(text), s.colWidths, Array.from({ length: n - 1 }, (_, k) => s.colGaps[k] ?? s.colGap)) : null;
+      blocks.push({ type: 'columns', attrs: { count: n, gapCm: firstGapCm(widths) ?? cm(s.colGap), ...(s.colLine ? { separator: true } : {}), ...(widths ? { widths } : {}) }, content: inner });
+    } else blocks.push(...inner);
+  });
+  return { blocks, sets, looks, page: firstPage, mirrored: r.mirrored || first.mirrored, landscape: wide(first, firstPage), start: first.restart ? first.start : 1, format: first.format };
+}
+
 /** The document an RTF file holds, in the shape the ODT and DOCX importers return. */
 export function importRtf(bytes: Uint8Array): OdtImportResult {
   // Each byte one char: RTF is 7-bit, and 8-bit bytes are read in the code page in force.
@@ -1895,7 +2050,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   for (let i = 0; i < bytes.length; i += 0x8000) src += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const r = new Reader(src);
   r.run();
-  const blocks = groupLists(r.body.entries, new Map());
+  const { blocks, sets, looks, page: pg, mirrored, landscape, start, format } = readSections(r);
   r.readChapters();
   if (r.outline.some((l) => l && l.format !== 'none')) r.sheet.outline = Array.from(r.outline, (l) => l ?? { ...DEFAULT_OUTLINE_LEVEL });
   r.countHeadings(r.sheet.outline);
@@ -1927,32 +2082,21 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
       }),
     });
   }
-  const zone = (sink: Sink | undefined): HfDoc => {
-    if (!sink) return null;
-    const content = groupLists(sink.entries, new Map());
-    content.forEach(foldChapterNames);
-    return content.length ? { type: 'doc', content } : null;
-  };
-  const header = zone(r.zones.header), footer = zone(r.zones.footer);
-  const headerFirst = r.titlePage ? zone(r.zones.headerFirst) : null;
-  const footerFirst = r.titlePage ? zone(r.zones.footerFirst) : null;
-  const headerEven = r.facing ? zone(r.zones.headerEven) : null;
-  const footerEven = r.facing ? zone(r.zones.footerEven) : null;
-  const zones = { header, footer, headerFirst, footerFirst, differentFirstPage: r.titlePage, headerEven, footerEven, differentOddEven: r.facing };
-  symbolFontsToMarks([blocks, zones]);
-  const pg = r.page;
+  const { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven } = sets[0];
+  const zones = { header, footer, headerFirst, footerFirst, differentFirstPage, headerEven, footerEven, differentOddEven };
+  symbolFontsToMarks([blocks, sets]);
   const named = tagOfLcid(r.docLang()), lang = named === NO_LANGUAGE ? null : named;
-  // RTF's own defaults for what the file leaves out: Letter, 1 inch, 1.25 inch at the sides.
-  const paperW = pg.paperw > 0 ? pg.paperw : 12240, paperH = pg.paperh > 0 ? pg.paperh : 15840;
-  const margins = { top: cm(pg.margt ?? 1440), bottom: cm(pg.margb ?? 1440), left: cm(pg.margl ?? 1800), right: cm(pg.margr ?? 1800) };
+  const gutter = cm(pg.gutter ?? 0), docLook = looks[0];
+  const margins = { top: cm(pg.margt), bottom: cm(pg.margb), left: cm(pg.margl), right: cm(pg.margr),
+    ...(gutter > 0 ? { gutter, ...(r.gutterTop ? { gutterTop: true } : {}) } : {}), ...(mirrored ? { mirrored: true } : {}) };
   const result: OdtImportResult = {
     content: { type: 'doc', content: blocks },
     margins,
-    orientation: r.landscape || paperW > paperH ? 'landscape' : 'portrait',
-    format: pageFormatOf(cm(paperW), cm(paperH)),
-    rtl: r.rtl,
-    decor: EMPTY_PAGE_DECOR,
-    lineNumbering: r.lines.interval > 0 ? { ...r.lines, on: true } : DEFAULT_LINE_NUMBERING,
+    orientation: landscape ? 'landscape' : 'portrait',
+    format: pageFormatOf(cm(pg.paperw), cm(pg.paperh)),
+    rtl: docLook.rtl,
+    decor: { ...withDocumentMarks(EMPTY_PAGE_DECOR, docLook.marks), background: r.background, border: docLook.border },
+    lineNumbering: docLook.lineNumbering,
     lineGrid: DEFAULT_LINE_GRID,
     balanceSpaces: false,
     justifyShrink: false,
@@ -1962,12 +2106,12 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     hyphenate: r.hyphenate,
     recordChanges: false,
     recordLock: null,
-    pageNumbering: DEFAULT_PAGE_NUMBERING,
+    pageNumbering: { format, start },
     tabIntervalCm: r.tabCm ?? DEFAULT_TAB_INTERVAL_CM,
     spacingModel: 'max',
     spacingAtPageStart: true,
     ...zones,
-    hfSections: [{ ...EMPTY_HF_SET, ...zones }],
+    hfSections: sets.map((s, i) => ({ ...s, ...(i ? ownLook(looks[i], docLook) : {}) })),
     headerDistanceCm: header || headerFirst || headerEven ? cm(pg.headery ?? 720) : null,
     footerDistanceCm: footer || footerFirst || footerEven ? cm(pg.footery ?? 720) : null,
     language: lang ? codeForTag(lang) ?? NO_LANGUAGE : null,

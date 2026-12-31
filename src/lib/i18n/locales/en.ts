@@ -2819,7 +2819,6 @@ const en = {
     movedOutOfColumns: 'Text boxes inside a multi-column layout were moved out of the columns',
     commentsRemoved: 'Comments were removed',
     nestedTablesFlattened: 'Tables inside table cells were replaced by their text',
-    sectionsMerged: 'The document’s sections were merged: every page uses the first section’s page setup, headers and footers',
     changesAccepted: 'Recorded changes were accepted',
     missingFonts: (fonts: string) => `These fonts aren't installed and were shown with a substitute: ${fonts}`,
   },

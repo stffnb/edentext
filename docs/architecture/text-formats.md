@@ -77,11 +77,10 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
   any other its result. A formula is its `\mmath` (`math/rtfMath.ts`: OMML as control words, back through `parseOmml`). Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
   the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), a note paragraph's own settings (`noteParagraph.ts`; one naming no style is written in `footnote text`/`endnote text` with the drawn hang, since LibreOffice drops the settings of a note's last paragraph and keeps its style, probed), `\info`'s title,
-  subject, author and keywords, the paper, margins and orientation, the first section's
-  headers and footers (`\titlepg` first page, `\facingp` left pages).
+  subject, author and keywords, and each section (`readSections`) with its paper, margins, gutter, zones (one it does not state is the section's before),
+  page numbers, columns, border, line numbers, watermark and alignment; a continuous one that changes only its columns is a `columns` block.
 - **Warnings** (`importWarn`): comments removed, drawings whose `\shprslt` holds no picture or text (a drawn line), nested tables
-  flattened to their text (`\itap` > 1), several sections merged (each later one starts on
-  a new page with the first one's page setup and zones), embedded objects as pictures,
+  flattened to their text (`\itap` > 1), embedded objects as pictures,
   recorded changes accepted (`\deleted` text left out, a deleted paragraph mark joining its
   paragraph to the next, `\revised` kept).
 
@@ -91,8 +90,7 @@ holds LibreOffice's RTF of the fuzz documents against them, block by block (text
 struck text and columns left out, as this reader does).
 The clipboard's RTF keeps its own scanner (`rtfPictures` in `editor/wordPaste.ts`, only the
 pictures, sharing `groupEnd`): the paste path is in the main bundle, this reader loads on open.
-Limits: shapes without text, comments, a later section's page setup and zones,
-character styles by name are not read. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
+Limits: shapes without text and comments are not read; margins of a first page alone, page numbers and note numbers as 01, 02 and the look of the note separator have no RTF word. A table's lines are the cells' (`\clbrdr…`), else the row's (`\trbrdr…`), else none.
 
 ## Exporting (`export/textExport.ts`)
 
@@ -140,7 +138,7 @@ which a paste or insertion into a document numbering that level drops), an index
   nested lists, `\listtext` as fallback); what a run switches off over its style, text width; tables at their margins with column widths, row heights, rows kept whole, the cell padding (`\trpadd*`), merged cells both ways,
   shading, a cell's own rules, its unstyled paragraphs without the default style's spacing (as the ODT and DOCX exports), header cells bold, repeated header rows (`\trhdr`); PNG/JPEG pictures as `\pict`, a
   wrapped one as a `\shp` at its side or offset (LibreOffice ignores `posh`: the rectangle places it), a page-anchored one from its page's corner in front of or behind the text, as DOCX has it; footnotes and endnotes
-  (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it, the note settings' format, start, restart and footnote place (`\ftnn…`, `\aftnn…`, `\enddoc`; read back too) and the text round the number in the note. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). A picture's crop is `\piccrop…` off its whole size, its turn, flips, outline and alternative text drawing properties: the shape's where it is one (in the `pib` too, LibreOffice drew it twice, probed), else `\picprop`. LibreOffice shows a cropped in-line picture at its whole size (probed). `tests/lo-roundtrip.test.ts` has LibreOffice
+  (`\footnote`, `\ftnalt`) with their text, a note’s own mark as LibreOffice writes it, the note settings' format, start, restart and footnote place (`\ftnn…`, `\aftnn…`, `\enddoc`; read back too) and the text round the number in the note. Each section (`sectionBreak`, `HfExport.sections`) is a `\sect` with its own paper, margins, page-number start and format, side gutter, border (`\pgbrdr…`), watermark (the shape Word names in a header), the page colour (`\background`) and zones (`\header`, `\headerf` under `\titlepg`, `\headerl`/`\headerr` under `\facingp`; a blank zone written too, so none is taken from the section before); a columns section (its page fragments joined, `joinedColumns`) a continuous one with `\cols`, then one back. Comments are annotations round their range (`\atrfstart`…`\annotation`, replies as annotations after); PAGE, NUMPAGES, a running head (`STYLEREF n`) and an automatic date or time (`DATE \@`) fields with their text; a picture read from EMF/WMF goes back as that metafile, any other non-PNG/JPEG picture (SVG, a chart) is drawn to PNG first (`pngPictures`, in the app). A picture's crop is `\piccrop…` off its whole size, its turn, flips, outline and alternative text drawing properties: the shape's where it is one (in the `pib` too, LibreOffice drew it twice, probed), else `\picprop`. LibreOffice shows a cropped in-line picture at its whole size (probed). `tests/lo-roundtrip.test.ts` has LibreOffice
   open one and checks text, formatting, lists, table, rules, pictures, note, bookmark, margins, and of the kitchen sink its zones, sections, columns and comments.
   Text boxes, shapes and WordArt are drawing shapes (`shape`): the kind's `shapeType` (a freeform, a preset's snapshot too, as `pVerticies`/`pSegmentInfo`), fill (a gradient's
   `fillAngle` 0° runs top to bottom, probed), line, dash, arrow heads, shadow, turn (the rectangle unturned, as LibreOffice writes and reads it: Word's binary drawing form swaps width and height at 45–135° and 225–315°, which LibreOffice's RTF reader does not undo, `rtfsdrimport.cxx`, so it would open that shape misshapen), insets, wrap gaps, place

@@ -10,6 +10,7 @@ import { rtfDocument } from '../../src/lib/export/rtf';
 import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import en from '../../src/lib/i18n/locales/en';
+import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
 import { docNameOfFile } from '../../src/lib/storage/documentName';
 
 const schema = getSchema(extensions);
@@ -372,8 +373,8 @@ describe('reading RTF', () => {
   it('warns about what it leaves out', () => {
     const { doc, result } = read('\\pard a{\\*\\annotation x}{\\deleted gone}{\\revised new}\\par\\sect\\sectd b\\par{\\shp{\\*\\shpinst{\\sp{\\sn x}{\\sv 1}}}}\\pard\\intbl\\itap2 n\\nestcell\\par');
     expect(doc.child(0).textContent).toBe('anew');
-    expect(doc.child(1).attrs.breakBefore).toBe('page');
-    expect(result.warnings).toEqual(expect.arrayContaining([en.importWarn.commentsRemoved, en.importWarn.sectionsMerged,
+    expect(doc.child(1).attrs).toMatchObject({ breakBefore: 'page', sectionBreak: true });
+    expect(result.warnings).toEqual(expect.arrayContaining([en.importWarn.commentsRemoved,
       en.importWarn.drawingsRemoved, en.importWarn.nestedTablesFlattened, en.importWarn.changesAccepted]));
   });
   it.each([
@@ -583,5 +584,54 @@ describe('a character style in RTF', () => {
     expect(text.attrs?.textAlign ?? null).toBeNull();
     expect(text.content!.map((n: any) => n.marks)).toEqual([[{ type: 'bold' }, { type: 'italic' }],
       [{ type: 'charStyle', attrs: { name: 'Emphasis' } }], [{ type: 'charStyle', attrs: { name: 'Emphasis' } }, { type: 'textStyle', attrs: { fontStyle: 'normal' } }]]);
+  });
+});
+
+describe('sections in RTF', () => {
+  const z = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const p = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const base = { top: 2, bottom: 2, left: 2, right: 2 };
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const border = { widthPt: 3, color: '#ff0000', paddingCm: 0.5, line: 'double', from: 'page', pages: 'first' } as const;
+  const mark = { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 };
+  const lineNumbering = { on: true, interval: 3, distanceCm: 0.8, restart: 'page', countEmpty: true } as const;
+  const body = [p('one'), p('two', { sectionBreak: true, breakBefore: 'page' }), { type: 'columns', attrs: { count: 3, gapCm: 0.8, separator: true }, content: [p('a'), p('b')] }, p('three')];
+  const back = (first: object, second: object, page: object = {}) => {
+    const sections = [{ ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...first }, { ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...second }];
+    const hf = { ...sections[0], pageCount: 2, headerDistanceCm: 1.25, footerDistanceCm: 1.25, sections };
+    return importRtf(bytes(rtfDocument(schema.nodeFromJSON({ type: 'doc', content: body }), { widthCm: 21, heightCm: 29.7, margins: base, hf, ...page } as never, { title: 'T' }, builtinStyleSheet())));
+  };
+
+  it('keep the second one, its columns included, in its own place', () => {
+    const r = back({}, {});
+    expect(r.warnings).toEqual([]);
+    expect(r.hfSections).toHaveLength(2);
+    expect(r.content.content!.map((n) => [n.type, n.attrs?.sectionBreak ?? false])).toEqual([['paragraph', false], ['paragraph', true], ['columns', false], ['paragraph', false]]);
+    expect(r.content.content![2].attrs).toMatchObject({ count: 3, gapCm: 0.8, separator: true });
+  });
+
+  it.each<[string, object]>([
+    ['paper', { format: 'A5', orientation: 'landscape' }], ['margins', { margins: { top: 1, bottom: 3, left: 2.5, right: 1.5, gutter: 1, mirrored: true } }],
+    ['page numbers', { pageNumberStart: 7, pageNumberFormat: 'i' }], ['distances', { distances: { header: 0.7, footer: 0.8 } }], ['side', { startsOn: 'even' }],
+    ['vertical alignment', { vAlign: 'center' }], ['zones', { header: z('H2'), footer: null }], ['first page', { differentFirstPage: true, headerFirst: z('HF'), footerFirst: z('FF') }],
+    ['left pages', { differentOddEven: true, headerEven: z('HE'), footerEven: z('FE') }], ['link', { headerLinked: true, footerLinked: true }],
+    ['border', { border }], ['watermark', { marks: { default: { watermark: mark } } }], ['line numbers', { lineNumbering }], ['direction', { rtl: true }],
+  ])('carry a later section’s own %s', (_name, own) => {
+    const plain = back({}, {}).hfSections[1] as Record<string, unknown>, read = back({}, own).hfSections;
+    expect(read[1]).toMatchObject(own);
+    // The first section keeps what it had; the second had none of it before.
+    expect(plain).not.toMatchObject(own);
+    expect(read[0].header).toMatchObject(z('H1'));
+    if ('differentOddEven' in own) expect(read[0].headerEven).toMatchObject(z('H1'));
+  });
+
+  it('carry the document’s own page settings', () => {
+    const margins = { ...base, gutter: 1, mirrored: true };
+    const r = back({ vAlign: 'bottom' }, { border: false }, { margins, pageNumbering: { format: 'I', start: 5 }, lineNumbering, decor: { background: '#ffeecc', border, watermark: mark } });
+    expect(r).toMatchObject({ margins, pageNumbering: { format: 'I', start: 5 }, lineNumbering, decor: { background: '#ffeecc', border, watermark: mark } });
+    expect([r.hfSections[0].vAlign, r.hfSections[1].border]).toEqual(['bottom', false]);
+    const picture = { src: PNG, widthPt: 100, heightPt: 80, scale: 100, washout: true };
+    expect(back({}, {}, { decor: { background: null, border: null, watermark: null, picture } }).decor.picture).toMatchObject(picture);
+    expect(back({}, {}, { margins: { ...base, gutter: 1, gutterTop: true } }).margins).toMatchObject({ gutter: 1, gutterTop: true });
   });
 });

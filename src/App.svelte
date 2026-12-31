@@ -2994,10 +2994,10 @@
       if (kind === 'rtf') {
         const { rtfDocument, pngPictures, mathPictures } = await import('./lib/export/rtf');
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
-        const [body, hf] = await pngPictures([doc.toJSON(), $state.snapshot(hfOpts())]);
+        const [body, hf, decor] = await pngPictures([doc.toJSON(), $state.snapshot(hfOpts()), $state.snapshot(layout.pageDecor)]);
         const formulas = await mathPictures([body, hf]);
         bytes = new TextEncoder().encode(rtfDocument(editor.schema.nodeFromJSON(body), {
-          widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, rtl: layout.pageRtl, spacingModel: layout.spacingModel, spacingAtPageStart: layout.spacingAtPageStart, rulesOutside: layout.rulesOutside, notes: $state.snapshot(noteSettings()), mathPictures: formulas,
+          widthCm: dims.w, heightCm: dims.h, margins: layout.pageMargins, hf: hf as ReturnType<typeof hfOpts>, pageNumbering: layout.pageNumbering, decor, rtl: layout.pageRtl, spacingModel: layout.spacingModel, spacingAtPageStart: layout.spacingAtPageStart, rulesOutside: layout.rulesOutside, notes: $state.snapshot(noteSettings()), mathPictures: formulas,
           lang: meta.lang, langAsian: lang?.other, lineNumbering: $state.snapshot(layout.lineNumbering), hyphenate: layout.hyphenate, tabIntervalCm: layout.tabIntervalCm,
         }, { title, author: docProps.author, subject: docProps.subject, keywords: docProps.keywords, description: docProps.description }, $state.snapshot(styleSheet())));
       } else if (kind === 'epub') {

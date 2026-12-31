@@ -2817,7 +2817,6 @@ const nl: Messages = {
     movedOutOfColumns: 'Tekstvakken binnen een indeling met meerdere kolommen zijn uit de kolommen verplaatst',
     commentsRemoved: 'Opmerkingen zijn verwijderd',
     nestedTablesFlattened: 'Tabellen in tabelcellen zijn vervangen door hun tekst',
-    sectionsMerged: 'De secties van het document zijn samengevoegd: elke pagina gebruikt de pagina-instelling, kopteksten en voetteksten van de eerste sectie',
     changesAccepted: 'Bijgehouden wijzigingen zijn geaccepteerd',
     missingFonts: (fonts: string) => `Deze lettertypen zijn niet geïnstalleerd en zijn met een vervanger weergegeven: ${fonts}`,
   },

@@ -2804,7 +2804,6 @@ const de: Messages = {
     movedOutOfColumns: 'Textfelder in einem mehrspaltigen Layout wurden aus den Spalten herausgenommen',
     commentsRemoved: 'Kommentare wurden entfernt',
     nestedTablesFlattened: 'Tabellen in Tabellenzellen wurden durch ihren Text ersetzt',
-    sectionsMerged: 'Die Abschnitte des Dokuments wurden zusammengeführt: Alle Seiten haben die Seiteneinrichtung, Kopf- und Fußzeilen des ersten Abschnitts',
     changesAccepted: 'Aufgezeichnete Änderungen wurden angenommen',
     missingFonts: (fonts) => `Diese Schriftarten sind nicht installiert und wurden durch Ersatzschriften dargestellt: ${fonts}`,
   },
