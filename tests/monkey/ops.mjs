@@ -456,7 +456,7 @@ export function monkeyOn(page) {
     const plainText = (n) => n.text ?? (n.content ?? []).map(plainText).join('');
     const nameless = new Set();
     const lookless = (n) => {
-      if (n.type === 'paragraph' && nameless.has(plainText(n))) { n.attrs = {}; for (const c of n.content ?? []) delete c.marks; }
+      if ((n.type === 'paragraph' || n.type === 'heading') && nameless.has(plainText(n))) { n.attrs = n.type === 'heading' ? { level: n.attrs?.level } : {}; for (const c of n.content ?? []) delete c.marks; }
       (n.content ?? []).forEach(lookless);
       return n;
     };
@@ -488,8 +488,8 @@ export function monkeyOn(page) {
           || (v === false && (k === 'keepNext' || k === 'keepLines') && !own.para?.[k]))) delete n.attrs[k];
         text = own.text ?? {};
         // A block in a list or a cell loses the name to its effect (import/CLAUDE.md), which
-        // both files compare without, by the block's text.
-        if (nested && n.type === 'paragraph' && n.attrs?.styleName) nameless.add(plainText(n));
+        // both files compare without, by the block's text. A heading in its level's own style has none to lose.
+        if (nested && (n.type === 'paragraph' || n.type === 'heading') && n.attrs?.styleName && n.attrs.styleName !== `Heading ${n.attrs.level}`) nameless.add(plainText(n));
       }
       if (header && n.type === 'text' && n.marks) n.marks = n.marks.filter((m) => m.type !== 'bold');
       // A formula alone in its block (beside no text, only breaks or white space) is a display
