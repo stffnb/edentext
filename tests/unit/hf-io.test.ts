@@ -504,3 +504,13 @@ it('an ODT watermark spans the text area whatever the styles indent', async () =
   const styles = strFromU8(unzipSync(bytes)['styles.xml']);
   expect(Number(/PowerPlusWaterMarkObject[^>]*svg:width="([\d.]+)cm"/.exec(styles)?.[1])).toBeCloseTo(15.5, 1);
 });
+
+it.each([['header', 0], ['footer', 0], ['header', 1], ['footer', 1]] as const)('ODT: a %s on the first page alone keeps the odd/even switch of section %i + 1', async (kind, at) => {
+  const p = (text: string, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] });
+  const own = { ...EMPTY_HF_SET, differentFirstPage: true, differentOddEven: true, [`${kind}First`]: { type: 'doc', content: [p('Title')] } };
+  const sections = [EMPTY_HF_SET, EMPTY_HF_SET].map((s, i) => (i === at ? own : s));
+  const bytes = await buildOdt({ type: 'doc', content: [p('a'), p('b', { sectionBreak: true, breakBefore: 'page' })] }, undefined, 'portrait', { ...sections[0], sections });
+  const read = (await importOdt(bytes)).hfSections!;
+  expect(read.map((s) => [s.differentFirstPage, s.differentOddEven])).toEqual([0, 1].map((i) => [i === at, i === at]));
+  expect(JSON.stringify(read[at][`${kind}First`])).toContain('Title');
+});

@@ -9052,9 +9052,10 @@ function masterPageXml(name: string, layoutName: string, set: HfSet, zoneXmlOf: 
       + zone('footer', null, one(set.footer, set.footerFirst, set.footerEven), has.footer && !bare('footer'));
   } else {
     const hFirst = part === 'all' && on(set.differentFirstPage, set.header, set.headerFirst);
-    const hEven = on(set.differentOddEven, set.header, set.headerEven);
+    // Beside any running zone, blank or not: only a left zone says the switch is on.
+    const hEven = set.differentOddEven && has.header;
     const fFirst = part === 'all' && on(set.differentFirstPage, set.footer, set.footerFirst);
-    const fEven = on(set.differentOddEven, set.footer, set.footerEven);
+    const fEven = set.differentOddEven && has.footer;
     // In the schema's order: the running zone, its left variant, then its first-page one.
     body = zone('header', null, set.header, has.header)
       + (hEven ? zone('header', 'left', set.headerEven, true) : '')
