@@ -38,9 +38,8 @@ undo stack starts empty from there. An undo scrolls only if it moves the body's 
   `styles/<family>` with the names in order, and `styles/outline`), so two authors
   changing different fields or styles keep both; the same entry goes to the last writer.
   `notes`, `language` and each zone stay one value.
-  A section past the first has an id (`HfSet.uid`) and a place: `layout/sections/<uid>` holds
-  `{ at, set }`, `hf:<uid>:<key>` its zones, so a break put in or undone leaves the entries of
-  the other sections alone. The app counts sections; `yjsSections.ts` translates. A `StateStep` keeps whole
+  A later section lies there by its id (`HfSet.uid`; `yjsSections.ts`): `layout/sections/<uid>`
+  is `{ at, set }`, `hf:<uid>:<key>` a zone, so a break leaves the other sections' entries alone. A `StateStep` keeps whole
   values; mirroring it writes only the entries that differ between `from` and `to`. The
   client that brings the text fills the map with every store's entries before the history
   starts (`stateValues`), zones included: the start file is an `.odt`, which holds neither a
@@ -66,8 +65,7 @@ resets its timers, so the next view paginates.
 - `?undo=yjs` (dev server only) attaches the Yjs backend to a local doc.
   `UNDO=yjs npm run test:monkey` runs the monkey test on it: undo back to the opened
   file, redo forward, zones, recording.
-- `node tests/collab/sections.mjs`: two clients, three sections with a header each; breaks put
-  in, undone and redone beside the other's typing, header edits and page setup.
+- `node tests/collab/sections.mjs`: section breaks beside the other's header and page setup edits.
 - `node tests/collab/undo.mjs`: two clients, relayed by the script. Each undo takes back
   only its own client's typing, page layout, header and style, on both sides. An undo
   while recording leaves no recorded change. Two styles, a style added and another deleted,
