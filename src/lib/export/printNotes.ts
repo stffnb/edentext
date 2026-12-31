@@ -608,7 +608,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   stage.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden';
   const paper = boxOf(tags.paper);
   const style = document.createElement('style');
-  style.textContent = css;
+  // Columns filled in turn have no end of their own in one length.
+  style.textContent = `${css}\n.columns-node { height: var(--col-height, auto); }`;
   stage.attachShadow({ mode: 'open' }).append(style, paper);
   const children = Array.from(host.children) as El[], sheetOf = new Map<Element, number>(), forced = new Set<El>();
   let index = 0, area: El | null = null;
@@ -839,6 +840,12 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       const holder = spot.text ? spot.before.parentElement! : spot.before.tagName === 'TR' ? topChild(spot.before).parentElement! : spot.before.parentElement!;
       const h = holder.getBoundingClientRect(), cs = getComputedStyle(holder), page = topChild(spot.before).parentElement!.getBoundingClientRect();
       const inset = page.left - h.left - parseFloat(cs.paddingLeft) - parseFloat(cs.borderLeftWidth);
+      // On paper, columns filled in turn take all the page is high, and the foot would come on the next.
+      const above = between ? blockAbove(withHoles(spot.before)) as El | null : null;
+      if (room && above?.matches('.columns-node') && getComputedStyle(above).columnFill === 'auto') {
+        if (above.style.getPropertyValue('--col-height')) above.style.height = getComputedStyle(above).height;
+        else above.style.columnFill = 'balance';
+      }
       let top = room;
       for (const { copy, height: tall } of [...notes].reverse()) {
         top -= tall;

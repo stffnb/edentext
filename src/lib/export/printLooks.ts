@@ -163,7 +163,11 @@ export function takeColumnCuts(host: HTMLElement): void {
   live.forEach((el, i) => {
     if (el.dataset.colLone !== undefined) return;
     const next = after(el), goesOn = !!next?.matches('.columns-node') && columnSetup(next) === columnSetup(el);
-    if (goesOn) copies[i].style.columnFill = 'auto';
+    if (goesOn) {
+      copies[i].style.columnFill = 'auto';
+      // Its height on the page, less the half px it may be rounded up by, for a foot below it (printNotes.ts).
+      copies[i].style.setProperty('--col-height', `${el.offsetHeight - 0.5}px`);
+    }
     const blocks = Array.from(el.children).filter((c) => !c.matches('.ProseMirror-widget, [data-col-spacer], [data-page-break-spacer]'));
     if (el.dataset.colPlan === undefined || blocks.length !== copies[i].children.length) return;
     const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]')), breaks: (() => void)[] = [];
@@ -204,6 +208,8 @@ export function takeColumnCuts(host: HTMLElement): void {
     // No widow control of the engine's moves a line on besides. An end with fewer breaks than
     // columns takes the page's height too, or the engine would spread its lines over them all.
     copies[i].dataset.colPlan = '';
+    // With every column begun by a break, the tallest one is the height.
+    if (breaks.length >= Number(el.dataset.columns) - 1) copies[i].style.removeProperty('--col-height');
     if (!goesOn && breaks.length < Number(el.dataset.columns) - 1) copies[i].style.cssText += `;height:${el.offsetHeight}px;column-fill:auto`;
     // The last first: each parts the text node those above it stand in.
     breaks.reverse().forEach((put) => put());
