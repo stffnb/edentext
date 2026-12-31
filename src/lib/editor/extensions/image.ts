@@ -35,7 +35,7 @@ import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { spaceRise } from './columns';
-import { alignOf, bodyAlign, frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
+import { alignOf, bodyAlign, frameAlignAttr, fromSheet, keepAligned, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
@@ -430,9 +430,11 @@ export function startFreeMove(
   // The wrapper is axis-aligned, so its scaled/unscaled width ratio is the zoom.
   const zoom = dom.getBoundingClientRect().width / dom.offsetWidth || 1;
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
+  const r = (v: number) => Math.round(v * 1000) / 1000;
   const base = (v: unknown) => (typeof v === 'number' ? v : 0);
   const sx = event.clientX;
   const sy = event.clientY;
+  const y0 = base(attrs.wrapOffsetY) - liftCm(dom);
   const range = onPaperRange([dom, ...others]);
   let by = { x: 0, y: 0 };
   let moved = false;
@@ -446,7 +448,7 @@ export function startFreeMove(
     preview(null);
     if (at === null) return;
     done(moved
-      ? { wrapOffset: base(attrs.wrapOffset) + by.x, wrapOffsetY: base(attrs.wrapOffsetY) + by.y }
+      ? { wrapOffset: r(base(attrs.wrapOffset) + by.x), wrapOffsetY: r(y0 + by.y) }
       : null, at);
   });
 }
@@ -475,7 +477,7 @@ export function cropShift(a: Record<string, unknown>, c0: Crop, c1: Crop, w1: nu
 
 // The offsets a crop sets on the picture at `pos` (cropShift), only on an axis the picture
 // is placed by: a picture in the line, set against its column's edge or aligned keeps its place.
-export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: number, h1: number, x0?: number): { wrapOffset?: number; wrapOffsetY?: number } {
+export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: number, h1: number, from?: { x: number; y: number }): { wrapOffset?: number; wrapOffsetY?: number } {
   const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos);
   if (!a || !a.wrap || a.wrap === 'inline' || typeof a.width !== 'number' || typeof a.height !== 'number' || !(el instanceof HTMLElement)) return {};
   const none = { l: 0, t: 0, r: 0, b: 0 };
@@ -484,9 +486,9 @@ export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: 
   const cm = (v: number, px: number) => Math.round((v + (px * 2.54) / 96) * 1000) / 1000;
   const out: { wrapOffset?: number; wrapOffsetY?: number } = {};
   if (typeof a.wrapOffset === 'number' && !(a.wrap === 'topBottom' && a.wrapAlign)) out.wrapOffset = cm(by.x ? shownX(el, a.wrapOffset) : a.wrapOffset, by.x);
-  else if (a.wrap === 'through' || page) out.wrapOffset = cm(x0 ?? freeDragX(view, el, a.wrapOffset), by.x);
+  else if (a.wrap === 'through' || page) out.wrapOffset = cm(from?.x ?? freeDragX(view, el, a.wrapOffset), by.x);
   if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody || a.wrap === 'through' || page) {
-    const y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
+    const y = from?.y ?? (typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0) - liftCm(el);
     out.wrapOffsetY = cm(!by.y || free || a.wrapFromPage || a.wrapFromBody ? y : Math.max(0, y), by.y);
   }
   return out;
@@ -510,7 +512,7 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
 export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLElement, pos: number, attrs: Record<string, unknown>, preview: (by: { x: number; y: number } | null) => void): void {
   const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = (typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0) - liftCm(dom);
   const others = selectedFrames(view.state).filter((p) => p !== pos).map((p) => view.nodeDOM(p)).filter((el): el is HTMLElement => el instanceof HTMLElement);
-  startFreeMove(event, view, pos, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets, at) => {
+  startFreeMove(event, view, pos, dom, { ...attrs, wrapOffset: x0 }, preview, (offsets, at) => {
     const frames = selectedFrames(view.state);
     if (!offsets) {
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
@@ -593,7 +595,7 @@ export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSp
 // A frame's x where its layout moved it off its offset (px in `xShift`: floatInColumn, xFromColumn).
 const shownX = (el: HTMLElement, x: number): number => (Number(el.dataset.xShift) ? Math.round((x + (Number(el.dataset.xShift) * 2.54) / 96) * 1000) / 1000 : x);
 
-// How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView).
+// How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView),
 // less what the page's header and footer move one aligned in its text area by (bodyShift).
 export const liftCm = (el: HTMLElement): number => (Number(el.dataset.lift) || 0) - (Number(el.dataset.bodyShift) || 0);
 
@@ -1210,7 +1212,7 @@ export const Image = Node.create({
         ({ state, dispatch }) => {
           const sel = state.selection;
           if (!(sel instanceof NodeSelection) || sel.node.type.name !== this.name) return false;
-          if (dispatch) dispatch(atomAttrTr(state, sel.from, { ...sel.node.attrs, ...attrs }));
+          if (dispatch) dispatch(atomAttrTr(state, sel.from, { ...sel.node.attrs, ...keepAligned(sel.node.attrs, attrs) }));
           return true;
         },
 
@@ -1592,6 +1594,8 @@ export class ImageView {
   private view: EditorView;
   private getPos: () => number;
   // Live offsets while a free drag runs (cm), added to the node's own by offX/offY.
+  // The size a handle being dragged gives it, over the node's own.
+  private sizing: { width: number; height: number } | null = null;
   private dragBy: { x: number; y: number } | null = null;
   private dragX = 0;
   private unwait: (() => void) | null = null;
@@ -1681,10 +1685,12 @@ export class ImageView {
   private attrWrap(): WrapMode { const w = this.node.attrs.wrap; return w === 'left' || w === 'right' || w === 'topBottom' || w === 'through' ? w : 'inline'; }
   // The wrapper's reserved (rotated) width, which applyLayout has just written.
   private boxWidth(): number { return parseFloat(this.dom.style.width) || this.attrW() || 0; }
+  // The attrs that place it, at the size a running drag of a handle gives it.
+  private placed(): Record<string, unknown> { return this.sizing ? { ...this.node.attrs, ...keepAligned(this.node.attrs, this.sizing) } : this.node.attrs; }
   // The frame's offsets, carrying a running drag. Without one the attr passes through
   // as it stands: null means "no offset stated", which places the frame flush.
-  private offX(): unknown { return this.dragBy ? this.dragX + this.dragBy.x : this.node.attrs.wrapOffset; }
-  private offY(): unknown { const v = this.node.attrs.wrapOffsetY; return this.dragBy ? (typeof v === 'number' ? v : 0) + this.dragBy.y : v; }
+  private offX(): unknown { return this.dragBy ? this.dragX + this.dragBy.x : this.placed().wrapOffset; }
+  private offY(): unknown { const v = this.placed().wrapOffsetY; return this.dragBy ? (typeof v === 'number' ? v : 0) + this.dragBy.y : v; }
   // A frame out of the flow is placed by those offsets alone, so it is dragged by them.
   private isFree(): boolean { return this.attrWrap() === 'through' || typeof this.node.attrs.anchorPage === 'number' || this.inZone(); }
   // Any frame of a zone's own that is not in its line is out of the zone's text flow.
@@ -1767,7 +1773,7 @@ export class ImageView {
     this.rotor.style.left = '';
     if (this.contentDOM) this.contentDOM.style.left = '';
     clearPagePlace(d);
-    const a = this.node.attrs;
+    const a = this.placed();
     markX(d, a, !!this.dragBy);
     if (typeof a.anchorPage === 'number' && a.anchorPage > 0) {
       this.applyPageAnchor(a.anchorPage);
@@ -1848,7 +1854,7 @@ export class ImageView {
   private sinkToOffset(): void {
     if (this.isFree() || this.attrWrap() === 'inline' || this.pastZone()) return;
     const turn = ((parseFloat(this.dom.style.height) || 0) - (parseFloat(this.rotor.style.height) || 0)) / 2;
-    sinkFrame(this.view, this.dom, { ...this.node.attrs, wrap: this.attrWrap() }, turn);
+    sinkFrame(this.view, this.dom, { ...this.placed(), wrap: this.attrWrap() }, turn);
   }
 
   // Drag an image: one the text wraps round by its outline (frameDrop.ts), one in the line live
@@ -1972,7 +1978,8 @@ export class ImageView {
 
   private commit(attrs: Record<string, unknown>, pos: number | null | undefined = this.getPos()): void {
     if (typeof pos !== 'number') return;
-    this.view.dispatch(atomAttrTr(this.editor.state, pos, { ...this.editor.state.doc.nodeAt(pos)!.attrs, ...attrs }));
+    const was = this.editor.state.doc.nodeAt(pos)!.attrs;
+    this.view.dispatch(atomAttrTr(this.editor.state, pos, { ...was, ...keepAligned(was, attrs) }));
   }
 
   private startResize(event: MouseEvent, cfg: typeof HANDLES[number]): void {
@@ -2018,12 +2025,14 @@ export class ImageView {
         if (cfg.y) lastH = Math.round(clamp(startH + cfg.y * ly, MIN_SIZE_PX, maxH));
       }
       moved = true;
+      this.sizing = { width: lastW, height: lastH };
       this.applyLayout(lastW, lastH, deg);
       this.applyWrap();
       this.showBadge(lastW, lastH);
     };
     const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
+      this.sizing = null;
       if (moved) this.commit({ width: lastW, height: lastH }, at);
     };
     dragHeld(this.view, pos, move, finish);
@@ -2039,6 +2048,8 @@ export class ImageView {
     const sx = event.clientX, sy = event.clientY;
     let last: { crop: Crop | null; width: number; height: number; wrapOffset?: number; wrapOffsetY?: number } | null = null;
     const x0 = freeDragX(this.view, this.dom, this.node.attrs.wrapOffset);
+    // Read at the press: each step places the frame anew, a moment later.
+    const y0 = (Number(this.node.attrs.wrapOffsetY) || 0) - liftCm(this.dom);
     // A side's share moves by the drag, from none to what leaves the other side and a handle's room.
     const share = (from: number, by: number, other: number, full: number) => clamp(from + by / full, 0, 1 - other - MIN_SIZE_PX / full);
     const move = (e: MouseEvent): void => {
@@ -2052,13 +2063,13 @@ export class ImageView {
       const crop = cropOf(c), width = framePx(fullW * (1 - c.l - c.r)), height = framePx(fullH * (1 - c.t - c.b));
       const at = drag.pos;
       // The kept part stays put: the offsets follow the cut edge (cropOffsets), shown meanwhile as a shift.
-      const offsets = at !== null ? cropOffsets(this.view, at, crop, width, height, x0) : {};
+      const offsets = at !== null ? cropOffsets(this.view, at, crop, width, height, { x: x0, y: y0 }) : {};
       last = { crop, width, height, ...offsets };
       this.applyCrop(crop);
       this.applyLayout(width, height, this.attrRot());
       this.applyWrap();
-      const a = this.node.attrs, px = (v: number | undefined, from: unknown) => (v == null ? 0 : cmToPx(v - (typeof from === 'number' ? from : 0)));
-      const sx0 = offsets.wrapOffset == null ? 0 : px(offsets.wrapOffset, x0), sy0 = px(offsets.wrapOffsetY, a.wrapOffsetY);
+      const px = (v: number | undefined, from: number) => (v == null ? 0 : cmToPx(v - from));
+      const sx0 = offsets.wrapOffset == null ? 0 : px(offsets.wrapOffset, x0), sy0 = px(offsets.wrapOffsetY, y0);
       this.dom.style.translate = sx0 || sy0 ? `${sx0}px ${sy0}px` : '';
     };
     const finish = (at: number | null): void => {

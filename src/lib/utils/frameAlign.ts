@@ -63,6 +63,22 @@ export function liftPx(attrs: Attrs, shown: number): number {
   return share && Math.abs(by) >= 1 ? by * share : 0;
 }
 
+/** `next`, set on a frame of `was`, with what keeps it aligned at another size: its offset, less the share
+ *  of the growth that stands above or left of it. An offset in `next` places it anew. */
+export function keepAligned(was: NonNullable<Attrs>, next: Record<string, unknown>): Record<string, unknown> {
+  let out = next;
+  for (const axis of ['h', 'v'] as const) {
+    const [names, offset, size] = PLACE[axis], word = alignOf(axis, was), kept = asFrameAlign(was.frameAlign)?.[axis];
+    if (!word || !kept || typeof was[offset] !== 'number' || !(size in next) || names.some((n) => n in next && next[n] !== was[n])) continue;
+    const share = word[1] === 'center' ? 0.5 : /^(right|bottom|outside)$/.test(word[1]) ? 1 : 0;
+    const old = kept.size ?? Number(was[size]), high = Number(next[size]) || old, note: Kept = { from: kept.from, align: kept.align, at: '' };
+    out = { ...out, [offset]: high === old ? was[offset] : Math.round(((was[offset] as number) - (share * (high - old) * 2.54) / 96) * 1000) / 1000 };
+    if (!next[size]) note.size = old;
+    out.frameAlign = { ...asFrameAlign(out.frameAlign ?? was.frameAlign), [axis]: { ...note, at: placeKey(axis, { ...was, ...out }) } };
+  }
+  return out;
+}
+
 /** For a frame aligned in the text area: the share of it above the frame, and the px its offset, worked
  *  out from the page margins alone, takes off that; a header or footer may leave the page less. */
 export function bodyAlign(attrs: Attrs): [share: number, px: number] | null {

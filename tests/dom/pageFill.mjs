@@ -969,6 +969,65 @@ export async function picturesAtTextFoot(browser, port, check, pageErrors) {
   }
 }
 
+// Dragged, a frame aligned in the text area moves by the pointer's way from where it shows; resized it stays
+// aligned, cropped its kept part stays. One undo each, on a right and a left page of other header and footer.
+export async function framesHeldInTextArea(browser, port, check, pageErrors) {
+  const zone = (n) => JSON.stringify({ type: 'doc', content: Array.from({ length: n }, () => p('zone', { lineHeight: '16pt' })) });
+  const src = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#00c"/></svg>')}`;
+  const frame = (type, align, x, y) => ({ type, attrs: { width: 80, height: 80, wrap: 'through', inFront: true, wrapOffset: x, wrapOffsetY: y, wrapFromBody: true, frameAlign: { v: { from: 'margin', align, at: `${y}||true|||80` } }, ...(type === 'image' ? { src } : {}) },
+    ...(type === 'textBox' ? { content: [p('b')] } : {}) });
+  const frames = [frame('image', 'bottom', 2, 23.583), frame('textBox', 'bottom', 6, 23.583), frame('image', 'center', 10, 11.792), frame('textBox', 'center', 14, 11.792)];
+  const rows = Array.from({ length: 70 }, (_, i) => p([...(i % 32 === 3 ? frames.flatMap((f) => [f, t('a ')]) : []), t(`q${i}.`)], { lineHeight: '15pt' }));
+  const { page, close } = await opened(browser, port, pageErrors, 'held frames', rows,
+    { 'edentext-hf-odd-even': 'true', 'edentext-header': zone(7), 'edentext-footer': zone(9), 'edentext-header-even': zone(3), 'edentext-footer-even': zone(14) });
+  const FRAMES = '.tiptap-host .tiptap :is(.image-node, .textbox-node)', off = [];
+  const look = (n) => page.evaluate(([sel, i]) => {
+    const r = document.querySelectorAll(sel)[i].getBoundingClientRect(), host = document.querySelector('.tiptap-host').getBoundingClientRect();
+    return { x: r.left - host.left, top: r.top - host.top, bottom: r.bottom - host.top, doc: JSON.stringify(document.querySelector('.tiptap-host .tiptap').editor.getJSON()) };
+  }, [FRAMES, n]);
+  try {
+    for (let n = 0; n < 8; n++) {
+      const share = n % 4 < 2 ? 1 : 0.5, pageOf = n < 4 ? 'right' : 'left';
+      for (const how of ['drag', 'size', ...(n % 2 ? [] : ['crop'])]) {
+        await page.evaluate(([sel, i, crop]) => {
+          const { editor } = document.querySelector('.tiptap-host .tiptap'), at = [];
+          editor.state.doc.descendants((d, pos) => { if (d.type.name === 'image' || d.type.name === 'textBox') at.push(pos); });
+          editor.chain().focus(undefined, { scrollIntoView: false }).setNodeSelection(at[i]).run();
+          if (crop) editor.commands.toggleCropMode();
+        }, [FRAMES, n, how === 'crop']);
+        await page.waitForTimeout(300);
+        const el = page.locator(FRAMES).nth(n);
+        await el.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(200);
+        const was = await look(n);
+        const b = await (how === 'drag' ? el : el.locator('.image-resize-n')).boundingBox();
+        const [x, y] = how === 'drag' ? [b.x + (n % 2 ? 1 : 40), b.y + 30] : [b.x + b.width / 2, b.y + b.height / 2];
+        const by = how === 'drag' ? [-24, -50] : [0, how === 'size' ? -30 : 30];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + by[0], y + by[1], { steps: 3 });
+        await page.waitForTimeout(150);
+        const during = await look(n);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        const now = await look(n);
+        const want = how === 'drag' ? [was.top - 50, was.bottom - 50] : how === 'size' ? [was.top - 30 * share, was.bottom + 30 * (1 - share)] : [was.top + 30, was.bottom];
+        for (const [when, r] of [['during', during], ['after', now]]) {
+          if (Math.abs(r.top - want[0]) > 2 || Math.abs(r.bottom - want[1]) > 2) off.push(`${how} ${n} ${pageOf} ${when}: ${Math.round(r.top)}-${Math.round(r.bottom)} for ${want.map(Math.round).join('-')}`);
+        }
+        if (how === 'drag' && Math.abs(now.x - was.x + 24) > 2) off.push(`${how} ${n}: x by ${now.x - was.x}`);
+        await page.evaluate(`${ed}.commands.undo()`);
+        await page.waitForTimeout(300);
+        const back = await look(n);
+        if (back.doc !== was.doc || Math.abs(back.top - was.top) > 1) off.push(`${how} ${n} ${pageOf}: not undone`);
+      }
+    }
+    check(!off.length, `frames aligned in the text area are dragged, resized and cropped from where they show (${off.slice(0, 6).join('; ') || 'all'}${off.length > 6 ? `; ${off.length} in all` : ''})`);
+  } finally {
+    await close();
+  }
+}
+
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
   const big = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
   for (const [lineHeight, fit, run] of [['12pt', 60], ['12pt', 60, big], ['10pt', 72], ['18.2pt', 40], ['min:18.2pt', 40], ['0.82', 64]]) {
@@ -1028,6 +1087,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await cellLinesAtPageEnd(browser, port, check, pageErrors);
     await ownZoneHeights(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
+    await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

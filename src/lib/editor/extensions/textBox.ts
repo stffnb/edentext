@@ -19,7 +19,7 @@ import { startWrappedDrag } from './frameDrop';
 import { dragHeld } from '../held';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { markHiddenText } from './boxOverflow';
-import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
+import { frameAlignAttr, keepAligned, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
 import { HANDLES, MIN_SIZE_PX, liftCm, noteBodyAlign, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, stackZ, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
@@ -734,10 +734,7 @@ export const TextBox = Node.create({
               ? { wrapDist: BOX_WRAP_GAP } : {};
             // A fill picked is the whole fill: it replaces a gradient, a pattern and a picture.
             const solid = 'fillColor' in attrs && !('fillGradient' in attrs) ? { fillGradient: null, ...(was.docxDrawing ? { docxDrawing: withoutDrawingSlots(was.docxDrawing, 'fill') } : {}) } : {};
-            // Another height ends what an aligned box is moved up by (liftPx): it stays where it is shown.
-            const dom = attrs.height !== undefined && attrs.height !== was.height && typeof was.wrapOffsetY === 'number' ? view.nodeDOM(found.pos) : null;
-            const stay = dom instanceof HTMLElement && liftCm(dom) ? { wrapOffsetY: was.wrapOffsetY! - liftCm(dom) } : {};
-            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...freed, ...gap, ...solid, ...stay, ...attrs });
+            const tr = state.tr.setNodeMarkup(found.pos, undefined, { ...was, ...keepAligned({ ...was }, { ...freed, ...gap, ...solid, ...attrs }) });
             // As in commit(): a selected frame stays selected, its toolbar with it. A line
             // holds no text, so the caret it had moves out onto the frame.
             if (state.selection instanceof NodeSelection || isLineKind(attrs.shapeKind ?? was.shapeKind)) tr.setSelection(NodeSelection.create(tr.doc, found.pos));
@@ -1011,7 +1008,7 @@ class TextBoxView {
   private unwaitKept: (() => void)[] = [];
   private lineSvg: SVGSVGElement | null = null;
   private lineEnds: HTMLElement[] = [];
-  // A line's geometry while one of its ends is dragged, over the node's own attrs.
+  // Its geometry while a handle or a line's end is dragged, over the node's own attrs.
   private preview: Partial<TextBoxAttrs> | null = null;
   // The height (px) the box was last seen at, but for one being dragged.
   private shown = 0;
@@ -1077,14 +1074,15 @@ class TextBoxView {
     this.applyAll();
   }
 
-  private lift(): number { return this.shown ? Math.round(liftPx(this.node.attrs, this.shown) * 2540 / 96) / 1000 : 0; }
+  private placed(): Record<string, unknown> { return this.preview ? { ...this.node.attrs, ...keepAligned(this.node.attrs, this.preview) } : this.node.attrs; }
+
+  private lift(): number { return this.shown ? Math.round(liftPx(this.placed(), this.shown) * 2540 / 96) / 1000 : 0; }
 
   // With the offset the box stands at: one aligned at the bottom or the middle has it moved up
   // by its share of what its text outgrew the file's height (liftPx).
   private attrs(): TextBoxAttrs {
-    const a = this.node.attrs, up = this.lift();
-    const own = up ? { ...a, wrapOffsetY: a.wrapOffsetY - up } : a;
-    return boxAttrs(this.preview ? { ...own, ...this.preview } : own);
+    const a = this.placed(), up = this.lift();
+    return boxAttrs(up ? { ...a, wrapOffsetY: Number(a.wrapOffsetY) - up } : a);
   }
 
   // The frame's offsets, carrying a running free drag (see ImageView).
@@ -1647,7 +1645,7 @@ class TextBoxView {
       if (free) {
         this.dragX = freeDragX(view, this.dom, this.attrs().wrapOffset);
         const copy = dragCopies(e);
-        startFreeMove(e, view, pos, this.dom, { ...this.attrs(), wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
+        startFreeMove(e, view, pos, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
           (offsets, at) => { if (offsets) view.dispatch(freeMoveTr(view.state, at, offsets, copy)); });
       }
     } else if (!this.editing(view.state) || !e.isTrusted) {
@@ -1671,8 +1669,8 @@ class TextBoxView {
 
   private commit(attrs: Partial<TextBoxAttrs>, pos: number | null | undefined = this.getPos()): void {
     if (typeof pos !== 'number') return;
-    const { state } = this.editor;
-    const tr = state.tr.setNodeMarkup(pos, undefined, { ...state.doc.nodeAt(pos)!.attrs, ...attrs });
+    const { state } = this.editor, was = state.doc.nodeAt(pos)!.attrs;
+    const tr = state.tr.setNodeMarkup(pos, undefined, { ...was, ...keepAligned(was, attrs) });
     // Replacing the node's markup maps a selection of it to a caret; the frame stays selected.
     if (state.selection instanceof NodeSelection && state.selection.from === pos) tr.setSelection(NodeSelection.create(tr.doc, pos));
     this.editor.view.dispatch(tr);
@@ -1730,16 +1728,20 @@ class TextBoxView {
         if (cfg.y) lastH = Math.round(clamp(startH + cfg.y * ly, MIN_SIZE_PX, maxH));
       }
       moved = true;
+      this.preview = { width: lastW, height: lastH };
       this.rotor.style.width = `${lastW}px`;
       this.applyHeight(lastH);
       this.applyShapeInset();
       this.fitWrapper();
+      this.shown = this.rotor.offsetHeight;
+      this.applyWrap();
       this.showBadge(lastW, lastH);
     };
     const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
       this.resizing = false;
-      if (moved) this.commit({ width: lastW, height: lastH, ...(this.lift() ? { wrapOffsetY: this.attrs().wrapOffsetY } : {}) }, at);
+      this.preview = null;
+      if (moved) this.commit({ width: lastW, height: lastH }, at);
     };
     dragHeld(this.view, pos, move, finish);
   }
@@ -1796,6 +1798,7 @@ class TextBoxView {
     const free = a.wrap === 'through' || this.inZone();
     const view = this.view;
     if (free) this.dragX = freeDragX(view, this.dom, a.wrapOffset);
+    const y0 = (Number(this.node.attrs.wrapOffsetY) || 0) - liftCm(this.dom);
     const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
     const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
     const sx = event.clientX;
@@ -1818,7 +1821,7 @@ class TextBoxView {
       const nw = Math.round(Math.abs(t[0] - s[0]));
       const nh = Math.round(Math.abs(t[1] - s[1]));
       if (!nw && !nh) return;
-      geo = { width: nw, height: nh, flipH: s[0] > t[0], flipV: s[1] > t[1], rotation: 0 };
+      geo = { width: nw, height: nh, flipH: s[0] > t[0], flipV: s[1] > t[1], rotation: 0, ...(free ? { wrapOffsetY: y0 } : {}) };
       by = { x: cm(Math.min(s[0], t[0])), y: cm(Math.min(s[1], t[1])) };
       this.preview = geo;
       if (free) this.dragBy = by;
@@ -1831,9 +1834,8 @@ class TextBoxView {
       this.preview = null;
       this.dragBy = null;
       if (!geo) return;
-      const y = a.wrapOffsetY;
       this.commit(free
-        ? { ...geo, wrapOffset: this.dragX + by.x, wrapOffsetY: (typeof y === 'number' ? y : 0) + by.y }
+        ? { ...geo, wrapOffset: this.dragX + by.x, wrapOffsetY: y0 + by.y }
         : geo, at);
     };
     dragHeld(this.view, pos, move, finish);
