@@ -122,6 +122,8 @@ export const DOCS = {
   'above a row higher than its page\'s two columns, under a repeated header': () => columned(celled(longer(text(20, 20, 1, 1300), 4, 300), 4, 12, { repeatHeader: 1 }), 2, 7, 2),
   'above a whole row higher than its page\'s two columns, under a repeated header': () => columned(celled(longer(text(20, 20, 1, 1300), 4, 300), 4, 12, { repeatHeader: 1 }, { cantSplit: true }), 4, 5, 2),
   'above a table in three columns that opens with a row higher than them': () => columned(celled(longer(text(20, 20, 1, 1300), 2, 60), 2, 12), 2, 5, 3),
+  ...Object.fromEntries([[2, 84], [3, 52], [3, 84]].map(([count, words]) => [`above a whole row of ${words} words higher than its page's ${count} columns`,
+    () => columned(celled(longer(text(20, 20, 1, 1300), 2, words), 2, 12, {}, { cantSplit: true }), 2, 5, count)])),
   'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
 

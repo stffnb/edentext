@@ -1374,7 +1374,8 @@ export const ColumnsFlow = Extension.create({
             const top = topWithin(el);
             if (!continued) {
               const { start, end } = bandAt(vm, top);
-              if (top < start - 1 || top >= end) continue;
+              // The spacer's height and the box's place are both rounded: passed over, a lone row went back to columns.
+              if (top < start - 2 || top >= end) continue;
             }
             const children = sectionBlocks(el);
             const count = Math.max(1, node.attrs.count as number);
