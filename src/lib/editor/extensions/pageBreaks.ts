@@ -1784,6 +1784,13 @@ export function trueLineStart(view: EditorView, pos: number, y: number | ((box: 
   }
 }
 
+/** The top of the text at `pos`. Firefox draws a line break as high as its line, above the text:
+ *  before one, the text it follows says. */
+function topAtPos(view: EditorView, pos: number): number {
+  const { nodeBefore, nodeAfter } = view.state.doc.resolve(pos);
+  return coordsAt(view, pos, nodeAfter?.type.name === 'hardBreak' && nodeBefore?.isText ? -1 : 1).top;
+}
+
 /** Whether a line forced to end between two letters drops the hyphen its own break draws there:
  *  inside a word hyphenated automatically (`hyphens`), or at a soft hyphen. */
 export const endsHyphenated = (last: string, next: string, hyphens: string): boolean =>
@@ -2697,7 +2704,7 @@ export const PageBreaks = Extension.create({
           const topOf = (pos: number): number => {
             let at = pos;
             while (at < endPos && isFloatAt(at)) at += editorView.state.doc.nodeAt(at)!.nodeSize;
-            if (at < endPos || at === pos) return coordsAt(editorView, at).top;
+            if (at < endPos || at === pos) return topAtPos(editorView, at);
             for (at = pos; at > startPos && isFloatAt(at - (editorView.state.doc.resolve(at).nodeBefore?.nodeSize ?? 0));) at -= editorView.state.doc.resolve(at).nodeBefore!.nodeSize;
             return coordsAt(editorView, at, -1).top;
           };
@@ -4950,7 +4957,7 @@ export const PageBreaks = Extension.create({
             let lo = from + 1, hi = from + size - 1;
             while (at && lo < hi) {
               const mid = (lo + hi) >> 1;
-              if (coordsAt(editorView, mid).top >= at.top - 0.5) hi = mid; else lo = mid + 1;
+              if (topAtPos(editorView, mid) >= at.top - 0.5) hi = mid; else lo = mid + 1;
             }
             return at ? trueLineStart(editorView, Math.min(lo, doc.content.size), (at.top + at.bottom) / 2) : lo;
           };
