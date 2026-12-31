@@ -5,6 +5,8 @@
   import { selectFrameAt } from '../editor/frameSelect';
   import { tick as settle } from 'svelte';
   import { chapterMoveTo, headingNumbers, hiddenHeadings, shownOutline, type OutlineEntry } from '../editor/extensions/outline';
+  import { HeldNode } from '../editor/held';
+  import { tellGone } from '../collab/gone.svelte';
   import { flushPending } from '../editor/extensions/stateHistory';
   import { comments } from '../editor/extensions/comment';
   import { styleSheet } from '../styles/sheet.svelte';
@@ -171,19 +173,32 @@
 
   // A chapter dragged onto another row lands before it, or after it on the row's lower
   // half: before the next row shown, else at the body's end.
-  let dragKey = $state<string | null>(null);
+  // It is held by its node: others may add one of the same title meanwhile.
+  let dragged: HeldNode | null = null;
   let drop = $state<{ key: string; after: boolean } | null>(null);
 
   function dropTarget(r: Row, after: boolean): number | null {
-    const me = rows.find((x) => x.key === dragKey);
-    if (!me) return null;
+    const me = dragged?.pos;
+    if (me == null) return null;
     const i = visible.findIndex((v) => v.key === r.key);
     const target = !after ? r.pos : (visible[i + 1]?.pos ?? chapters[chapters.length - 1].end);
-    return chapterMoveTo(chapters, me.pos, target) ? target : null;
+    return chapterMoveTo(chapters, me, target) ? target : null;
+  }
+
+  function startDrag(e: DragEvent, r: Row) {
+    endDrag();
+    if (editor) dragged = new HeldNode(editor, r.pos, (theirs) => { endDrag(); if (theirs) tellGone(); });
+    e.dataTransfer?.setData('text/plain', r.text);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function endDrag() {
+    dragged?.release();
+    dragged = drop = null;
   }
 
   function dragOver(e: DragEvent, r: Row) {
-    if (!dragKey) return;
+    if (!dragged) return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const after = e.clientY > box.top + box.height / 2;
     if (dropTarget(r, after) === null) { drop = null; return; }
@@ -194,12 +209,12 @@
 
   function dropOn(e: DragEvent, r: Row) {
     e.preventDefault();
-    const me = rows.find((x) => x.key === dragKey);
+    const me = dragged?.pos;
     const target = drop ? dropTarget(r, drop.after) : null;
-    dragKey = drop = null;
+    endDrag();
     // A page setup just changed stays an undo step of its own.
     flushPending();
-    if (me && target !== null) editor?.chain().focus().moveChapterTo(me.pos, target).run();
+    if (me != null && target !== null) editor?.chain().focus().moveChapterTo(me, target).run();
   }
 
   // The chapters a search found something in: in the heading's own section, or anywhere
@@ -263,39 +278,45 @@
     e.preventDefault();
   }
 
-  const move = (c: OutlineEntry, dir: -1 | 1) => { flushPending(); editor?.chain().focus().moveChapter(c.pos, dir).run(); };
-  const shift = (c: OutlineEntry, d: -1 | 1) => editor?.chain().focus().shiftChapterLevel(c.pos, d).run();
+  const move = (pos: number, dir: -1 | 1) => { flushPending(); editor?.chain().focus().moveChapter(pos, dir).run(); };
+  const shift = (pos: number, d: -1 | 1) => editor?.chain().focus().shiftChapterLevel(pos, d).run();
 
-  function selectChapter(c: OutlineEntry) {
-    if (editor) selectRange(editor, c.pos + 1, c.end - 1);
+  function selectChapter(pos: number) {
+    const c = rows.find((r) => r.pos === pos);
+    if (editor && c) selectRange(editor, c.pos + 1, c.end - 1);
   }
 
   // A chapter's context menu, placed in the window so the pane's scroller cannot clip it.
   let menu = $state<{ items: MenuEntry[]; x: number; y: number; from: HTMLElement } | null>(null);
+  // The chapter it is for; its entry runs after the menu has closed.
+  let menuOn: HeldNode | null = null;
+  $effect(() => () => { menuOn?.release(); dragged?.release(); });
 
   function openMenu(items: MenuEntry[], x: number, y: number, from: HTMLElement) {
     menu = { items, x, y, from };
   }
 
   function closeMenu() {
-    const from = menu?.from;
-    menu = null;
+    const from = menu?.from, held = menuOn;
+    menu = menuOn = null;
     // Escape hands focus back to what opened the menu; a command has moved it on.
-    queueMicrotask(() => { if (!document.activeElement || document.activeElement === document.body) from?.focus(); });
+    queueMicrotask(() => { held?.release(); if (!document.activeElement || document.activeElement === document.body) from?.focus(); });
   }
 
   function chapterMenu(r: Row): MenuEntry[] {
     const can = editor?.can(), held = editsHeld();
     const n = t().navigator;
+    const chapter = menuOn = editor && new HeldNode(editor, r.pos);
+    const on = (act: (pos: number) => void) => () => { const pos = chapter?.take(); if (pos != null) act(pos); };
     return [
-      { kind: 'item', label: n.moveUp, disabled: held || !can?.moveChapter(r.pos, -1), run: () => move(r, -1) },
-      { kind: 'item', label: n.moveDown, disabled: held || !can?.moveChapter(r.pos, 1), run: () => move(r, 1) },
-      { kind: 'item', label: n.promote, disabled: held || !can?.shiftChapterLevel(r.pos, -1), run: () => shift(r, -1) },
-      { kind: 'item', label: n.demote, disabled: held || !can?.shiftChapterLevel(r.pos, 1), run: () => shift(r, 1) },
+      { kind: 'item', label: n.moveUp, disabled: held || !can?.moveChapter(r.pos, -1), run: on((pos) => move(pos, -1)) },
+      { kind: 'item', label: n.moveDown, disabled: held || !can?.moveChapter(r.pos, 1), run: on((pos) => move(pos, 1)) },
+      { kind: 'item', label: n.promote, disabled: held || !can?.shiftChapterLevel(r.pos, -1), run: on((pos) => shift(pos, -1)) },
+      { kind: 'item', label: n.demote, disabled: held || !can?.shiftChapterLevel(r.pos, 1), run: on((pos) => shift(pos, 1)) },
       { kind: 'sep' },
-      { kind: 'item', label: n.selectChapter, run: () => selectChapter(r) },
-      { kind: 'item', label: n.deleteChapter, disabled: held, run: () => editor?.chain().focus().deleteChapter(r.pos).run() },
-      ...(r.parent ? [{ kind: 'sep' } as const, { kind: 'item', label: isFolded(r) ? n.expand : n.collapse, run: () => toggle(r) } as const] : []),
+      { kind: 'item', label: n.selectChapter, run: on(selectChapter) },
+      { kind: 'item', label: n.deleteChapter, disabled: held, run: on((pos) => editor?.chain().focus().deleteChapter(pos).run()) },
+      ...(r.parent ? [{ kind: 'sep' } as const, { kind: 'item', label: isFolded(r) ? n.expand : n.collapse, run: on((pos) => { const now = rows.find((x) => x.pos === pos); if (now) toggle(now); }) } as const] : []),
     ];
   }
 
@@ -354,8 +375,8 @@
             <li role="treeitem" data-key={r.key} aria-level={r.level} aria-expanded={r.parent ? !isFolded(r) : undefined}
               aria-selected={r.key === currentKey} class:current={r.key === currentKey} class:found={hitKeys.has(r.key)}
               class:drop-before={drop?.key === r.key && !drop.after} class:drop-after={drop?.key === r.key && drop.after}
-              draggable={!editsHeld()} ondragstart={(e) => { dragKey = r.key; e.dataTransfer?.setData('text/plain', r.text); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
-              ondragover={(e) => dragOver(e, r)} ondrop={(e) => dropOn(e, r)} ondragend={() => (dragKey = drop = null)}
+              draggable={!editsHeld()} ondragstart={(e) => startDrag(e, r)}
+              ondragover={(e) => dragOver(e, r)} ondrop={(e) => dropOn(e, r)} ondragend={endDrag}
               tabindex={r.key === tabKey ? 0 : -1} style:padding-inline-start="calc(2px + {r.level - 1} * 0.9em)"
               onclick={() => { focusKey = r.key; jumpTo(r.pos); }} onkeydown={(e) => rowKey(e, r)} onfocus={() => (focusKey = r.key)}
               oncontextmenu={(e) => { e.preventDefault(); focusKey = r.key; openMenu(chapterMenu(r), e.clientX, e.clientY, e.currentTarget); }}
@@ -368,10 +389,10 @@
               </span>
               <span class="label doc-quote" dir="auto">{#if r.num}<span class="num">{r.num}</span>{/if}{r.text || t().navigator.untitled}</span>
               {#if !editsHeld()}<span class="ops">
-                <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, -1); }} title={t().navigator.moveUp} aria-label={t().navigator.moveUp}>↑</button>
-                <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r, 1); }} title={t().navigator.moveDown} aria-label={t().navigator.moveDown}>↓</button>
-                <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r, -1); }} title={t().navigator.promote} aria-label={t().navigator.promote}>←</button>
-                <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r, 1); }} title={t().navigator.demote} aria-label={t().navigator.demote}>→</button>
+                <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r.pos, -1); }} title={t().navigator.moveUp} aria-label={t().navigator.moveUp}>↑</button>
+                <button tabindex="-1" onclick={(e) => { e.stopPropagation(); move(r.pos, 1); }} title={t().navigator.moveDown} aria-label={t().navigator.moveDown}>↓</button>
+                <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r.pos, -1); }} title={t().navigator.promote} aria-label={t().navigator.promote}>←</button>
+                <button class="icon-flip" tabindex="-1" onclick={(e) => { e.stopPropagation(); shift(r.pos, 1); }} title={t().navigator.demote} aria-label={t().navigator.demote}>→</button>
               </span>{/if}
             </li>
           {/each}

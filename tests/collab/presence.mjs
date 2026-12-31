@@ -632,6 +632,51 @@ try {
     check(got.join('; ') === 'NEW,2; 0,NEW,2; 0,2 open line in the dialog', `the ${type} dialog writes into its own object: ${got.join('; ')}`);
   }
 
+  // A chapter's menu and its drag in the navigator act on that chapter, whichever of the same
+  // title others add before it, and on none once they deleted it.
+  await mod(c, '/src/lib/storage/navigator.svelte.ts', (m) => m.setNavigator({ open: true, tab: 'headings' }));
+  const H = (text) => ({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text }] });
+  const OTHERS = {
+    above: (ed) => ed.commands.insertContentAt(0, [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Same' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'new' }] }]),
+    gone: (ed) => { const { doc } = ed.state; ed.commands.deleteRange({ from: doc.child(0).nodeSize + doc.child(1).nodeSize, to: doc.content.size - doc.child(5).nodeSize - doc.child(4).nodeSize }); },
+  };
+  const row = (n) => c.locator('.navigator-pane [role="treeitem"]').nth(n);
+  const drag = (n, types, half = 0) => row(n).evaluate((el, [types, half]) => {
+    const { left, top, height } = el.getBoundingClientRect();
+    for (const type of types) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: left + 5, clientY: top + 2 + half * height, dataTransfer: new DataTransfer() }));
+  }, [types, half]);
+  // Each chapter by its level and its text, the caret's selection for the one that selects.
+  const outline = () => on(c, (ed) => { let o = ''; ed.state.doc.forEach((n) => { o += n.type.name === 'heading' ? `${o ? ' ' : ''}${n.attrs.level}` : n.textContent; }); return o; });
+  const pick = (label) => async () => { await c.locator('.navigator-pane .cm-menu button', { hasText: label }).click(); };
+  const menuOf = () => row(1).click({ button: 'right' });
+  const NAV = {
+    'Delete chapter': [menuOf, pick('Delete chapter'), '1new 1one 1three'],
+    'Move chapter up': [menuOf, pick('Move chapter up'), '1new 1two 1one 1three'],
+    'Demote': [menuOf, pick('Demote'), '1new 1one 2two 1three'],
+    'Select chapter': [menuOf, async () => { await pick('Select chapter')(); await on(c, (ed) => ed.commands.deleteSelection()); }, '1new 1one 1 1three'],
+    'a drag to the end': [() => drag(1, ['dragstart']), async (n) => { await drag(n - 1, ['dragover', 'drop'], 0.8); }, '1new 1one 1three 1two'],
+  };
+  for (const [what, [open, act, want]] of Object.entries(NAV)) {
+    const got = [];
+    for (const [who, fn] of Object.entries(OTHERS)) {
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, ['one', 'two', 'three'].flatMap((x) => [H('Same'), P(x)]));
+      await alike();
+      await until(async () => !(await goneLine()), 12_000);
+      await until(async () => await c.locator('.navigator-pane [role="treeitem"]').count() === 3);
+      await on(c, (ed) => ed.commands.setTextSelection(1));
+      await open();
+      await on(a, fn);
+      await alike();
+      const n = who === 'above' ? 4 : 2;
+      await until(async () => await c.locator('.navigator-pane [role="treeitem"]').count() === n);
+      await act(n);
+      await c.waitForTimeout(150);
+      got.push(`${await outline()}${await goneLine() ? ' line' : ''}`);
+    }
+    check(got.join('; ') === `${want}; 1one 1three line`, `${what} in the navigator keeps to its chapter: ${got.join('; ')}`);
+  }
+  await mod(c, '/src/lib/storage/navigator.svelte.ts', (m) => m.setNavigator({ open: false }));
+
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
   const switchOff = async (p) => {
