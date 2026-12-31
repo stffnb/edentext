@@ -225,6 +225,39 @@ export async function checkRowLook({ page: tab, check }) {
   check(new Set(Object.values(fresh).map(String)).size === 4 && !off.length, `a row's height follows its cells (${JSON.stringify({ fresh, off })})`);
 }
 
+// The grid spans the table's whole width and a cell's text is its column less the margins, whatever
+// its lines are and however deep the table sits. WebKit rounds columns to whole pixels.
+export async function checkCellWidths({ page: tab, check }) {
+  const p = (text) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+  const table = (attrs, shares, ...inner) => ({ type: 'table', content: [{ type: 'tableRow', content: shares.map((w, i) => ({ type: 'tableCell', attrs: { ...attrs(i, shares.length), colwidth: [w] }, content: [p('x'), ...(i === 1 ? inner : [])] })) }] });
+  const nested = (attrs) => table(attrs, [20, 60, 20], table(attrs, [50, 50], table(attrs, [100])));
+  const all = (line) => () => Object.fromEntries(['Top', 'Bottom', 'Left', 'Right'].map((side) => [`border${side}`, line]));
+  const lines = { default: () => ({}), thick: all('3pt solid #000000'), none: all('none'), 'thick outer': (i, n) => ({ ...(i ? {} : { borderLeft: '3pt solid #000000' }), ...(i === n - 1 ? { borderRight: '3pt solid #000000' } : {}) }) };
+  const places = { body: (t) => [t], columns: (t) => [{ type: 'columns', attrs: { count: 2, gapCm: 1 }, content: [p('a'), t, p('b')] }], box: (t) => [{ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 420, height: 160 }, content: [p('a'), t, p('')] }] }] };
+  const off = [];
+  for (const [line, attrs] of Object.entries(lines)) for (const [place, wrap] of Object.entries(places)) {
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), [...wrap(nested(attrs)), p('after')]);
+    await settle(tab, true, 60_000, 500);
+    const wrong = await tab.evaluate(() => {
+      const root = document.querySelector('.tiptap-host .tiptap'), zoom = root.getBoundingClientRect().width / root.offsetWidth, pad = 0.19 * 96 / 2.54;
+      const rounds = /AppleWebKit/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent) ? 1.6 : 0.6, out = [];
+      for (const wrapper of root.querySelectorAll('.tableWrapper')) {
+        const cells = [...wrapper.querySelector('tr').cells], x = cells[0].querySelector(':scope > p').getBoundingClientRect().left, box = [...wrapper.getClientRects()].find((b) => b.left < x && b.right > x), cols = [...wrapper.querySelectorAll(':scope > table > colgroup > col')].map((c) => parseFloat(c.style.width) / 100);
+        let at = 0;
+        cells.forEach((cell, i) => {
+          const r = cell.querySelector(':scope > p').getBoundingClientRect(), left = (r.left - box.left) / zoom - at * box.width / zoom - pad;
+          at += cols[i];
+          const right = at * box.width / zoom - pad - (r.right - box.left) / zoom;
+          if (Math.abs(left) > rounds || Math.abs(right) > rounds) out.push(`${cells.length}:${i} ${left.toFixed(1)}/${right.toFixed(1)}`);
+        });
+      }
+      return out;
+    });
+    if (wrong.length) off.push(`${line} in ${place}: ${wrong.join(' ')}`);
+  }
+  check(!off.length, `a cell's text is as wide as its column less the margins (${off.slice(0, 4).join('; ') || 'all'})`);
+}
+
 // A row set higher than a page is as long as set on paper: closed and opened at each page cut, what follows
 // below it on its last page, whatever its cells hold; set lower again it is as high as set.
 export async function checkTallRow({ page: tab, check }) {

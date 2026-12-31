@@ -11,6 +11,7 @@ import { DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { blockDecorations, type BlockDeco } from '../blockDecorations';
 import { inlineEdit } from '../changedRanges';
+import { columnPercents, columnWeightsFromRow } from './tableView';
 
 // Per-side border attrs (`borderTop/Right/Bottom/Left`) on table cells: `null` = the
 // table default (0.5pt solid black), `'none'` = no border, else the canonical
@@ -174,6 +175,33 @@ const declaredOf = (v: string | null | undefined) => {
   const b = parseBorderAttr(v);
   return b === 'none' ? 0 : b ? b.widthPt : DEFAULT_BORDER_WIDTH_PT;
 };
+// What the painted lines take off the sides of each cell's text, in px. A fixed-layout table
+// keeps its outer lines whole inside its width and shares the rest among the columns, while a
+// word processor lays the grid over the whole width and lets no line take room from the text.
+// Only where editor.css's half pixel per drawn side misses that by a quarter pixel or more.
+function sideTrims(table: PMNode, map: TableMap): (offset: number, rect: { left: number; top: number; right: number; bottom: number }) => string {
+  const cellAt = (row: number, col: number) => (col < 0 || col >= map.width ? null : table.nodeAt(map.map[row * map.width + col]));
+  const line = (row: number, at: number) => {
+    const before = cellAt(row, at - 1), after = cellAt(row, at);
+    return Math.max(before ? paintedOf(before.attrs.borderRight) : 0, after ? paintedOf(after.attrs.borderLeft) : 0);
+  };
+  const widest = (at: number, from: number, to: number) => {
+    let px = 0;
+    for (let row = from; row < to; row++) px = Math.max(px, line(row, at));
+    return px / 2;
+  };
+  const outerL = widest(0, 0, map.height), outerR = widest(map.width, 0, map.height);
+  const starts = [0];
+  for (const p of columnPercents(columnWeightsFromRow(table.firstChild))) starts.push(starts[starts.length - 1] + p / 100);
+  return (offset, rect) => {
+    const { borderLeft, borderRight } = table.nodeAt(offset)!.attrs;
+    const left = widest(rect.left, rect.top, rect.bottom) + outerL - (starts[rect.left] ?? 0) * (outerL + outerR);
+    const right = widest(rect.right, rect.top, rect.bottom) + outerR - (1 - (starts[rect.right] ?? 1)) * (outerL + outerR);
+    const assumed = (borderLeft === 'none' ? 0 : 0.5) + (borderRight === 'none' ? 0 : 0.5);
+    if (Math.abs(left + right - assumed) < 0.25) return '';
+    return `--cell-trim-l: ${Math.round(left * 100) / 100}px; --cell-trim-r: ${Math.round(right * 100) / 100}px; --cell-line-r: ${paintedOf(borderRight)}px`;
+  };
+}
 function rowEdges(block: PMNode): BlockDeco[] {
   const decos: BlockDeco[] = [];
   const edges = (table: PMNode, pos: number) => {
@@ -200,10 +228,13 @@ function rowEdges(block: PMNode): BlockDeco[] {
       return best;
     });
     const seen = new Set<number>();
+    const trims = sideTrims(table, map);
     map.map.forEach((offset) => {
       if (seen.has(offset)) return;
       seen.add(offset);
       const cell = table.nodeAt(offset)!;
+      const trim = trims(offset, map.findCell(offset));
+      if (trim) decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize, attrs: { style: trim } });
       const diag = autoDiagonal(cell.attrs.diagonalDown, cell.attrs.diagonalUp);
       if (diag) decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize, attrs: { style: `--diag-auto: ${diag}` } });
       const rect = map.findCell(offset);

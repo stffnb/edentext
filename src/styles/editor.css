@@ -1499,6 +1499,17 @@ html:is(.shape-drawing, .table-drawing) .editor {
 :root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-after-span] {
   border-inline-start-width: 0 !important;
 }
+/* There a cell holds the whole line behind it and none before it, not half of each. */
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :is(td, th) {
+  padding-inline-end: calc(var(--cell-pad-r, 0.19cm) - var(--cell-line-r, 1px));
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-border-right='none'] {
+  padding-inline-end: var(--cell-pad-r, 0.19cm);
+}
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > :is(td, th) + :is(td, th),
+:root[data-col-table-grid] .paper .tiptap .columns-node > .tableWrapper > table > tbody > tr > [data-col-after-span] {
+  padding-inline-start: var(--cell-pad-l, 0.19cm);
+}
 /* A cell spanning rows is drawn on over the rows below its own (`--span-below`), its line
    between them covered, its borders as its own; its text runs on over them, so it does not
    size its first row (columnsFlow.ts grows the last one where the text needs more). */
@@ -2395,7 +2406,7 @@ html:is(.shape-drawing, .table-drawing) .editor {
 
 /* A cell's margin is measured from the grid line and the border takes nothing from the text,
    in Word as in LibreOffice; the collapsed border puts half a painted pixel inside each side
-   that draws one. Assumes 1px lines, a thick one still costs, and the cell's own side. */
+   that draws one. Wider lines and the table's outer ones: `sideTrims`, tableCellBorders.ts. */
 .paper .tiptap :is(td, th) {
   --cell-trim-l: 0.5px;
   --cell-trim-r: 0.5px;
