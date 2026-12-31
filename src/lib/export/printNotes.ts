@@ -29,7 +29,7 @@ const SPACER = 'data-page-break-spacer';
 // Measured places differ in the last digits from one layout of a page to the next; never above the room.
 const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
 const BREAKS = '[data-page-break-before], [data-opens-page]';
-const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
+const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note', HOLDER = 'ul, ol, li, .note-section';
 // What a note takes from the page, whatever list it stands in.
 const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
 // Two letters of a script that hyphenates: a line broken between them ends in a hyphen.
@@ -92,7 +92,7 @@ function pageSpacers(live: El): PageEnd[] {
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect(), k = drawnZoom(live), out: PageEnd[] = [];
   let page = 1;
   for (const spacer of Array.from(live.querySelectorAll<El>(`[${SPACER}], ${INDEX_ROW}, ${TALL_ROW}`))) {
-    if (spacer.closest('.note-section, .textbox-node')) continue;
+    if (spacer.closest('.textbox-node')) continue;
     if (spacer.matches(TALL_ROW)) {
       const parts = tallParts(live, spacer);
       parts.slice(1).forEach(({ top, bottom }, i) => {
@@ -122,8 +122,13 @@ const px = (v: string) => parseFloat(v) || 0;
 // How far below its place in the flow a block is drawn (editor.css, `top`).
 const drawnShift = (cs: CSSStyleDeclaration) => (cs.position === 'relative' ? px(cs.top) : 0);
 
-// The text's last block, and the page it ends on.
+// The notes in the flow, below the text or on pages of their own.
+const flowNotes = (live: El): El[] => Array.from(live.querySelectorAll<El>(':scope > .note-section > .note')).filter((n) => getComputedStyle(n).position !== 'absolute');
+
+// The last block in the flow, and the page it ends on.
 function lastBlock(live: El): El | null {
+  const note = flowNotes(live).pop();
+  if (note) return note;
   let last = live.querySelector<El>(':scope > .note-section')?.previousElementSibling as El | null ?? live.lastElementChild as El | null;
   while (last?.matches('.ProseMirror-widget')) last = last.previousElementSibling as El | null;
   return last;
@@ -246,7 +251,8 @@ function beforeFrame(spacer: El, block: El, copy: El): Spot['text'] | null {
 // Where the editor ends its pages, in the print page's own elements; null where a page ends in
 // what cannot be parted here, a column for one.
 function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
-  const pair = pairBlocks(live, host), tableOf = pairTables(live, host);
+  const pair = pairBlocks(live, host), tableOf = pairTables(live, host), notesOf = (root: El) => Array.from(root.querySelectorAll<El>('.note-section > .note'));
+  for (const [note, copy] of pairTexts(notesOf(live), notesOf(host))) pair.set(note, copy);
   // A cell's paragraphs, which the body's own leave out.
   const pairCell = (cell: El | null) => {
     const row = cell?.parentElement, copy = row && rowIn(tableOf(row.closest('table')!), row)?.cells[(cell as HTMLTableCellElement).cellIndex];
@@ -322,7 +328,7 @@ function partCell<T extends El>(cell: T, spot?: Spot): T {
   else {
     range.setStartBefore(before);
     if (before.matches(`${BLOCK}, .print-turned`)) before.style.marginTop = before.style.paddingTop = '0';
-    for (let el = before.previousElementSibling as El | null; el; el = el.matches('ul, ol, li') ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
+    for (let el = before.previousElementSibling as El | null; el; el = el.matches(HOLDER) ? el.lastElementChild as El | null : null) el.style.marginBottom = '0';
   }
   range.setEnd(cell, cell.childNodes.length);
   const items = chain.map((el) => (el.matches('ol') ? Array.from(el.children).findIndex((li) => range.comparePoint(li, 0) >= 0 || li.contains(range.startContainer)) : -1));
@@ -401,7 +407,7 @@ function cutAbove(root: El, from: number, limit: number): Spot | null {
   let i = children.findIndex((c) => c.getBoundingClientRect().bottom > limit);
   if (i < 0) return null;
   const el = children[i];
-  if (el.matches('ul, ol, li, table') || (el.matches('div') && stacked(el))) {
+  if (el.matches('ul, ol, li, table') || (el.matches('div:not(.note)') && stacked(el))) {
     const inner = cutAbove(el, from, limit);
     if (inner) return inner;
   } else if (el.matches(BLOCK) && el.dataset.keepLines !== 'true') {
@@ -480,9 +486,9 @@ function rowGaps(live: El): number[] {
 function putFoot(foot: El, { before, text, hyphen }: Spot, forced: boolean, repeats: boolean, gap: number): void {
   if (!text && before.tagName !== 'TR') {
     // No space above the first block, in a list the one of its first paragraph; a manual break keeps its own.
-    if (!forced) for (let el: El | null = before; el && !el.matches(BREAKS); el = el.matches('ul, ol, li') ? el.firstElementChild as El | null : null) {
+    if (!forced) for (let el: El | null = before; el && !el.matches(BREAKS); el = el.matches(HOLDER) ? el.firstElementChild as El | null : null) {
       el.style.marginTop = '0';
-      if (el.matches(BLOCK)) el.style.paddingTop = '0';
+      if (el.matches(BLOCK) && !el.matches('.note')) el.style.paddingTop = '0';
     }
     // No space below the last block, which could push an empty foot over the page's end.
     if (!foot.childElementCount) dropSpaceBelow(before);
@@ -531,9 +537,15 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     section = host.appendChild(document.createElement('div'));
     section.className = 'note-section';
   }
-  // Notes in the flow open a page of their own.
-  if (live.querySelector(`.note-section [${SPACER}]`)) section.dataset.pageBreakBefore = 'page';
-  const { items, line } = measuredNotes(live, Array.from(section.querySelectorAll<El>('.note')));
+  const { items, line } = measuredNotes(live, Array.from(section.querySelectorAll<El>('.note'))), [flowing] = flowNotes(live);
+  // Notes in the flow go on as text, on a page of their own or below it; the footnotes wait in a section behind them.
+  const list = flowing ? section : null;
+  if (list) {
+    if (!getComputedStyle(flowing).getPropertyValue('--run-on')) list.dataset.pageBreakBefore = 'page';
+    section = document.createElement('div');
+    section.className = 'note-section';
+    list.after(section);
+  }
   if (!items.length && !carried.length && !held) {
     if (!section.childElementCount) section.remove();
     return;
@@ -541,7 +553,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   const { grid } = readVerticalMargins(live), ends = pageSpacers(live).map((s) => s.page), closing = lastBlock(live);
   // The last page ends in no spacer.
   if (closing) ends.push(lastPage(live, closing, grid));
-  const gaps = rowGaps(live), found = editorSpots(live, host), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
+  const gaps = rowGaps(live), found = editorSpots(live, host).map((s) => (s && list && !('row' in s) && !s.text && s.before === list.firstElementChild ? { before: list } : s)), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
+  if (list) section.append(...items.map((n) => n.copy));
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
 
@@ -642,10 +655,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     // What a block opening a page takes above its box, its margin, or leaves out of it (`putFoot`).
     const leadOf = ({ before, text }: Spot): number => {
       let first: El | null = text ? null : before;
-      while (first?.matches('ul, ol, li')) first = first.firstElementChild as El | null;
+      while (first?.matches(HOLDER)) first = first.firstElementChild as El | null;
       if (!first?.matches(BLOCK)) return 0;
       const cs = getComputedStyle(first);
-      return forced.has(before) || first.matches(BREAKS) ? px(cs.marginTop) : -px(cs.paddingTop);
+      return forced.has(before) || first.matches(BREAKS) ? px(cs.marginTop) : first.matches('.note') ? 0 : -px(cs.paddingTop);
     };
     const anchors = new Map(Array.from(paper.querySelectorAll<El>('[data-note-ref]'), (a) => [a.dataset.noteRef, a]));
     let left = items, owed = carried;
@@ -832,5 +845,5 @@ export const NOTES_CSS = `
 .paper .tiptap .print-foot { position: relative; margin: 0; padding: 0; text-indent: 0; line-height: normal; break-inside: avoid; }
 .paper .tiptap .print-opens { clear: both; }
 .paper .tiptap .print-foot-breaks { break-after: page; }
-.paper .tiptap > .note-section > .note { position: static; }
+.paper .tiptap > .note-section > .note[data-note-kind='footnote'] { position: static; }
 `;

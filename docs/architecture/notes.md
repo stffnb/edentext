@@ -66,7 +66,7 @@ wrapped them in a text box, which breaks the ODT's XML, or dropped all but the f
 **Formats**: five numbering ones plus `*`, symbols *, †, ‡, §, **, … (Word `chicago`, ODF `*, †, ‡, §, **, ††, ...`, probed). A note's own mark (`label`; context menu Custom Mark…, `setNoteLabel`) replaces its number on both sides and takes none from the count.
 
 **Where the endnotes stand** (`endnote.runOn`, ODF's `ContinuousEndnotes` in settings.xml): absent, on a page of their own, as LibreOffice's new documents (it writes `false`) and an ODT without the flag; set, below the text. DOCX and RTF have no such setting and always run on, so a list on its own page comes back from them below the text. The first endnote then holds the separator, a line of the default paragraph style with a two-inch rule (`--endnote-band`, `--run-on` in `editor.css`; LibreOffice 26.8 measures the same, whatever `footnote-sep` says). Collected footnotes after it open their page; an endnote anchored after such a footnote stands with them there.
-Open: the full-width continuation separator atop each further page of the list, a line high in both word processors, and the vector PDF.
+Open: the full-width continuation separator atop each further page of the list, a line high in both word processors. In the vector PDF the notes in the flow are parted as text (`flowNotes` in `printNotes.ts`), each page's footnotes at its foot below them; `tests/dom/endnotes.mjs`.
 
 **The affixes stay in the note area.** A configured prefix/suffix wraps the number in
 the note's own `text` only — the anchor keeps the bare number, which is where
@@ -80,8 +80,8 @@ LibreOffice does for Word's value), or its page —
 footnotes only, as in LibreOffice, since the endnote list has no page of its own. The page is
 the one thing numbering cannot see, so `pageBreaks.ts` publishes its `anchorPages` through
 `setNoteAnchorPages` and fires `RESYNC_NOTES` when the map moves; the renumber may rewrap, so
-it costs one more pass off the same `MAX_CONVERGE_PASSES` budget. The dialog shows counting
-and position on the footnote tab only, which is where LibreOffice keeps them.
+it costs one more pass off the same `MAX_CONVERGE_PASSES` budget. The dialog shows counting on
+the footnote tab only; an endnote's position there is `runOn`.
 
 ## Placement (`pageBreaks.ts`)
 

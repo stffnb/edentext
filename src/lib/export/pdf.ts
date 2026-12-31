@@ -1841,12 +1841,15 @@ function printEdges(o: PrintPdfOptions): ((page: number) => number) | undefined 
   };
 }
 
-// What the editor's paper sets for all its text: the line grid, halved spaces, the East Asian font.
+// What the editor's paper sets for all its text: the line grid, halved spaces, the East Asian font, endnotes below it.
 function paperLooks(quote: (s: string) => string): string {
   const paper = livePage()?.closest<HTMLElement>('.paper');
   if (!paper) return '';
+  // Only where the first endnote holds the separator: none does behind collected footnotes.
+  const first = paper.querySelector('.tiptap-host .note[data-note-kind="endnote"]');
   const vars = ['--grid-pitch', '--font-asian', '--bold-weight', '--bold-stroke'].map((p) => [p, paper.style.getPropertyValue(p)]).filter(([, v]) => v);
   return ['data-line-grid', 'data-balance-spaces'].filter((a) => paper.hasAttribute(a)).map((a) => ` ${a}`).join('')
+    + (first && getComputedStyle(first).getPropertyValue('--run-on') ? ' data-endnotes-run-on' : '')
     + (vars.length ? ` style="${quote(vars.map((v) => v.join(': ')).join('; '))}"` : '');
 }
 

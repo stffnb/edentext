@@ -834,14 +834,17 @@
 .paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote'] ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote'] ~ .note, .paper[data-view='web'] .note[data-note-kind='footnote'] ~ .note) {
   --run-on: 1;
   padding-top: calc(var(--pad-top, 0px) + var(--endnote-band, 13.8pt));
+  /* The box is the rule itself: html2canvas knows no min() in a background's size. */
   &::after {
     content: '';
     position: absolute;
-    top: 0;
-    height: var(--endnote-band, 13.8pt);
-    inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
+    top: calc(0.62 * (var(--endnote-band, 13.8pt) - 1px));
+    height: max(1px, 0.5pt);
+    inset-inline-start: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px)));
+    width: 2in;
+    max-width: 100%;
     pointer-events: none;
-    background: linear-gradient(var(--color-page-text), var(--color-page-text)) left 62% / min(2in, 100%) max(1px, 0.5pt) no-repeat;
+    background: var(--color-page-text);
   }
 }
 

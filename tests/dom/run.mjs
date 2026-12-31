@@ -56,6 +56,7 @@ import { variableNotes } from './variableNotes.mjs';
 import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
+import { endnotes } from './endnotes.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { hostilePaste } from './hostilePaste.mjs';
 import { linkedPicture } from './linkedPicture.mjs';
@@ -4767,6 +4768,8 @@ try {
     if (modules) process.kill(-modules.pid);
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
+    // Endnotes below the text and on pages of their own, on the page and in the vector PDF (endnotes.mjs).
+    await endnotes(browser, PORT, check, pageErrors).catch((err) => check(false, `endnotes threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).
     await indexUpdate(browser, PORT, check, pageErrors).catch((err) => check(false, `index update threw: ${err.message ?? err}`));
     // The font and size boxes over empty cells and paragraphs and over selected cells (emptyMark.mjs).
