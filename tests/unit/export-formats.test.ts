@@ -304,8 +304,9 @@ describe('what a document holds at the formats\' edges', () => {
       { type: 'paragraph', content: [{ type: 'text', text: 'mark', marks: [{ type: 'charStyle', attrs: { name: 'Mark' } }] }] }] });
     const back = importRtf(utf8(rtfDocument(doc, page, { title: 'T' }, sheet)));
     const [wide, mark] = (back.content.content as N[])
-      .map((p) => Object.fromEntries(p.content[0].marks.map((m: N) => [m.type, m.attrs ?? true])));
-    expect(wide).toMatchObject({ underline: { lineStyle: 'double' }, textStyle: { letterSpacing: 2, textScale: 80, outline: true } });
+      .map((p) => Object.fromEntries((p.content[0].marks ?? []).map((m: N) => [m.type, m.attrs ?? true])));
+    expect(wide).toEqual({});
+    expect(back.styles!.paragraph.Wide.text).toMatchObject(sheet.paragraph.Wide.text);
     expect(mark).toEqual({ charStyle: { name: 'Mark' } });
     expect(back.styles!.character.Mark.text).toEqual(sheet.character.Mark.text);
   });
@@ -440,14 +441,16 @@ describe('a document as its page shows it', () => {
   it('writes RTF with the named styles as LibreOffice and Word repeat them on each paragraph', () => {
     const rtf = rtfDocument(doc, page, { title: 'T' }, sheet);
     expect(rtf).toMatch(/\\stylesheet\{\\s0[^;]*\\f\d+\\rtlch\\afs22\\ltrch\\fs22 Normal;\}/);
-    expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext0\\qc[^;]*\\rtlch\\afs52\\ltrch\\fs52\\cf\d+ Banner;\}/);
+    expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext10\\qc[^;]*\\rtlch\\afs52\\ltrch\\fs52\\cf\d+ Banner;\}/);
     const read = importRtf(utf8(rtf)), back = schema.nodeFromJSON(read.content);
     const runs: Record<string, N> = {};
     back.descendants((n) => { if (n.isText) runs[n.text!] = { ...n.marks.find((m) => m.type.name === 'textStyle')?.attrs, style: n.marks.find((m) => m.type.name === 'charStyle')?.attrs.name }; return true; });
-    expect(back.firstChild!.attrs.textAlign).toBe('center');
+    expect(back.firstChild!.attrs).toMatchObject({ styleName: 'Banner', textAlign: null });
+    expect(read.styles!.paragraph.Banner.para.textAlign).toBe('center');
     expect(runs['1 '].style).toBe('Verse');
     expect(read.styles!.character.Verse.text.bold).toBe(true);
-    expect(runs['secret text'].hidden).toBe(true);
+    expect(runs['secret text'].hidden).toBeUndefined();
+    expect(read.styles!.paragraph.Secret.text.hidden).toBe(true);
     // A cell's paragraphs drop the default style's spacing, as the ODT and DOCX exports write it; their own stays.
     const cell = (attrs: N, text: string): N => ({ type: 'tableCell', content: [p(attrs, t(text))] });
     const grid = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell({}, 'bare'), cell({ spaceAfter: 6 }, 'own')] }] }] });

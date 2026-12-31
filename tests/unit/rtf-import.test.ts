@@ -670,3 +670,65 @@ it('reads a columns section that leaves the page number format out as part of it
   expect(read('').content.content!.map((n: any) => n.type)).toEqual(['paragraph', 'paragraph', 'columns', 'paragraph']);
   expect(read('\\pgndec').hfSections).toHaveLength(4);
 });
+
+describe('own paragraph styles in RTF', () => {
+  const own = (name: string, parent: string, para: object, text: object, more: object = {}) => ({ name, parent, next: null, para, text, ...more });
+  const sheet = builtinStyleSheet();
+  sheet.paragraph.Clause = own('Clause', 'Standard', { textAlign: 'center', indent: 1, spaceBefore: 6, spaceAfter: 9, lineHeight: '1.5', keepNext: true, keepLines: true, backgroundColor: '#FFFF00',
+    borderBottom: '1pt solid #FF0000', borderPadding: 3, tabStops: '4c' }, { color: '#0000FF', bold: true, fontSizePt: 14, letterSpacingPt: 1, underline: { style: 'double' }, highlight: '#00FF00' });
+  sheet.paragraph.Subclause = own('Subclause', 'Clause', { textAlign: 'left', spaceAfter: 3 }, { italic: true });
+  sheet.paragraph['Big Head'] = own('Big Head', 'Heading 1', { spaceBefore: 30 }, { color: '#FF0000' }, { outlineLevel: 1, next: 'Clause' });
+  const text = (value: string, ...marks: object[]) => ({ type: 'text', text: value, ...(marks.length ? { marks } : {}) });
+  const p = (value: string, attrs: object = {}, ...marks: object[]) => ({ type: 'paragraph', attrs, content: [text(value, ...marks)] });
+  const doc = { type: 'doc', content: [
+    { type: 'heading', attrs: { level: 1, styleName: 'Big Head' }, content: [text('head')] },
+    p('clause', { styleName: 'Clause' }), p('sub', { styleName: 'Subclause' }), p('plain'),
+    { type: 'bulletList', content: [{ type: 'listItem', content: [p('item', { styleName: 'Subclause' })] }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell', { styleName: 'Clause' })] }] }] },
+    p('own', { styleName: 'Clause', textAlign: 'right', keepLines: false, backgroundColor: 'transparent' }, { type: 'textStyle', attrs: { fontWeight: 'normal', noUnderline: true } }),
+  ] };
+  const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+  const blocks = (result: ReturnType<typeof importRtf>) => {
+    const out: Record<string, { attrs: Record<string, unknown>; marks: any[] }> = {};
+    schema.nodeFromJSON(result.content).descendants((n) => {
+      if (n.isTextblock && n.textContent) out[n.textContent] = { attrs: Object.fromEntries(Object.entries(n.attrs).filter(([, v]) => v != null && v !== false)), marks: n.firstChild!.marks.map((m) => m.toJSON()) };
+    });
+    return out;
+  };
+
+  it('come back into the style sheet, with nothing of them left on the text', () => {
+    const result = importRtf(bytes(rtfDocument(schema.nodeFromJSON(doc), page, { title: 'T' }, sheet))), got = blocks(result);
+    for (const name of ['Clause', 'Subclause', 'Big Head']) {
+      const { parent, next, para, text, outlineLevel } = sheet.paragraph[name];
+      expect(result.styles!.paragraph[name], name).toMatchObject({ parent, next, para, text, ...(outlineLevel ? { outlineLevel } : {}) });
+    }
+    expect(got.head).toMatchObject({ attrs: { level: 1, styleName: 'Big Head' }, marks: [] });
+    for (const [name, style] of [['clause', 'Clause'], ['sub', 'Subclause'], ['cell', 'Clause']]) expect(got[name], name).toEqual({ attrs: { styleName: style }, marks: [] });
+    expect(got.item).toEqual({ attrs: { styleName: 'Subclause', indent: 0 }, marks: [] });
+    expect(got.own.attrs).toMatchObject({ styleName: 'Clause', textAlign: 'right', backgroundColor: 'transparent' });
+  });
+
+  // LibreOffice states what differs from the base, on a style (whose base may follow) and on a paragraph.
+  const lo = (body: string) => importRtf(bytes(`{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Liberation Serif;}}{\\colortbl;\\red255\\green0\\blue0;}{\\stylesheet{\\s0\\snext0\\hyphpar0\\fs24 Normal;}`
+    + `{\\s1\\sbasedon24\\snext0\\outlinelevel0\\fs36 heading 1;}{\\s24\\sbasedon0\\snext0\\sb240\\sa120\\keepn\\b Heading;}{\\s36\\sbasedon37\\snext0\\i\\b0 Sub;}{\\s37\\sbasedon0\\snext36\\qc\\sb120\\b\\fs28 Clause;}`
+    + `{\\s38\\sbasedon1\\snext37\\cf1 Chapter;}{\\s39\\sbasedon0\\qc\\b Body Text;}}{\\*\\generator LibreOffice/26.2}\\hyphauto1 ${body}}`));
+  const lines = '\\pard\\plain\\s38\\cf1 head\\par\\pard\\plain\\s36\\i\\b0 sub\\par\\pard\\plain\\s37\\qr\\b0 clause\\par\\pard\\plain\\s39 shipped\\par';
+
+  it('come back from a file of LibreOffice, whose styles and paragraphs state differences', () => {
+    const result = lo(lines), got = blocks(result), { paragraph } = result.styles!;
+    expect(paragraph.Clause).toMatchObject({ parent: 'Standard', next: 'Sub', para: { textAlign: 'center', spaceBefore: 6 }, text: { bold: true, fontSizePt: 14 } });
+    expect(paragraph.Sub).toMatchObject({ parent: 'Clause', next: 'Standard', para: {}, text: { bold: false, italic: true } });
+    expect(paragraph.Chapter).toMatchObject({ parent: 'Heading 1', next: 'Clause', outlineLevel: 1, text: { color: '#FF0000' } });
+    expect(paragraph['Body Text']).toBeUndefined();
+    expect(got.head).toMatchObject({ attrs: { level: 1, styleName: 'Chapter' }, marks: [] });
+    expect(got.sub).toEqual({ attrs: { styleName: 'Sub' }, marks: [] });
+    expect(got.clause).toEqual({ attrs: { styleName: 'Clause', textAlign: 'right' }, marks: [{ type: 'textStyle', attrs: expect.objectContaining({ fontWeight: 'normal' }) }] });
+    expect(got.shipped).toEqual({ attrs: { textAlign: 'center' }, marks: [{ type: 'bold' }] });
+  });
+
+  it('a default style without hyphenation says so of the document, unless a paragraph asks for it', () => {
+    expect([lo(lines).hyphenate, blocks(lo(lines)).sub.attrs.noHyphenation]).toEqual([false, undefined]);
+    const some = lo(`${lines}\\pard\\plain\\s0\\hyphpar on\\par`);
+    expect([some.hyphenate, blocks(some).sub.attrs.noHyphenation, blocks(some).on.attrs.noHyphenation]).toEqual([true, true, undefined]);
+  });
+});

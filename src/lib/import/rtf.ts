@@ -8,7 +8,7 @@ import { insideStroke } from '../editor/extensions/textBox';
 import { isAllowedUri } from '@tiptap/extension-link';
 import en from '../i18n/locales/en';
 import { isProductStyle } from '../styles/productStyles';
-import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, styleDelta, type ParaProps, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
 import { asPictureBorder } from '../utils/pictureLook';
@@ -22,6 +22,7 @@ import { isSymbolFont, shownSymbol, symbolFieldRef, symbolFontsToMarks } from '.
 import { chainFormatFrom, chainLevels, chainOf, chainOfFormat, chainTopAttrs, ownChain, childCycle, knownNumFormat, NO_NUMBER, numAffixAttrs, orderedTypeAttrAt, orderedTypeFromFormat, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../utils/orderedListTypes';
 import { atLeastValue } from '../utils/lineSpacing';
 import { borderValue, packPads, type BorderLine } from '../editor/extensions/tableCellBorders';
+import { AUTO_COLOR } from '../utils/color';
 import { bytesToBase64, keptPictureOf, placeholderImage } from './imageFormats';
 import { wmfToSvg } from './wmf';
 import { emfToSvg } from './emf';
@@ -150,7 +151,7 @@ const sizeOf = (w: number, h: number): Record<string, number> => ({ ...(w > 0 ? 
 interface Pn { level: number; bullet: boolean; fmt: string; start: number; before: string; after: string; font: number }
 interface Para {
   align: string | null; li: number; ri: number; fi: number; sb: number; sa: number; sl: number; slmult: boolean;
-  pagebb: boolean; keepn: boolean; keep: boolean; widow: boolean | null; hyph: boolean; rtl: boolean; cbpat: number; intbl: boolean;
+  pagebb: boolean; keepn: boolean; keep: boolean; widow: boolean | null; hyph: boolean | null; rtl: boolean; cbpat: number; intbl: boolean;
   bd: Partial<Record<BorderSide, Border>>;
   between: Border | null;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
@@ -165,12 +166,24 @@ const RTF_UNDERLINE: Record<string, StyleLine> = {
 const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike: 0, vert: null, f, fs: 24, cf: 0, hl: 0, ulc: 0, caps: null, v: false, up: 0, expnd: 0, scale: 100, outl: false, shad: false, relief: null, del: false,
   lang: 0, langfe: 0, fa: -1, kern: null, em: null, twoin: -1, vert90: -1, anim: 0, box: null, fit: 0, cs: 0 });
 const plainPara = (): Para => ({
-  align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
+  align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: null, rtl: false,
   cbpat: 0, intbl: false, bd: {}, between: null, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
 });
 
-// Run formatting a character style states under the same name.
-const LOOK_KEYS = ['color', 'caps', 'hidden', 'outline', 'shadow', 'relief', 'textPosition', 'textScale'] as const;
+// Run formatting a style states under the same name.
+const LOOK_KEYS = ['color', 'caps', 'hidden', 'outline', 'shadow', 'relief', 'textPosition', 'textScale', 'fontFamilyAsian', 'lang', 'langAsian', 'emphasis', 'textBorder', 'textBorderPadding'] as const;
+// What takes a style's formatting back, on a run and in a style based on it.
+const PLAIN_LOOK: TextProps = { color: AUTO_COLOR, caps: false, hidden: false, outline: false, shadow: false, relief: 'none', textPosition: 0, textScale: 100, emphasis: false, textBorder: 'none' };
+const PLAIN_TEXT: TextProps = { ...PLAIN_LOOK, bold: false, italic: false, underline: false, strike: false, vertAlign: 'baseline', highlight: 'transparent', letterSpacingPt: 0 };
+const PLAIN_PARA: ParaProps = {
+  lineHeight: '1', keepLines: false, widowControl: true, contextualSpacing: false, backgroundColor: 'transparent',
+  borderTop: 'none', borderRight: 'none', borderBottom: 'none', borderLeft: 'none', borderJoin: true,
+};
+const PLAIN_PLACE: ParaProps = { textAlign: 'left', spaceBefore: 0, spaceAfter: 0, indent: 0, indentFirst: 0, indentRight: 0, keepNext: false, pageBreakBefore: false };
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** All of `look`, and the plain value of what only `above` states. */
+const settled = <T extends object>(look: T, above: T, plain: T): T =>
+  ({ ...Object.fromEntries(Object.entries(plain).filter(([k]) => above[k as keyof T] !== undefined)), ...look }) as T;
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
   | 'pict' | 'fldinst' | 'info' | 'collect';
@@ -256,6 +269,30 @@ const plainSection = (from: number, zones: ZoneSinks): RtfSection => ({
   cols: 1, colGap: 720, colLine: false, colAt: 0, colWidths: [], colGaps: [],
 });
 
+/** The style sheet's entries, each behind the style it is based on. */
+function basesFirst(src: string): string {
+  const at = src.indexOf('{\\stylesheet'), end = at < 0 ? 0 : groupEnd(src, at);
+  if (!end) return src;
+  const entries: { text: string; id?: string; base?: string }[] = [];
+  const first = src.indexOf('{', at + 1);
+  for (let i = first; i >= 0 && i < end; i = src.indexOf('{', i)) {
+    const close = groupEnd(src, i);
+    if (close >= end) return src;
+    const text = src.slice(i, close);
+    entries.push({ text, id: /^\{\\s(\d+)/.exec(text)?.[1], base: /\\sbasedon(\d+)/.exec(text)?.[1] });
+    i = close;
+  }
+  if (!entries.length) return src;
+  const byId = new Map(entries.filter((e) => e.id != null).map((e) => [e.id, e])), sorted = new Set<(typeof entries)[number]>();
+  const put = (e: (typeof entries)[number], depth = 0): void => {
+    const base = e.id == null || depth > 99 ? undefined : byId.get(e.base);
+    if (base && base !== e && !sorted.has(base)) put(base, depth + 1);
+    sorted.add(e);
+  };
+  for (const e of entries) put(e);
+  return `${src.slice(0, first)}${[...sorted].map((e) => e.text).join('')}}${src.slice(end)}`;
+}
+
 class Reader {
   private src: string;
   private pos = 0;
@@ -272,7 +309,7 @@ class Reader {
   private group: ShapeGroup | null = null;
   private readResults = new Set<number>();
   private shapeWrap: Record<string, unknown> | null = null;
-  styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null }>();
+  styles = new Map<number, { name: string; chars: Chars; para: Para; basedOn: number | null; next: number | null }>();
   private lists = new Map<number, ListLevel[]>();
   private overrides = new Map<number, { list: number; levels: (Partial<ListLevel> | undefined)[] }>();
   private overrideLevels: (Partial<ListLevel> | undefined)[] = [];
@@ -309,7 +346,8 @@ class Reader {
   private defaultsSet = false;
 
   constructor(src: string) {
-    this.src = src;
+    this.statesDelta = /\{\\\*\\generator LibreOffice/.test(src);
+    this.src = this.statesDelta ? basesFirst(src) : src;
     this.g = { dest: 'body', chars: plainChars(0), para: plainPara(), uc: 1, sink: this.body, link: null, field: null };
   }
 
@@ -596,11 +634,16 @@ class Reader {
       case 'brsp': if (this.border) this.border.sp = n; return;
       case 'intbl': p.intbl = true; return;
       case 'itap': p.intbl = n > 0; if (n > 1) this.warnings.add(en.importWarn.nestedTablesFlattened); return;
-      case 's': if (g.sink.onDark) c.cf = 0; p.s = n; if (g.dest === 'stylesheet') this.styleId = n; return;
+      case 's': if (g.sink.onDark) c.cf = 0; p.s = n;
+        if (g.dest === 'stylesheet') this.styleId = n; else if (this.statesDelta) this.seedStyle(n);
+        return;
       case 'ls': p.ls = n; return;
       case 'ilvl': p.ilvl = n; return;
       case 'outlinelevel': p.ol = n; return;
-      case 'sbasedon': if (g.dest === 'stylesheet') this.styleBase = n; return;
+      case 'sbasedon':
+        if (g.dest === 'stylesheet') { this.styleBase = n; if (this.statesDelta) this.seedStyle(n); }
+        return;
+      case 'snext': if (g.dest === 'stylesheet') this.styleNext = n; return;
       case 'tqr': p.tabAlign = 'right'; return;
       case 'tqc': p.tabAlign = 'center'; return;
       case 'tqdec': p.tabAlign = 'decimal'; return;
@@ -762,6 +805,10 @@ class Reader {
   private fontCharset = 0;
   private styleId = 0;
   private styleBase: number | null = null;
+  private styleNext: number | null = null;
+  // Word states a style's whole formatting, LibreOffice what differs from the style it is based
+  // on, and a paragraph's what differs from its style's.
+  private readonly statesDelta: boolean;
   private charStyles = new Map<number, { name: string; text: TextProps }>();
   private overrideList = 0;
   private levelText: number[] | null = null;
@@ -1017,12 +1064,20 @@ class Reader {
     g.para = plainPara();
     this.styleId = 0;
     this.styleBase = null;
+    this.styleNext = null;
     g.collect = { text: '' };
     g.close = () => {
       const name = (this.g.collect?.text ?? '').replace(/;.*$/s, '').trim();
       if (name && chars) this.charStyles.set(this.styleId, { name, text: this.ownText(this.g.chars) });
-      else if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase });
+      else if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase, next: this.styleNext });
     };
+  }
+
+  private seedStyle(id: number): void {
+    const base = this.styles.get(id), g = this.g;
+    if (!base) return;
+    g.chars = { ...base.chars };
+    g.para = { ...base.para, s: g.para.s, tabs: [...base.para.tabs], bd: { ...base.para.bd } };
   }
 
   private openSink(sink: Sink, done?: () => void): void {
@@ -1443,7 +1498,17 @@ class Reader {
     if (c.up) t.textPosition = c.up;
     if (c.scale !== 100) t.textScale = c.scale;
     if (c.expnd) t.letterSpacingPt = Math.round(c.expnd * 100) / 100;
+    const emphasis = emphasisFromWord(c.em);
+    if (emphasis) t.emphasis = emphasis;
+    if (c.box?.line) Object.assign(t, this.runBox(c.box));
     return t;
+  }
+
+  private runBox(box: Border): Pick<TextProps, 'textBorder' | 'textBorderPadding'> {
+    return {
+      textBorder: borderValue(((box.w || 10) / 20) * (box.line === 'double' ? 3 : 1), this.colors[box.cf] ?? '#000000', box.line!),
+      ...(box.sp ? { textBorderPadding: pt(box.sp) } : {}),
+    };
   }
 
   /** The style a run's `\cs` names: one the editor has, or the author's own where the run shows all
@@ -1476,6 +1541,8 @@ class Reader {
     const linkBlue = /^#(0563c1|0000ff)$/i.test(this.colors[c.cf] ?? ''), plainLink = !!link && !linkBlue && (!c.ul || !c.cf);
     if (withChars) {
       const named = this.charStyleOf(c);
+      // The run's look beside a style of the file's own, which gives more than the built-in ones.
+      const run = named || this.ownParas.has(this.styleOf(g.para).name ?? '') ? this.ownText(c) : null;
       const base: TextProps = { ...this.styleText(g.para), ...(named ? resolveStyle(this.sheet, named, 'character').text : {}) };
       if (named) out.push({ type: 'charStyle', attrs: { name: named } });
       const ts: Record<string, unknown> = {};
@@ -1483,15 +1550,16 @@ class Reader {
       else if (!c.b && base.bold) ts.fontWeight = 'normal';
       if (c.i && !base.italic) out.push({ type: 'italic' });
       else if (!c.i && base.italic) ts.fontStyle = 'normal';
-      if (c.ul && (!link || plainLink) && !(named && base.underline)) {
+      if (c.ul && (!link || plainLink) && !(run && same(run.underline, base.underline))) {
         const color = c.ulc ? this.colors[c.ulc] : null;
         const attrs = lineMarkAttrs({ ...c.ul, ...(color ? { color } : {}) }, 'underline');
         out.push(attrs ? { type: 'underline', attrs } : { type: 'underline' });
       }
-      if (c.strike && !(named && base.strike)) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
-      if (c.vert && !(named && base.vertAlign)) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
+      if (c.strike && !(run && same(run.strike, base.strike))) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
+      if (c.vert && !(run && run.vertAlign === base.vertAlign)) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
       const hl = c.hl ? this.colors[c.hl] : null;
-      if (hl && !(named && base.highlight)) out.push({ type: 'highlight', attrs: { color: hl } });
+      if (hl && !(run && hl === base.highlight)) out.push({ type: 'highlight', attrs: { color: hl } });
+      else if (!hl && run && base.highlight) out.push({ type: 'highlight', attrs: { color: 'transparent' } });
       const font = this.fonts.get(c.f)?.name;
       if (font && !sameFont(font, base.fontFamily)) ts.fontFamily = font;
       const size = c.fs / 2;
@@ -1519,11 +1587,20 @@ class Reader {
       if (c.anim > 0 && c.anim < TEXT_ANIMATIONS.length) ts.textAnimation = TEXT_ANIMATIONS[c.anim - 1];
       if (c.fit > 0) ts.fitTextWidth = c.fit / 20;
       if (c.box?.line) {
-        ts.textBorder = borderValue(((c.box.w || 10) / 20) * (c.box.line === 'double' ? 3 : 1), this.colors[c.box.cf] ?? '#000000', c.box.line);
-        if (c.box.sp) ts.textBorderPadding = pt(c.box.sp);
+        Object.assign(ts, this.runBox(c.box));
       }
-      if (named && ts.letterSpacing === base.letterSpacingPt) delete ts.letterSpacing;
-      if (named) for (const k of LOOK_KEYS) if (ts[k] !== undefined && ts[k] === base[k]) delete ts[k];
+      if (run) {
+        if (ts.letterSpacing === base.letterSpacingPt) delete ts.letterSpacing;
+        else if (base.letterSpacingPt && !c.expnd) ts.letterSpacing = 0;
+        if (base.underline && !c.ul && !link) ts.noUnderline = true;
+        if (base.strike && !c.strike) ts.noStrike = true;
+        if (base.vertAlign && !c.vert) ts.textPosition ??= 0;
+        if (base.lang && !ts.lang && c.lang) ts.lang = tagOfLcid(c.lang);
+        for (const k of LOOK_KEYS) {
+          if (ts[k] === undefined) { if (base[k] && PLAIN_LOOK[k as keyof TextProps] !== undefined && (k !== 'color' || !color)) ts[k] = PLAIN_LOOK[k as keyof TextProps]; }
+          else if (ts[k] === base[k]) delete ts[k];
+        }
+      }
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
     }
     if (link) out.push({ type: 'link', attrs: { href: link, ...(g.linkTip ? { title: g.linkTip } : {}), ...(plainLink ? { plain: true } : {}) } });
@@ -1541,12 +1618,13 @@ class Reader {
     const style = this.styles.get(p.s);
     if (!style) return { level: 0, name: null };
     const level = this.headingLevel(p.s);
-    if (level) return { level, name: null };
+    if (level) return { level, name: /^heading\s*\d+$/i.test(style.name) ? null : this.ownParaStyle(p.s) };
     const lower = style.name.toLowerCase();
     if (lower === 'normal' || lower === DEFAULT_STYLE.toLowerCase()) return { level: 0, name: null };
     const match = Object.keys(this.sheet.paragraph).find((k) => k.toLowerCase() === lower && k !== 'Heading');
+    if (!match || this.ownParas.has(match)) return { level: 0, name: this.ownParaStyle(p.s) };
     // In a list the list places the text, so a style that indents is taken apart there.
-    return { level: 0, name: match && !((p.ls || p.pn) && this.sheet.paragraph[match].para.indent) ? match : null };
+    return { level: 0, name: !((p.ls || p.pn) && this.sheet.paragraph[match].para.indent) ? match : null };
   }
 
   // A heading style by name, by its outline level, or by the style it is based on.
@@ -1559,6 +1637,49 @@ class Reader {
     return style.basedOn != null && style.basedOn !== id ? this.headingLevel(style.basedOn, depth + 1) : 0;
   }
 
+  private ownParas = new Set<string>();
+
+  /** The author's own paragraph style of this number, put into the style sheet when first used;
+   *  null for one the word processors ship, whose formatting stays on the paragraphs. */
+  private ownParaStyle(id: number): string | null {
+    const style = this.styles.get(id)!, lower = style.name.toLowerCase();
+    const known = [...this.ownParas].find((k) => k.toLowerCase() === lower);
+    if (known) return known;
+    if (isProductStyle('paragraph', style.name)) return null;
+    this.settleDefaults();
+    this.ownParas.add(style.name);
+    const level = this.headingLevel(id), parent = this.sheetStyle(style.basedOn, id) ?? (level ? `Heading ${level}` : DEFAULT_STYLE);
+    const above = resolveStyle(this.sheet, parent), { para: p, chars: c } = style;
+    const para: ParaProps = this.boxLook(p);
+    if (p.align) para.textAlign = p.align as ParaProps['textAlign'];
+    Object.assign(para, { spaceBefore: pt(p.sb), spaceAfter: pt(p.sa), indent: cm(p.li), indentFirst: cm(p.fi), indentRight: cm(p.ri), pageBreakBefore: p.pagebb });
+    if (p.keepn || level) para.keepNext = p.keepn;
+    const text = this.ownText(c), font = this.fonts.get(c.f)?.name, asian = this.fonts.get(c.fa)?.name;
+    text.fontFamily = font && !sameFont(font, above.text.fontFamily) ? font : above.text.fontFamily;
+    text.fontSizePt = c.fs / 2;
+    if (asian && !sameFont(asian, this.fonts.get(this.normal().fa)?.name)) text.fontFamilyAsian = asian;
+    if (c.kern != null) text.kerning = c.kern > 0 && c.fs >= c.kern;
+    const lang = c.lang && c.lang !== this.docLang() ? tagOfLcid(c.lang) : null;
+    if (lang) text.lang = lang;
+    const own = styleDelta({ para: settled(para, above.para, { ...PLAIN_PARA, ...PLAIN_PLACE }), text: settled(text, above.text, PLAIN_TEXT) }, above);
+    // Nothing to take back above it: a plain value there says no more than silence.
+    for (const [k, v] of Object.entries(own.para)) if (above.para[k as keyof ParaProps] === undefined && (v === 0 || v === false && k !== 'keepNext')) delete own.para[k as keyof ParaProps];
+    if (own.text.kerning === false && !above.text.kerning) delete own.text.kerning;
+    this.sheet.paragraph[style.name] = { name: style.name, parent, next: null, ...(level ? { outlineLevel: level } : {}), ...own };
+    if (style.next !== id) this.sheet.paragraph[style.name].next = this.sheetStyle(style.next) ?? (style.next == null ? null : DEFAULT_STYLE);
+    return style.name;
+  }
+
+  /** What the style sheet calls the file's style of this number, or the next one it is based on. */
+  private sheetStyle(id: number | null, child = -1, depth = 0): string | null {
+    const style = id == null || id === child || depth > 9 ? undefined : this.styles.get(id);
+    if (!style) return null;
+    const { level, name } = this.styleOf({ ...plainPara(), s: id! });
+    if (name) return name;
+    if (level) return `Heading ${level}`;
+    return this.sheetStyle(style.basedOn, id!, depth + 1) ?? DEFAULT_STYLE;
+  }
+
   private inNamedStyle(p: Para): boolean {
     const { level, name } = this.styleOf(p);
     return level > 0 || name != null;
@@ -1566,7 +1687,7 @@ class Reader {
 
   private styleText(p: Para): TextProps {
     const { level, name } = this.styleOf(p);
-    return resolveStyle(this.sheet, level ? `Heading ${level}` : name).text;
+    return resolveStyle(this.sheet, name ?? (level ? `Heading ${level}` : null)).text;
   }
 
   private pageBreak(): void {
@@ -1589,6 +1710,43 @@ class Reader {
     const font = this.fonts.get(chars.f)?.name;
     if (font && !sameFont(font, text.fontFamily)) text.fontFamily = font;
     if (chars.fs / 2 !== (text.fontSizePt ?? 12)) text.fontSizePt = chars.fs / 2;
+  }
+
+  // Line height, flow, fill, rules and tabs, the rules the style above draws left out.
+  private boxLook(p: Para, base: ParaProps = {}): ParaProps {
+    const look: ParaProps = {};
+    if (p.sl) {
+      if (p.slmult) { const f = Math.round((Math.abs(p.sl) / 240) * 100) / 100; if (f !== 1) look.lineHeight = String(f); }
+      else look.lineHeight = p.sl > 0 ? atLeastValue(pt(p.sl)) : `${pt(-p.sl)}pt`;
+    }
+    if (p.keep) look.keepLines = true;
+    if (p.widow === false) look.widowControl = false;
+    if (p.context) look.contextualSpacing = true;
+    const bg = p.cbpat ? this.colors[p.cbpat] : null;
+    if (bg) look.backgroundColor = bg;
+    // A double line's width is each line's, a third of the whole the editor counts.
+    for (const [side, b] of Object.entries(p.bd) as [BorderSide, Border][]) {
+      const v = b.line && b.w > 0 ? borderValue((b.w / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : null;
+      if (v && v !== base[side]) look[side] = v;
+    }
+    const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => look[side as BorderSide]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
+    if (pad) look.borderPadding = pad;
+    // A single rule that is the between line too stands at every paragraph of a group; with
+    // both rules the paragraphs keep them, which is how the export writes whole boxes.
+    const rules = [p.bd.borderTop, p.bd.borderBottom].filter((b) => b?.line && b.w > 0);
+    if (p.between?.line && rules.length && (rules.length > 1 || (['line', 'w', 'cf'] as const).every((k) => rules[0]![k] === p.between![k]))) look.borderJoin = false;
+    const tabs = formatTabStops(p.tabs);
+    if (tabs) look.tabStops = tabs;
+    return look;
+  }
+
+  private unhyphenated: Record<string, unknown>[] = [];
+  private someHyphenate = false;
+  /** Where the default style hyphenates nothing and no paragraph asks for it, the document does not. */
+  settleHyphenation(): void {
+    if (this.styles.get(0)?.para.hyph !== false || this.someHyphenate) return;
+    this.hyphenate = false;
+    for (const attrs of this.unhyphenated) delete attrs.noHyphenation;
   }
 
   private endParaIn(sink: Sink, p: Para): void {
@@ -1617,7 +1775,7 @@ class Reader {
     const heading = level > 0;
     const numbered = this.listOf(p);
     const list = heading ? undefined : numbered;
-    const resolved = resolveStyle(this.sheet, heading ? `Heading ${level}` : name);
+    const resolved = resolveStyle(this.sheet, name ?? (heading ? `Heading ${level}` : null));
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
     if (heading) { attrs.level = level; this.headings.push({ attrs, level, list: numbered ?? null }); }
@@ -1629,42 +1787,30 @@ class Reader {
     if (!numbered || sink.note) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
+    } else if (name && !heading) {
+      if (base.indent) attrs.indent = 0;
+      if (base.indentFirst) attrs.indentFirst = 0;
     }
     if (cm(p.ri) !== (base.indentRight ?? 0)) attrs.indentRight = cm(p.ri);
     if (pt(p.sb) !== (base.spaceBefore ?? 0)) attrs.spaceBefore = pt(p.sb);
     if (pt(p.sa) !== (base.spaceAfter ?? 0)) attrs.spaceAfter = pt(p.sa);
-    if (p.sl) {
-      if (p.slmult) { const f = Math.round((Math.abs(p.sl) / 240) * 100) / 100; if (f !== 1) attrs.lineHeight = String(f); }
-      else attrs.lineHeight = p.sl > 0 ? atLeastValue(pt(p.sl)) : `${pt(-p.sl)}pt`;
-    }
-    if (p.pagebb || sink.breakNext) attrs.breakBefore = 'page';
+    const own = this.ownParas.has(name ?? ''), breaks = own && base.pageBreakBefore === true;
+    if ((p.pagebb && !breaks) || sink.breakNext) attrs.breakBefore = 'page';
+    else if (breaks && !p.pagebb) attrs.breakBefore = 'none';
     sink.breakNext = false;
-    if (p.keepn !== heading) attrs.keepNext = p.keepn;
-    if (p.keep) attrs.keepLines = true;
-    if (p.widow === false) attrs.widowControl = false;
-    if (!p.hyph) attrs.noHyphenation = true;
+    if (p.keepn !== (own ? base.keepNext ?? heading : heading)) attrs.keepNext = p.keepn;
+    if (p.hyph === false) { attrs.noHyphenation = true; this.unhyphenated.push(attrs); }
+    else if (p.hyph) this.someHyphenate = true;
     if (p.rtl !== this.rtl) attrs.dir = p.rtl ? 'rtl' : 'ltr';
-    if (p.context) attrs.contextualSpacing = true;
     if (p.offGrid) attrs.snapToGrid = false;
     const dropCap = cap && normalizeDropCap({ lines: cap.lines, distance: cap.distance, length: letters(cap.inline.map((x) => x.text).join('')).length });
     if (dropCap) attrs.dropCap = dropCap;
     const frame = normalizeFramePr(p.frame);
     if (frame && !dropCap) attrs.framePr = frame;
-    const bg = p.cbpat ? this.colors[p.cbpat] : null;
-    if (bg) attrs.backgroundColor = bg;
-    // A double line's width is each line's, a third of the whole the editor counts.
-    for (const [side, b] of Object.entries(p.bd) as [BorderSide, Border][]) {
-      const v = b.line && b.w > 0 ? borderValue((b.w / 20) * (b.line === 'double' ? 3 : 1), this.colors[b.cf] ?? '#000000', b.line) : null;
-      if (v && v !== base[side]) attrs[side] = v;
-    }
-    const pad = packPads(Object.fromEntries(Object.entries(p.bd).filter(([side]) => attrs[side]).map(([side, b]) => [side, pt(b.sp ?? 0)])));
-    if (pad) attrs.borderPadding = pad;
-    // A single rule that is the between line too stands at every paragraph of a group; with
-    // both rules the paragraphs keep them, which is how the export writes whole boxes.
-    const rules = [p.bd.borderTop, p.bd.borderBottom].filter((b) => b?.line && b.w > 0);
-    if (p.between?.line && rules.length && (rules.length > 1 || (['line', 'w', 'cf'] as const).every((k) => rules[0]![k] === p.between![k]))) attrs.borderJoin = false;
-    const tabs = formatTabStops(p.tabs);
-    if (tabs) attrs.tabStops = tabs;
+    if (own) {
+      const all = settled(this.boxLook(p), base, PLAIN_PARA);
+      for (const k of Object.keys(all) as (keyof ParaProps)[]) if (all[k] !== base[k]) attrs[k] = all[k];
+    } else Object.assign(attrs, this.boxLook(p, base));
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
     // The paragraph's own indents go over its level's.
     const entry: Entry = list ? { node, list: p.li || p.fi ? { ...list, li: p.li, fi: p.fi } : list } : { node };
@@ -2102,6 +2248,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
   for (let i = 0; i < bytes.length; i += 0x8000) src += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const r = new Reader(src);
   r.run();
+  r.settleHyphenation();
   const { blocks, sets, looks, page: pg, mirrored, landscape, start, format } = readSections(r);
   r.readChapters();
   if (r.outline.some((l) => l && l.format !== 'none')) r.sheet.outline = Array.from(r.outline, (l) => l ?? { ...DEFAULT_OUTLINE_LEVEL });
@@ -2183,7 +2330,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
 
 // A note's paragraph, a heading in it by its style.
 const asParagraph = (node: Json): Json =>
-  ({ ...node, type: 'paragraph', attrs: { ...node.attrs, ...(node.type === 'heading' ? { styleName: `Heading ${node.attrs?.level}` } : {}) } });
+  ({ ...node, type: 'paragraph', attrs: { ...node.attrs, ...(node.type === 'heading' && !node.attrs?.styleName ? { styleName: `Heading ${node.attrs?.level}` } : {}) } });
 
 // A note paragraph's style and own settings, the hang the editor draws by itself left out.
 function noteAttrs(a: Record<string, unknown>, sheet: StyleSheet): Record<string, unknown> {

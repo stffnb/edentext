@@ -37,7 +37,7 @@ import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
 import { drawnNoteHang, NOTE_HANG_CM, noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
 import { effectiveListLevel } from '../styles/listStyles';
-import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
+import { DEFAULT_STYLE, headingOf, isAbstractStyle, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, shapeWidthPx, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
@@ -1051,7 +1051,8 @@ class RtfWriter {
     const named = typeof n.attrs.styleName === 'string' && this.sheet?.paragraph[n.attrs.styleName] ? n.attrs.styleName : null;
     if (n.type.name === 'heading') {
       const level = Math.min(9, Math.max(1, Number(n.attrs.level) || 1));
-      style = `\\s${level}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
+      const own = named && named !== this.headingStyle(level) && named !== DEFAULT_STYLE ? named : null;
+      style = `${own ? this.styleNo(own) : `\\s${level}`}\\outlinelevel${level - 1}${this.headingProps(level, named ?? this.headingStyle(level))}`;
       const label = this.chapters?.labels.get(n);
       if (label != null) {
         const at = numberingLevel(n.attrs), counts = Math.min(listBase(at) + 9, at);
@@ -1097,11 +1098,29 @@ class RtfWriter {
     return this.wordLayout ? '\\sa0' : '\\sb0\\sa0';
   }
 
+  private sheetNo(name: string): string {
+    const level = this.sheet!.paragraph[name].outlineLevel;
+    return level && level <= 9 && this.headingStyle(level) === name ? String(level) : this.styleNo(name).slice(2);
+  }
+
+  // LibreOffice lends a style what it does not state, and RTF has no word that takes most of it back.
+  private keepsAll(name: string, parent: string): boolean {
+    const own = resolveStyle(this.sheet!, name), above = resolveStyle(this.sheet!, parent);
+    const off = (v: unknown) => !v || v === 'none' || v === 'transparent' || v === 'baseline';
+    return (['para', 'text'] as const).every((part) => Object.entries(above[part]).every(([k, v]) => off(v) || !off((own[part] as Record<string, unknown>)[k])));
+  }
+
   stylesheet(): string {
     const heads = HEADING_STYLE_OVERRIDES.slice(0, 9).map((_, i) =>
       `{\\s${i + 1}\\outlinelevel${i}\\sbasedon0\\snext0${this.headingProps(i + 1, this.headingStyle(i + 1))}${this.chapters ? this.chapterProps(i + 1) : ''} heading ${i + 1};}`);
     const normal = this.sheet ? this.styleProps(DEFAULT_STYLE) : '\\f0\\fs24';
-    const named = [...this.styles].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext0${this.styleProps(name)} ${rtfText(name)};}`);
+    // A style named here for the first time joins the walk behind the others.
+    const named: string[] = [];
+    for (const [name, no] of this.styles) {
+      const { parent, next } = this.sheet!.paragraph[name], outline = headingOf(this.sheet!, name)?.level;
+      const base = parent && this.sheet!.paragraph[parent] && !isAbstractStyle(parent) && this.keepsAll(name, parent) ? this.sheetNo(parent) : '0';
+      named.push(`{\\s${no}${outline ? `\\outlinelevel${outline - 1}` : ''}\\sbasedon${base}\\snext${next && this.sheet!.paragraph[next] ? this.sheetNo(next) : no}${this.styleProps(name)} ${rtfText(name)};}`);
+    }
     const hang = this.blockProps({ indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM });
     const notes = [...this.stockNotes].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext${no}${hang}\\rtlch\\afs20\\ltrch\\fs20 ${name};}`);
     const chars = [...this.charStyles].map(([name, no]) => `{\\*\\cs${no}\\additive${this.textProps(resolveStyle(this.sheet!, name, 'character').text)} ${rtfText(name)};}`);

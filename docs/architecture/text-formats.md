@@ -59,7 +59,8 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   spacing (factor, at least, exactly), keeps, right to left, shading, tab stops, rules (`\brdrt`…, `\box`, `\brsp`).
 - **Styles**: `heading N`, a style with an `\outlinelevel` or one based on such a style
   becomes that heading, a name the sheet has (Title, Quotations, …)
-  its `styleName`, any other style only its formatting. A character style of the author's own (`charStyleOf`: no name either word processor ships) joins the sheet where its text shows all of it. `Normal`'s (or `\deff`'s) font and
+  its `styleName`, any other shipped style only its formatting. An author's own (`ownParaStyle`) joins the sheet when first used, as what differs
+  from the style it is based on; LibreOffice states styles and paragraphs as differences (`statesDelta`), Word whole. A character style of the author's own (`charStyleOf`: no name either word processor ships) joins the sheet where its text shows all of it. `Normal`'s (or `\deff`'s) font and
   size become Standard's, so its text carries no marks.
 - **Beside these**: languages (`\lang`, `\langfe`, `utils/lcid.ts`; the document's own is `Normal`'s, else `\deflang`), the East Asian font (`\dbch\af`), kerning, emphasis marks, two lines in one, rotated and animated text, a run's box and fitted width; contextual spacing, a paragraph frame (`\posx`…), a drop cap (`\dropcapli`: its letters' paragraph joined to the next); a table's direction, side and padding, a cell's own padding, diagonals and wrap; line numbers, hyphenation, the tab interval, `\rtldoc`; ruby (the `EQ \o\ad(\s\up…)` field). Sides are absolute: right to left, `\qr` is no formatting and `\ql` is.
 - **Lists**: `\ls`/`\ilvl` through `\listoverridetable` to `\listtable` (format, start,
