@@ -341,7 +341,8 @@ export function odtEffectFallback(node: any, plainShadow = true, fontwork = fals
     if (m.attrs.textShadow && plainShadow) m.attrs.shadow = true;
     for (const k of ['textShadow', 'textOutline', 'textGlow', 'textFxRaw']) if (!(fontwork && k === 'textOutline')) delete m.attrs[k];
   }
-  node.marks = node.marks.filter((m: any) => m.type !== 'textStyle' || Object.values(m.attrs ?? {}).some((v) => v != null));
+  // An attr left at null is a run's font its style states already: it keeps the block's out (unhoist).
+  node.marks = node.marks.filter((m: any) => m.type !== 'textStyle' || Object.keys(m.attrs ?? {}).length);
   if (!node.marks.length) delete node.marks;
   return node;
 }

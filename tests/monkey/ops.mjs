@@ -516,12 +516,14 @@ export function monkeyOn(page) {
         let lead = '';
         for (const c of n.content ?? []) { if (c.type !== 'text') break; lead += c.text; }
         if (!dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
-        // Fewer letters than the cap asks for are all it draws, and all the file can say.
-        else if (n.attrs.dropCap.length > letters(lead).length) n.attrs.dropCap = { ...n.attrs.dropCap, length: letters(lead).length };
+        // The file holds the letters drawn, never the length asked for: several up to a space
+        // are the whole word (mergeDropCaps, import/docx.ts).
+        else {
+          const cap = dropCapChars(lead, normalizeDropCap(n.attrs.dropCap)), drawn = letters(lead.slice(0, cap)).length;
+          n.attrs.dropCap = { ...n.attrs.dropCap, length: drawn > 1 && /^\s/.test(lead.slice(cap)) ? 0 : drawn };
+        }
       }
-      // Both formats spell a header row as the one that repeats, so it reads back repeating
-      // with plain cells.
-      if (n.type === 'table' && n.content?.[0]?.content?.[0]?.type === 'tableHeader') n.attrs = { ...n.attrs, repeatHeader: n.attrs?.repeatHeader ?? true };
+      // A header cell reads back as a plain one; its row repeats only where the table says so.
       const headerCell = n.type === 'tableHeader';
       if (headerCell) n.type = 'tableCell';
       // A mark at its style's own size says so only beside a block size of another (ownMarkRun).
@@ -672,8 +674,14 @@ export function monkeyOn(page) {
     };
     // A paragraph mark formatted just as the last text before it reads back as none of its own
     // (utils/markRun.ts ownMarkRun); one naming a font, or anything that text lacks, is compared.
+    // At the block's own size it says nothing more, which is how a file's mark is read.
     const ownMarks = (n) => {
-      const run = n.attrs?.markRun, last = run && (n.content ?? []).findLast((c) => c.type === 'text')?.marks;
+      const sizeless = (m) => {
+        if (m.type !== 'textStyle' || !n.attrs.fontSize || parseFloat(m.attrs?.fontSize) !== parseFloat(n.attrs.fontSize)) return [m];
+        const { fontSize: _size, ...rest } = m.attrs;
+        return Object.values(rest).some((v) => v != null) ? [{ ...m, attrs: rest }] : [];
+      };
+      const run = n.attrs?.markRun?.flatMap(sizeless), last = run && (n.content ?? []).findLast((c) => c.type === 'text')?.marks;
       const set = (a) => Object.entries(a ?? {}).filter(([, v]) => v != null);
       const worn = (m) => (last ?? []).some((l) => l.type === m.type && set(m.attrs).every(([k, v]) =>
         !['fontSize', 'fontFamily', 'fontFamilyAsian'].includes(k) && JSON.stringify(l.attrs?.[k]) === JSON.stringify(v)));
@@ -683,9 +691,9 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(ownMarks);
       return n;
     };
-    // ODT reads text at its paragraph's own size without a mark (import/odt.ts runDefaults),
-    // text the editor holds at its block's size marked (a caret typing with the mark): one
-    // look, compared with the block's font spelled out on its runs (unhoist).
+    // Text in its block's own size carries a mark or none, by the format and by how it was typed
+    // (runDefaults, import/odt.ts): one look, compared with the block's font spelled out on
+    // its runs (unhoist).
     // A caption's counter by the name a save gives it: a field without one takes the first
     // caption's name or label, which reads back spelled out where its own label differs.
     const { stampSeqNames, seqCategoryOf, odfSeqName, docxSeqName } = await import('/src/lib/editor/extensions/caption.ts');
@@ -707,7 +715,7 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(bareAnchors);
       return n;
     };
-    const flat = (n) => bareAnchors(stripFontHoist(normalize(lookless(ownMarks(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(counted(n)))) : unhoist(counted(n)))))));
+    const flat = (n) => bareAnchors(stripFontHoist(normalize(lookless(ownMarks(unhoist(ext === 'docx' ? cellTail(stripBoxGrowth(flatLists(counted(n)))) : counted(n)))))));
     // The zones the app holds (its own storage is what it exports from) against the ones
     // the file gives back — a zone is no part of the document compared above.
     const { loadHfDoc, loadExtraHfSections, loadDifferentFirstPage, loadDifferentOddEven, hfIsEmpty, EMPTY_HF_SET } = hfStore;
