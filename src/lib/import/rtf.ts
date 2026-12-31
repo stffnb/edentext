@@ -25,7 +25,7 @@ import { groupEnd } from '../editor/wordPaste';
 import { pageFormatOf } from '../storage/pageFormat';
 import { kindOfShapeType, WARP_TYPES } from '../utils/rtfShapes';
 import { isLineKind } from '../utils/shapes';
-import { wrapGapAttr } from '../editor/extensions/image';
+import { cropOf, wrapGapAttr } from '../editor/extensions/image';
 import { headerRowAttr } from '../utils/headerRows';
 import { EMPTY_PAGE_DECOR } from '../storage/pageDecor';
 import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../storage/lineNumbering';
@@ -769,6 +769,10 @@ class Reader {
         if (math) this.inline({ type: 'formula', attrs: math });
         return true;
       }
+      case 'picprop':
+        if (parent === 'pict') this.pictProps = this.src.slice(this.pos, groupEnd(this.src, this.src.lastIndexOf('{', this.pos - 1)));
+        this.skip();
+        return true;
       case 'pict':
         if (g.dest === 'body') this.openPict();
         else this.skip();
@@ -1019,7 +1023,7 @@ class Reader {
       return;
     }
     if (!pict && !words && !/\\dptxbxtext(?![a-z])/.test(rslt)) this.warnings.add(en.importWarn.drawingsRemoved);
-    else if (pict) this.shapeWrap = shapeWrap(inst, this.page.margl ?? 1800);
+    else if (pict) this.shapeWrap = { ...shapeWrap(inst, this.page.margl ?? 1800), ...this.turnOf(inst) };
     this.skip();
   }
 
@@ -1204,11 +1208,13 @@ class Reader {
   private pictHex = '';
   private pictInfo: Record<string, number> = {};
   private pictBinary: string | null = null;
+  private pictProps = '';
 
   private openPict(): void {
     this.g.dest = 'pict';
     this.pictHex = '';
     this.pictBinary = null;
+    this.pictProps = '';
     this.pictInfo = { picscalex: 100, picscaley: 100 };
     const info = this.pictInfo;
     this.g.close = () => this.finishPict(info);
@@ -1222,6 +1228,14 @@ class Reader {
     if (this.g.dest === 'pict') this.pictBinary = binary;
   }
 
+  // A picture's turn, flips and alternative text, in its shape's properties or its own (`\\picprop`).
+  private turnOf(props: string): Json['attrs'] {
+    const turn = ((Math.round((shapeProp(props, 'rotation') ?? 0) / 65536) % 360) + 360) % 360;
+    const alt = this.plainText(shapeText(props, 'wzDescription') ?? '').trim();
+    return { ...(turn ? { rotation: turn } : {}), ...(alt ? { alt } : {}),
+      ...(shapeProp(props, 'fFlipH') ? { flipH: true } : {}), ...(shapeProp(props, 'fFlipV') ? { flipV: true } : {}) };
+  }
+
   private finishPict(info: Record<string, number>): void {
     let bytes: Uint8Array;
     if (this.pictBinary != null) bytes = Uint8Array.from(this.pictBinary, (ch) => ch.charCodeAt(0));
@@ -1233,8 +1247,12 @@ class Reader {
     this.pictHex = '';
     const goalW = info.picwgoal || (info.picw ? info.picw * 15 : 0);
     const goalH = info.pichgoal || (info.pich ? info.pich * 15 : 0);
-    const w = goalW ? px((goalW * info.picscalex) / 100) : null;
-    const h = goalH ? px((goalH * info.picscaley) / 100) : null;
+    // The goal is the whole picture's size, the crop (a margin where negative) taken off it.
+    const cut = (v: number | undefined, whole: number) => Math.round((Math.max(0, v ?? 0) / (whole || 1)) * 1000) / 1000;
+    const crop = cropOf({ l: cut(info.piccropl, goalW), t: cut(info.piccropt, goalH), r: cut(info.piccropr, goalW), b: cut(info.piccropb, goalH) });
+    const w = goalW ? px((goalW * (1 - (crop ? crop.l + crop.r : 0)) * info.picscalex) / 100) : null;
+    const h = goalH ? px((goalH * (1 - (crop ? crop.t + crop.b : 0)) * info.picscaley) / 100) : null;
+    const look = { ...(crop ? { crop } : {}), ...this.turnOf(this.pictProps) };
     let src: string | null = null, original: string | null = null;
     if ('pngblip' in info) src = `data:image/png;base64,${bytesToBase64(bytes)}`;
     else if ('jpegblip' in info) src = `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
@@ -1254,7 +1272,7 @@ class Reader {
     const g = this.g;
     const saved = g.dest;
     g.dest = 'body';
-    this.inline({ type: 'image', attrs: { src, ...(original ? { original } : {}), ...(w ? { width: w } : {}), ...(h ? { height: h } : {}), ...this.shapeWrap } });
+    this.inline({ type: 'image', attrs: { src, ...(original ? { original } : {}), ...(w ? { width: w } : {}), ...(h ? { height: h } : {}), ...look, ...this.shapeWrap } });
     this.shapeWrap = null;
     g.dest = saved;
   }

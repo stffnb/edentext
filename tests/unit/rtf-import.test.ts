@@ -480,6 +480,18 @@ it('reads what a style or a block says of keeping a heading with the next, in RT
 });
 
 // Saved, a wrapped picture in a box's text comes back in the line; the save notice says so.
+it('keeps a picture’s crop, turn, flips and alternative text in RTF, in the line and wrapped', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+  const looks = [{ crop: { l: 0.05, t: 0.1, r: 0.2, b: 0.25 } }, { rotation: 90 }, { rotation: 315 }, { flipH: true }, { flipV: true }, { alt: 'Größe {a}' }];
+  for (const look of looks) for (const wrap of ['inline', 'left']) {
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }, { type: 'image', attrs: { src, width: 120, height: 60, wrap, ...look } }] }] });
+    const back = schema.nodeFromJSON(importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 't' }))).content);
+    let image: PMNode | null = null;
+    back.descendants((n) => { if (n.type.name === 'image') image = n; return true; });
+    expect(image!.attrs, `${wrap} ${JSON.stringify(look)}`).toMatchObject({ width: 120, height: 60, wrap, ...look });
+  }
+});
+
 it('names the wrap a picture in a text box loses in RTF, in the table there too', () => {
   const schema = getSchema(extensions), page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
   const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

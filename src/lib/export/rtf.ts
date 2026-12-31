@@ -37,7 +37,7 @@ import { indexPageText } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
 import { leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
 import { edgeInsets } from '../editor/extensions/textBox';
-import { wrapGap } from '../editor/extensions/image';
+import { cropOf, wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
 import { opensSection, sectionOpenerIn, setsInUse } from '../utils/sectionOpener';
 import { rtfMath } from '../math/rtfMath';
@@ -189,6 +189,21 @@ const twips = (cm: number) => round(cm * TWIPS_PER_CM);
 // A size in points, for the text of every script: right-to-left text reads `\afs`.
 const fs = (pt: number) => `\\rtlch\\afs${round(pt * 2)}\\ltrch\\fs${round(pt * 2)}`;
 const sp = (name: string, v: string | number) => `{\\sp{\\sn ${name}}{\\sv ${v}}}`;
+
+/** A picture's turn, flips and alternative text, as a drawing's properties. */
+function turnProps(a: Record<string, unknown>): string {
+  const turn = Number(a.rotation) || 0;
+  return (a.flipH === true ? sp('fFlipH', 1) : '') + (a.flipV === true ? sp('fFlipV', 1) : '')
+    + (turn ? sp('rotation', round(turn * 65536)) : '') + (typeof a.alt === 'string' && a.alt ? sp('wzDescription', rtfText(a.alt)) : '');
+}
+
+/** A `\\pict`'s size, `w`×`h` twips as shown: its goal is the whole picture's, `\\piccrop…` cut off it. */
+function pictLook(a: Record<string, unknown>, w: number, h: number): string {
+  const c = cropOf(a.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
+  const fullW = w / (1 - c.l - c.r), fullH = h / (1 - c.t - c.b);
+  const cut = (side: string, v: number) => (round(v) ? `\\piccrop${side}${round(v)}` : '');
+  return `\\picwgoal${round(fullW)}\\pichgoal${round(fullH)}${cut('l', c.l * fullW)}${cut('t', c.t * fullH)}${cut('r', c.r * fullW)}${cut('b', c.b * fullH)}`;
+}
 // The binary drawing format's shape types (`shapeType`) of each kind, and of WordArt's warps
 // from 136 on, in this order.
 const isList = (n: PMNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
@@ -464,7 +479,7 @@ class RtfWriter {
       const placeable = kept.ext === 'wmf' && kept.bytes[0] === 0xd7 && kept.bytes[1] === 0xcd;
       const bytes = placeable ? kept.bytes.subarray(22) : kept.bytes;
       const [w, h] = [node.attrs.width, node.attrs.height];
-      const pict = `{\\pict\\${kept.ext === 'emf' ? 'emfblip' : 'wmetafile8'}\\picw${round(w * 2540 / 96)}\\pich${round(h * 2540 / 96)}\\picwgoal${round(w * 15)}\\pichgoal${round(h * 15)}\n${hexLines(bytes)}\n}`;
+      const pict = `{\\pict\\${kept.ext === 'emf' ? 'emfblip' : 'wmetafile8'}\\picw${round(w * 2540 / 96)}\\pich${round(h * 2540 / 96)}${pictLook(node.attrs, w * 15, h * 15)}\n${hexLines(bytes)}\n}`;
       return this.floating(node.attrs, round(w * 15), round(h * 15), pict);
     }
     const m = /^data:image\/(png|jpe?g);base64,(.*)$/s.exec(src);
@@ -475,7 +490,7 @@ class RtfWriter {
     // The node's size is in CSS px at 96 dpi; a twip is 1/1440 inch, so 15 per px.
     const w = typeof node.attrs.width === 'number' ? node.attrs.width : size.w;
     const h = typeof node.attrs.height === 'number' ? node.attrs.height : (w * size.h) / (size.w || 1);
-    const pict = `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}\\picwgoal${round(w * 15)}\\pichgoal${round(h * 15)}\n${hexLines(bytes)}\n}`;
+    const pict = `{\\pict\\${kind}blip\\picw${size.w}\\pich${size.h}${pictLook(node.attrs, w * 15, h * 15)}\n${hexLines(bytes)}\n}`;
     return this.floating(node.attrs, round(w * 15), round(h * 15), pict);
   }
 
@@ -484,8 +499,12 @@ class RtfWriter {
   // stays in its line. `\\shpwrk` names the side the text runs on.
   floating(a: Record<string, unknown>, w: number, h: number, pict: string): string {
     const wrap = a.wrap as string;
-    if (this.inShape || (!['left', 'right', 'topBottom', 'through'].includes(wrap) && typeof a.anchorPage !== 'number')) return pict;
-    return `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${sp('shapeType', 75)}{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
+    if (this.inShape || (!['left', 'right', 'topBottom', 'through'].includes(wrap) && typeof a.anchorPage !== 'number')) {
+      // In a shape's `pib` these would draw it twice in LibreOffice (probed): the shape has them.
+      const props = turnProps(a);
+      return props ? pict.replace('\n', () => `{\\*\\picprop${props}}\n`) : pict;
+    }
+    return `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${sp('shapeType', 75)}${turnProps(a)}{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
   }
 
   /**
