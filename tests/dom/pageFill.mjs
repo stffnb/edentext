@@ -856,6 +856,44 @@ export async function emptyLinesAtPageEnd(browser, port, check, pageErrors) {
   }
 }
 
+// Lines of a fixed or least height, or set tighter than their font, fill the page to its last one, a
+// larger run in them or not: a paragraph splits after as many as fit, below a kept one too, and prints so.
+export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
+  const big = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
+  for (const [lineHeight, fit, run] of [['12pt', 60], ['12pt', 60, big], ['10pt', 72], ['18.2pt', 40], ['min:18.2pt', 40], ['0.82', 64]]) {
+    const name = `lines of ${lineHeight}${run ? ' with a larger run' : ''}`;
+    const block = (n) => ({ type: 'paragraph', attrs: { lineHeight }, content: Array.from({ length: n }, (_, i) =>
+      [...(i ? [{ type: 'hardBreak' }] : []), t(`q${i}.`), ...(run && i % 3 === 1 ? [run] : [])]).flat() });
+    const filled = (n) => Array.from({ length: n }, (_, i) => p('start', { lineHeight, ...(i ? {} : { breakBefore: 'page' }) }));
+    const { page, close } = await opened(browser, port, pageErrors, name,
+      [...filled(fit - 10), block(30), ...filled(fit - 4), p('kept', { lineHeight, keepNext: true }), block(6)]);
+    try {
+      const pages = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top);
+        const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+        const out = sheets.map(() => ''), range = document.createRange();
+        while (walk.nextNode()) {
+          if (!/^(kept|q\d+\.)$/.test(walk.currentNode.data)) continue;
+          range.selectNodeContents(walk.currentNode);
+          const r = range.getClientRects()[0];
+          out[sheets.filter((s) => (r.top + r.bottom) / 2 >= s).length - 1] += walk.currentNode.data;
+        }
+        return out.filter(Boolean);
+      });
+      const lines = (from, to) => Array.from({ length: to - from }, (_, i) => `q${from + i}.`).join('');
+      check(pages.join('|') === [lines(0, 10), lines(10, 30), `kept${lines(0, 3)}`, lines(3, 6)].join('|'),
+        `${name}: a page takes all that fit (${pages.map((s) => s.split('.').length - 1).join(', ')} at the ends)`);
+      if (browser.browserType().name() === 'chromium') {
+        await page.setContent(await vectorHtml(page), { waitUntil: 'load' });
+        const printed = pdfPages(await page.pdf({ preferCSSPageSize: true })).map(({ text }) => (text.match(/kept|q\d+\./g) ?? []).join('')).filter(Boolean);
+        check(printed.join('|') === pages.join('|'), `${name}: the vector PDF's pages end there too (${printed.map((s) => s.split('.').length - 1).join(', ')})`);
+      }
+    } finally {
+      await close();
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185);
@@ -875,6 +913,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await tallRowAtPageEnd(browser, port, check, pageErrors);
     await keptWithNotes(browser, port, check, pageErrors);
     await emptyLinesAtPageEnd(browser, port, check, pageErrors);
+    await setLinesAtPageEnd(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

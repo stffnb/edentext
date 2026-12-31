@@ -626,7 +626,8 @@ export class PageGrid {
  *  the page end: editor.css draws the block up by half of it (`top`). A padding or border at
  *  the bottom holds it inside the block. */
 export function leadingBelow(el: HTMLElement, cs = getComputedStyle(el)): number {
-  const lift = cs.position === 'relative' ? -parseFloat(cs.top) || 0 : 0;
+  // A fixed height or a factor below single moves the glyphs in the line and has no leading.
+  const lift = cs.position === 'relative' && cs.getPropertyValue('--line-shrink') !== '1' ? -parseFloat(cs.top) || 0 : 0;
   return lift > 0 && parseFloat(cs.paddingBottom) < 0.5 && parseFloat(cs.borderBottomWidth) < 0.5 ? 2 * lift : 0;
 }
 
@@ -2470,24 +2471,24 @@ export const PageBreaks = Extension.create({
             if (g > 2) gaps.push(g);
           }
           gaps.sort((a, b) => a - b);
-          const advance = gaps.length ? gaps[gaps.length >> 1] : 0;
-          // Group rects into lines by top proximity, not overlap: decorative fonts (e.g.
-          // Trattatello) make ink boxes taller than the advance, so an overlap test would
-          // chain paragraphs into one phantom line. Tolerance is a fraction of the advance, and
-          // of the tallest text: a gap a float leaves between two lines is no line advance.
+          // No line is lower than the block's own line height, in which a larger run may start higher up.
+          const advance = gaps.length ? Math.max(gaps[gaps.length >> 1], (parseFloat(getComputedStyle(el).lineHeight) || 0) * zoom) : 0;
+          // Group rects into lines by their middles, not overlap: a font taller than the advance would
+          // chain paragraphs into one phantom line, and a larger run starts far above its line. Tolerance is
+          // a fraction of the advance, and of the tallest text: a gap a float leaves is no line advance.
           const tallest = allRects.reduce((h, r) => (atomRects.has(r) ? h : Math.max(h, r.height)), 0) || Infinity;
           const tol = advance > 0 ? Math.min(advance, tallest) * 0.6 : 3;
           const lines: LineRect[] = [];
-          let lineTop = -Infinity;
-          // How far down the current line still reaches: an image's own box (text beside
-          // it starts well below the image top), otherwise the tolerance alone.
+          let lineMid = -Infinity;
+          // How far down an image on the current line reaches: text beside it starts well below its top.
           let lineEnd = -Infinity;
           for (const r of allRects) {
             const isAtom = atomRects.has(r);
-            if (r.top - lineTop > tol && r.top >= lineEnd) {
+            const mid = (r.top + r.bottom) / 2;
+            if (mid - lineMid > tol && r.top >= lineEnd) {
               lines.push({ top: r.top - (reach.get(r) ?? 0), bottom: r.bottom, left: r.left, right: r.right, atom: isAtom, atomBottom: isAtom ? r.bottom : undefined });
-              lineTop = r.top;
-              lineEnd = isAtom ? r.bottom - 1 : r.top + tol;
+              lineMid = mid;
+              lineEnd = isAtom ? r.bottom - 1 : -Infinity;
             } else {
               const last = lines[lines.length - 1];
               last.top = Math.min(last.top, r.top - (reach.get(r) ?? 0));
@@ -2573,6 +2574,43 @@ export const PageBreaks = Extension.create({
           });
         }
 
+        // Whether an inline atom of several line boxes still runs on `line`. By their tops: a line
+        // set tighter than its font has the glyphs of the one above reach into it.
+        const runsInto = (rects: ArrayLike<DOMRect>, line: LineRect) => rects.length > 1 && rects[rects.length - 1].top > line.top - 2;
+
+        // Offsets in a block, in unscaled px from its top without the page breaks in it: of a viewport
+        // y, and of where a line's box begins. That lies half the leading above the glyphs, below their
+        // top where the line is set tighter than its font; an atom topping its line begins it itself.
+        function naturalLines(el: HTMLElement, scale: number) {
+          const cs = getComputedStyle(el);
+          const elRect = el.getBoundingClientRect();
+          const above = boxSpace(el, true) - (leadBelow.get(el) ?? 0);
+          // Spacer heights are unscaled, like the natural offsets.
+          const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'), (sp) => {
+            const r = sp.getBoundingClientRect();
+            return { top: r.top, height: subPixel(sp.offsetHeight, r.height / scale) };
+          });
+          const toNatural = (viewportY: number): number =>
+            (viewportY - elRect.top) / scale - spacers.reduce((h, sp) => h + (sp.top < viewportY ? sp.height : 0), 0) + above;
+          const height = subPixel(el.offsetHeight, elRect.height / scale) - spacers.reduce((h, sp) => h + sp.height, 0) + above;
+          const px = (v: string) => parseFloat(v) || 0;
+          const pitch = px(cs.lineHeight);
+          const lift = cs.position === 'relative' ? Math.max(0, -px(cs.top)) : 0;
+          // A spacing above single is drawn up by that half; the others shift the glyphs by a sum of their own.
+          const own = cs.getPropertyValue('--line-shrink') === '1' || !!cs.getPropertyValue('--line-min');
+          const lead = !own ? lift : pitch ? (pitch - (parseFloat(cs.getPropertyValue('--natural-line')) || 1.15) * px(cs.fontSize)) / 2 : 0;
+          // Lines of a fixed height stand on a grid whatever the size of their runs, unless a picture
+          // or a frame moves them: then the block is no whole number of lines high.
+          const first = above + px(cs.borderTopWidth) + px(cs.paddingTop);
+          const inner = height - first - px(cs.paddingBottom) - px(cs.borderBottomWidth);
+          const count = cs.getPropertyValue('--line-fixed') && pitch ? Math.round(inner / pitch) : 0;
+          const grid = count && Math.abs(inner / count - pitch) < 1 / 32 ? inner / count : 0;
+          const boxTop = (l: LineRect): number => l.atom ? toNatural(l.top)
+            : grid ? first + Math.max(0, Math.floor((toNatural((l.top + l.bottom) / 2) - first) / grid)) * grid
+              : toNatural(l.top) - lead;
+          return { cs, lift, toNatural, boxTop, height };
+        }
+
         // What a keep-with-next block has to fit below itself, in unscaled doc px: as many
         // lines of the successor as widow-orphan control would keep together anyway, from
         // its first line; `box` when that is the whole block, from its box top (an empty one).
@@ -2584,23 +2622,16 @@ export const PageBreaks = Extension.create({
           let keep = lines.length < want * 2 ? lines.length : want;
           // Nor is there one inside an atom that wraps (a cross-reference's text, findLineSplit).
           const wrapped = lines[keep] ? Array.from(el.querySelectorAll('[contenteditable="false"]'), (a) => a.getClientRects()).filter((r) => r.length > 1) : [];
-          while (lines[keep] && wrapped.some((r) => r[0].top < lines[keep].top - 0.5 && r[r.length - 1].bottom > lines[keep].top + 0.5)) keep++;
+          while (lines[keep] && wrapped.some((r) => r[0].top < lines[keep].top - 0.5 && runsInto(r, lines[keep]))) keep++;
           const next = lines[keep];
           if (!next) return { h: whole, box: true };
-          // To the next line's top, less a break already in between: the line box is what
-          // the split holds against the page end, and it ends below its glyphs. A line box
-          // starts `lift` above its glyphs, an atom topping its line starts it (findLineSplit).
-          const cs = getComputedStyle(el);
-          const lift = (cs.position === 'relative' ? Math.max(0, -parseFloat(cs.top) || 0) : 0) * scale;
-          const boxTop = (l: { top: number; atom: boolean }) => l.top - (l.atom ? 0 : lift);
+          // To the next line's box top: the line box is what the split holds against the page
+          // end, and it ends below its glyphs.
+          const { toNatural, boxTop } = naturalLines(el, scale);
           let end = boxTop(next);
-          for (const sp of el.querySelectorAll<HTMLElement>('[data-page-break-spacer]')) {
-            const r = sp.getBoundingClientRect();
-            if (r.top >= lines[0].top && r.top < next.top) end -= r.height;
-          }
           // A float beside those lines has to fit with them (findLineSplit).
-          for (const { rect } of movingFloats(el, room)) if (rect.top < next.top - 1) end = Math.max(end, rect.bottom);
-          return { h: (end - boxTop(lines[0])) / scale, box: false };
+          for (const { rect } of movingFloats(el, room)) if (rect.top < next.top - 1) end = Math.max(end, toNatural(rect.bottom));
+          return { h: end - boxTop(lines[0]), box: false };
         }
 
         // `below`: the natural top of the split before, which this one has to lie under.
@@ -2620,42 +2651,12 @@ export const PageBreaks = Extension.create({
         ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean; under: boolean } | 'fits' | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
-          const elRect = el.getBoundingClientRect();
-          const above = boxSpace(el, true) - (leadBelow.get(el) ?? 0);
+          // Glyph bottoms sit a hair above the layout line box and miss sub-pixel overflows: a line
+          // ends where the next one's box begins, the last one with the block.
+          // `lift`: how far above its flow place the block is drawn (editor.css), its atoms and frames too.
+          const { cs, lift, toNatural, boxTop, height: leafNaturalHeight } = naturalLines(el, scale);
+          const lineTop = (l: LineRect) => l.atom ? toNatural(l.top) - lift : boxTop(l);
 
-          // Pre-existing spacers inside this leaf distort the viewport y of lines below
-          // them. Build a map: viewport y → natural offset within the leaf (unscaled, no
-          // intra-spacers). Spacer heights are unscaled, like the natural offsets.
-          const intraSpacers = Array.from(
-            el.querySelectorAll<HTMLElement>('[data-page-break-spacer]'),
-          )
-            .map((sp) => {
-              const r = sp.getBoundingClientRect();
-              return { viewportTop: r.top, height: subPixel(sp.offsetHeight, r.height / scale) };
-            })
-            .sort((a, b) => a.viewportTop - b.viewportTop);
-
-          // Returns the line's offset within the leaf in unscaled document
-          // pixels, with intra-leaf spacers subtracted.
-          function toNatural(viewportY: number): number {
-            let dropped = 0;
-            for (const sp of intraSpacers) {
-              if (sp.viewportTop < viewportY) dropped += sp.height;
-            }
-            return (viewportY - elRect.top) / scale - dropped + above;
-          }
-
-          // A spacing above single half-leads each line's glyphs down by the block's lift
-          // (editor.css), so a line box starts that far above its glyphs; an atom topping
-          // its line starts the line box itself.
-          const cs = getComputedStyle(el);
-          const lift = cs.position === 'relative' ? Math.max(0, -parseFloat(cs.top) || 0) : 0;
-
-          // Line-box bottom in natural coords. getClientRects reports glyph bottoms,
-          // which sit a hair above the layout line-box, missing sub-pixel overflows. Use
-          // the next line's box top (and offsetHeight for the last line) as the boundary.
-          const intraSpacerTotal = intraSpacers.reduce((s, sp) => s + sp.height, 0);
-          const leafNaturalHeight = subPixel(el.offsetHeight, elRect.height / scale) - intraSpacerTotal + above;
           // Where a frame across the column begins, its gap included but for the lines in it. The gap that
           // sinks one to its place on the page is the last layout's: all of it goes where no line is in it.
           const bandTop = (f: HTMLElement) => {
@@ -2668,7 +2669,7 @@ export const PageBreaks = Extension.create({
             .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }));
           function lineBoxBottomNatural(i: number): number {
             const next = lines[i + 1], mid = (lines[i].top + lines[i].bottom) / 2;
-            const end = next ? toNatural(next.top) - (next.atom ? 0 : lift) : leafNaturalHeight;
+            const end = next ? boxTop(next) : leafNaturalHeight;
             // One between the two is no part of the line, which ends where it begins. The last line
             // still counts to the block's end where one under it misses the page.
             const between = bands.filter((b) => b.top > mid && (!next || b.foot + b.below <= next.top + 1));
@@ -2701,7 +2702,7 @@ export const PageBreaks = Extension.create({
 
           // The last line no split may start on: the split before, or the end of a wrapped atom.
           const under = opens && below === -Infinity && underFrame(el, lines[0]);
-          let floor = below === -Infinity ? (opens && !under ? 0 : -1) : lines.findLastIndex((l) => toNatural(l.top) - lift <= below + 0.5);
+          let floor = below === -Infinity ? (opens && !under ? 0 : -1) : lines.findLastIndex((l) => lineTop(l) <= below + 0.5);
           // A line's leading may hang past the page end (Leaf.hang), an in-line atom
           // may not: it is drawn `lift` above its flow place, as the whole block is.
           const misses = (i: number): boolean => {
@@ -2761,14 +2762,14 @@ export const PageBreaks = Extension.create({
             const before = lo > startPos ? editorView.state.doc.resolve(lo).nodeBefore : null;
             const dom = before && !before.isText && before.isInline ? editorView.nodeDOM(lo - before.nodeSize) : null;
             const rects = dom instanceof HTMLElement ? Array.from(dom.getClientRects()).filter((r) => r.height > 0) : [];
-            if (!rects.length || rects[rects.length - 1].bottom <= lines[k].top + 0.5) break;
+            if (!runsInto(rects, lines[k])) break;
             const from = rects[0].top + 0.5;
             const at = lines.findLastIndex((l) => l.top <= from);
             if (at < 0 || at >= k) break;
             if (at > floor) k = at;
             else {
               // Split there already: an atom longer than a page runs on, the next line after it splits.
-              floor = lines.findLastIndex((l) => l.top < rects[rects.length - 1].bottom - 0.5);
+              floor = lines.findLastIndex((l) => runsInto(rects, l));
               k = floor + 1;
               if (k >= lines.length) return null;
             }
@@ -2780,9 +2781,8 @@ export const PageBreaks = Extension.create({
           // block to the next page instead, which is what Word/LibreOffice do.
           if (k < minLines && !(k === 0 && under)) return null;
 
-          // The carried line's box top lands on the page start; LibreOffice puts the lift
-          // below the line instead — without it the rest of the block rides that high.
-          let naturalLineTop = toNatural(lines[k].top) - lift;
+          // The carried line's box top lands on the page start.
+          let naturalLineTop = lineTop(lines[k]);
           lo = trueLineStart(editorView, lo, (lines[k].top + lines[k].bottom) / 2);
           // A float before the line's first letter that began higher up stays with the lines beside it.
           // A band with no room under them opens the page, above its line.

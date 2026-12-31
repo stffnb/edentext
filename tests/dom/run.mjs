@@ -72,7 +72,7 @@ import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
 import { recordedGestures } from './recordedGestures.mjs';
 import { navigatorViews, revisionCards } from './recordedNames.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4822,6 +4822,7 @@ try {
     await tallRows(browser, PORT, check, pageErrors).catch((err) => check(false, `tall rows threw: ${err.message ?? err}`));
     await keptWithNotes(browser, PORT, check, pageErrors).catch((err) => check(false, `blocks kept with noted ones threw: ${err.message ?? err}`));
     await emptyLinesAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `empty lines at the page end threw: ${err.message ?? err}`));
+    await setLinesAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `lines of a set height at the page end threw: ${err.message ?? err}`));
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));
     await insertedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `inserted pictures threw: ${err.message ?? err}`));
     await captionedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `captioned pictures threw: ${err.message ?? err}`));
