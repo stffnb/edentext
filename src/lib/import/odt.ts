@@ -4961,7 +4961,8 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             const href = e.getAttributeNS(NS.xlink, 'href') ?? '';
             const from = out.length;
             walk(e, props, isAllowedUri(href) ? href || linkHref : linkHref);
-            addLinkDetails(out.slice(from), { title: e.getAttributeNS(NS.office, 'title'), frame: e.getAttributeNS(NS.office, 'target-frame-name') });
+            addLinkDetails(out.slice(from), { title: e.getAttributeNS(NS.office, 'title'), frame: e.getAttributeNS(NS.office, 'target-frame-name'),
+              plain: e.getAttributeNS(NS.edentext, 'plain') === 'true' });
             continue;
           }
           case 'ruby': {

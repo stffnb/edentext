@@ -14,8 +14,8 @@ import { docxOf, roundTrips } from '../docxFixture';
 import { hasXmllint, validateDocx } from '../schemaValidate';
 
 // Word paints a hyperlink through its Hyperlink character style, so a run carrying none
-// is drawn like the text around it. `plain` carries that; ODF links are never plain
-// (LibreOffice paints every text:a — probed).
+// is drawn like the text around it. `plain` carries that; ODF, whose every
+// text:a LibreOffice paints (probed), has it as an attribute of ours.
 type N = { type: string; attrs?: any; content?: N[]; marks?: any[]; text?: string };
 
 function texts(node: N, out: N[] = []): N[] {
@@ -36,15 +36,26 @@ describe('an editor link round-trips as an editor link', () => {
     // Absent is the attribute's default: not plain, the same as an explicit false.
     expect(link?.attrs.plain).toBeFalsy();
   });
-  it('leaves a plain link its own underline and colour, through DOCX', async () => {
+  it('leaves a plain link its own underline and colour, through DOCX and ODT', async () => {
     const own = [{ type: 'underline' }, { type: 'textStyle', attrs: { color: '#0000FF' } }];
     const doc: N = { type: 'doc', content: [{ type: 'paragraph', content: [
       { type: 'text', text: 'see', marks: [{ type: 'link', attrs: { href: '#top', plain: true } }, ...own] },
     ] }] };
-    const run = texts(importDocx(await buildDocx(doc as any)).content as unknown as N)[0];
-    expect(run.marks?.find((m: any) => m.type === 'link')?.attrs.plain).toBe(true);
-    expect(run.marks?.some((m: any) => m.type === 'underline')).toBe(true);
-    expect(run.marks?.find((m: any) => m.type === 'textStyle')?.attrs.color).toBe('#0000FF');
+    for (const { content } of [importDocx(await buildDocx(doc as any)), importOdt(await buildOdt(doc as any))]) {
+      const run = texts(content as unknown as N)[0];
+      expect(run.marks?.find((m: any) => m.type === 'link')?.attrs.plain).toBe(true);
+      expect(run.marks?.some((m: any) => m.type === 'underline')).toBe(true);
+      expect(run.marks?.find((m: any) => m.type === 'textStyle')?.attrs.color).toBe('#0000FF');
+    }
+  });
+  it('is plain in a header and a note of an ODT too, without a look of its own', async () => {
+    const see = { type: 'paragraph', content: [{ type: 'text', text: 'see', marks: [{ type: 'link', attrs: { href: '#top', plain: true, title: 'Tip' } }] }] };
+    const zone = { type: 'doc', content: [see] };
+    const back = importOdt(await buildOdt({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }, { type: 'noteRef', attrs: { id: 'n', kind: 'footnote' } }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n', kind: 'footnote' }, content: see.content }] }] } as any, { top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', { header: zone, footer: null, pageCount: 1 } as any));
+    for (const doc of [back.header, back.content] as unknown as N[]) {
+      expect(texts(doc).find((n) => n.text === 'see')?.marks).toEqual([{ type: 'link', attrs: { href: '#top', plain: true, title: 'Tip' } }]);
+    }
   });
 });
 
