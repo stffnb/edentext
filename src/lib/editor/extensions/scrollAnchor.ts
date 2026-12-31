@@ -89,6 +89,22 @@ function lineStart(view: EditorView, pos: number, lineTop: number): number {
 const clamped = (sc: HTMLElement, t: Tracker) =>
   sc.scrollTop < t.expectTop && sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1;
 
+// The scrollers whose paper stays put, by how many hold it.
+const still = new WeakMap<Element, number>();
+
+/** Keeps the paper `el` lies on where it is, whatever its text does, until the result is called:
+ *  a frame dragged through the text would else have the page scroll away under the pointer. */
+export function holdPaper(el: Element): () => void {
+  const sc = el.closest('.editor');
+  if (!sc) return () => {};
+  still.set(sc, (still.get(sc) ?? 0) + 1);
+  let held = true;
+  return () => {
+    if (held) still.set(sc, still.get(sc)! - 1);
+    held = false;
+  };
+}
+
 function correct(t: Tracker): void {
   t.due = false;
   if (!t.dirty) return;
@@ -96,8 +112,8 @@ function correct(t: Tracker): void {
   const { view, anchor } = t;
   const sc = scrollerOf(view);
   if (!sc || view.isDestroyed) return;
-  // Scrolled since (the caret shown, a jump, a zoom), or nothing to hold: that is the new place.
-  if (!anchor || anchor.doc !== view.state.doc || (sc.scrollTop !== t.expectTop && !clamped(sc, t))
+  // Scrolled since (the caret shown, a jump, a zoom), nothing to hold or the paper held: that is the new place.
+  if (!anchor || still.get(sc) || anchor.doc !== view.state.doc || (sc.scrollTop !== t.expectTop && !clamped(sc, t))
     || Math.abs(scaleOf(view) - anchor.scale) > 1e-3) return record(t);
   let at;
   try { at = anchor.pos === null ? view.dom.getBoundingClientRect() : coordsAt(view, anchor.pos, 1); } catch { return record(t); }

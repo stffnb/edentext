@@ -14,6 +14,7 @@ import { atomAttrTr, clamp, liftCm, placeOf, shownRoomPx, type WrapMode } from '
 import { MOVING } from './trackChanges';
 import { HeldNode, editorOf } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
+import { holdPaper } from './scrollAnchor';
 import { FORCE_PAGE_RECALC, bandRise, isPaginating, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
 
 type Point = { left: number; top: number };
@@ -233,23 +234,32 @@ export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: 
   return pos;
 }
 
-// A band dropped on another page moves the page breaks its place was read by: once the pages
-// stand it is landed again at `to` (px in the editor), until it holds or the document changes.
-function settleBand(view: EditorView, pos: number, to: Point, group: object, left = 4): void {
+// Calls `then` once the pages stand, with false when the document changed before.
+function whenPaged(view: EditorView, then: (same: boolean) => void): void {
   const { doc } = view.state;
   let frames = 0;
-  // At once, not after an edit's pause.
-  view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
   const wait = (): void => {
-    if (view.isDestroyed || !view.state.doc.eq(doc)) return;
-    if (++frames < 120 && (frames < 3 || isPaginating(view))) { requestAnimationFrame(wait); return; }
-    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), at = { left: h.left + to.left * z, top: h.top + to.top * z };
-    const land = inColumns(view, at, pos) ? null : landingAt(view, pos, at, true), a = doc.nodeAt(pos)?.attrs;
-    if (!land || !a || (land.at === pos && sameAttrs(a, land.attrs))) return;
-    const next = putFrame(view, pos, land, group, false);
-    if (left > 1) settleBand(view, next, to, group, left - 1);
+    if (view.isDestroyed || !view.state.doc.eq(doc)) return then(false);
+    if (++frames < 120 && (frames < 3 || isPaginating(view))) requestAnimationFrame(wait);
+    else then(true);
   };
   requestAnimationFrame(wait);
+}
+
+// A band dropped on another page moves the page breaks its place was read by: once the pages
+// stand it is landed again at `to` (px in the editor), until it holds or the document changes; then `done`.
+function settleBand(view: EditorView, pos: number, to: Point, group: object, done: () => void, left = 4): void {
+  // At once, not after an edit's pause.
+  view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
+  whenPaged(view, (same) => {
+    if (!same) return done();
+    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), at = { left: h.left + to.left * z, top: h.top + to.top * z };
+    const land = inColumns(view, at, pos) ? null : landingAt(view, pos, at, true), a = view.state.doc.nodeAt(pos)?.attrs;
+    if (!land || !a || (land.at === pos && sameAttrs(a, land.attrs))) return done();
+    const next = putFrame(view, pos, land, group, false);
+    if (left > 1) settleBand(view, next, to, group, done, left - 1);
+    else done();
+  });
 }
 
 /** Drags the wrapped frame at `pos` by the mouse: the text makes room as it goes, the frame
@@ -263,10 +273,14 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
   const pane = el.closest<HTMLElement>('.editor');
   const r = outlineOf(el).getBoundingClientRect(), from = { x: event.clientX, y: event.clientY };
   const group = {}; // history merges transactions sharing a composition value
-  let last = { ...from }, scrolled = 0, raf = 0, pinRaf = 0, first = true, shown: HTMLElement | null = null;
+  const free = holdPaper(el), start = pane?.scrollTop ?? 0;
+  let last = { ...from }, raf = 0, pinRaf = 0, first = true, shown: HTMLElement | null = null;
   // Held while others edit; each landing writes the frame anew, and deleted it ends the drag.
-  const hold = () => new HeldNode(editorOf(view), pos, (theirs) => { stop(); if (theirs) tellGone(); });
+  const hold = () => new HeldNode(editorOf(view), pos, (theirs) => { stop(); free(); if (theirs) tellGone(); });
   let frame = hold();
+
+  // How far the wheel or the pane's edge has moved the page under the pointer.
+  const scrolled = (): number => (pane?.scrollTop ?? 0) - start;
 
   // Holds the drawn frame at `to` for as long as it is dragged: the text it was put in goes on
   // moving, and the frame with it, after the move that put it there.
@@ -288,7 +302,7 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     pos = frame.pos;
     const node = view.state.doc.nodeAt(pos)!;
     if (shown) shown.style.translate = '';
-    const dx = last.x - from.x, dy = last.y - from.y + scrolled;
+    const dx = last.x - from.x, dy = last.y - from.y + scrolled();
     if (Math.hypot(dx, dy) < 2 && first) return false;
     // A drag down the page wavers sideways: the frame keeps its x until it is meant.
     const across = Math.abs(dx) >= Math.max(4, Math.min(16, Math.abs(dy) / 2));
@@ -317,15 +331,15 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     const by = last.y < p.top + EDGE_PX ? -EDGE_STEP_PX : last.y > p.bottom - EDGE_PX ? EDGE_STEP_PX : 0;
     if (!by) return;
     pane.scrollTop += by;
-    scrolled += pane.scrollTop - was;
     if (pane.scrollTop !== was) raf = win.requestAnimationFrame(step);
   };
   let trusted = false;
+  const scroll = (): void => { if (!raf) raf = win.requestAnimationFrame(step); };
   const move = (e: MouseEvent): void => {
     if (!e.buttons) { finish(); return; }
     last = { x: e.clientX, y: e.clientY };
     trusted = e.isTrusted;
-    if (!raf) raf = win.requestAnimationFrame(step);
+    scroll();
   };
   // The text moves out of the way as the frame lands, so its place is counted again until it holds.
   const stop = (): void => {
@@ -333,23 +347,28 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     win.cancelAnimationFrame(pinRaf);
     win.removeEventListener('mousemove', move);
     win.removeEventListener('mouseup', finish);
+    pane?.removeEventListener('scroll', scroll);
     frame.release();
   };
   const finish = (): void => {
-    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled;
+    if (view.isDestroyed) { stop(); return free(); }
+    const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled();
     const held = { left: (r.left + (Math.abs(dx) >= Math.max(4, Math.min(16, Math.abs(dy) / 2)) ? dx : 0) - h.left) / z, top: (r.top + last.y - from.y - h.top) / z };
     win.cancelAnimationFrame(pinRaf);
     for (let i = 0; i < 4 && round(false); i++);
     if (shown) shown.style.translate = '';
     stop();
-    if (frame.pos === null) return;
+    if (frame.pos === null) return free();
     pos = frame.pos;
     const { state } = view;
     if (state.selection.from !== pos) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
-    if (!first && state.doc.nodeAt(pos)!.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group);
+    if (!first && state.doc.nodeAt(pos)!.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group, free);
+    else if (first) free();
+    else whenPaged(view, free);
   };
   win.addEventListener('mousemove', move);
   win.addEventListener('mouseup', finish);
+  pane?.addEventListener('scroll', scroll, { passive: true });
 }
 const EDGE_PX = 24;
 const EDGE_STEP_PX = 8;

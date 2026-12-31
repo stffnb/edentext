@@ -1128,6 +1128,42 @@ export async function framesHeldInTextArea(browser, port, check, pageErrors) {
   } finally {
     await second.close();
   }
+  // Dragged past the first line in view, which goes to another page or below it, the page stands still under the
+  // pointer; only the wheel moves it, and the frame lands where it is released.
+  const words = 'Some words of a paragraph long enough to wrap over several lines of the page. '.repeat(5), ran = [];
+  const zones = { 'edentext-hf-odd-even': 'true', 'edentext-header': zone(7), 'edentext-footer': zone(9), 'edentext-header-even': zone(3), 'edentext-footer-even': zone(14) };
+  const inLines = Array.from({ length: 110 }, (_, i) => p([...(i === 45 ? [wrapped('textBox', 'topBottom')] : []), t(`q${i}.`)], { lineHeight: '15pt' }));
+  const inText = (wrap) => Array.from({ length: 26 }, (_, i) => p([...(i === 12 ? [{ type: 'image', attrs: { src, width: 80, height: 80, wrap, wrapOffsetY: 0.5 } }] : []), t(`q${i}. ${words}`)]));
+  for (const [name, content, keys, by, wheel] of [['aligned band', inLines, zones, -60, 0], ['band', inText('topBottom'), {}, -150, 0], ['band and wheel', inText('topBottom'), {}, 60, 300], ['side and wheel', inText('left'), {}, -60, -500]]) {
+    const { page: held, close: shut } = await opened(browser, port, pageErrors, `${name} dragged`, content, keys);
+    const stand = () => held.evaluate((sel) => {
+      const r = document.querySelector(sel).querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect();
+      return { left: r.left, top: r.top, y: r.top - document.querySelector('.tiptap-host').getBoundingClientRect().top, scroll: document.querySelector('.editor').scrollTop };
+    }, FRAMES);
+    try {
+      await held.locator(FRAMES).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await settle(held, true, 20_000, 500);
+      const was = await stand(), x = was.left + (name === 'aligned band' ? 1 : 40), y = was.top + 30;
+      await held.mouse.move(x, y);
+      await held.mouse.down();
+      for (let i = 1; i <= 8; i++) {
+        await held.mouse.move(x, y + (by * i) / 8);
+        await held.waitForTimeout(60);
+      }
+      if (wheel) await held.mouse.wheel(0, wheel);
+      await held.waitForTimeout(700);
+      const during = await stand();
+      await held.mouse.up();
+      await settle(held, true, 20_000, 500);
+      for (const [when, r] of [['during', during], ['after', await stand()]]) {
+        const rolled = r.scroll - was.scroll;
+        if (Math.abs(rolled - wheel) > 2 || Math.abs(r.y - was.y - by - rolled) > 2) ran.push(`${name} ${when}: moved ${Math.round(r.y - was.y)} for ${by + wheel}, scrolled ${Math.round(rolled)}`);
+      }
+    } finally {
+      await shut();
+    }
+  }
+  check(!ran.length, `the page stands still under a dragged frame but for the wheel (${ran.join('; ') || 'all'})`);
   // A band at the text area's foot whose anchor has no line's room above it goes to the next page with its
   // paragraph: no text runs into the footer, and it is dragged there.
   const wide = [];
@@ -1152,9 +1188,8 @@ export async function framesHeldInTextArea(browser, port, check, pageErrors) {
       await low.mouse.up();
       await settle(low, true, 20_000, 500);
       const now = await stand();
-      // The view may scroll along with the text that goes back to the page before.
       const by = [now.top - was.top, now.down - was.down];
-      if (was.page !== 2 || was.over > 2 || now.over > 2 || !by.some((d) => Math.abs(d + 60) <= 2)) wide.push(`${at}: page ${was.page}, ${was.over} and ${now.over} px over, dragged ${by.map(Math.round)}`);
+      if (was.page !== 2 || was.over > 2 || now.over > 2 || by.some((d) => Math.abs(d + 60) > 2)) wide.push(`${at}: page ${was.page}, ${was.over} and ${now.over} px over, dragged ${by.map(Math.round)}`);
     } finally {
       await shut();
     }
