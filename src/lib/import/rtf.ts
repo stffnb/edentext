@@ -1652,9 +1652,9 @@ class Reader {
     const lower = style.name.toLowerCase();
     if (lower === 'normal' || lower === DEFAULT_STYLE.toLowerCase()) return { level: 0, name: null };
     const match = Object.keys(this.sheet.paragraph).find((k) => k.toLowerCase() === lower && k !== 'Heading');
-    if (!match || this.ownParas.has(match)) return { level: 0, name: this.ownParaStyle(p.s) };
+    const name = !match || this.ownParas.has(match) ? this.ownParaStyle(p.s) : match;
     // In a list the list places the text, so a style that indents is taken apart there.
-    return { level: 0, name: !((p.ls || p.pn) && this.sheet.paragraph[match].para.indent) ? match : null };
+    return { level: 0, name: name && (p.ls || p.pn) && resolveStyle(this.sheet, name).para.indent ? null : name };
   }
 
   // A heading style by name, by its outline level, or by the style it is based on.
@@ -1817,9 +1817,6 @@ class Reader {
     if (!numbered || sink.note) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
-    } else if (name && !heading) {
-      if (base.indent) attrs.indent = 0;
-      if (base.indentFirst) attrs.indentFirst = 0;
     }
     if (cm(p.ri) !== (base.indentRight ?? 0)) attrs.indentRight = cm(p.ri);
     if (pt(p.sb) !== (base.spaceBefore ?? 0)) attrs.spaceBefore = pt(p.sb);

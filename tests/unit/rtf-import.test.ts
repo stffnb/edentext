@@ -703,13 +703,14 @@ describe('own paragraph styles in RTF', () => {
   sheet.paragraph.Clause = own('Clause', 'Standard', { textAlign: 'center', indent: 1, spaceBefore: 6, spaceAfter: 9, lineHeight: '1.5', keepNext: true, keepLines: true, backgroundColor: '#FFFF00',
     borderBottom: '1pt solid #FF0000', borderPadding: 3, tabStops: '4c' }, { color: '#0000FF', bold: true, fontSizePt: 14, letterSpacingPt: 1, underline: { style: 'double' }, highlight: '#00FF00' });
   sheet.paragraph.Subclause = own('Subclause', 'Clause', { textAlign: 'left', spaceAfter: 3 }, { italic: true });
+  sheet.paragraph.Point = own('Point', 'Standard', { spaceAfter: 4 }, { italic: true });
   sheet.paragraph['Big Head'] = own('Big Head', 'Heading 1', { spaceBefore: 30 }, { color: '#FF0000' }, { outlineLevel: 1, next: 'Clause' });
   const text = (value: string, ...marks: object[]) => ({ type: 'text', text: value, ...(marks.length ? { marks } : {}) });
   const p = (value: string, attrs: object = {}, ...marks: object[]) => ({ type: 'paragraph', attrs, content: [text(value, ...marks)] });
   const doc = { type: 'doc', content: [
     { type: 'heading', attrs: { level: 1, styleName: 'Big Head' }, content: [text('head')] },
     p('clause', { styleName: 'Clause' }), p('sub', { styleName: 'Subclause' }), p('plain'),
-    { type: 'bulletList', content: [{ type: 'listItem', content: [p('item', { styleName: 'Subclause' })] }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [p('item', { styleName: 'Point' })] }, { type: 'listItem', content: [p('apart', { styleName: 'Subclause' })] }] },
     { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('cell', { styleName: 'Clause' })] }] }] },
     p('own', { styleName: 'Clause', textAlign: 'right', keepLines: false, backgroundColor: 'transparent' }, { type: 'textStyle', attrs: { fontWeight: 'normal', noUnderline: true } }),
   ] };
@@ -724,13 +725,16 @@ describe('own paragraph styles in RTF', () => {
 
   it('come back into the style sheet, with nothing of them left on the text', () => {
     const result = importRtf(bytes(rtfDocument(schema.nodeFromJSON(doc), page, { title: 'T' }, sheet))), got = blocks(result);
-    for (const name of ['Clause', 'Subclause', 'Big Head']) {
+    for (const name of ['Clause', 'Subclause', 'Point', 'Big Head']) {
       const { parent, next, para, text, outlineLevel } = sheet.paragraph[name];
       expect(result.styles!.paragraph[name], name).toMatchObject({ parent, next, para, text, ...(outlineLevel ? { outlineLevel } : {}) });
     }
     expect(got.head).toMatchObject({ attrs: { level: 1, styleName: 'Big Head' }, marks: [] });
     for (const [name, style] of [['clause', 'Clause'], ['sub', 'Subclause'], ['cell', 'Clause']]) expect(got[name], name).toEqual({ attrs: { styleName: style }, marks: [] });
-    expect(got.item).toEqual({ attrs: { styleName: 'Subclause', indent: 0 }, marks: [] });
+    expect(got.item).toEqual({ attrs: { styleName: 'Point' }, marks: [] });
+    // The list places its text: a style that indents gives its look there, not its name.
+    expect(got.apart.attrs).toMatchObject({ backgroundColor: '#FFFF00', spaceAfter: 3 });
+    expect(got.apart.attrs).not.toHaveProperty('styleName');
     expect(got.own.attrs).toMatchObject({ styleName: 'Clause', textAlign: 'right', backgroundColor: 'transparent' });
   });
 

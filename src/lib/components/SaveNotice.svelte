@@ -30,7 +30,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    max-width: calc(100vw / var(--zoomed, 1) - 32px);
+    width: max-content;
+    max-width: min(700px, calc(100vw / var(--zoomed, 1) - 32px));
     padding-block: 8px;
     padding-inline: 14px 8px;
     background: var(--w-surface);
