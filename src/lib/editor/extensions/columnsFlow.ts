@@ -17,6 +17,7 @@ import {
 } from './columns';
 import { continued, cutList, seamDepth } from '../joinParts';
 import { SHEET_CHANGED } from './listMarker';
+import { coordsAt } from './overlay';
 import { tabStopsKey } from './tabStops';
 import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
@@ -1052,7 +1053,7 @@ export const ColumnsFlow = Extension.create({
         // the positions' coordinates, as a hit test misses a block scrolled out of view.
         function lineStartOf(lines: (LineRect | null)[], u: number, from: number, to: number): number | null {
           const lineOf = (pos: number) => {
-            const c = editorView.coordsAtPos(pos, 1);
+            const c = coordsAt(editorView, pos);
             const y = (c.top + c.bottom) / 2;
             return lines.findIndex((l) => !!l && y >= l.top - 1 && y <= l.top + l.height + 1 && c.left >= l.left - 2 && c.left <= l.right + 2);
           };

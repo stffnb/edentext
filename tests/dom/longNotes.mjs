@@ -32,6 +32,17 @@ function mixed(body, every = 9, kinds = 5) {
   for (let i = 0; i < words.length; i += every) note.content.push({ type: 'text', text: `${words.slice(i, i + every).join(' ')} ` }, between[(i / every) % kinds]);
   return body;
 }
+// Every text of body and notes with a long deletion after each few words.
+function struck(body) {
+  const change = { type: 'deletion', attrs: { author: 'A', date: '2026-12-31T10:00:00Z' } };
+  const walk = (n) => {
+    if (n.type === 'paragraph' || n.type === 'note') {
+      n.content = n.content.flatMap((t) => (t.type !== 'text' ? [t] : t.text.match(/(\S+\s*){1,4}|\s+/g).flatMap((part) => [{ ...t, text: part }, { type: 'text', text: 'words that were taken out again '.repeat(3), marks: [change] }])));
+    } else n.content?.forEach(walk);
+  };
+  walk(body);
+  return body;
+}
 const shaded = (body) => { for (const n of body.content.at(-1).content) n.attrs.backgroundColor = '#ffff00'; return body; };
 // A new section from paragraph `at` on.
 const section = (body, at) => { Object.assign(body.content[at].attrs = { ...body.content[at].attrs }, { breakBefore: 'page', sectionBreak: true }); return body; };
@@ -61,6 +72,8 @@ export const DOCS = {
   },
   'holding formulas, fields, links and changes': () => mixed(text(16, 60, 3, 900)),
   'its deletions hidden': () => mixed(text(16, 60, 3, 900)),
+  'long deletions hidden in text and note': () => struck(text(16, 200, 3, 1300)),
+  'long deletions hidden in two columns': () => columned(struck(text(16, 200, 3, 1300)), 0, 16, 2),
   'a formula after every word': () => mixed(text(16, 60, 3, 500), 1, 1),
   'shaded': () => shaded(text(16, 60, 3, 1300, [6, 9])),
   'past the end of the text': () => text(5, 60, 4, 1500),
@@ -221,7 +234,7 @@ export async function open(page, body, markup = 'all', paper = null) {
 export async function checkLongNotes({ page, check, only = '' }) {
   if (!only) await checkWhole({ page, check });
   for (const [name, make] of Object.entries(DOCS).filter(([n]) => n.includes(only))) {
-    await open(page, make(), name === 'its deletions hidden' ? 'none' : 'all', PAPER[name]);
+    await open(page, make(), name.includes('deletions hidden') ? 'none' : 'all', PAPER[name]);
     const s = await state(page), { at, ...told } = s;
     check(!s.off && !s.over && s.ordered && s.parts.length > 1 && s.parts.every((p, i) => p === s.parts[0] + i + (name.includes('blank') && i ? 1 : 0)), `a long footnote goes on over the pages, clear of their text: ${name} (${JSON.stringify(told)})`);
     check(s.ruled && Math.max(...s.feet) - Math.min(...s.feet) < 20 && s.ids.every((ids) => new Set(ids).size === ids.length), `each part stands at its page's foot below a line: ${name} (${s.feet})`);

@@ -29,13 +29,31 @@ export function caretBeside(node: Text, offset: number, before: boolean): Coords
   return { left: x, right: x, top: box.top, bottom: box.bottom };
 }
 
+/** Of a position in text that is not drawn (a hidden deletion) the next drawn one of its paragraph, else
+ *  the last before it: a search for a line's start then ends in front of that text. Null for drawn text. */
+function besideHidden(view: EditorView, pos: number): Coords | null {
+  const { doc } = view.state, $pos = doc.resolve(pos), end = $pos.end();
+  const hidden = (p: number) => {
+    const { node } = view.domAtPos(p, 1);
+    return !!doc.nodeAt(p)?.isText && node instanceof Text && !node.parentElement?.getClientRects().length;
+  };
+  if (pos >= end || !hidden(pos)) return null;
+  let from = pos - $pos.textOffset, to = pos;
+  while (to < end && hidden(to)) to += doc.resolve(to).nodeAfter!.nodeSize;
+  if (to < end) return view.coordsAtPos(to, 1);
+  for (let size; (size = doc.resolve(from).nodeBefore?.nodeSize) && hidden(from - size);) from -= size;
+  return from > $pos.start() ? view.coordsAtPos(from, -1) : null;
+}
+
 /**
- * `view.coordsAtPos`, completed where WebKit has no rect: at the end of a text node of
+ * `view.coordsAtPos`, completed in text that is not drawn, and where WebKit has no rect: at the end of a text node of
  * right-to-left text in a right-to-left block it answers 0,0.
  */
 export function coordsAt(view: EditorView, pos: number, side = 1): Coords {
   const at = view.coordsAtPos(pos, side);
   if (at.top || at.bottom || at.left || at.right) return at;
+  const drawn = besideHidden(view, pos);
+  if (drawn) return drawn;
   for (const before of [true, false]) {
     const { node, offset } = view.domAtPos(pos, before ? -1 : 1);
     const beside = node instanceof Text ? caretBeside(node, offset, before) : null;

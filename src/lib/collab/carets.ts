@@ -5,6 +5,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { coordsAt } from '../editor/extensions/overlay';
 import { drawnZoom } from '../utils/zoom';
 
 // The others' carets and selections, drawn beside the text instead of in it: an element
@@ -97,7 +98,7 @@ export function caretsPlugin(awareness: Awareness, look: Look): Plugin {
           if (label.textContent !== who.name) label.textContent = who.name;
           el.style.borderColor = label.style.backgroundColor = who.color;
           let c: { left: number; top: number; bottom: number } | null = null;
-          try { c = view.coordsAtPos(m.head); } catch { /* not drawn yet */ }
+          try { c = coordsAt(view, m.head); } catch { /* not drawn yet */ }
           el.hidden = !c;
           if (c) {
             el.style.left = `${(c.left - origin.left) / scale}px`;
