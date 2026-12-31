@@ -85,6 +85,31 @@ describe('SmartArt', () => {
     expect(find(back, 'frameGroup').attrs.object ?? null).toBeNull();
   });
 
+  it('stays a diagram in a table of a text box, a header and a footnote', async () => {
+    const t = (text: string) => ({ type: 'text', text }), p = (...content: N[]) => ({ type: 'paragraph', content }), doc = (...content: N[]) => ({ type: 'doc', content });
+    const box = (...content: N[]) => ({ type: 'textBox', attrs: { width: 500, height: 200 }, content });
+    const cell = (...content: N[]) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content }] }] });
+    const art = () => structuredClone(find(importDocx(smartArtDocx()).content, 'frameGroup'));
+    for (const [body, header] of [
+      [doc(p(box(cell(p(art())), p())))],
+      [doc(p(t('b'))), doc(p(t('h'), art()))],
+      [doc(p(t('b'))), doc(p(t('h'), box(cell(p(art())), p())))],
+      [doc(p(t('b'), { type: 'noteRef', attrs: { id: 'f1', kind: 'footnote', text: '1' } }),
+        { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f1', kind: 'footnote', label: null, text: '1' }, content: [t('n '), art()] }] })],
+    ] as [N, N?][]) {
+      const back = importDocx(await buildDocx(body, undefined, 'portrait', header && { header, footer: null } as N)) as N;
+      const group = find(back.content, 'frameGroup') ?? find(back.header, 'frameGroup');
+      expect(group?.attrs.object?.kind).toBe('smartArt');
+      expect(group.content.map(textOf)).toEqual(['Plan', 'Do']);
+      expect(formatLosses(body, 'docx', undefined, [header])).toEqual([]);
+      expect(formatLosses(body, 'odt', undefined, [header])).toEqual(['smartArt']);
+    }
+    // The file holds it in a box's own text too, where the import opens a group with boxes.
+    const inBox = await buildDocx(doc(p(box(p(t('a'), art())))), undefined, 'portrait', undefined, null, 'A4');
+    expect(strFromU8(unzipSync(inBox)['word/document.xml'])).toContain('dgm:relIds');
+    expect(importDocx(inBox).warnings).toContain(en.importWarn.textBoxFlattened);
+  });
+
   it('is a placeholder with a warning where the file saved no drawing', () => {
     const result = importDocx(smartArtDocx(false));
     expect(find(result.content, 'frameGroup')).toBeUndefined();

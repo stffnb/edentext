@@ -2342,13 +2342,18 @@ function blipAttrs(attrs: Record<string, unknown> | undefined, parts: TxbxParts)
   return out;
 }
 
-// One picture inside a box, as an as-char <wp:inline> drawing.
+// A chart's graphic data, its reference resolved by applyChartsDocx.
+const chartGraphicXml = (chart: EmbeddedObject) =>
+  `<a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${CHART}${docCharts.push(chart) - 1}${CHART}"/></a:graphicData>`;
+
+// One picture or chart inside a box, as an as-char <wp:inline> drawing.
 function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const src = node.attrs?.src;
-  if (typeof src !== 'string') return '';
+  const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
+  if (typeof src !== 'string' && !chart) return '';
   const n = parts.nextPicture();
-  const blip = blipAttrs(node.attrs, parts);
-  if (!blip) return '';
+  const blip = chart ? '' : blipAttrs(node.attrs, parts);
+  if (!blip && !chart) return '';
   const cx = Math.round((typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200) * EMU_PER_PX);
   const cy = Math.round((typeof node.attrs?.height === 'number' && node.attrs.height > 0 ? node.attrs.height : 150) * EMU_PER_PX);
   const alt = escapeXml(typeof node.attrs?.alt === 'string' ? node.attrs.alt : '');
@@ -2357,10 +2362,12 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
   const look = pictureLookXml(pictureLookOf(node.attrs), colorModeOf(node.attrs?.colorMode));
   const kept = DrawingWriter.of('image', node.attrs, docRawParts);
   const ole = oleObjectFor(node.attrs, 'docx');
-  const xml =
+  const open =
     `<w:drawing><wp:inline ${WP_NS} distT="0" distB="0" distL="0" distR="0">` +
-    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"` +
-    (href ? `><a:hlinkClick xmlns:a="${A_NS}" xmlns:r="${R_NS}" r:id="${link}"/></wp:docPr>` : '/>') +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="${chart ? 'Chart' : 'Picture'} ${n}${ole ? `${OLE}${docOle.push(ole) - 1}${OLE}` : ''}" descr="${alt}"` +
+    (href ? `><a:hlinkClick xmlns:a="${A_NS}" xmlns:r="${R_NS}" r:id="${link}"/></wp:docPr>` : '/>');
+  if (chart) return `${open}<a:graphic xmlns:a="${A_NS}">${chartGraphicXml(chart)}</a:graphic></wp:inline></w:drawing>`;
+  const xml = open +
     `<a:graphic xmlns:a="${A_NS}"><a:graphicData uri="${PIC_NS}">` +
     `<pic:pic xmlns:pic="${PIC_NS}"><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}"/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip${blip} xmlns:r="${R_NS}">${BLIP_EFFECT[colorModeOf(node.attrs?.colorMode)!] ?? ''}${look.blip}</a:blip>${srcRectXml(cropOf(node.attrs?.crop))}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
@@ -2474,6 +2481,8 @@ function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): stri
 // and one by one the free ones would take room in the line and push the rest onto more.
 function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
   const free = (c: TiptapNode) => c.attrs?.wrap !== 'inline' && c.attrs?.wrap !== 'topBottom';
+  // A group holds no embedded object: keeping it comes before the places (formatLosses.ts boxWrap).
+  if (content.some((c) => oleObjectFor(c.attrs, 'docx'))) return content;
   if (content.length < 2 || !content.every((c) => c.type === 'image') || !content.some(free)) return content;
   const size = (c: TiptapNode, k: 'width' | 'height', d: number) => (typeof c.attrs?.[k] === 'number' && (c.attrs[k] as number) > 0 ? c.attrs[k] as number : d);
   const lineH = Math.max(0, ...content.filter((c) => !free(c)).map((c) => size(c, 'height', 150)));
@@ -2764,13 +2773,13 @@ function groupXml(box: TextBoxDocx, index: number, parts: TxbxParts): string {
 
 // A picture in a group, its part's own media relationship minted as a box's picture's is.
 function groupPicXml(node: TiptapNode, parts: TxbxParts, id: number, x: number, y: number): string {
-  // A chart is a graphic frame of its own, its reference resolved by applyChartsDocx.
+  // A chart is a graphic frame of its own.
   const chart = chartObjectFor(node.attrs, 'docx', asEmbeddedObject(node.attrs?.object));
   if (chart) {
     const a = node.attrs ?? {};
     const ext = (v: unknown, d: number) => Math.round((typeof v === 'number' && v > 0 ? v : d) * EMU_PER_PX);
     return `<wpg:graphicFrame><wpg:cNvPr id="${id}" name="Chart ${id}" descr="${escapeXml(typeof a.alt === 'string' ? a.alt : '')}"/><wpg:cNvFrPr/><wpg:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${ext(a.width, 200)}" cy="${ext(a.height, 150)}"/></wpg:xfrm>`
-      + `<a:graphic><a:graphicData uri="${DOCX_CHART_URI}"><c:chart xmlns:c="${DOCX_CHART_URI}" xmlns:r="${R_NS}" r:id="${CHART}${docCharts.push(chart) - 1}${CHART}"/></a:graphicData></a:graphic></wpg:graphicFrame>`;
+      + `<a:graphic>${chartGraphicXml(chart)}</a:graphic></wpg:graphicFrame>`;
   }
   const blip = blipAttrs(node.attrs, parts);
   if (!blip) return '';
@@ -2932,6 +2941,9 @@ function frameLink(node: TiptapNode): string | null {
 }
 const hlinkClick = (rid: string) => `<a:hlinkClick xmlns:a="${A_NS}" r:id="${rid}"/>`;
 
+// A drawing holding no other: a picture in a table of a text box is its own, not the box's.
+const DRAWING = /<w:drawing>(?:(?!<w:drawing>)[\s\S])*?<\/w:drawing>/g;
+
 // Post-pack pass: a picture whose name carries a crop gets it as its a:srcRect, a colour
 // mode as its blip's effect, a link as its docPr's a:hlinkClick, and the name loses the marks.
 // A turned picture in the line gets the effectExtent of its turned bounding box.
@@ -2950,7 +2962,7 @@ function applyPictureMarksDocx(bytes: Uint8Array): Uint8Array {
     const rels = openRels(files[relsPath] && strFromU8(files[relsPath]));
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const links: string[] = [];
-    files[part] = strToU8(xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+    files[part] = strToU8(xml.replace(DRAWING, (d) => {
       const rot = /^<w:drawing>\s*<wp:inline\b[\s\S]*?<wp:extent cx="(\d+)" cy="(\d+)"\/>[\s\S]*?<pic:spPr\b[^>]*><a:xfrm rot="(-?\d+)"/.exec(d);
       const turned = rot && rotatedEffectExtent(Number(rot[1]), Number(rot[2]), Number(rot[3]) / 60000);
       if (turned) d = d.replace(/<wp:effectExtent\b[^>]*\/>/, turned);
@@ -3008,9 +3020,9 @@ function applyChartsDocx(bytes: Uint8Array, charts: EmbeddedObject[]): Uint8Arra
       added.push(`<Relationship Id="${rid}" Type="${DOCX_CHART_REL}" Target="${escapeXml(writeDocxObject(files, chart).replace(/^word\//, ''))}"/>`);
       return rid;
     };
-    // A chart in a group already is its graphic frame: only its reference is open.
+    // A chart in a group or a text box already is its graphic frame: only its reference is open.
     const grouped = xml.replace(new RegExp(`r:id="${CHART}(\\d+)${CHART}"`, 'g'), (_, i) => `r:id="${relate(charts[Number(i)])}"`);
-    files[part] = strToU8(grouped.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+    files[part] = strToU8(grouped.replace(DRAWING, (d) => {
       const i = new RegExp(`${CHART}(\\d+)${CHART}`).exec(d)?.[1];
       const chart = i != null ? charts[Number(i)] : undefined;
       d = d.replace(mark, '');
@@ -3060,7 +3072,7 @@ function applyKeptPicturesDocx(bytes: Uint8Array, kept: typeof docKept): Uint8Ar
     let nextRid = maxIdIn(rels, /Id="rId(\d+)"/g);
     const added: string[] = [];
     const replaced = new Set<string>();
-    const out = xml.replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, (d) => {
+    const out = xml.replace(DRAWING, (d) => {
       const i = mark.exec(d)?.[1];
       const own = i != null ? kept[Number(i)] : undefined;
       d = d.replace(new RegExp(`${KEPT}\\d+${KEPT}`, 'g'), '');
@@ -3195,12 +3207,13 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
     };
 
     // Only the marker run is rebuilt — the paragraph around it keeps its own properties
-    // and whatever text stands beside the box. Tempered so a match can't span two runs.
+    // and whatever text stands beside the box. Tempered so a match can't span two runs, nor
+    // start at the run of a box drawn in an earlier round.
     // A box in a table of a box comes in with that table, so the markers resolve in rounds.
     for (let prev = ''; prev !== xml;) {
       prev = xml;
       xml = xml.replace(
-        new RegExp(`<w:r\\b[^>]*?>(?:(?!</w:r>)[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
+        new RegExp(`<w:r\\b[^>]*?>(?:(?!</?w:r[ >])[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
         (m, idx: string) => {
           const box = boxes[Number(idx)];
           return box ? `<w:r>${m.match(/<w:rPr>.*?<\/w:rPr>/s)?.[0] ?? ''}${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';

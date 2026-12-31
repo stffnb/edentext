@@ -69,7 +69,9 @@ and whether minor gridlines stand between the powers. `asChartAxis` drops what n
   relationship targets, adds content type overrides and a `chart` relationship from the
   part holding the frame (body, header, footer, note), and swaps the frame's `pic:pic` for
   `c:chart`. The picture stays in the package unreferenced. A chart whose picture cannot be
-  drawn to PNG (an SVG without canvas) still goes out, over a spacer picture.
+  drawn to PNG (an SVG without canvas) still goes out, over a spacer picture. In a text box
+  or a group (`txbxImageXml`, `groupPicXml`) the frame is a chart from the start, only its
+  reference is open. A group holds no embedded object: the save notice says so.
 - **Built DOCX chart.** `c:chartSpace` with one plot (`barChart` with `barDir` col/bar,
   `lineChart` without markers, `areaChart`, `pieChart` with a `c:dPt` per slice), each series
   with `c:tx`/`c:cat` string caches and a `c:val` number cache whose formulas point at
@@ -116,7 +118,6 @@ shadow or level, drops it (`oleObjectFor`); macros, web links and data above 16 
   from the kept data, and a change made in the other product shows only after the next import.
 - The assistant does not build or edit charts (`ai-coverage.test.ts`: `image.chart` todo);
   a chart it rewrites keeps only what its HTML carries.
-- A chart inside a text box goes out as its picture (the box writes its own drawings).
 - Other embedded objects (an ODF spreadsheet, a DOCX `w:object`) keep only their picture,
   under `objectsAsPictures` (`import.md`); the same carrier would hold them.
 - In a shared session the parts travel in the node's attribute, not through the picture

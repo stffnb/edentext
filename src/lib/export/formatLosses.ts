@@ -24,13 +24,16 @@ const keptChart = (format: 'docx' | 'odt') => (n: Json) => {
 // An embedded object goes back into its own format only, behind an uncropped picture.
 const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' && asEmbeddedObject(n.attrs?.object)?.kind === 'ole' && !oleObjectFor(n.attrs, format);
 
+// Word's drawing group holds pictures, charts and shapes, no embedded object.
+const groupsObject = (n: Json) => n.type === 'frameGroup' && !!n.content?.some((c) => c.type === 'image' && !!oleObjectFor(c.attrs, 'docx'));
+
 const hasDropCap = (n: Json): boolean => !!normalizeDropCap(n.attrs?.dropCap) || !!n.content?.some(hasDropCap);
 
 // Pictures (charts too) and groups standing out of the line in a box's own text; its table cells keep
-// them. A line of pictures alone goes out as one group, where those in front or behind keep their place.
+// them. A line of pictures alone goes out as one group (docx.ts boxPictureRow), where those in front or behind stay.
 const hasWrap = (n: Json): boolean => {
   if (n.type === 'table' || n.type === 'textBox') return false;
-  const row = (n.content?.length ?? 0) > 1 && n.content!.every((c) => c.type === 'image');
+  const row = (n.content?.length ?? 0) > 1 && n.content!.every((c) => c.type === 'image' && !oleObjectFor(c.attrs, 'docx'));
   return !!n.content?.some((c) => c.type === 'image' || c.type === 'frameGroup'
     ? !!c.attrs?.wrap && c.attrs.wrap !== 'inline' && !(row && c.attrs.wrap === 'through') : hasWrap(c));
 };
@@ -41,7 +44,7 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'charts', formats: ODT, node: keptChart('docx') },
   { key: 'charts', formats: DOCX, node: keptChart('odt') },
   { key: 'objects', formats: ODT, node: lostObject('odt') },
-  { key: 'objects', formats: DOCX, node: lostObject('docx') },
+  { key: 'objects', formats: DOCX, node: (n) => lostObject('docx')(n) || groupsObject(n) },
   // A SmartArt kept from DOCX goes to ODF as the group of shapes it shows.
   { key: 'smartArt', formats: ODT, node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.
