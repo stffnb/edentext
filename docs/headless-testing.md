@@ -93,6 +93,10 @@ file's and never our code's, so a run after an editor change has nothing to conv
 LibreOffice places a font's line gap per platform (`docs/architecture/styles.md`), so off
 Linux `LAYOUT_LO=docker` converts with CI's build in a container (`tests/layout/lo.Dockerfile`,
 the version read from `ci.yml`, the image built once); its counts are cached apart.
+On macOS a headless soffice sees only the fonts it ships, so the run hands it
+`tests/layout/mac-fonts.conf`: the system's folders (Georgia and others), and Liberation Serif
+for a family nobody has, as in the editor. Homebrew's own `fonts.conf` puts a wide Japanese
+face there, which nearly doubles such a document's pages. A set `FONTCONFIG_FILE` wins.
 **Local documents**, real-world files that may not be committed, lie in `edentext-testdocs/`
 beside the main checkout (`tests/localDocs.mjs`, `EDENTEXT_TESTDOCS`), with their own
 `layout-baseline.json` and the page-count cache, so no name reaches the repository. So that

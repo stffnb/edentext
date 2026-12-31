@@ -26,6 +26,10 @@ const has = (tool) => { try { execSync(`command -v ${tool}`, { stdio: 'ignore' }
 // LAYOUT_LO=docker converts with CI's Linux LibreOffice (lo.Dockerfile): LibreOffice places
 // a font's line gap per platform, and the Linux one is the reference.
 const DOCKER = process.env.LAYOUT_LO === 'docker';
+// A headless soffice on macOS reads fonts through fontconfig and, without a configuration,
+// knows only those it ships: Georgia and the other system fonts are substituted.
+const MAC_FONTS = !DOCKER && process.platform === 'darwin' && !process.env.FONTCONFIG_FILE;
+const loEnv = MAC_FONTS ? { ...process.env, FONTCONFIG_FILE: join(ROOT, 'tests/layout/mac-fonts.conf') } : process.env;
 const LO = (DOCKER ? has('docker') : has('soffice')) && has('pdfinfo');
 function loImage() {
   const version = /^\s*LO:\s*(\S+)/m.exec(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'))[1];
@@ -104,7 +108,9 @@ if (!LO) console.log('soffice/pdfinfo missing: page counts are not held against 
 // editor keeps them; one soffice call for the whole batch, under unique names. A count
 // is the file's, never our code's, so only what the cache misses is converted.
 function loPages(paths) {
-  const key = DOCKER ? (p) => `linux:${sha(p)}` : sha;
+  // Counts taken with other fonts in reach are other counts.
+  const prefix = DOCKER ? 'linux:' : MAC_FONTS ? 'mac:' : '';
+  const key = (p) => prefix + sha(p);
   const keys = new Map(paths.map((p) => [p, key(p)]));
   const pages = new Map();
   const todo = paths.filter((p) => {
@@ -124,7 +130,7 @@ function loPages(paths) {
       : ['soffice'];
     execFileSync(cmd, [...pre, '--headless', '--norestore', `-env:UserInstallation=file://${work}/profile`, '--convert-to',
       'pdf:writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}', '--outdir', out, ...named],
-      { stdio: 'pipe', timeout: 900_000 + 300_000 * todo.filter(isLong).length });
+      { stdio: 'pipe', env: loEnv, timeout: 900_000 + 300_000 * todo.filter(isLong).length });
   } catch (err) { console.log(`LibreOffice stopped: ${String(err.message).split('\n')[0]}`); }
   named.forEach((f, i) => {
     const pdf = join(out, basename(f, extname(f)) + '.pdf');
