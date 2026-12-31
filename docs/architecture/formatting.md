@@ -48,7 +48,7 @@ in this way is set at its natural spacing there, over the margin.
 
 The document flag is `justifyShrink` (`storage/justifyShrink.ts`, ODT both ways, DOCX read from the compatibility mode the export always writes). `extensions/justifyShrink.ts` measures each justified block's words after layout, re-runs the break rule (`shrinkBreaks`) and gives each shrinking line a negative `word-spacing`, which CSS justification then fills out. A block whose greedy breaks do not match the browser's (a float beside it, a tab, a line break, a word split around an inline atom) is left alone.
 
-The result must not hang on the layout before, or a document opens differently with its fonts cached: a block is measured without its spans (`drawBare`), its page breaks (`hideLineSpacers`) and the shift of a part to its page's sides (`data-lines-measuring`), in one frame. A block with a shrunk line has its automatic hyphenation off: Chromium parts that line's last word though it fits, as the space after it does not, and the model knows no parted word. Redrawing costs about 50 ms a key in a shrunk paragraph at 211 pages.
+The result must not hang on the layout before, or a document opens differently with its fonts cached: a block is measured without its spans (`drawBare`), its page breaks (`hideLineSpacers`) and the shift of a part to its page's sides (`data-lines-measuring`), in one frame. A block with a shrunk line has its automatic hyphenation off: Chromium parts that line's last word though it fits, as the space after it does not, and the model knows no parted word. The edited block is measured at every key, so its lines never jump when typing rests; the page pass is not run for it (`ANSWERED_BLOCK`, `pagination.md`).
 
 ## Justified lines before a manual break
 

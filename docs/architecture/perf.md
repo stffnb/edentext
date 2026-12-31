@@ -65,6 +65,28 @@ all of it in those lookups. Taken once the scroller has rested 100 ms, the scrol
 cost 0.1 ms (0.4 ms p95); a change landing during the pause finds the scroller moved and
 takes the place after it instead of holding it.
 
+## Typing at 211 pages
+
+A 211-page DOCX with 843 shrunk lines (16 400 elements), production build, headless Chromium,
+20 keys 120 ms apart, main-thread time per key (four runs each, builds alternating).
+
+| Place | Before | After |
+|---|---|---|
+| Justified paragraph with shrunk lines | 247–284 ms | 50–52 ms |
+| Paragraph with tabs | 157–164 ms | 40–43 ms |
+| Table cell | 86–90 ms | 40–42 ms |
+
+- A bare tag after `:has()` (`.row:has(input:disabled) > span`) had Chromium restyle the whole
+  document for each `span` inserted anywhere: 100 ms for one put in and taken out, 2 ms without.
+  Let the element with `:has()` set a custom property its child reads.
+- A page pass per key, for shrunk lines or tab advances set anew (`ANSWERED_BLOCK`, `pagination.md`).
+- `view.nodeDOM(pos)` for each block adds up all blocks before it: 31 ms. `nodeElements.ts`
+  gives them all in one walk.
+- The search for East Asian runs read the whole document: 7 ms; kept per top-level block.
+
+Left per key: keystroke dispatch ~15 ms (plugin states ~10), the tab stop pass ~8, contextual
+spacing ~5, the table handles' hit test in a cell ~5.
+
 ## Dropping highlight ranges in WebKit
 
 WebKit's `Highlight.delete` scans the whole highlight: in the page grid (15 cells over a

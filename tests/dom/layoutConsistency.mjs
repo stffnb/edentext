@@ -1092,6 +1092,25 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       // WebKit's whole-pixel widths keep it from shrinking lines.
       check((process.env.BROWSER === 'webkit' || first.shrunk > 60) && !first.parted && !second.parted && first.at === second.at && !diff,
         `lines with shrunk spaces hold their words and stay when measured again (${first.shrunk} then ${second.shrunk} lines, ${first.parted} and ${second.parted} parted, ${first.shifted} moved parts${diff ? `: ${diff}` : ''})`);
+      // Typing holds the pages' pass back, though the edited block's lines and tabs are set anew
+      // at each key: what the pause then lays out is what measuring everything again gives.
+      const off = [];
+      for (const [label, extra] of [['a shrunk paragraph', null], ['a paragraph with a centred tab', { type: 'paragraph', attrs: { tabStops: '8c' }, content: [{ type: 'text', text: 'Left\tmiddle' }] }]]) {
+        await tab.evaluate(([sel, extra]) => {
+          const e = document.querySelector(sel).editor, d = e.state.doc;
+          let at = 0; for (let i = 0; i < 120; i++) at += d.child(i).nodeSize;
+          if (extra) e.commands.insertContentAt(at, extra);
+          e.chain().setTextSelection(extra ? at + 1 + extra.content[0].text.length : at + 200).focus().run();
+        }, [ED, extra]);
+        await tab.keyboard.type('and then some more words come into it '.repeat(extra ? 1 : 3), { delay: 20 });
+        await settle(tab, true, 30_000, 800);
+        const typed = await tab.evaluate(painted);
+        await tab.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+        await settle(tab, true, 30_000, 800);
+        const moved = differences(typed, await tab.evaluate(painted));
+        if (moved) off.push(`${label}: ${moved}`);
+      }
+      check(!off.length, `the lines typed into stand where measuring them again sets them${off.length ? ` (${off.join(' | ')})` : ''}`);
     }
   } finally {
     await ctxA.close();

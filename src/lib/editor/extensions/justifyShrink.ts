@@ -4,8 +4,9 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
+import { blockOfAll, decorationChanges } from '../decorationChanges';
 import { nodeElements } from '../nodeElements';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, hideLineSpacers, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
+import { ANSWERED_BLOCK, FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, hideLineSpacers, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
 // line may take the next words by shrinking its spaces to 75%, when that deviates less than
@@ -379,17 +380,12 @@ export const JustifyShrink = Extension.create({
               }
             } catch { restore(); drawBare(view, null); return; }
             restore();
-            // In the text's order: a set lists what lies on a block before what lies in one.
-            const was = live.find().sort((a, b) => a.from - b.from || b.to - a.to);
             // Only what changed: building the whole set anew takes longer than all the measuring.
-            const same = (a?: Decoration, b?: Decoration) => !!a && !!b && a.from === b.from && a.to === b.to && a.spec.px === b.spec.px;
-            let head = 0, tail = 0;
-            while (same(was[head], decos[head])) head++;
-            while (tail < Math.min(was.length, decos.length) - head && same(was[was.length - 1 - tail], decos[decos.length - 1 - tail])) tail++;
-            const gone = was.slice(head, was.length - tail), added = decos.slice(head, decos.length - tail);
+            const { gone, added } = decorationChanges(live.find(), decos, (a, b) => a.spec.px === b.spec.px);
             if (!gone.length && !added.length) { drawBare(view, null); return; }
             endBare();
             view.dispatch(view.state.tr
+              .setMeta(ANSWERED_BLOCK, blockOfAll(view.state.doc, [...gone, ...added]))
               .setMeta(justifyShrinkKey, live.remove(gone).add(view.state.doc, added))
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)

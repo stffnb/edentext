@@ -5,7 +5,8 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { EditorState } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
+import { blockOfAll, decorationChanges } from '../decorationChanges';
+import { ANSWERED_BLOCK, FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
@@ -183,6 +184,13 @@ export function sameLayout({ widths, breaks, labels }: TabLayout, live: Decorati
       && Math.abs((tabs[i].spec.over ?? 0) - (w.over ?? 0)) < SAME_WIDTH_PX
       && Math.abs(tabs[i].spec.width - w.width) < SAME_WIDTH_PX)
     && at.every((p, i) => wraps[i] === p);
+}
+
+// Whether two decorations of one place set the same advance, but for the measuring's noise.
+const NOISE_PX = 0.05;
+function sameAdvance({ spec: a }: Decoration, { spec: b }: Decoration): boolean {
+  const near = (k: string) => a[k] === b[k] || Math.abs(a[k] - b[k]) < NOISE_PX;
+  return ['width', 'over', 'gap', 'drop'].every(near) && ['leader', 'rtl', 'inLine', 'key'].every((k) => a[k] === b[k]);
 }
 
 // Where the pen lands after a tab standing at x (cm from the line start): the first stop
@@ -1119,9 +1127,13 @@ export const TabStops = Extension.create({
               }
               decos.push(Decoration.node(l.pos, l.end, { 'data-label-gap': l.inLine ? 'in-line' : '', style: `--label-gap:${l.gap}px` }, { gap: l.gap, inLine: l.inLine }));
             }
+            // What only measuring noise tells apart stays: the change is then the edited block's.
+            const live = tabStopsKey.getState(view.state) ?? DecorationSet.empty;
+            const { gone, added } = decorationChanges(live.find(), decos, sameAdvance);
             // The advances change line breaking, so pagination has to re-measure.
             view.dispatch(view.state.tr
-              .setMeta(tabStopsKey, DecorationSet.create(view.state.doc, decos))
+              .setMeta(ANSWERED_BLOCK, blockOfAll(view.state.doc, [...gone, ...added]))
+              .setMeta(tabStopsKey, live.remove(gone).add(view.state.doc, added))
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));

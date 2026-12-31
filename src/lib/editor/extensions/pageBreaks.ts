@@ -1271,7 +1271,7 @@ function pageContentStart(page: number, marginTop: number, grid: PageGrid): numb
 // draftStarts: every page start, a break the document asks for too (the status bar's page,
 // Go to Page), and draftPages the page each opens, which a blank page left out of the count.
 type PageBreakState = {
-  recalc: number; answer: number; edit: number; remote: number; shown: number; textBlock: number | null;
+  recalc: number; answer: number; edit: number; remote: number; shown: number; textBlock: number | null; answered: number | null;
   draftBreaks: number[]; draftStarts: number[]; draftPages: number[];
 };
 
@@ -1361,6 +1361,9 @@ export const FORCE_PAGE_RECALC = 'forcePageBreakRecalc';
 // Marks a recalc that answers a pass (a field round, the tab stops): it re-measures, but
 // keeps the layouts the passes since the last outside change have seen (seenLayouts).
 export const LAYOUT_ANSWER = 'pageLayoutAnswer';
+// The one text block an answer changed, by position: while a pass waits for the typing in that
+// block to rest, the answer waits with it.
+export const ANSWERED_BLOCK = 'pageAnsweredBlock';
 // Marks a write that lays the document out from the start (the columns joined whole): the
 // layouts seen before it belong to other cuts, and one coming back after it closes no cycle.
 export const LAYOUT_RESTART = 'pageLayoutRestart';
@@ -1769,7 +1772,7 @@ export const PageBreaks = Extension.create({
       // Counters `update` watches. The plugin's own decoration dispatches carry neither
       // FORCE_PAGE_RECALC nor a doc change, so this never self-triggers.
       state: {
-        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, shown: 0, textBlock: null, draftBreaks: [], draftStarts: [], draftPages: [] }),
+        init: () => ({ recalc: 0, answer: 0, edit: 0, remote: 0, shown: 0, textBlock: null, answered: null, draftBreaks: [], draftStarts: [], draftPages: [] }),
         apply(tr, value) {
           // A page start keeps to the text before it, so a line typed there stays below it.
           const set: { breaks: number[]; starts: number[]; pages: number[] } | undefined = tr.getMeta(DRAFT_BREAKS);
@@ -1825,7 +1828,7 @@ export const PageBreaks = Extension.create({
           const own = tr.docChanged ? textOnlyBlock(tr) : null;
           // An appended transaction rides its root's dispatch: both must name the block.
           const appended = tr.getMeta('appendedTransaction') !== undefined;
-          return { recalc, answer, edit, remote, shown, textBlock: appended && value.textBlock !== own ? null : own, draftBreaks, draftStarts, draftPages };
+          return { recalc, answer, edit, remote, shown, textBlock: appended && value.textBlock !== own ? null : own, answered: tr.getMeta(ANSWERED_BLOCK) ?? null, draftBreaks, draftStarts, draftPages };
         },
       },
       props: {
@@ -5012,7 +5015,11 @@ export const PageBreaks = Extension.create({
                   settleEdit();
                 } else scheduleEdit();
               } else {
-                schedule();
+                // The edited block set anew by what answers its edit: the pass waiting for a pause
+                // sees that too, unless the caret left the page with it.
+                const at = after?.answered ?? null;
+                const waits = !forced && at !== null && idleTimer !== null && (editBlock === false || editBlock === at);
+                if (!waits || caretOverflows()) schedule();
               }
             }
           },
