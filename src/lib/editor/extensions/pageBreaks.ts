@@ -771,7 +771,7 @@ function pagePlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement,
   // One set against the body text counts from where that page's body begins.
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
-  const y = (Number(el.dataset.pageY) || 0) + bodyShift(el, g, page), flat = isPageless(view);
+  const y = (Number(el.dataset.pageY) || 0) + noteShift(el, bodyShift(el, g, page)), flat = isPageless(view);
   if (flat && !el.getClientRects().length) return;
   // Without pages a frame keeps the way from its line that the pages gave it. One they never
   // placed stands by the grid on the first page, though never above its line, further down at it.
@@ -997,21 +997,27 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const was = parseFloat(el.style.marginTop) || 0;
   const top = topInEditor(view, el) - was;
   const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
-  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page) + bodyShift(el, g, page);
-  const at = Math.max(g.topOf(page), Math.min(y, g.bottomOf(page) - el.offsetHeight));
+  const at = pageFloatTop(el, g, page);
+  noteShift(el, bodyShift(el, g, page));
   const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
   el.style.shapeOutside = gap > 0 ? `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box` : '';
   return Math.abs(gap - was) >= 1;
 }
 
+// Where on `page` a frame counted from it belongs, on the sheet whole.
+const pageFloatTop = (el: HTMLElement, g: PageGrid, page: number): number => Math.max(g.topOf(page), Math.min(
+  pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page) + bodyShift(el, g, page), g.bottomOf(page) - el.offsetHeight));
+
 // How far a frame aligned in the text area stands off its offset, where this page's header or footer
 // leaves less than its margins do (`data-body-align`, frameAlign.ts); noted for a drag (`liftCm`).
 function bodyShift(el: HTMLElement, g: PageGrid, page: number): number {
   const [share, px] = (el.dataset.bodyAlign ?? '').split('|').map(Number);
   const by = share ? share * (g.contentBottomOf(page) - g.contentTopOf(page)) + px! : 0;
-  if (Math.abs(by) < 1) { delete el.dataset.bodyShift; return 0; }
-  el.dataset.bodyShift = String(Math.round((by * 2540) / 96) / 1000);
+  return Math.abs(by) < 1 ? 0 : by;
+}
+function noteShift(el: HTMLElement, by: number): number {
+  if (by) el.dataset.bodyShift = String(Math.round((by * 2540) / 96) / 1000); else delete el.dataset.bodyShift;
   return by;
 }
 const pageFloatOrigin = (el: HTMLElement, g: PageGrid, page: number) => (el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page));
@@ -2583,6 +2589,30 @@ export const PageBreaks = Extension.create({
             .filter((f) => f.style.float && f.dataset.pageFloat == null && f.offsetHeight <= room && !insideBox(f, el))
             .map((f) => ({ el: f, rect: f.getBoundingClientRect() }));
         }
+        // Whether a band placed on the page and leading its block sends it to the next one: at its place on
+        // `page` it leaves the block, at `top`, too few lines above and below, or hangs over `end` from there.
+        // Counted, not measured: drawn on the next page, the block would seem to fit on this one.
+        function bandLeaves(leaf: Leaf, before: Leaf | undefined, top: number, page: number, end: number, scale: number, room: number, grid: PageGrid): boolean {
+          if (leaf.inTableCell || !pageFloats.get(editorView.dom as HTMLElement)?.size) return false;
+          let f = leaf.el.firstElementChild as HTMLElement | null;
+          while (f && f.dataset.pageFloat == null && (f.style.float || f.classList.contains('ProseMirror-separator') || f.dataset.pageBreakSpacer)) f = f.nextElementSibling as HTMLElement | null;
+          if (!f || f.dataset.pageFloat == null || f.dataset.wrap !== 'topBottom' || !f.offsetHeight || f.offsetHeight > room) return false;
+          for (let n = f.previousSibling; n; n = n.previousSibling) if (n.nodeType === Node.TEXT_NODE && n.textContent) return false;
+          const at = pageFloatTop(f, grid, page), cs = getComputedStyle(leaf.el), from = top + (parseFloat(cs.paddingTop) || 0);
+          if (at >= end) return false;
+          // Over blank paragraphs it rises to its place (roomAbove).
+          if (at < from && before?.el.tagName === 'P' && !before.el.textContent) return false;
+          const foot = Math.max(at, from) + f.offsetHeight;
+          if (foot > end + LINE_FIT_SLACK_PX && at < from) return true;
+          const lines = getLineRects(leaf.el);
+          if (!lines.length) return false;
+          const pitch = Math.max(parseFloat(cs.lineHeight) || 0, ...lines.map((l) => (l.bottom - l.top) / scale));
+          const holds = (px: number) => Math.max(0, Math.floor((px + LINE_FIT_SLACK_PX) / pitch));
+          const fit = holds(at - from) + holds(end - foot - (parseFloat(f.style.marginBottom) || 0));
+          const least = leaf.kind === 'atomic' ? lines.length : leaf.el.getAttribute('data-widow-control') === 'false' ? 1 : MIN_KEPT_LINES;
+          return fit < lines.length && Math.min(fit, lines.length - least) < least;
+        }
+
         // Whether a frame of the block's own stands whole above `line`, and below the line
         // `before` it: the line can open the next page, where the frame fills the one it ends. One
         // placed on the page counts where it stands below its anchor's line, else it goes along with it.
@@ -4407,7 +4437,7 @@ export const PageBreaks = Extension.create({
                   reason: 'pre-leaf-push-to-content-start',
                   naturalY: 0,
                 });
-              } else if (effectiveTop >= contentEnd) {
+              } else if (effectiveTop >= contentEnd || (effectiveTop > contentStart + 0.5 && bandLeaves(leaf, leaves[i - 1], effectiveTop, page, contentEnd, scale, textHeight(sectionIndex), grid))) {
                 const next = nextFor(), target = pageContentStart(next, topAt(next), grid);
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
@@ -4415,7 +4445,7 @@ export const PageBreaks = Extension.create({
                   docPos,
                   row,
                   bandOpenY: target,
-                  reason: 'leaf-jump-to-next-page',
+                  reason: effectiveTop < contentEnd ? 'band-takes-block-along' : 'leaf-jump-to-next-page',
                   naturalY: 0,
                 });
                 // Space below is not part of what has to fit: a block whose last line ends
@@ -4550,7 +4580,7 @@ export const PageBreaks = Extension.create({
 
               // The spacer the last pass set clears the floats above it, so the block is measured
               // below a float it would stand beside: where it fits there, the break goes.
-              if (breaks.length && breaks[0].bandOpenY !== null && !leaf.forceBreakBefore && !['line-split', 'pre-leaf-push-to-content-start'].includes(breaks[0].reason)) {
+              if (breaks.length && breaks[0].bandOpenY !== null && !leaf.forceBreakBefore && !['line-split', 'pre-leaf-push-to-content-start', 'band-takes-block-along'].includes(breaks[0].reason)) {
                 const up = leaf.inPlace?.((naturalTop, height, up) => {
                   const top = naturalTop + cumulativeShift, end = endOn(grid.pageAt(top), -Infinity, top - effectiveTop);
                   const room = textHeight(sectionIndex), hang = leaf.hang ?? 0;

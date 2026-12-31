@@ -1128,6 +1128,38 @@ export async function framesHeldInTextArea(browser, port, check, pageErrors) {
   } finally {
     await second.close();
   }
+  // A band at the text area's foot whose anchor has no line's room above it goes to the next page with its
+  // paragraph: no text runs into the footer, and it is dragged there.
+  const wide = [];
+  for (const [at, aligned, y] of [[44, true, 23.583], [47, false, 23.583], [46, false, 12]]) {
+    const band = wrapped('textBox', 'topBottom');
+    Object.assign(band.attrs, { wrapOffsetY: y, ...(aligned ? {} : { frameAlign: null }) });
+    const { page: low, close: shut } = await opened(browser, port, pageErrors, 'band at the last lines', Array.from({ length: 100 }, (_, i) => p([...(i === at ? [band] : []), t(`q${i}.`)], { lineHeight: '15pt' })));
+    const stand = () => low.evaluate((sel) => {
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((e) => e.getBoundingClientRect()), foot = (2 * 96) / 2.54;
+      const over = (r) => { const on = sheets.findLast((q) => q.top <= r.top + 1); return Math.round(r.bottom - on.bottom + foot); };
+      const el = document.querySelector(sel), r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, down: r.top - document.querySelector('.tiptap-host').getBoundingClientRect().top, page: sheets.filter((q) => q.top <= r.top + 1).length, over: Math.max(over(r), ...[...document.querySelectorAll('.tiptap-host .tiptap > p')].map((e) => over(e.getBoundingClientRect()))) };
+    }, FRAMES);
+    try {
+      await low.locator(FRAMES).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await settle(low, true, 20_000, 500);
+      const was = await stand();
+      await low.mouse.move(was.left + 1, was.top + 30);
+      await low.mouse.down();
+      await low.mouse.move(was.left + 1, was.top - 30, { steps: 5 });
+      await low.waitForTimeout(300);
+      await low.mouse.up();
+      await settle(low, true, 20_000, 500);
+      const now = await stand();
+      // The view may scroll along with the text that goes back to the page before.
+      const by = [now.top - was.top, now.down - was.down];
+      if (was.page !== 2 || was.over > 2 || now.over > 2 || !by.some((d) => Math.abs(d + 60) <= 2)) wide.push(`${at}: page ${was.page}, ${was.over} and ${now.over} px over, dragged ${by.map(Math.round)}`);
+    } finally {
+      await shut();
+    }
+  }
+  check(!wide.length, `a band without room at the page's last lines goes to the next page with its text (${wide.join('; ') || 'all'})`);
 }
 
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
