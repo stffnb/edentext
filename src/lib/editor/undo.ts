@@ -18,6 +18,8 @@ export type UndoBackend = {
   labels?(): { undo: string[]; redo: string[] };
   /** A document loaded: nothing before it can be undone. */
   reset?(): void;
+  /** A document opened: the stores beside the text are its own. */
+  opened?(): void;
 };
 
 // prosemirror-state's bit for a transaction that scrolls to its selection.

@@ -7,6 +7,7 @@ import { Mapping, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from '../undo';
 import { removedSections, sectionOpenerIn, sectionOpeners, sectionSpot } from '../../utils/sectionOpener';
+import type { HfSet } from '../../storage/headerFooter';
 import { takeStateSteps } from './stateHistory';
 
 /** Meta of an edit that lifts the blocks `from`…`to` out and puts them back elsewhere. They
@@ -14,14 +15,14 @@ import { takeStateSteps } from './stateHistory';
 export const MOVED_BLOCKS = 'movedBlocks';
 export type MovedBlocks = { from: number; to: number; into?: number };
 
-/** Meta of an edit that opens a section and sets its page setup itself. */
+/** Meta of an edit that opens a section: the page setups of all sections past the first after it. */
 export const SECTION_SETUP = 'sectionSetup';
 
 /** One section after a move: whose page setup it shows, whether it was cut off that section
  *  (it counts on, without a first page of its own), and whether it stood after the one before already. */
 export type SectionPart = { section: number; copy: boolean; beside: boolean };
 type Rearranged = { steps: Step[]; joined: number[] };
-type Options = { onRemoved: (sections: number[]) => Step[]; onMoved: (parts: SectionPart[], count: number, join: boolean) => Rearranged };
+type Options = { onOpened: (sections: HfSet[]) => Step[]; onRemoved: (sections: number[]) => Step[]; onMoved: (parts: SectionPart[], count: number, join: boolean) => Rearranged };
 
 const skipped = (tr: Transaction) => !tr.docChanged || isUndoRedo(tr) || !!tr.getMeta(ySyncPluginKey);
 const inMove = ({ attrs: { revMark } }: PMNode) => !!(revMark?.insertion?.moveId ?? revMark?.deletion?.moveId);
@@ -147,21 +148,27 @@ export const SectionMerge = Extension.create<Options>({
   priority: 50,
 
   addOptions() {
-    return { onRemoved: () => [], onMoved: () => ({ steps: [], joined: [] }) };
+    return { onOpened: () => [], onRemoved: () => [], onMoved: () => ({ steps: [], joined: [] }) };
   },
 
   addProseMirrorPlugins() {
-    const { onRemoved, onMoved } = this.options;
+    const { onOpened, onRemoved, onMoved } = this.options;
     return [new Plugin({
       appendTransaction(trs, old, state) {
         if (!trs.length) return null;
+        const opens = trs.find((tr) => tr.getMeta(SECTION_SETUP) && !skipped(tr));
+        if (opens) {
+          const out = state.tr;
+          for (const step of [...onOpened(opens.getMeta(SECTION_SETUP) as HfSet[]), ...takeStateSteps()]) out.step(step);
+          return out.steps.length ? out : null;
+        }
         const mover = trs.find((tr) => tr.getMeta(MOVED_BLOCKS) && !skipped(tr));
         const opensFirst = !!state.doc.firstChild && !!sectionOpenerIn(state.doc.firstChild, 0);
         const count = sectionOpeners(trs[0].before).length;
         const now = sectionOpeners(state.doc).length;
         if (!count || (!mover && !opensFirst && now === count)) return null;
         if (!mover && now > count) {
-          const brings = trs.some((tr) => tr.docChanged && (skipped(tr) || tr.getMeta('preventUpdate') !== undefined || tr.getMeta(SECTION_SETUP)));
+          const brings = trs.some((tr) => tr.docChanged && (skipped(tr) || tr.getMeta('preventUpdate') !== undefined));
           return brings ? null : split(trs, state, sectionsOf(trs[0].before), onMoved);
         }
         if (mover) return rearrange(trs, state, sectionsOf(trs[0].before), mover, true, onMoved);

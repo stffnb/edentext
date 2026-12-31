@@ -700,6 +700,11 @@ export function attachYjsUndo(
       redo: um.redoStack.map((s) => (s.meta.get('label') as string | undefined) ?? 'Edit'),
     }),
     reset: () => { um.clear(); prev = null; },
+    opened: () => ydoc.transact(() => {
+      const now = new Map([...stateValues()].flatMap(([id, v]) => [...packed(id, v, false)]));
+      for (const k of [...side.keys()]) if (!now.has(k)) side.delete(k);
+      for (const [k, v] of now) if (!side.has(k) || !same(side.get(k), v)) side.set(k, v);
+    }),
   };
 
   editor.unregisterPlugin('history');

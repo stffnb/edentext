@@ -135,7 +135,7 @@ import { builtinStyleSheet, DEFAULT_STYLE, fontClass, headingOf, markLine, resol
 import { parseTableLook, regionText, type TableStyle } from '../styles/tableStyles';
 import { findFormat, renderFormat, docxPicture, localeTag, DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT } from '../utils/dateTime';
 import { parseLatex } from '../math/latex';
-import { firstBlockJson, opensSectionJson } from '../utils/sectionOpener';
+import { firstBlockJson, opensSectionJson, setsInUse } from '../utils/sectionOpener';
 import { ommlDocument, OMML_NS } from '../math/omml';
 import { deobfuscateOdttf, type EmbeddedFont } from '../fonts/embeddedFonts';
 import { applyOleObjects } from './docxOle';
@@ -6888,6 +6888,7 @@ async function writeDocx(
   rulesOutside = true,
 ): Promise<Uint8Array> {
   docJson = markBelowBreaks(joinCutSections(docJson));
+  hf = setsInUse(hf, docJson);
   if (!rulesOutside) [[docJson, hf], styles] = moveRuledIndents([docJson, hf], styles, rtl);
   docLangTag = localeTag(language ? language.language : 'en');
   // Before the walk: every picture the file can hold has to be a raster by then, and

@@ -31,6 +31,13 @@ export function openerPathJson(node: JsonBlock | undefined): number[] | null {
 /** Whether a top-level JSON block opens a section. */
 export const opensSectionJson = (node: JsonBlock | undefined): boolean => openerPathJson(node) !== null;
 
+/** What an export takes beside the text, with no more sets than the text has sections: one
+ *  past them (a document stored with it) is on no page. */
+export function setsInUse<T extends { sections?: unknown[] }>(hf: T | undefined, doc: JsonBlock): T | undefined {
+  const count = (doc.content ?? []).filter(opensSectionJson).length + 1;
+  return hf?.sections && hf.sections.length > count ? { ...hf, sections: hf.sections.slice(0, count) } : hf;
+}
+
 /** A top-level JSON block with `change` applied to the first block inside it that can
  *  carry a section marker (itself, or the first block of its columns or list). */
 export function mapFirstBlockJson<T extends JsonBlock>(node: T, change: (block: T) => T): T {

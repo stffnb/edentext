@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
 import { SECTION_SETUP, type SectionPart } from '../editor/extensions/sectionMerge';
+import { StateStep, flushPending } from '../editor/extensions/stateHistory';
 import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
 import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
@@ -48,6 +49,20 @@ export function mergeSection(sections: HfSet[], first: FirstSection, k: number):
   }
   const next = asFirst(s, first);
   return { sections: sections.slice(1).map((set) => underFirst(set, first, next)), first: next };
+}
+
+const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+/** The zones that differ between two lists of sections, the first one included, as steps for
+ *  the undo stack; the page setup beside them goes there through its own watch. */
+export function zoneSteps(before: readonly Partial<HfSet>[], after: readonly Partial<HfSet>[]): StateStep[] {
+  const steps: StateStep[] = [];
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    for (const key of HF_ZONE_KEYS) {
+      const from = before[i]?.[key] ?? null, to = after[i]?.[key] ?? null;
+      if (!same(from, to)) steps.push(new StateStep(`hf:${i}:${key}`, plain(from), plain(to)));
+    }
+  }
+  return steps;
 }
 
 // Section `s` as the document's own first one.
@@ -312,8 +327,11 @@ const LISTS = new Set(['bulletList', 'orderedList']);
 
 /** Opens a section at the cursor's top-level block. The sets of the sections after it move
  *  down one and the new one is linked to the section it was split from, as in both word
- *  processors. Returns the sets, or null where the block cannot open a section. */
+ *  processors. The edit carries the sets for `SectionMerge` to land with it. Returns them, or
+ *  null where the block cannot open a section. */
 export function insertSectionBreak(editor: Editor, sections: HfSet[], start: SectionStart): HfSet[] | null {
+  // A change still gathering is a step before this one.
+  flushPending();
   const { state } = editor;
   const here = sectionBreakHere(state);
   if (!here) return null;
@@ -332,16 +350,18 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
     pos += 2; // the list, then its first item: the item's first block
   }
   const node = tr.doc.nodeAt(pos)!;
-  // Shown once pagination has moved the caret's block to the new section's page.
-  editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
-    ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
-  }).setMeta(SECTION_SETUP, true).scrollIntoView());
-  let out = sections;
+  const count = sectionCount(state.doc);
+  let out = sections.length < count ? sections : sections.slice(0, count - 1);
   if (out.length >= index) {
     out = out.slice();
     out.splice(index - 1, 0, linkedAfter(out[index - 2]));
   }
-  return start === 'odd' || start === 'even' ? withSectionProps(out, index, { startsOn: start }, sectionCount(editor.state.doc)) : out;
+  if (start === 'odd' || start === 'even') out = withSectionProps(out, index, { startsOn: start }, count + 1);
+  // Shown once pagination has moved the caret's block to the new section's page.
+  editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
+    ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
+  }).setMeta(SECTION_SETUP, out).scrollIntoView());
+  return out;
 }
 
 // Named after the value they set, so no preset hides what it does.

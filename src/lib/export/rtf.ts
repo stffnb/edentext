@@ -38,7 +38,7 @@ import { leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStop
 import { edgeInsets } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
-import { opensSection, sectionOpenerIn } from '../utils/sectionOpener';
+import { opensSection, sectionOpenerIn, setsInUse } from '../utils/sectionOpener';
 import { rtfMath } from '../math/rtfMath';
 import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
 import { dropCapChars, dropCapSize, normalizeDropCap } from '../editor/extensions/dropCap';
@@ -1383,6 +1383,7 @@ class RtfWriter {
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
+  page = { ...page, hf: setsInUse(page.hf, doc.toJSON()) };
   if (!page.rulesOutside && sheet) {
     const [[json, hf], styles] = moveRuledIndents([doc.toJSON(), page.hf], sheet, page.rtl);
     doc = doc.type.schema.nodeFromJSON(json);

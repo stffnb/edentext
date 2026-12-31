@@ -91,7 +91,7 @@ import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
 import { formulaFonts, formulaSettingsXml, type FormulaFonts } from '../math/formulaFonts';
 import { astToStarMath } from '../math/starmath';
-import { firstBlockJson, mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
+import { firstBlockJson, mapFirstBlockJson, opensSectionJson, setsInUse } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
 import { joinFontName, normalizeFeatures, splitFontName } from '../utils/fontFeatures';
@@ -8228,6 +8228,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
   docJson = joinCutSections(docJson);
+  hf = setsInUse(hf, docJson);
   exportSheet = styles;
   cellListLinks = new Map();
   exportPageRtl = rtl;

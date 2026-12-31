@@ -100,8 +100,7 @@
   let sectionStart = $derived(tick >= 0 && editor && section > 0 ? sectionStartOf(editor.state, extraHfSections, section) : null);
   function addSectionBreak(start: SectionStart): void {
     closeMenu();
-    const out = editor ? insertSectionBreak(editor, extraHfSections, start) : null;
-    if (out) extraHfSections = out;
+    if (editor) insertSectionBreak(editor, extraHfSections, start);
     editor?.commands.focus();
   }
   function changeSectionStart(start: SectionStart): void {

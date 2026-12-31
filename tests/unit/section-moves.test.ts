@@ -12,7 +12,12 @@ import { outline } from '../../src/lib/editor/extensions/outline';
 import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
 import { StateStep, watchState } from '../../src/lib/editor/extensions/stateHistory';
 import { isUndoRedo } from '../../src/lib/editor/undo';
-import { arrangeSections, mergeSection, type FirstSection } from '../../src/lib/components/sectionSetup';
+import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
+import { arrangeSections, insertSectionBreak, mergeSection, type FirstSection, type SectionStart } from '../../src/lib/components/sectionSetup';
 import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, type HfSet } from '../../src/lib/storage/headerFooter';
 import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
@@ -54,6 +59,7 @@ function open(content: N[], sections: HfSet[], head: Partial<FirstSection> = {})
   editor = new Editor({
     element: document.body.appendChild(document.createElement('div')),
     extensions: [...extensions, SectionMerge.configure({
+      onOpened: (sections) => land({ first: store.first, sections }),
       onRemoved: (gone) => land(gone.slice().reverse().reduce((s: Store, k) => mergeSection(s.sections, s.first, k), store)),
       onMoved: (parts, count, join) => {
         const out = arrangeSections(store.sections, store.first, count, parts, join);
@@ -239,5 +245,40 @@ describe('text cut, pasted or deleted across section breaks', () => {
     expect({ doc: editor.getJSON(), store: plain(store) }).toEqual({ doc: was.doc, store: was.store });
     while (steps--) editor.commands.redo();
     expect({ doc: editor.getJSON(), store: plain(store) }).toEqual(now);
+  });
+});
+
+describe('a section break put in', () => {
+  const breakAt = (text: string, start: SectionStart = 'nextPage') => { caretIn(text); return insertSectionBreak(editor, store.sections, start); };
+
+  it.each([['history', 'nextPage'], ['history', 'odd'], ['session', 'nextPage'], ['session', 'odd']] as const)('leaves the later sections their setups through undo and redo (%s, %s)', (undo, start) => {
+    open(garden(), [bed, back]);
+    const session = undo === 'session' ? attachYjsUndo(editor) : null;
+    const doc = editor.getJSON(), before = setups();
+    breakAt('Water', start);
+    const opened = setups();
+    expect(opened).toEqual(before);
+    expect(store.sections).toHaveLength(3);
+    editor.commands.undo();
+    expect([editor.getJSON(), setups(), store.sections.length]).toEqual([doc, before, 2]);
+    editor.commands.redo();
+    expect([sectionTotal(), setups(), store.sections.length]).toEqual([4, opened, 3]);
+    session?.detach();
+  });
+
+  it('drops a set the text has no section for', () => {
+    open(chapter('Soil').concat(chapter('Water')), [bed]);
+    breakAt('Water');
+    expect(plain(setups().Water)).toEqual(setups().Soil);
+    expect(JSON.stringify(store.sections)).not.toContain('Beds');
+  });
+
+  it.each([['docx', buildDocx, importDocx], ['odt', buildOdt, importOdt]] as const)('a set without a section stays out of the %s', async (_ext, build, read) => {
+    const stale = { ...bed, differentOddEven: true, headerEven: zone('Even') };
+    const own = { ...EMPTY_HF_SET, header: zone('Garden') };
+    const res = await read(await build({ type: 'doc', content: chapter('Soil') } as N, undefined, 'portrait', { ...own, sections: [own, stale] } as N)) as N;
+    expect(res.hfSections).toHaveLength(1);
+    expect(res.hfSections[0].differentOddEven).toBe(false);
+    expect(JSON.stringify(res.hfSections)).not.toMatch(/Beds/);
   });
 });

@@ -11,7 +11,7 @@
   import { zoneExtensions } from '../editor/extensions';
   import { scrollMarginBelowBar } from '../editor/extensions/overlay';
   import { RESTRICTION_BYPASS } from '../editor/extensions/editRestriction';
-  import { StateStep, ZoneHistory } from '../editor/extensions/stateHistory';
+  import { StateStep, ZoneHistory, flushPending, takeStateSteps } from '../editor/extensions/stateHistory';
   import { RECORDING } from '../editor/extensions/trackChanges';
   import { ZONE_SETTLED, connectZones } from '../editor/zoneReview';
   import { authorColors } from '../editor/authorColors';
@@ -42,7 +42,7 @@
   import { claimZone, heldZones, yieldsZone, zoneHolder } from '../collab/zones.svelte';
   import { reading } from '../collab/reading.svelte';
   import { restrictionMode } from '../storage/editRestriction.svelte';
-  import { withSection, withSectionProps } from './sectionSetup';
+  import { withSection, withSectionProps, zoneSteps } from './sectionSetup';
 
   let {
     headerDoc = $bindable(),
@@ -707,7 +707,11 @@
     await tick();
     const flag = zone === 'header' ? 'headerLinked' : 'footerLinked';
     const filled = linkZones([sets[0], ...withSection(extraHfSections, own)]).slice(1);
-    extraHfSections = linkZones([sets[0], ...withSectionProps(filled, own, { [flag]: !linked }, own + 1)]).slice(1);
+    // The zones it gives and takes are one step with the switch.
+    flushPending();
+    const was = sets, now = linkZones([sets[0], ...withSectionProps(filled, own, { [flag]: !linked }, own + 1)]);
+    extraHfSections = now.slice(1);
+    bodyEditor?.view.dispatch([...zoneSteps(was, now), ...takeStateSteps()].reduce((tr, step) => tr.step(step), bodyEditor.state.tr));
     await tick();
     startEdit(zone, page);
   }

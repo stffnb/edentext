@@ -78,7 +78,7 @@
   import { DEFAULT_NOTE_SETTINGS, type NoteSettings } from './lib/storage/noteSettings';
   import { mergeStoredSheet, setFontClasses, visibleStyles, type StyleFamily, type StyleSheet } from './lib/styles/styleSheet';
   import type { SectionPart } from './lib/editor/extensions/sectionMerge';
-  import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
+  import { applySetup, applySetupSpan, arrangeSections, mergeSection, sectionCount, setupOf, withSection, withSectionProps, zoneSteps, type DocSetup, type FirstSection } from './lib/components/sectionSetup';
   import { pageSetup } from './lib/components/pageSetupScope.svelte';
   import { loadHfDoc, saveHfDoc, hfIsEmpty, pickHfFrames, spreadMargins, zonesInPlay, HF_ZONE_KEYS, EMPTY_HF_SET, loadExtraHfSections, saveExtraHfSections, linkZones, type HfDoc, type HfZone, type HfSet, type HfZoneKey, type HfDistances } from './lib/storage/headerFooter';
   import { loadDocName, saveDocName, loadDocFormat, saveDocFormat, stripOdtExtension, docNameOfFile, sanitizeNameForFile, deriveFilename, loadDocProtected, saveDocProtected, loadDocUnsaved, saveDocUnsaved, loadDocFile, saveDocFile, type DocumentFormat } from './lib/storage/documentName';
@@ -369,6 +369,7 @@
   function markOpened(): void {
     // It brings its page setup; that is no edit.
     rebaseStates();
+    if (!inSession) undoBackend().opened?.();
     clean = fileState();
     written = [];
     dirty = false;
@@ -673,6 +674,12 @@
     zones: { header: headerDoc, footer: footerDoc, headerFirst: headerFirstDoc, footerFirst: footerFirstDoc, headerEven: headerEvenDoc, footerEven: footerEvenDoc },
   });
 
+  // A section break put in: the edit brings the page setups of all sections past the first.
+  function openSections(sections: HfSet[]): StateStep[] {
+    const was = firstSection();
+    return sections === extraHfSections ? [] : landSections(was, { sections, first: was });
+  }
+
   // Section breaks deleted in the text: each merged section takes the page setup of the
   // one that followed the break (sectionSetup.ts `mergeSection`), last break first.
   function mergeSections(removed: number[]): StateStep[] {
@@ -695,13 +702,7 @@
     // The zone editor commits what it holds as it closes, which must not land mid-dispatch.
     queueMicrotask(() => { hfActive = null; });
     const before = [was.zones, ...extraHfSections], after = [out.first.zones, ...out.sections];
-    const steps: StateStep[] = [];
-    for (let i = 0; i < Math.max(before.length, after.length); i++) {
-      for (const key of HF_ZONE_KEYS) {
-        const from = before[i]?.[key] ?? null, to = after[i]?.[key] ?? null;
-        if (JSON.stringify(from) !== JSON.stringify(to)) steps.push(new StateStep(`hf:${i}:${key}`, from, to));
-      }
-    }
+    const steps = zoneSteps(before, after);
     extraHfSections = out.sections;
     const f = out.first;
     if (f === was) return steps;
@@ -731,16 +732,16 @@
       if (holder) throw new Error(`${holder.name} is editing this ${zone} in the shared session; try again once they are done`);
       hfActive = null;
       flushPending();
-      const from = JSON.parse(JSON.stringify([hfSetOfState(), ...extraHfSections][section - 1]?.[key] ?? null));
-      // As a step it can be undone and reaches a session; the section it needs comes first.
-      const land = () => editor?.view.dispatch([...takeStateSteps(), new StateStep(id, from, doc)].reduce((tr, step) => tr.step(step), editor.state.tr));
+      const was = [hfSetOfState(), ...extraHfSections];
+      // As steps it can be undone and reaches a session; the section it needs comes first.
+      const land = () => editor?.view.dispatch([...takeStateSteps(), ...zoneSteps(was, linkZones([hfSetOfState(), ...extraHfSections]))].reduce((tr, step) => tr.step(step), editor.state.tr));
       if (section > 1) {
         // A gap is filled with sets linked to the one before; the section set here gets
         // zones of its own, as unlinking does.
         const out = withSection(extraHfSections, section - 1).slice();
         out[section - 2] = { ...out[section - 2], [key]: doc, [`${zone}Linked`]: false,
           ...(variant === 'first' ? { differentFirstPage: true } : variant === 'even' ? { differentOddEven: true } : {}) };
-        extraHfSections = out;
+        extraHfSections = linkZones([hfSetOfState(), ...out]).slice(1);
         return land();
       }
       if (variant === 'first') { layout.differentFirstPage = true; if (zone === 'header') headerFirstDoc = doc; else footerFirstDoc = doc; }
@@ -4245,6 +4246,7 @@
     onZoom={setZoom}
     {zoomFit}
     onFitZoom={(z) => setZoom(z, true)}
+    onSectionsOpened={openSections}
     onSectionsRemoved={mergeSections}
     onSectionsMoved={moveSections}
     {showFormattingMarks}
