@@ -4293,20 +4293,23 @@ function collectListLevelKinds(doc: TiptapNode, result: (LevelKindFix | null)[][
   }
 }
 
+const LIST_HANGING_CM = 0.635;
+
 // odf-kit writes six levels of each L# list style and ODF has ten: the rest follow in its
-// own pattern, before the passes below rewrite them level by level.
+// own pattern, before the passes below rewrite them level by level. It hangs a label by its
+// depth; every level takes the flat hang the editor and a DOCX have.
 function extendKitListLevels(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
   const content = strFromU8(files['content.xml']);
-  const extended = content.replace(/(<text:list-style style:name="L\d+">)([\s\S]*?)(<\/text:list-style>)/g, (m, open: string, body: string, close: string) => {
+  const extended = content.replace(/(<text:list-style style:name="L\d+">)([\s\S]*?)(<\/text:list-style>)/g, (_m, open: string, kit: string, close: string) => {
+    const body = kit.replace(/fo:text-indent="[^"]*"/g, `fo:text-indent="-${LIST_HANGING_CM}cm"`);
     const last = /<text:list-level-style-(bullet|number) text:level="6"[\s\S]*?<\/text:list-level-style-\1>/.exec(body)?.[0];
-    if (!last || body.includes('text:level="7"')) return m;
+    if (!last || body.includes('text:level="7"')) return open + body + close;
     let more = '';
     for (let level = 7; level <= MAX_LIST_LEVELS; level++) {
       const indent = level * 0.635;
       more += last.replace('text:level="6"', `text:level="${level}"`)
         .replace(/(text:list-tab-stop-position|fo:margin-left)="[^"]*"/g, `$1="${(indent * 2).toFixed(3)}cm"`)
-        .replace(/fo:text-indent="[^"]*"/, `fo:text-indent="-${indent.toFixed(3)}cm"`)
         .replace(/text:bullet-char="[^"]*"/, `text:bullet-char="${escapeXml(defaultBulletChar(level - 1))}"`);
     }
     return open + body + more + close;
@@ -4606,9 +4609,6 @@ function collectListLevelProps(node: TiptapNode, result: ListLevelProps[][]): vo
 function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
   const bump = (cm: number) => (_m: string, attr: string, v: string) =>
     `${attr}="${(parseFloat(v) + cm).toFixed(3)}cm"`;
-  // The defaults hang a label out by its depth, which suits their own margins only: over a
-  // moved level it would stand at the page margin, whatever the depth; an aligned one ends there.
-  const moved = levels.some((l) => l?.indent);
   // The editor nests the levels, so a level's margin grows by every indent above it too.
   return body.replace(/<text:list-level-style-[a-z]+[\s\S]*?(?=<text:list-level-style-|$)/g, (lvl) => {
     const n = parseInt(/text:level="(\d+)"/.exec(lvl)?.[1] ?? '', 10);
@@ -4622,8 +4622,7 @@ function rewriteListLevels(body: string, levels: ListLevelProps[]): string {
     let out = own?.align
       ? shifted.replace('<style:list-level-properties ', `<style:list-level-properties fo:text-align="${own.align}" `)
       : shifted;
-    const hang = own?.hanging ?? (moved || own?.align ? 0.635 : null);
-    if (hang != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-hang}cm"`);
+    if (own?.hanging != null) out = out.replace(/fo:text-indent="[^"]*"/, `fo:text-indent="${-own.hanging}cm"`);
     if (own?.suffix) out = out.replace(/text:label-followed-by="[^"]*"/, `text:label-followed-by="${own.suffix}"`);
     if (own?.tab != null) out = out.replace(/text:list-tab-stop-position="[^"]*"/, `text:list-tab-stop-position="${own.tab}cm"`);
     return out;
@@ -4965,7 +4964,7 @@ function buildNamedListStyleXml(style: ListStyle): string {
     const right = def?.markerAlign === 'right' ? ' fo:text-align="end"' : levelCentred(def?.docx) ? ' fo:text-align="center"' : '';
     const follow = def?.markerSuffix ?? 'listtab';
     const tab = follow === 'listtab' ? ` text:list-tab-stop-position="${levelTabsCm(def?.docx)[0]?.toFixed(3).concat('cm') ?? margin}"` : '';
-    const indent = `${(-(def?.hanging ?? 0.635)).toFixed(3)}cm`;
+    const indent = `${(-(def?.hanging ?? LIST_HANGING_CM)).toFixed(3)}cm`;
     const labelAlign = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"${right}><style:list-level-label-alignment text:label-followed-by="${follow}"${tab} fo:text-indent="${indent}" fo:margin-left="${margin}"/></style:list-level-properties>`;
     if (def?.kind === 'bullet') {
       const char = def.bulletChar ?? defaultBulletChar(level - 1);
@@ -4994,9 +4993,8 @@ function buildCellListStyle(
   const bulletChars = opts.bulletChars ?? LEVEL_BULLETS;
   let levels = '';
   for (let level = 1; level <= MAX_LIST_LEVELS; level++) {
-    const indent = level * 0.635;
-    const marginLeft = `${(indent * 2).toFixed(3)}cm`;
-    const textIndent = `-${indent.toFixed(3)}cm`;
+    const marginLeft = `${(level * 1.27).toFixed(3)}cm`;
+    const textIndent = `-${LIST_HANGING_CM}cm`;
     const labelAlign = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${marginLeft}" fo:text-indent="${textIndent}" fo:margin-left="${marginLeft}"/></style:list-level-properties>`;
     if (opts.kinds ? opts.kinds[(level - 1) % opts.kinds.length] === 'number' : ordered) {
       const f = fmts[(level - 1) % fmts.length];

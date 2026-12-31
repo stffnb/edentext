@@ -5927,9 +5927,20 @@ function listLevelAlign(levelDef: Element | null): string | null {
   return null;
 }
 
+// A list style most of whose levels hang by depth × 0.635cm at twice that margin: files
+// saved here up to 0.19 hold the default look so, beside levels with a hang of their own.
+function hangsByDepth(levelDef: Element): boolean {
+  const levels = Array.from(levelDef.parentElement?.children ?? []);
+  const apart = levels.filter((def, i) => {
+    const la = def.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
+    const cm = (name: string) => lengthToCm(la?.getAttributeNS(NS.fo, name) ?? null) ?? 0;
+    return Math.abs(cm('text-indent') + (i + 1) * LIST_HANGING_CM) >= 0.001 || Math.abs(cm('margin-left') - 2 * (i + 1) * LIST_HANGING_CM) >= 0.001;
+  });
+  return levels.length > 2 && apart.length < levels.length / 2;
+}
+
 // The label's hang (the negated fo:text-indent) and what follows it, where they differ
-// from the flat 0.635cm and tab the editor draws. odf-kit writes depth × 0.635cm, which
-// is the same default.
+// from the flat 0.635cm and tab the editor draws.
 function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: number; markerSuffix?: 'space' | 'nothing'; carried?: string } {
   const la = levelDef?.getElementsByTagNameNS(NS.style, 'list-level-label-alignment')[0];
   if (!la) return {};
@@ -5937,7 +5948,7 @@ function listLevelLabel(levelDef: Element | null, depth: number): { hanging?: nu
   const ti = lengthToCm(la.getAttributeNS(NS.fo, 'text-indent'));
   // Exact: a hang a quarter millimetre off the default is the file's own, and LibreOffice draws it.
   const hang = ti == null ? null : -ti;
-  if (hang != null && ![LIST_HANGING_CM, depth * LIST_HANGING_CM].some((d) => Math.abs(hang - d) < 0.001)) out.hanging = Math.round(hang * 100) / 100;
+  if (hang != null && Math.abs(hang - LIST_HANGING_CM) >= 0.001 && !(Math.abs(hang - depth * LIST_HANGING_CM) < 0.001 && hangsByDepth(levelDef!))) out.hanging = Math.round(hang * 100) / 100;
   const follow = la.getAttributeNS(NS.text, 'label-followed-by');
   if (follow === 'space' || follow === 'nothing') out.markerSuffix = follow;
   else {

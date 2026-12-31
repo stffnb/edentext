@@ -853,6 +853,21 @@ describe('a list\'s place and label format, wherever the list stands', () => {
   const PLACES: [string, (l: N[]) => N][] = [['body', (l) => ({ body: l })], ['cell', (l) => ({ body: [cell(l)] })], ['box', (l) => ({ body: [box(l)] })],
     ['header', (l) => ({ body: [{ type: 'paragraph' }], header: { type: 'doc', content: l } })],
     ['cell in a header', (l) => ({ body: [{ type: 'paragraph' }], header: { type: 'doc', content: [cell(l), { type: 'paragraph' }] } })]];
+  it('hangs the label of every default level alike in an .odt, and keeps a level\'s own hang', async () => {
+    const nested = (attrs: N) => [ul, ol].map((type) => list(type, {}, item('a', list(type, attrs, item('b', list(type, {}, item('c')))))));
+    const hangs = (xml: string) => new Set(Array.from(xml.matchAll(/<style:list-level-label-alignment[^>]*fo:text-indent="([^"]*)"/g), (m) => m[1]));
+    const inner = (bytes: Uint8Array) => JSON.stringify(importOdt(bytes).content).match(/"hanging":[\d.]+/g);
+    for (const place of [(l: N[]) => l, (l: N[]) => [cell(l)]]) {
+      const files = unzipSync(await buildOdt({ type: 'doc', content: place(nested({})) }));
+      const xml = strFromU8(files['content.xml']);
+      expect([...hangs(xml)]).toEqual(['-0.635cm']);
+      // Files saved up to 0.19 hang the same default by its depth.
+      const old = xml.replace(/text:level="(\d+)"[\s\S]*?fo:text-indent="/g, (m, n) => `${m}-${(n * 0.635).toFixed(3)}cm" data-was="`);
+      expect(hangs(old).size).toBe(10);
+      expect(inner(zipSync({ ...files, 'content.xml': strToU8(old) }))).toBeNull();
+      expect(inner(await buildOdt({ type: 'doc', content: place(nested({ hanging: 1.27 })) }))).toEqual(['"hanging":1.27', '"hanging":1.27']);
+    }
+  });
   it.each(PLACES.flatMap(([place, make]) => FORMATS.map(([f, write, read]) => [place, f, make, write, read] as const)))('%s, %s', async (_p, f, make, write, read) => {
     const { body, header } = make(lists());
     const bytes = await write({ type: 'doc', content: body }, undefined, 'portrait', header ? { header, footer: null, pageCount: 1 } : undefined);
