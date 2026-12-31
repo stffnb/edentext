@@ -63,8 +63,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   size become Standard's, so its text carries no marks.
 - **Beside these**: languages (`\lang`, `\langfe`, `utils/lcid.ts`; the document's own is `Normal`'s, else `\deflang`), the East Asian font (`\dbch\af`), kerning, emphasis marks, two lines in one, rotated and animated text, a run's box and fitted width; contextual spacing, a paragraph frame (`\posx`…), a drop cap (`\dropcapli`: its letters' paragraph joined to the next); a table's direction, side and padding, a cell's own padding, diagonals and wrap; line numbers, hyphenation, the tab interval, `\rtldoc`; ruby (the `EQ \o\ad(\s\up…)` field). Sides are absolute: right to left, `\qr` is no formatting and `\ql` is.
 - **Lists**: `\ls`/`\ilvl` through `\listoverridetable` to `\listtable` (format, start,
-  prefix and suffix from `\leveltext`, the bullet, indent and hang under the paragraph's own,
-  `\leveljc` right, `\levelfollow`, the label's format), and Word 6's `\pn`; `\listtext` and
+  prefix and suffix from `\leveltext`, the bullet, indent and hang under the paragraph's own, `\leveljc` right, `\levelfollow`, the label's format), and Word 6's `\pn`; `\listtext` and
   `\pntext` are skipped. A list met again after other blocks counts on (`start`); items
   opening at a deeper level take the list's own kind for the levels above. A chain ("1.1") and a label without a number read as in DOCX. A heading in a
   list stays a heading, its list's levels the chapter numbering (`styles.outline`).
