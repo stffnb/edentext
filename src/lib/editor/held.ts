@@ -117,6 +117,28 @@ export class HeldNode extends Held {
   }
 }
 
+/** A mouse drag that changes the node at `pos`, held while others edit: `move` for each step,
+ *  `end` once, with where the node is at the release; null if it was deleted, which ends the drag. */
+export function dragHeld(view: EditorView, pos: number, move: (e: MouseEvent) => void, end: (pos: number | null) => void) {
+  const win = view.dom.ownerDocument.defaultView ?? window;
+  const hold = (at: number) => new HeldNode(editorOf(view), at, (theirs) => { stop(); if (theirs) tellGone(); });
+  let held = hold(pos);
+  const step = (e: MouseEvent) => { if (e.buttons) move(e); else stop(); };
+  const stop = (): void => {
+    win.removeEventListener('mousemove', step);
+    win.removeEventListener('mouseup', stop);
+    end(held.pos);
+    held.release();
+  };
+  win.addEventListener('mousemove', step);
+  win.addEventListener('mouseup', stop);
+  return {
+    get pos() { return held.pos; },
+    /** For a drag that writes the node anew as it goes: `write` tells where it then is. */
+    rewrite(write: () => number) { held.release(); held = hold(write()); },
+  };
+}
+
 /** A stretch of text as it reads: by its own letters, else by mapping. */
 export class HeldText extends Held {
   private readonly text: string;

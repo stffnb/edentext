@@ -775,6 +775,64 @@ try {
     check(got.join('; ') === want, `a drag of ${what} goes on where it began: ${got.join('; ')}`);
   }
 
+  // A frame's handles and a freely placed one keep to the frame they were pressed on: what is
+  // written follows the pointer's travel in the window alone, wherever others move the frame.
+  const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+  const framed = (type, attrs, ...content) => (n) => P('y', { type, attrs: { width: 160 + n, height: 80, ...attrs }, ...(content.length ? { content } : {}) }, 'z');
+  const picture = (attrs) => framed('image', { src: GIF, ...attrs }), box = (attrs) => framed('textBox', attrs, P('in'));
+  const chart = { chart: { kind: 'bar', title: 'c', categories: ['x'], series } }, loose = { wrap: 'through', wrapOffset: 5, wrapOffsetY: 1 };
+  const E = '.image-resize-e', TURN = '.image-rotate-handle';
+  // Each: the frame, the handle (none: the frame itself), what the travel of 40, 24 px writes.
+  const wider = 'width 40', moved = 'wrapOffset 1.06, wrapOffsetY 0.64';
+  const GRIPS = {
+    "a picture's width": [picture(), E, wider],
+    "a chart's width": [picture(chart), E, wider],
+    "a text box's width": [box(), E, wider],
+    "a shape's width": [box({ shapeKind: 'ellipse' }), E, wider],
+    "a line's end": [box({ shapeKind: 'line' }), '.textbox-line-end >> nth=1', 'width 40, height 24'],
+    "a picture's crop": [picture(), E, 'width -40, crop', true],
+    "a picture's turn": [picture(), TURN, 'rotation'],
+    "a text box's turn": [box(), TURN, 'rotation'],
+    'a free picture': [picture(loose), '', moved],
+    'a free text box': [box(loose), '', moved],
+    'a picture in the line': [picture(), '', 'behind -1'],
+  };
+  const frames = () => on(c, (ed) => { const o = []; ed.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name)) o.push([pos, { ...n.attrs, behind: ed.state.doc.resolve(pos).parent.textBetween(ed.state.doc.resolve(pos).parentOffset + n.nodeSize, ed.state.doc.resolve(pos).parent.content.size).length }]); }); return o; });
+  const FRAME_EDITS = [...Object.values(EDITS), (ed) => { ed.view.dispatch(ed.state.tr.split(ed.state.doc.child(0).nodeSize + 2)); }];
+  for (const [what, [make, grip, wrote, crop]] of Object.entries(GRIPS)) {
+    const got = [], values = new Set(), inLine = wrote === 'behind -1';
+    for (const fn of FRAME_EDITS) {
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [0, 1, 2].map(make));
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      const was = await frames();
+      await on(c, (ed, [pos, crop]) => { ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setNodeSelection(pos); if (crop) ed.commands.toggleCropMode(); }, [was[1][0], crop]);
+      await c.waitForTimeout(100);
+      const frame = c.locator(`${ED} :is(.image-node, .textbox-node)`).nth(1);
+      const [cx, y] = await mid(grip ? frame.locator(grip) : frame), down = crop || inLine || /width/.test(what) ? 0 : 1, dx = crop ? -1 : inLine ? 4 : 1;
+      // A box is dragged by its edge, clear of the handles in its middle and corners.
+      const x = grip ? cx : cx - 40, top = grip ? y : y - 38;
+      await c.mouse.move(x, top);
+      await c.mouse.down();
+      await c.mouse.move(x + 20 * dx, top + 12 * down, { steps: 3 });
+      await on(a, fn);
+      await alike();
+      await c.waitForTimeout(150);
+      // In one step: a picture in the line lands wherever the pointer stops.
+      await c.mouse.move(x + 40 * dx, top + 24 * down);
+      await c.mouse.up();
+      await c.waitForTimeout(150);
+      const same = (p, q) => JSON.stringify(p) === JSON.stringify(q), now = await frames();
+      got.push(`${now.map(([, x]) => { const i = was.findIndex(([, w]) => same(w, x)); return i < 0 ? 'NEW' : i; })}${await goneLine() ? ' line' : ''}`);
+      for (const [, x] of now) if (!was.some(([, w]) => same(w, x))) {
+        const w = was[1][1], keys = Object.keys(x).filter((k) => !same(x[k], w[k]));
+        values.add(keys.map((k) => (typeof x[k] === 'number' ? `${k} ${+(x[k] - (w[k] ?? 0)).toFixed(2)}` : k)).join(', '));
+      }
+    }
+    check(got.join('; ') === `${inLine ? '2,NEW' : 'NEW,2'}; 0,NEW,2; 0,2 line; 0,NEW,2` && values.size === 1 && [...values][0].startsWith(wrote), `${what} is dragged on the frame it began on: ${got.join('; ')} (${[...values].join(' | ')})`);
+  }
+
   // So do the dialogs on the paragraph, the letters or the table row at the selection.
   const word = (n) => P(`word${n}`), own = 'NEW,2; 0,NEW,2; 0,2 open line';
   const PLACES = {

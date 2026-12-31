@@ -16,6 +16,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { startWrappedDrag } from './frameDrop';
+import { dragHeld } from '../held';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
@@ -1646,11 +1647,8 @@ class TextBoxView {
       if (free) {
         this.dragX = freeDragX(view, this.dom, this.attrs().wrapOffset);
         const copy = dragCopies(e);
-        startFreeMove(e, this.dom, { ...this.attrs(), wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
-          offsets => {
-            const at = this.getPos();
-            if (offsets && typeof at === 'number') this.editor.view.dispatch(freeMoveTr(this.editor.state, at, offsets, copy));
-          });
+        startFreeMove(e, view, pos, this.dom, { ...this.attrs(), wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
+          (offsets, at) => { if (offsets) view.dispatch(freeMoveTr(view.state, at, offsets, copy)); });
       }
     } else if (!this.editing(view.state) || !e.isTrusted) {
       // Body click on a box nobody is editing: the frame is not editable yet, so the
@@ -1671,11 +1669,10 @@ class TextBoxView {
     this.badge.style.display = 'block';
   }
 
-  private commit(attrs: Partial<TextBoxAttrs>): void {
-    const pos = this.getPos();
+  private commit(attrs: Partial<TextBoxAttrs>, pos: number | null | undefined = this.getPos()): void {
     if (typeof pos !== 'number') return;
     const { state } = this.editor;
-    const tr = state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, ...attrs });
+    const tr = state.tr.setNodeMarkup(pos, undefined, { ...state.doc.nodeAt(pos)!.attrs, ...attrs });
     // Replacing the node's markup maps a selection of it to a caret; the frame stays selected.
     if (state.selection instanceof NodeSelection && state.selection.from === pos) tr.setSelection(NodeSelection.create(tr.doc, pos));
     this.editor.view.dispatch(tr);
@@ -1695,7 +1692,8 @@ class TextBoxView {
   private startResize(event: MouseEvent, cfg: typeof HANDLES[number]): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.editor.isEditable) return;
+    const pos = this.getPos();
+    if (!this.editor.isEditable || typeof pos !== 'number') return;
     takeFocus(this.view);
 
     const startW = this.rotor.offsetWidth;
@@ -1711,14 +1709,12 @@ class TextBoxView {
     const maxH = pageContentHeightPx(this.dom);
     const sx = event.clientX;
     const sy = event.clientY;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     let lastW = startW;
     let lastH = startH;
     let moved = false;
     this.resizing = true;
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       const dx = (e.clientX - sx) / zoom;
       const dy = (e.clientY - sy) / zoom;
       const lx = dx * cosT + dy * sinT;
@@ -1740,34 +1736,30 @@ class TextBoxView {
       this.fitWrapper();
       this.showBadge(lastW, lastH);
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
+    const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
       this.resizing = false;
-      if (moved) this.commit({ width: lastW, height: lastH, ...(this.lift() ? { wrapOffsetY: this.attrs().wrapOffsetY } : {}) });
+      if (moved) this.commit({ width: lastW, height: lastH, ...(this.lift() ? { wrapOffsetY: this.attrs().wrapOffsetY } : {}) }, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    dragHeld(this.view, pos, move, finish);
   }
 
   private startRotate(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.editor.isEditable) return;
+    const pos = this.getPos();
+    if (!this.editor.isEditable || typeof pos !== 'number') return;
     takeFocus(this.view);
 
     const rect = this.dom.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     // A grip that stands below the frame (`.grip-below`) points the other way.
     const up = this.dom.classList.contains('grip-below') ? 270 : 90;
     let lastDeg = this.attrs().rotation;
     let moved = false;
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       let ang = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + up;
       if (e.shiftKey) ang = Math.round(ang / 15) * 15;
       lastDeg = ((Math.round(ang) % 360) + 360) % 360;
@@ -1775,13 +1767,10 @@ class TextBoxView {
       this.rotor.style.transform = `translate(-50%, -50%) rotate(${lastDeg}deg)`;
       this.fitWrapper();
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
-      if (moved) this.commit({ rotation: lastDeg });
+    const finish = (at: number | null): void => {
+      if (moved) this.commit({ rotation: lastDeg }, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    dragHeld(this.view, pos, move, finish);
   }
 
   // Drag one end of a line while the other stays put, as both word processors do. The
@@ -1790,7 +1779,8 @@ class TextBoxView {
   private startEndpoint(event: MouseEvent, end: 'start' | 'end'): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.editor.isEditable) return;
+    const pos = this.getPos();
+    if (!this.editor.isEditable || typeof pos !== 'number') return;
     takeFocus(this.view);
     const a = this.attrs();
     const w = a.width ?? DEFAULT_WIDTH_PX;
@@ -1810,13 +1800,11 @@ class TextBoxView {
     const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
     const sx = event.clientX;
     const sy = event.clientY;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     let geo: Partial<TextBoxAttrs> | null = null;
     let by = { x: 0, y: 0 };
     this.resizing = true;
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       let dx = moving[0] + (e.clientX - sx) / zoom - fixed[0];
       let dy = moving[1] + (e.clientY - sy) / zoom - fixed[1];
       if (e.shiftKey) {
@@ -1837,9 +1825,7 @@ class TextBoxView {
       this.applyAll();
       this.showBadge(nw, nh);
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
+    const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
       this.resizing = false;
       this.preview = null;
@@ -1848,10 +1834,9 @@ class TextBoxView {
       const y = a.wrapOffsetY;
       this.commit(free
         ? { ...geo, wrapOffset: this.dragX + by.x, wrapOffsetY: (typeof y === 'number' ? y : 0) + by.y }
-        : geo);
+        : geo, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    dragHeld(this.view, pos, move, finish);
   }
 
   update(node: PMNode): boolean {

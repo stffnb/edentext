@@ -25,6 +25,7 @@ import { MOVING, RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { startWrappedDrag } from './frameDrop';
+import { dragHeld } from '../held';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
 import { asChartData } from '../../utils/chartData';
@@ -416,17 +417,18 @@ export function onPaperRange(els: readonly Element[]): { x0: number; x1: number;
 // to them (a frame without an x comes with the one it shows, freeDragX). `done(null)` reports a click that never moved.
 export function startFreeMove(
   event: MouseEvent,
+  view: EditorView,
+  pos: number,
   dom: HTMLElement,
   attrs: Record<string, unknown>,
   preview: (by: { x: number; y: number } | null) => void,
-  done: (offsets: { wrapOffset: number; wrapOffsetY: number } | null) => void,
+  done: (offsets: { wrapOffset: number; wrapOffsetY: number } | null, pos: number) => void,
   others: readonly Element[] = [],
 ): void {
   event.preventDefault();
   event.stopPropagation();
   // The wrapper is axis-aligned, so its scaled/unscaled width ratio is the zoom.
   const zoom = dom.getBoundingClientRect().width / dom.offsetWidth || 1;
-  const win = dom.ownerDocument.defaultView ?? window;
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
   const base = (v: unknown) => (typeof v === 'number' ? v : 0);
   const sx = event.clientX;
@@ -436,21 +438,17 @@ export function startFreeMove(
   let moved = false;
 
   const move = (e: MouseEvent): void => {
-    if (!e.buttons) { finish(); return; }
     by = { x: cm(clamp(e.clientX - sx, range.x0, range.x1) / zoom), y: cm(clamp(e.clientY - sy, range.y0, range.y1) / zoom) };
     moved = true;
     preview(by);
   };
-  const finish = (): void => {
-    win.removeEventListener('mousemove', move);
-    win.removeEventListener('mouseup', finish);
+  dragHeld(view, pos, move, (at) => {
     preview(null);
+    if (at === null) return;
     done(moved
       ? { wrapOffset: base(attrs.wrapOffset) + by.x, wrapOffsetY: base(attrs.wrapOffsetY) + by.y }
-      : null);
-  };
-  win.addEventListener('mousemove', move);
-  win.addEventListener('mouseup', finish);
+      : null, at);
+  });
 }
 
 // The arrow keys nudge a selected frame that is not in the line by its offsets, `dx`/`dy`
@@ -512,10 +510,10 @@ export function freeMoveTr(state: EditorState, pos: number, attrs: Record<string
 export function startGroupMove(event: MouseEvent, view: EditorView, dom: HTMLElement, pos: number, attrs: Record<string, unknown>, preview: (by: { x: number; y: number } | null) => void): void {
   const x0 = freeDragX(view, dom, attrs.wrapOffset), y0 = (typeof attrs.wrapOffsetY === 'number' ? attrs.wrapOffsetY : 0) - liftCm(dom);
   const others = selectedFrames(view.state).filter((p) => p !== pos).map((p) => view.nodeDOM(p)).filter((el): el is HTMLElement => el instanceof HTMLElement);
-  startFreeMove(event, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets) => {
+  startFreeMove(event, view, pos, dom, { ...attrs, wrapOffset: x0, wrapOffsetY: y0 }, preview, (offsets, at) => {
     const frames = selectedFrames(view.state);
     if (!offsets) {
-      if (view.state.doc.nodeAt(pos)) view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, at)));
       return;
     }
     const tr = view.state.tr;
@@ -1873,16 +1871,14 @@ export class ImageView {
     }
     if (typeof pos === 'number') this.view.dispatch(this.view.state.tr.setSelection(NodeSelection.create(this.view.state.doc, pos)));
     takeFocus(this.view);
-    if (this.isFree()) { this.startFreeDrag(event); return; }
+    if (this.isFree()) { if (typeof pos === 'number') this.startFreeDrag(event, pos); return; }
     if (this.attrWrap() !== 'inline') { if (typeof pos === 'number') startWrappedDrag(event, this.view, pos, dragCopies(event)); return; }
     event.preventDefault();
     event.stopPropagation();
     const view = this.view;
-    const origPos = this.getPos();
-    if (typeof origPos !== 'number') return;
+    if (typeof pos !== 'number') return;
     const win = this.dom.ownerDocument.defaultView ?? window;
 
-    let curPos = origPos;
     let firstMove = true;
     // A copying drag leaves the original and moves a copy, made on the first move.
     let copy = dragCopies(event);
@@ -1893,8 +1889,8 @@ export class ImageView {
     // Re-anchor the image at the exact text position under the cursor.
     const step = (): void => {
       raf = 0;
-      const found = view.posAtCoords({ left: lastX, top: lastY });
-      if (!found) return;
+      const found = view.posAtCoords({ left: lastX, top: lastY }), curPos = drag.pos;
+      if (!found || curPos === null) return;
       const target = found.pos;
       if (target === curPos || target === curPos + 1) return;
       const $t = view.state.doc.resolve(target);
@@ -1909,39 +1905,28 @@ export class ImageView {
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group).setMeta(FRAME_PLACED, true);
         if (firstMove) closeGroup(tr);
-        view.dispatch(tr);
-        curPos = placeOf(view.state.doc, made, ip);
+        drag.rewrite(() => { view.dispatch(tr); return placeOf(view.state.doc, made, ip); });
         firstMove = false;
         copy = false;
       } catch { /* target can't hold an inline image — ignore */ }
     };
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       lastX = e.clientX;
       lastY = e.clientY;
       if (!raf) raf = win.requestAnimationFrame(step);
     };
     // A release before the pending frame still drops the image where the pointer was last.
-    const finish = (): void => {
-      if (raf) { win.cancelAnimationFrame(raf); step(); }
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
-    };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    const drag = dragHeld(view, pos, move, () => { if (raf) { win.cancelAnimationFrame(raf); step(); } });
   }
 
   // A frame out of the flow moves by its own offsets instead of re-anchoring: nothing
   // wraps around it, so there is no text position to follow.
-  private startFreeDrag(event: MouseEvent): void {
+  private startFreeDrag(event: MouseEvent, pos: number): void {
     this.dragX = freeDragX(this.view, this.dom, this.node.attrs.wrapOffset);
     const copy = dragCopies(event);
-    startFreeMove(event, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
-      offsets => {
-        const pos = this.getPos();
-        if (offsets && typeof pos === 'number') this.view.dispatch(freeMoveTr(this.view.state, pos, offsets, copy));
-      });
+    startFreeMove(event, this.view, pos, this.dom, { ...this.node.attrs, wrapOffset: this.dragX }, by => { this.dragBy = by; this.applyWrap(); },
+      (offsets, at) => { if (offsets) this.view.dispatch(freeMoveTr(this.view.state, at, offsets, copy)); });
   }
 
   // A session key whose picture has not arrived shows a grey box of the picture's size,
@@ -1985,21 +1970,21 @@ export class ImageView {
 
   private boxMaxWidth(): number { return frameRoomPx(this.dom); }
 
-  private commit(attrs: Record<string, unknown>): void {
-    const pos = this.getPos();
+  private commit(attrs: Record<string, unknown>, pos: number | null | undefined = this.getPos()): void {
     if (typeof pos !== 'number') return;
-    this.view.dispatch(atomAttrTr(this.editor.state, pos, { ...this.node.attrs, ...attrs }));
+    this.view.dispatch(atomAttrTr(this.editor.state, pos, { ...this.editor.state.doc.nodeAt(pos)!.attrs, ...attrs }));
   }
 
   private startResize(event: MouseEvent, cfg: typeof HANDLES[number]): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.editor.isEditable) return;
+    const pos = this.getPos();
+    if (!this.editor.isEditable || typeof pos !== 'number') return;
 
     const startW = this.rotor.offsetWidth;
     const startH = this.rotor.offsetHeight;
     if (!startW || !startH) return;
-    if (this.dom.classList.contains('image-cropping')) { this.startCrop(event, cfg, startW, startH); return; }
+    if (this.dom.classList.contains('image-cropping')) { this.startCrop(event, pos, cfg, startW, startH); return; }
     const aspect = startW / startH;
     const deg = this.attrRot();
     const th = (deg * Math.PI) / 180;
@@ -2011,13 +1996,11 @@ export class ImageView {
     const maxH = pageContentHeightPx(this.dom);
     const sx = event.clientX;
     const sy = event.clientY;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     let lastW = startW;
     let lastH = startH;
     let moved = false;
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       // Un-rotate the screen delta onto the image's own axes so handles track the
       // pointer at any rotation.
       const dx = (e.clientX - sx) / zoom;
@@ -2039,31 +2022,26 @@ export class ImageView {
       this.applyWrap();
       this.showBadge(lastW, lastH);
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
+    const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
-      if (moved) this.commit({ width: lastW, height: lastH });
+      if (moved) this.commit({ width: lastW, height: lastH }, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    dragHeld(this.view, pos, move, finish);
   }
 
   // In crop mode a handle moves its edge over the picture, which keeps its scale and place:
   // the share cut off that side follows, and the frame grows or shrinks with the kept part.
-  private startCrop(event: MouseEvent, cfg: typeof HANDLES[number], startW: number, startH: number): void {
+  private startCrop(event: MouseEvent, pos: number, cfg: typeof HANDLES[number], startW: number, startH: number): void {
     const c0 = cropOf(this.node.attrs.crop) ?? { l: 0, t: 0, r: 0, b: 0 };
     const fullW = startW / (1 - c0.l - c0.r), fullH = startH / (1 - c0.t - c0.b);
     const th = (this.attrRot() * Math.PI) / 180;
     const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
     const sx = event.clientX, sy = event.clientY;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     let last: { crop: Crop | null; width: number; height: number; wrapOffset?: number; wrapOffsetY?: number } | null = null;
     const x0 = freeDragX(this.view, this.dom, this.node.attrs.wrapOffset);
     // A side's share moves by the drag, from none to what leaves the other side and a handle's room.
     const share = (from: number, by: number, other: number, full: number) => clamp(from + by / full, 0, 1 - other - MIN_SIZE_PX / full);
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       const dx = (e.clientX - sx) / zoom, dy = (e.clientY - sy) / zoom;
       const lx = dx * Math.cos(th) + dy * Math.sin(th), ly = -dx * Math.sin(th) + dy * Math.cos(th);
       const c = { ...c0 };
@@ -2072,9 +2050,9 @@ export class ImageView {
       if (cfg.y < 0) c.t = share(c0.t, ly, c0.b, fullH);
       if (cfg.y > 0) c.b = share(c0.b, -ly, c0.t, fullH);
       const crop = cropOf(c), width = framePx(fullW * (1 - c.l - c.r)), height = framePx(fullH * (1 - c.t - c.b));
-      const pos = this.getPos();
+      const at = drag.pos;
       // The kept part stays put: the offsets follow the cut edge (cropOffsets), shown meanwhile as a shift.
-      const offsets = typeof pos === 'number' ? cropOffsets(this.view, pos, crop, width, height, x0) : {};
+      const offsets = at !== null ? cropOffsets(this.view, at, crop, width, height, x0) : {};
       last = { crop, width, height, ...offsets };
       this.applyCrop(crop);
       this.applyLayout(width, height, this.attrRot());
@@ -2083,34 +2061,30 @@ export class ImageView {
       const sx0 = offsets.wrapOffset == null ? 0 : px(offsets.wrapOffset, x0), sy0 = px(offsets.wrapOffsetY, a.wrapOffsetY);
       this.dom.style.translate = sx0 || sy0 ? `${sx0}px ${sy0}px` : '';
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
+    const finish = (at: number | null): void => {
       this.dom.style.translate = '';
-      if (last) this.commit(last);
+      if (last) this.commit(last, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    const drag = dragHeld(this.view, pos, move, finish);
   }
 
   private startRotate(event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    if (!this.editor.isEditable) return;
+    const pos = this.getPos();
+    if (!this.editor.isEditable || typeof pos !== 'number') return;
 
     const w = this.rotor.offsetWidth;
     const h = this.rotor.offsetHeight;
     const rect = this.dom.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const win = this.dom.ownerDocument.defaultView ?? window;
     // A grip that stands below the frame (`.grip-below`) points the other way.
     const up = this.dom.classList.contains('grip-below') ? 270 : 90;
     let lastDeg = this.attrRot();
     let moved = false;
 
     const move = (e: MouseEvent): void => {
-      if (!e.buttons) { finish(); return; }
       // Handle sits above centre, so 0° is straight up; Shift snaps to 15°.
       let ang = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + up;
       if (e.shiftKey) ang = Math.round(ang / 15) * 15;
@@ -2119,13 +2093,10 @@ export class ImageView {
       this.applyLayout(w, h, lastDeg);
       this.applyWrap();
     };
-    const finish = (): void => {
-      win.removeEventListener('mousemove', move);
-      win.removeEventListener('mouseup', finish);
-      if (moved) this.commit({ rotation: lastDeg });
+    const finish = (at: number | null): void => {
+      if (moved) this.commit({ rotation: lastDeg }, at);
     };
-    win.addEventListener('mousemove', move);
-    win.addEventListener('mouseup', finish);
+    dragHeld(this.view, pos, move, finish);
   }
 
   update(node: PMNode): boolean {
