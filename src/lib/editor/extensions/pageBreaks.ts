@@ -682,6 +682,9 @@ export function placeFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid
   pagePlace(view, el, unpushedTops([[view, el]]), grid)?.();
 }
 
+// Each frame's page offset as last placed, and how far below its line that put it.
+const pagePlaced = new WeakMap<HTMLElement, { y: number; down: number }>();
+
 // Measures first and returns the write. A run-through frame is out of the flow, so its
 // static position is where it shows less its own margins, and no write moves another's.
 function pagePlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement, Unpushed>, grid?: PageGrid): (() => void) | void {
@@ -696,7 +699,13 @@ function pagePlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement,
   // One set against the body text counts from where that page's body begins.
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
-  const down = Math.round(from + (Number(el.dataset.pageY) || 0) - top);
+  const y = Number(el.dataset.pageY) || 0, flat = isPageless(view);
+  if (flat && !el.getClientRects().length) return;
+  // Without pages a frame keeps the way from its line that the pages gave it. One they never
+  // placed stands by the grid on the first page, though never above its line, further down at it.
+  const last = flat ? pagePlaced.get(el) : null, counted = Math.round(from + y - top);
+  const down = last ? last.down + Math.round(y - last.y) : !flat || (page === 1 && isDraft(view)) ? counted : page === 1 ? Math.max(0, counted) : 0;
+  pagePlaced.set(el, { y, down });
   const shift = layoutUnits(column - mirrorShift(el) + (xFromColumn(el, Number(el.dataset.pageX) || 0, held?.column) ?? acrossColumn(view, el) ?? (Number(el.dataset.pageX) || 0)) - left);
   return () => moveFrame(view, el, shift, down, held);
 }
