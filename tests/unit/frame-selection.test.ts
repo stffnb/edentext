@@ -16,6 +16,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { extensions } from '../../src/lib/editor/extensions';
 import { setRecordChanges } from '../../src/lib/storage/trackChanges.svelte';
+import { alignOf, keepAlign } from '../../src/lib/utils/frameAlign';
 import { fitFrames, type PaperSetup } from '../../src/lib/editor/fitFrames';
 import { flushPending, noteState, watchState } from '../../src/lib/editor/extensions/stateHistory';
 import { groupFrames, groupRefusal, ungroupFrames } from '../../src/lib/editor/extensions/frameGroup';
@@ -334,11 +335,11 @@ describe('frames on a changed page', () => {
   const box = (attrs: Record<string, unknown>) => ({ type: 'textBox', attrs: { width: cm(4), height: cm(2), wrap: 'through', ...attrs }, content: [{ type: 'paragraph' }] });
   const para = (attrs: Record<string, unknown>, ...content: unknown[]) => ({ type: 'paragraph', attrs, content });
   // The first frame's offsets once the page setup went from `was` to `is` through a watched store.
-  const placed = (block: unknown, is: Partial<PaperSetup>, was = A4) => {
+  const placed = (block: unknown, is: Partial<PaperSetup>, was = A4, seen?: (attrs: Record<string, unknown>) => void) => {
     let now: Record<string, unknown> = { ...was };
     const ed = new Editor({ extensions, content: { type: 'doc', content: [{ type: 'paragraph' }, block] } });
     const w = watchState('paper-test', () => ed, () => now, (v) => { now = v; }, undefined, (tr, a, b) => fitFrames(tr, a as PaperSetup, b as PaperSetup));
-    const at = () => { let a: Record<string, unknown> = {}; ed.state.doc.descendants((n) => { if (n.type.name === 'textBox') a = n.attrs; }); return [a.wrapOffset, a.wrapOffsetY]; };
+    const at = () => { let a: Record<string, unknown> = {}; ed.state.doc.descendants((n) => { if (n.type.name === 'textBox') a = n.attrs; }); seen?.(a); return [a.wrapOffset, a.wrapOffsetY]; };
     const before = at();
     now = { ...was, ...is };
     noteState(w);
@@ -365,6 +366,23 @@ describe('frames on a changed page', () => {
     ['in a right-to-left line', box({ wrapOffset: 13, wrapOffsetY: 1 }), { dir: 'rtl' }, [6.8, 1]],
   ])('a frame %s', (_name, frame, attrs, want) => {
     expect(placed(para(attrs, frame), { pageFormat: 'A5' })).toEqual(want);
+  });
+
+  // Aligned: [axis, from, align, offset on A4, on A5, on A4 with 4 cm margins at the right and bottom]; the box is 4 x 2 cm.
+  it.each([
+    ['v', 'margin', 'bottom', 23.7, 15, 21.7], ['v', 'margin', 'center', 11.85, 7.5, 10.85],
+    ['v', 'page', 'bottom', 27.7, 19, 27.7], ['v', 'page', 'center', 13.85, 9.5, 13.85], ['v', 'bottomMargin', 'top', 27.7, 19, 25.7],
+    ['h', 'margin', 'right', 13, 6.8, 11], ['h', 'margin', 'center', 6.5, 3.4, 5.5], ['h', 'page', 'right', 15, 8.8, 15], ['h', 'rightMargin', 'left', 17, 10.8, 15],
+  ] as const)('a frame aligned %s to the %s, %s, stays aligned', (axis, from, align, off, a5, wide) => {
+    const attrs: Record<string, unknown> = { wrapOffset: axis === 'h' ? off : 1, wrapOffsetY: axis === 'v' ? off : 1, ...(axis === 'v' ? (from === 'margin' ? { wrapFromBody: true } : { wrapFromPage: true }) : {}) };
+    const frame = { ...box(attrs), attrs: { ...box(attrs).attrs } as Record<string, unknown> };
+    keepAlign(frame.attrs, { [axis]: [from, align] });
+    const want = (v: number) => (axis === 'h' ? [v, 1] : [1, v]);
+    for (const [is, to] of [[{ pageFormat: 'A5' }, a5], [{ pageMargins: { ...margins, right: 4, bottom: 4 } }, wide]] as const) {
+      let kept: unknown;
+      expect(placed(para({}, frame), is, A4, (a) => { kept = alignOf(axis, a); })).toEqual(want(to));
+      expect(kept).toEqual([from, align]);
+    }
   });
 
   it('only the section whose paper changed, never a cell, recorded or not', () => {

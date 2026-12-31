@@ -5,15 +5,12 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import type { PageMargins } from '../storage/pageMargins';
-import { xInColumn } from '../utils/frameAlign';
+import { realigned, xInColumn, type Span } from '../utils/frameAlign';
 import { opensSection } from '../utils/sectionOpener';
 import { isFrame } from './frameOrder';
 
 type SectionPaper = { format?: PageFormat | null; orientation?: Orientation | null; margins?: PageMargins | null };
 export type PaperSetup = { pageFormat: PageFormat; pageOrientation: Orientation; pageMargins: PageMargins; sections: SectionPaper[] };
-
-// One axis of a page in cm: where its text starts and ends, and its length.
-type Span = { start: number; end: number; total: number };
 
 function pageSpans(s: PaperSetup, section: number): { x: Span; y: Span } {
   const own = section && s.sections.length ? s.sections[Math.min(section, s.sections.length) - 1] : null;
@@ -31,7 +28,8 @@ function shift(was: Span, is: Span, at: number, now: number, size: number): numb
 }
 
 /** Keeps the frames of the text that lay on their page on it as the page setup goes from `was`
- *  to `is`, in `tr`. A frame in a cell, a box or a column of its own goes with that one's width. */
+ *  to `is`, in `tr`; one aligned to it or its text area stays aligned. A frame in a cell, a box
+ *  or a column of its own goes with that one's width. */
 export function fitFrames(tr: Transaction, was: PaperSetup, is: PaperSetup): void {
   const doc = tr.doc, sel = tr.selection;
   let section = 0, moved = false;
@@ -46,10 +44,12 @@ export function fitFrames(tr: Transaction, was: PaperSetup, is: PaperSetup): voi
       const sheet = typeof at.anchorPage === 'number', turn = ((Number(at.rotation) || 0) * Math.PI) / 180;
       const [w, h] = [at.width, at.height].map((v) => (typeof v === 'number' ? (v * 2.54) / 96 : 0));
       const bw = Math.abs(w * Math.cos(turn)) + Math.abs(h * Math.sin(turn)), bh = Math.abs(w * Math.sin(turn)) + Math.abs(h * Math.cos(turn));
-      const next: Record<string, number> = {};
+      const next: Record<string, unknown> = {};
       const fit = (key: 'wrapOffset' | 'wrapOffsetY', axis: 'x' | 'y', page: boolean, size: number, turned: number) => {
         const off = at[key];
         if (typeof off !== 'number') return;
+        const held = realigned(axis === 'x' ? 'h' : 'v', { ...at, ...next }, a[axis], b[axis], page);
+        if (held) { if (held[key] !== off) Object.assign(next, held); return; }
         // The offset places the unturned box, its bounds stand round the same middle.
         const lead = off + (size - turned) / 2, by = shift(a[axis], b[axis], lead + (page ? 0 : a[axis].start), lead + (page ? 0 : b[axis].start), turned);
         if (Math.abs(by) > 0.001) next[key] = Math.round((off + by) * 1000) / 1000;

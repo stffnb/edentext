@@ -51,7 +51,9 @@ screen positions, which only makes sense on one page.
 A smaller paper or another orientation or margin moves the frames of the text it would push off
 the page (`fitFrames.ts`, in the page setup's own undo step, `watchState`'s `along`): one that lay
 inside the text of a page that gets shorter that way stays inside the text, one on the page on the
-page; one hanging over the edge was put there and keeps its offset. The document changes, not just
+page; one hanging over the edge was put there and keeps its offset. A frame the file aligns to the
+page, its text area or a margin (`frameAlign`) stays aligned: its offset is worked out anew
+(`realigned`), also where it would have fitted. The document changes, not just
 its drawing, so a saved file shows it in every program; going back is an undo, not the old size.
 Limits: frames in cells and header/footer zones stay as they are, and so do a deleted section
 break's.

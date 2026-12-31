@@ -63,6 +63,8 @@ export function liftPx(attrs: Attrs, shown: number): number {
   return share && Math.abs(by) >= 1 ? by * share : 0;
 }
 
+const shareOf = (align: string): number => (align === 'center' ? 0.5 : /^(right|bottom|outside)$/.test(align) ? 1 : 0);
+
 /** `next`, set on a frame of `was`, with what keeps it aligned at another size: its offset, less the share
  *  of the growth that stands above or left of it. An offset in `next` places it anew. */
 export function keepAligned(was: NonNullable<Attrs>, next: Record<string, unknown>): Record<string, unknown> {
@@ -70,13 +72,30 @@ export function keepAligned(was: NonNullable<Attrs>, next: Record<string, unknow
   for (const axis of ['h', 'v'] as const) {
     const [names, offset, size] = PLACE[axis], word = alignOf(axis, was), kept = asFrameAlign(was.frameAlign)?.[axis];
     if (!word || !kept || typeof was[offset] !== 'number' || !(size in next) || names.some((n) => n in next && next[n] !== was[n])) continue;
-    const share = word[1] === 'center' ? 0.5 : /^(right|bottom|outside)$/.test(word[1]) ? 1 : 0;
+    const share = shareOf(word[1]);
     const old = kept.size ?? Number(was[size]), high = Number(next[size]) || old, note: Kept = { from: kept.from, align: kept.align, at: '' };
     out = { ...out, [offset]: high === old ? was[offset] : Math.round(((was[offset] as number) - (share * (high - old) * 2.54) / 96) * 1000) / 1000 };
     if (!next[size]) note.size = old;
     out.frameAlign = { ...asFrameAlign(out.frameAlign ?? was.frameAlign), [axis]: { ...note, at: placeKey(axis, { ...was, ...out }) } };
   }
   return out;
+}
+
+// One axis of a page in cm: where its text starts and ends, and its length.
+export type Span = { start: number; end: number; total: number };
+
+// Where the band an alignment word counts from starts and ends; null for one the page does not set.
+const bandOf = (from: string, s: Span): [number, number] | null => (from === 'page' ? [0, s.total] : /^(margin|column)$/.test(from) ? [s.start, s.end]
+  : /^(top|left|inside)Margin$/.test(from) ? [0, s.start] : /^(bottom|right|outside)Margin$/.test(from) ? [s.end, s.total] : null);
+
+/** What keeps an aligned frame so as its page's axis goes from `was` to `is`, its offset counted from the
+ *  sheet (`page`) or from the text; null for one not aligned to either. */
+export function realigned(axis: Axis, attrs: NonNullable<Attrs>, was: Span, is: Span, page: boolean): Record<string, unknown> | null {
+  const word = alignOf(axis, attrs), offset = PLACE[axis][1], off = attrs[offset], a = word && bandOf(word[0], was), b = word && bandOf(word[0], is);
+  if (!a || !b || typeof off !== 'number') return null;
+  const share = shareOf(word![1]), at = ([from, to]: [number, number], s: Span) => from + share * (to - from) - (page ? 0 : s.start);
+  const next = { ...attrs, [offset]: Math.round((off + at(b, is) - at(a, was)) * 1000) / 1000 }, kept = asFrameAlign(attrs.frameAlign)!;
+  return { [offset]: next[offset], frameAlign: { ...kept, [axis]: { ...kept[axis], at: placeKey(axis, next) } } };
 }
 
 /** For a frame aligned in the text area: the share of it above the frame, and the px its offset, worked
