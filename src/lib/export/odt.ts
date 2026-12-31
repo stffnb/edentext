@@ -1911,16 +1911,23 @@ function replaceGroups(node: TiptapNode, count = { n: 0 }): TiptapNode {
     const at = (k: string) => (out && !a.wrapAlign && typeof a[k] === 'number' ? a[k] as number : 0);
     const i = count.n++;
     const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    // A recorded group is one change: its members and marks stand in the region of the group.
+    const recorded = (child.marks ?? []).filter((m) => m.type === 'insertion' || m.type === 'deletion');
+    const inRegion = (n: TiptapNode): TiptapNode => {
+      const own = (n.marks ?? []).filter((m) => m.type !== 'insertion' && m.type !== 'deletion');
+      return { ...n, marks: own.length || recorded.length ? [...own, ...recorded] : undefined };
+    };
     const members = (child.content ?? []).map((m) => {
       const ma = { ...m.attrs };
       for (const k of FRAME_PLACEMENT) delete ma[k];
-      return replaceGroups({ ...m, attrs: { ...ma, wrap: 'through',
+      return replaceGroups({ ...inRegion(m), attrs: { ...ma, wrap: 'through',
         wrapOffset: r3(at('wrapOffset') + (typeof m.attrs?.wrapOffset === 'number' ? m.attrs.wrapOffset : 0)),
         wrapOffsetY: r3(at('wrapOffsetY') + (typeof m.attrs?.wrapOffsetY === 'number' ? m.attrs.wrapOffsetY : 0)),
         wrapFromPage: a.wrapFromPage === true, wrapFromBody: a.wrapFromBody === true,
         ...(m.type === 'image' && typeof a.anchorPage === 'number' ? { anchorPage: a.anchorPage } : {}) } }, count);
     });
-    content.push({ type: 'text', text: `${GRP}S${i}${GRP}` }, ...members, { type: 'text', text: `${GRP}E${i}${GRP}` },
+    const edge = (at: 'S' | 'E') => inRegion({ type: 'text', text: `${GRP}${at}${i}${GRP}` });
+    content.push(edge('S'), ...members, edge('E'),
       { type: 'image', attrs: { ...a, src: CLEAR_PICTURE }, ...(child.marks?.length ? { marks: child.marks } : {}) });
   }
   return { ...node, content };

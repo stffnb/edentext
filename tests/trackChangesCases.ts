@@ -288,6 +288,24 @@ const FRAME_MOVES = (['image', 'textBox'] as const).flatMap((type) => ([['in the
     [`a ${type} ${how} dragged on`, framed(type, attrs), [dragFrame(type, 'three', put)]],
     [`a ${type} ${how} dragged twice`, framed(type, attrs), [dragFrame(type, 'three', put), dragFrame(type, 'four', put)]],
   ]));
+// The other frames that stand free of the line, and a deletion and an insertion of each.
+const FREE = { width: 80, height: 40, wrap: 'left' };
+const inGroup = (wrapOffset: number) => ({ type: 'image', attrs: { src: GIF, width: 30, height: 30, wrap: 'through', wrapOffset, wrapOffsetY: 0 } });
+const FREE_FRAMES: [string, { type: string; attrs: object; content?: object[] }][] = [
+  ['group', { type: 'frameGroup', attrs: FREE, content: [inGroup(0), inGroup(1.2)] }],
+];
+const said = (...content: (object | string)[]) => ({ type: 'paragraph', content: content.map((n) => (typeof n === 'string' ? { type: 'text', text: n } : n)) });
+const paged = (...content: object[]) => JSON.stringify({ type: 'doc', content });
+const takeOut = (type: string): Act => (e) => { const pos = placeOf(e, type); e.view.dispatch(e.state.tr.delete(pos, pos + e.state.doc.nodeAt(pos)!.nodeSize)); };
+export const FREE_FRAME_MOVES = FREE_FRAMES.flatMap(([name, node]): [string, string, Act[]][] => [
+  [`a free ${name} dragged on`, paged(said('one ', node, ' two'), said('three')), [dragFrame(node.type, 'three')]],
+  [`a free ${name} alone in its paragraph dragged on`, paged(said(node), said('three')), [dragFrame(node.type, 'three')]],
+]);
+export const FREE_FRAME_CASES = FREE_FRAMES.flatMap(([name, node]): [string, string, Act[]][] => [
+  [`a free ${name} deleted`, paged(said('one ', node, ' two'), said('three')), [takeOut(node.type)]],
+  [`a free ${name} inserted`, paged(said('one two'), said('three')), [(e) => e.commands.insertContentAt(5, node)]],
+  [`a free ${name} in a cell deleted`, paged({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [said('one ', node, ' two')] }, { type: 'tableCell', content: [said('three')] }] }] }, said('four')), [takeOut(node.type)]],
+]);
 const MOVABLE = '<p>head</p><table><tbody><tr><td><p>a1</p></td><td><p>b1</p></td></tr><tr><td><p>a2</p></td><td><p>b2</p></td></tr></tbody></table><p>mid</p><p>tail</p>';
 
 /** Edits that carry content elsewhere: a deletion and an insertion that are one change. */
@@ -396,6 +414,7 @@ export const CASES: [string, string, Act[]][] = [
   ['from an item into its sub-list', NESTED, del(5, 12)],
   ['Enter before a sub-list', NESTED, enter(6)],
   ['a chart inserted', THREE, [(e) => select(e, 3), (e) => applyChart(e, sampleChart({ category: 'C', series: 'S' }), null)]],
+  ...FREE_FRAME_CASES,
   ['WordArt inserted', THREE, [(e) => select(e, 7), (e) => insertWordArt(e, WORDART_STYLES[1], 'Art')]],
 ];
 

@@ -8,7 +8,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, FREE_FRAME_MOVES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { FRAME_PLACED, paintOrder } from '../../src/lib/editor/frameOrder';
 import { closeGroup } from '../../src/lib/editor/undo';
@@ -270,7 +270,7 @@ describe('recording keeps its promise', () => {
     expect(e.getJSON()).toEqual(plain.getJSON());
   });
 
-  it.each(MOVE_CASES)('%s', async (_name, html, steps) => {
+  it.each([...MOVE_CASES, ...FREE_FRAME_MOVES])('%s', async (_name, html, steps) => {
     const plain = open(html);
     await edit(plain, steps);
     setRecordChanges(true);
@@ -321,7 +321,7 @@ describe('recording keeps its promise', () => {
   it.each(CASES.filter(([name]) => !/navigator|cover page|hidden by/.test(name)))('in a header: %s', async (_name, html, steps) => {
     const zone = (content: unknown, live = false) => {
       const element = document.body.appendChild(document.createElement('div'));
-      return new Editor({ element, extensions: zoneExtensions('', live), content: content as string });
+      return new Editor({ element, extensions: zoneExtensions('', live), content: (typeof content === 'string' && content.startsWith('{') ? JSON.parse(content) : content) as string });
     };
     const plain = zone(html);
     await edit(plain, steps);
