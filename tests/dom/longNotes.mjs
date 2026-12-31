@@ -118,11 +118,12 @@ const clicked = async (page, word) => {
   await spot(); await page.waitForTimeout(150);
   const { x, y } = await spot();
   await page.mouse.click(x, y);
-  return page.evaluate(([host, word]) => {
+  // The editor takes the browser's selection a moment later.
+  return page.waitForFunction(([host, word]) => {
     const { state } = document.querySelector(host).editor, { $from } = state.selection;
     const i = $from.parent.textBetween(0, $from.parent.content.size, undefined, '\ufffc').indexOf(`k${word}k`);
     return i >= 0 && $from.parentOffset >= i && $from.parentOffset <= i + `k${word}k`.length;
-  }, [HOST, word]);
+  }, [HOST, word], { timeout: 1500 }).then(() => true, () => false);
 };
 
 // Every picture of a page has the words that stand on it and the line a part goes on below, none under the note's box.
@@ -148,6 +149,42 @@ async function copied(page, check) {
   await rasterPdf(page);
   const pdf = await inked(page, marked, 'pdf');
   check(pdf.pictures === pages.length && !pdf.blank, `the raster PDF draws them and the line above (${JSON.stringify(pdf)})`);
+}
+
+// In the views without pages the note stands whole in the flow: line below line, nothing over it.
+async function viewed(page, check, name, at) {
+  for (const view of ['web', 'draft', 'outline']) {
+    await page.click('#ribbon-tab-view');
+    await page.click(`[data-cmd="view-${view}"]`);
+    await page.waitForFunction((v) => document.querySelector('.paper')?.dataset.view === v, view);
+    await settle(page);
+    const s = await page.evaluate((host) => {
+      const root = document.querySelector(host), k = root.getBoundingClientRect().width / root.offsetWidth, range = document.createRange();
+      const paper = root.closest('.paper').getBoundingClientRect(), tops = [], note = [...root.querySelectorAll('.note')].filter((n) => n.textContent.includes('k50000k') || n.textContent.length > 4000);
+      const body = Math.max(...[...root.querySelectorAll(':scope > p')].filter((p) => p.offsetHeight).map((p) => p.getBoundingClientRect().bottom));
+      let words = 0, out = 0;
+      for (const n of note) for (let t, w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+        for (const m of t.data.matchAll(/k(\d+)k/g)) {
+          range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+          const r = range.getBoundingClientRect();
+          words++; if (r.left < paper.left || r.right > paper.right || r.top < body) out++;
+          if (tops.at(-1) !== r.top) tops.push(r.top);
+        }
+      }
+      const steps = tops.slice(1).map((y, i) => (y - tops[i]) / k), line = steps.toSorted((a, b) => a - b)[steps.length >> 1];
+      return { words, out, lines: tops.length, uneven: steps.filter((v) => v < line - 2 || v > line * 1.6).length, clip: note.map((n) => getComputedStyle(n).clipPath).find((c) => c !== 'none') };
+    }, HOST);
+    check(s.words > 1000 && !s.out && !s.uneven && !s.clip, `the ${view} view shows the note whole, line below line: ${name} (${JSON.stringify(s)})`);
+    const words = Object.keys(at).filter((w) => +w >= 50_000);
+    for (const word of [words[4], words[words.length >> 1], words.at(-3)]) check(await clicked(page, word), `a click in it lands there in the ${view} view (${word})`);
+    for (const key of ['ArrowUp', 'ArrowDown']) await page.keyboard.press(key);
+    check(await page.evaluate((host) => document.querySelector(host).editor.state.selection.$from.parent.type.name === 'note', HOST), `the caret stays in it (${view})`);
+  }
+  await page.click('#ribbon-tab-view');
+  await page.click('[data-cmd="view-print"]');
+  await page.waitForFunction(() => !document.querySelector('.paper[data-pageless]'));
+  await settle(page, true);
+  check(JSON.stringify((await state(page)).at) === JSON.stringify(at), `back in the print layout every word stands on its page: ${name}`);
 }
 
 export async function open(page, body, markup = 'all', paper = null) {
@@ -190,6 +227,7 @@ export async function checkLongNotes({ page, check, only = '' }) {
       check(least > -1, `a formula in a note stands in its own box (${least})`);
     }
     if (name === 'shaded') await copied(page, check);
+    if (['over three pages', 'from A4 on to A5'].includes(name)) await viewed(page, check, name, at);
     if (name === 'from A4 on to A5') {
       // Where it goes is told by its own section's width: taken short it widens, and back it is as before.
       const told = JSON.stringify(at), long = await page.evaluate((host) => document.querySelector(host).editor.getJSON(), HOST);
