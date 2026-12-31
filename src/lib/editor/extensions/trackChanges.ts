@@ -2,7 +2,7 @@
 
 import { MOVED_BLOCKS } from './sectionMerge';
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
-import { Fragment, Mark as PMMark, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
+import { Fragment, Mark as PMMark, type MarkType, type Attrs, NodeRange, Slice, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
 import { closeGroup, isUndoRedo } from '../undo';
 import { EditorState, NodeSelection, Plugin, PluginKey, type Selection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { resetOuterLines } from './tableEdges';
@@ -545,7 +545,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
     else {
       if (r.kind === 'formatChange' && !accept) restoreFormat(tr, from, to);
       if (r.kind === 'deletion') restoreCell(tr, from, to);
-      tr.removeMark(from, to, tr.doc.type.schema.marks[r.kind]);
+      unmark(tr, from, to, tr.doc.type.schema.marks[r.kind]);
     }
   }
   // A columns section the dropped change empties goes too: its last block has no paragraph
@@ -2299,6 +2299,14 @@ function markRange(tr: Transaction, from: number, to: number, mark: PMMark): voi
   });
 }
 
+// Its counterpart. A mark step undone marks leaves alone, so a text box is unmarked by itself.
+export function unmark(tr: Transaction, from: number, to: number, mark: PMMark | MarkType): void {
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isInline && !node.isLeaf && pos >= from && pos + node.nodeSize <= to) tr.removeNodeMark(pos, mark);
+  });
+  tr.removeMark(from, to, mark);
+}
+
 // Strike [from,to) through as one change, the paragraph marks in it too; the author's own
 // pending insertion inside goes for real, and what is already struck through stays as it is.
 function markDeleted(tr: Transaction, from: number, to: number, attrs: RevisionAttrs): void {
@@ -2559,7 +2567,7 @@ export function acceptWithin(tr: Transaction, from: number, to: number, formats:
 /** `trackedReplace` with no content, over changes others recorded, where `working` is to be
  *  handed on as insertions: what is recorded as new stays that, and struck text is new as well. */
 export function trackedAsNew(tr: Transaction, from: number, to: number, working: string, author: string): void {
-  const { insertion, deletion } = tr.doc.type.schema.marks, attrs = revisionAttrs(author);
+  const { insertion } = tr.doc.type.schema.marks, attrs = revisionAttrs(author);
   const has = (node: PMNode, kind: MarkedKind) => node.marks.some((m) => m.type.name === kind);
   const eachIn = (see: (node: PMNode, from: number, to: number) => void) => tr.doc.nodesBetween(from, to, (node, pos) => {
     if (node.isInline) see(node, Math.max(from, pos), Math.min(to, pos + node.nodeSize));
@@ -2574,8 +2582,7 @@ export function trackedAsNew(tr: Transaction, from: number, to: number, working:
   eachIn((node, a, b) => {
     const own = node.marks.find((m) => m.type.name === 'deletion' && m.attrs.author === working);
     if (!own || !has(node, 'insertion')) return;
-    tr.removeMark(a, b, own);
-    if (!node.isLeaf) tr.setNodeMarkup(a, null, node.attrs, deletion.removeFromSet(node.marks));
+    unmark(tr, a, b, own);
   });
   for (const pos of deleteRanges(tr.doc, from, to, working).blocks) {
     const rev = tr.doc.nodeAt(pos)!.attrs.revMark as RevMark | null;

@@ -7,7 +7,7 @@ import { Editor } from '@tiptap/core';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { revisions, settledDoc, shownRange } from '../../src/lib/editor/extensions/trackChanges';
 import { commentDraft, comments } from '../../src/lib/editor/extensions/comment';
@@ -889,6 +889,16 @@ describe('around a recorded edit', () => {
     const recorded = e.getJSON();
     e.commands[settle](true);
     expect(revisions(e.state.doc)).toEqual([]);
+    e.commands.undo();
+    expect(e.getJSON()).toEqual(recorded);
+  });
+
+  it.each(['acceptRevisions', 'rejectRevisions'] as const)('%s is undone whole on a moved text box', async (settle) => {
+    const e = open(framed('textBox', { wrap: 'left' }));
+    setRecordChanges(true);
+    await edit(e, [dragFrame('textBox', 'three')]);
+    const recorded = e.getJSON();
+    e.commands[settle](true);
     e.commands.undo();
     expect(e.getJSON()).toEqual(recorded);
   });

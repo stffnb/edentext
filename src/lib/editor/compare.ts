@@ -4,7 +4,7 @@ import { Fragment, Mark, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, type Transaction } from '@tiptap/pm/state';
 import type { HfDoc } from '../storage/headerFooter';
 import { StateStep } from './extensions/stateHistory';
-import { acceptWithin, blockFormat, claimRevisions, RECORDING, rejectedDoc, revisions, type RevMark, sameBlockFormat, settledDoc, trackedAsNew, tableRestyled, trackedFormat, trackedReplace, trackedTableFormat, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
+import { acceptWithin, blockFormat, claimRevisions, RECORDING, rejectedDoc, revisions, type RevMark, sameBlockFormat, settledDoc, trackedAsNew, tableRestyled, trackedFormat, trackedReplace, trackedTableFormat, unmark, UNFORMATTED_ATTRS, UNFORMATTED_MARKS } from './extensions/trackChanges';
 import { dateTimeFieldText, type DateTimeFieldAttrs } from './extensions/dateTimeField';
 import { ZONE_SETTLED, zoneNodeOf, zoneNodes } from './zoneReview';
 
@@ -576,11 +576,7 @@ function compareRecorded(tr: Transaction, other: PMNode, author: string): boolea
       else for (const { from, to, formats } of over.settle.sort((a, b) => b.from - a.from)) acceptWithin(attempt, from, to, formats);
       continue;
     }
-    for (const [from, to] of over.known) {
-      attempt.removeMark(from, to, attempt.doc.type.schema.marks.insertion);
-      const node = attempt.doc.nodeAt(from)!;
-      if (!node.isLeaf) attempt.setNodeMarkup(from, null, node.attrs, node.marks.filter((m) => m.type.name !== 'insertion'));
-    }
+    for (const [from, to] of over.known) unmark(attempt, from, to, attempt.doc.type.schema.marks.insertion);
     recordHunks(attempt, hunks, same, author, false, true);
     break;
   }
