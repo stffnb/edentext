@@ -775,6 +775,46 @@ try {
     check(got.join('; ') === want, `a drag of ${what} goes on where it began: ${got.join('; ')}`);
   }
 
+  // So do the dialogs on the paragraph, the letters or the table row at the selection.
+  const word = (n) => P(`word${n}`), own = 'NEW,2; 0,NEW,2; 0,2 open line';
+  const PLACES = {
+    'tab stops': [word, 'odf-open-tabs-dialog', null, 'input', '3', own],
+    character: [word, 'odf-open-character-dialog', null, 'input[type=checkbox]', true, own],
+    caption: [word, 'odf-open-caption-dialog', null, 'input', 'NEW', '1,NEW,2; 0,1,NEW,2; 0,2 open line'],
+    'table properties': [tableOf, 'odf-open-table-properties', 'Row', 'input[inputmode=decimal]:visible', '3', own.replace(' open', '')],
+  };
+  const blocks = () => on(c, (ed) => { const o = []; ed.state.doc.forEach((n) => { if (n.textContent) o.push(JSON.stringify(n.toJSON()).replace('Q', '')); }); return o; });
+  for (const [what, [make, event, tab, sel, value, want]] of Object.entries(PLACES)) {
+    const got = [];
+    for (const fn of Object.values(EDITS)) {
+      // Into a table's cell, not between its rows.
+      const act = make === tableOf && fn === EDITS.beside ? (ed) => { ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + 4, 'Q'); } : fn;
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [0, 1, 2].map(make));
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      const was = await blocks();
+      await on(c, (ed) => {
+        const at = ed.state.doc.child(0).nodeSize, table = ed.state.doc.child(1).type.name === 'table';
+        ed.commands.focus(null, { scrollIntoView: false });
+        ed.commands.setTextSelection(table ? at + 5 : { from: at + 1, to: at + 6 });
+      });
+      await c.evaluate((e) => window.dispatchEvent(new CustomEvent(e)), event);
+      if (tab) await c.locator('dialog[open]').getByRole('tab', { name: tab, exact: true }).click();
+      const input = c.locator(`dialog[open] ${sel}`).first();
+      await input.waitFor({ timeout: 5000 });
+      if (value === true) await input.check(); else await input.fill(value);
+      await on(a, act);
+      await alike();
+      await c.locator('dialog[open] .primary').click();
+      await c.waitForTimeout(150);
+      const now = (await blocks()).map((x) => { const i = was.indexOf(x); return i < 0 ? 'NEW' : i; });
+      got.push(`${now}${await c.locator('dialog[open]').count() ? ' open' : ''}${await goneLine() ? ' line' : ''}`);
+      await c.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
+    }
+    check(got.join('; ') === want, `the ${what} dialog writes where it was opened: ${got.join('; ')}`);
+  }
+
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
   const switchOff = async (p) => {
