@@ -30,7 +30,7 @@ import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
 import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
-import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
+import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, shapeWidthPx, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
 import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp';
 import { indexPageText } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
@@ -567,7 +567,7 @@ class RtfWriter {
     // paragraph's text (the space before, which `paragraph` grows), beside the ones before
     // it, as many to a row as the column holds.
     if (!['left', 'right', 'topBottom', 'through'].includes(a.wrap) && typeof a.anchorPage !== 'number') {
-      const pw = twips(((typeof a.width === 'number' && a.width > 0 ? a.width : 280) * 2.54) / 96);
+      const pw = twips((shapeWidthPx(a) * 2.54) / 96);
       const ph = twips(((typeof a.height === 'number' && a.height > 0 ? a.height : 0) * 2.54) / 96);
       if (this.flow.x && this.flow.x + pw > this.textWidth) this.flow = { x: 0, y: this.flow.y + this.flow.h, h: 0 };
       a = { ...a, wrap: 'through', inFront: true, wrapAlign: null, wrapOffset: this.flow.x / TWIPS_PER_CM, wrapOffsetY: this.flow.y / TWIPS_PER_CM };
@@ -575,7 +575,7 @@ class RtfWriter {
     }
     const kind: ShapeKind = isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox';
     const line = isLineKind(kind);
-    const w = twips(((typeof a.width === 'number' && a.width > 0 ? a.width : 280) * 2.54) / 96);
+    const w = twips((shapeWidthPx(a) * 2.54) / 96);
     const h = twips(((typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96) * 2.54) / 96);
     const rotation = typeof a.rotation === 'number' ? a.rotation : 0;
     const warp = asTextWarp(a.textWarp);

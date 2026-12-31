@@ -34,7 +34,7 @@ import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } fro
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { SHAPES, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeWidthPx, shapeAdjust, asStrokeDash, PRST_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, boxHeads, isShapeKind, isLineKind, holdsNoText, drawingMlPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { cellFormatCode, isCellFormat } from '../utils/cellFormat';
 import { toWordFormula, wordSigns, type FormulaSigns } from '../utils/tableFormula';
 import { rtlRunFlags } from '../utils/bidi';
@@ -2089,6 +2089,9 @@ type TextBoxDocx = {
 function groupDocxDescriptor(node: TiptapNode): TextBoxDocx {
   const emu = (cm: unknown) => Math.round((typeof cm === 'number' ? cm : 0) * EMU_PER_CM);
   const desc = textBoxDocxDescriptor({ type: 'textBox', attrs: { ...node.attrs, shapeKind: 'textbox' }, marks: node.marks, content: [] });
+  // Of upright or level lines alone, a group is as flat as they are.
+  if (node.attrs?.width === 0) desc.widthPx = 0;
+  if (node.attrs?.height === 0) desc.heightPx = 0;
   // A wpg:wgp stacks its members in the order they stand, the last on top.
   desc.group = (node.content ?? []).filter((m) => m.type === 'textBox' || m.type === 'image')
     .sort((m, n) => frameRank(m.attrs?.zIndex) - frameRank(n.attrs?.zIndex)).map((m) => ({
@@ -2147,7 +2150,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
   // none draws it across the frame's diagonal.
   const line = isShapeKind(a.shapeKind) && isLineKind(a.shapeKind);
   // Fractional, as the attrs are: a 0.08mm rule is 0.3px, which rounded is no shape at all.
-  const widthPx = typeof a.width === 'number' && a.width > 0 ? a.width : 280;
+  const widthPx = shapeWidthPx(a);
   const own = typeof a.height === 'number' && a.height > 0 ? a.height : null;
   const plain = (a.shapeKind ?? 'textbox') === 'textbox';
   // A vertical box would grow in width, WordArt fits its shape. A turned or shaped box grows

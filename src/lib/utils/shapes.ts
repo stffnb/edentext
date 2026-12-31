@@ -213,6 +213,14 @@ export function isLineKind(kind: ShapeKind): boolean {
   return !!SHAPES[kind]?.line;
 }
 
+const DEFAULT_SHAPE_WIDTH_PX = 280;
+/** The width of a shape or text box (px). A vertical line stands in a frame of no width; any
+ *  other without one takes the default. */
+export function shapeWidthPx(attrs: { width?: unknown; shapeKind?: unknown } | null | undefined): number {
+  const w = attrs?.width, kind = attrs?.shapeKind;
+  return typeof w === 'number' && (w > 0 || (w === 0 && isShapeKind(kind) && isLineKind(kind))) ? w : DEFAULT_SHAPE_WIDTH_PX;
+}
+
 /** A frame's blocks hold no text: the one empty paragraph the schema requires, setting
  *  nothing of its own (every attr at its null default, joinPrev's being false). One with
  *  an alignment or widow control off is text. A shape like that (a filled bar, a rule)

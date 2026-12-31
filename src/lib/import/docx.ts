@@ -5744,7 +5744,8 @@ function convertWpsShape(wsp: Element, root: Element, isAnchor: boolean, ctx: Ct
   if (preset && outline) attrs.shapePreset = preset;
   if (box) { attrs.width = box.w; attrs.height = box.h; }
   else {
-    if (cx) attrs.width = framePx(emuToPx(cx));
+    // An upright line states its width of none; the default would lean it.
+    if (cx || (cx === 0 && isLineKind(kind))) attrs.width = framePx(emuToPx(cx));
     if (cy) attrs.height = framePx(emuToPx(cy));
   }
   const rot = intAttr(xfrm, '', 'rot');
@@ -5932,7 +5933,7 @@ function convertVmlLine(line: Element, ctx: Ctx): Node {
   const [start, end] = [head('startarrow'), head('endarrow')];
   const attrs: Record<string, unknown> = { shapeKind: lineKindFor(start, end) };
   const [w, h] = [vmlStylePx(style, 'width'), vmlStylePx(style, 'height')];
-  if (w) attrs.width = w;
+  if (w != null) attrs.width = w;
   if (h) attrs.height = h;
   // The editor's one head is the end's: a line with the start's alone runs back.
   const back = start && !end;

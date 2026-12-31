@@ -67,7 +67,7 @@ import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
 import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
-import { SHAPES, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
+import { SHAPES, shapeWidthPx, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
 import { levelCentred, levelTabsCm } from '../utils/docxLevel';
 import { normalizeLeader, parseTabStops, type TabStop } from '../editor/extensions/tabStops';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
@@ -1794,7 +1794,7 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
   // A text frame's border lies inside its box, so only a shape's band moves (bandStrokeCm).
   const strokeCm = isFrame ? 0 : bandStrokeCm(a);
   return {
-    widthCm: pxToCm(typeof a.width === 'number' && a.width > 0 ? a.width : 280),
+    widthCm: pxToCm(shapeWidthPx(a)),
     heightCm: pxToCm(typeof a.height === 'number' && a.height > 0 ? a.height : line ? 0 : 96),
     autoHeight: isFrame && !(typeof a.height === 'number' && a.height > 0) && a.fixedHeight !== true,
     shownHeightCm: typeof a.shownHeight === 'number' ? pxToCm(a.shownHeight) : null,
@@ -1893,7 +1893,7 @@ function startRelativeFrames(node: TiptapNode, textCm: number, cols: ColumnsExpo
     const a = c.attrs;
     if (!rtl || (c.type !== 'image' && c.type !== 'textBox') || typeof a?.wrapOffset !== 'number' || !a.wrap || a.wrap === 'inline'
       || a.wrapFromCarrier === true || a.anchorPage) return startRelativeFrames(c, textCm, within);
-    const w = typeof a.width === 'number' && a.width > 0 ? a.width : c.type === 'textBox' ? 280 : 0;
+    const w = c.type === 'textBox' ? shapeWidthPx(a) : typeof a.width === 'number' ? a.width : 0;
     return startRelativeFrames({ ...c, attrs: { ...a, wrapOffset: columnCm - a.wrapOffset - (w * 2.54) / 96 } }, textCm, within);
   });
   return { ...node, content };

@@ -28,7 +28,7 @@ import { FrameSelection, deferToGroup, shiftPickFrame } from '../frameSelection'
 import { pictureShadowCss } from '../../utils/pictureLook';
 import { asDocxDrawing, drawnLook, glowCss, pictureFillCss, withoutDrawingSlots, type DocxDrawing, type DrawnLook } from '../../utils/docxDrawing';
 import { glowReach, softEdge, softRadius } from '../../utils/pictureOutline';
-import { SHAPES, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
+import { SHAPES, shapeWidthPx, asFillGradient, asOpacity, rgba, gradientCss, gradientLine, type FillGradient, asShapeShadow, shadowCss, type ShapeShadow, asStrokeDash, dashArray, dashBorder, type StrokeDash, shapePath, linePaths, pathHeadPaths, arrowHeadPx, isShapeKind, isLineKind, outlineLayers, shadeColor, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../../utils/shapes';
 import type { ResolvedGeometry } from '../../utils/enhancedGeometry';
 import { cmToPx } from '../../storage/pageMargins';
 import { inkClass, normalizeColor } from '../../utils/color';
@@ -1166,7 +1166,7 @@ class TextBoxView {
     const line = isLineKind(a.shapeKind);
     const look = lookOf(a), poly = own || (drawsOutline(look) && !line);
     // A vertical line is a frame of no width, as a horizontal one is of no height.
-    this.rotor.style.width = `${line ? a.width ?? DEFAULT_WIDTH_PX : a.width || DEFAULT_WIDTH_PX}px`;
+    this.rotor.style.width = `${shapeWidthPx(a)}px`;
     this.applyHeight(a.height);
     this.dom.classList.toggle('textbox-is-line', line);
     // The outline covers the padding box, so the frame's own ring moves to the text
@@ -1442,7 +1442,7 @@ class TextBoxView {
     if (set) return set;
     const a = this.attrs();
     const rad = (a.rotation * Math.PI) / 180;
-    const w = a.width || DEFAULT_WIDTH_PX;
+    const w = shapeWidthPx(a);
     return Math.abs(w * Math.cos(rad)) + Math.abs((a.height || 0) * Math.sin(rad));
   }
 

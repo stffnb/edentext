@@ -82,6 +82,19 @@ describe('a DOCX saved twice', () => {
     const bytes = docxOf(d.body, d.parts), alts = (n: any): string[] => [n.attrs?.alt, n.attrs?.altText, ...(n.content ?? []).flatMap(alts)].filter(Boolean);
     for (const doc of [importDocx(bytes), importDocx((await openAndSave(bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(alts(doc.content)).toEqual([alt, alt, alt]);
   });
+  it('keeps upright and level lines straight, alone and in a group', async () => {
+    const wsp = (cx: number, cy: number) => `<wps:wsp><wps:cNvPr id="7" name="l"/><wps:cNvCnPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>`;
+    const drawing = (cx: number, cy: number, uri: string, inner: string) => p('', floating.replace('cx="360000" cy="360000"', `cx="${cx}" cy="${cy}"`)
+      .replace(/<a:graphic [^]*<\/a:graphic>/, `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessing${uri}">${inner}</a:graphicData></a:graphic>`));
+    const line = (cx: number, cy: number) => drawing(cx, cy, 'Shape', wsp(cx, cy));
+    const group = (cx: number, cy: number) => drawing(cx, cy, 'Group', `<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/><a:chOff x="0" y="0"/><a:chExt cx="${cx}" cy="${cy}"/></a:xfrm></wpg:grpSpPr>${wsp(cx, cy)}${wsp(cx, cy)}</wpg:wgp>`);
+    const vml = p('', '<w:r><w:pict><v:line from="10pt,10pt" to="10pt,64pt" style="position:absolute"/></w:pict></w:r>');
+    const d = docWith([line(0, 720000), line(720000, 0), group(0, 720000), group(720000, 0), vml].join(''), { styles: styles() }), bytes = docxOf(d.body, d.parts);
+    const sizes = (n: any): string[] => [...(/^(textBox|frameGroup)$/.test(n.type) ? [`${n.type} ${n.attrs.width ?? 'default'}x${Math.round(n.attrs.height ?? 0)}`] : []), ...(n.content ?? []).flatMap(sizes)].map((t) => t.replace(/\.\d+/, ''));
+    const was = sizes(importDocx(bytes).content);
+    expect(was).toEqual(['textBox 0x76', 'textBox 75x0', ...['0x76', '75x0'].flatMap((s) => [`frameGroup ${s}`, `textBox ${s}`, `textBox ${s}`]), 'textBox 0x72']);
+    for (const doc of [importDocx((await openAndSave(bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(sizes(doc.content)).toEqual(was);
+  });
   it.each(['bullet', 'lowerLetter'])('counts a split list on where its %s sub-lists look different', async (format) => {
     const level = (l: number, fmt: string, text: string) => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (l + 1)}" w:hanging="360"/></w:pPr></w:lvl>`;
     const numbering = `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${level(0, 'decimal', '%1.')}${level(1, format, format === 'bullet' ? 'o' : '%2.')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
