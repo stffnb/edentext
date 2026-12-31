@@ -50,4 +50,25 @@ describe('widow-orphan control', () => {
     expect(widowOf(back, 0)).toBe(null);
     expect(widowOf(back, 1)).toBe(false);
   });
+
+  it('stays on in a cell and a list whose default style has it off', async () => {
+    const styles: N = { paragraph: { Standard: { name: 'Standard', parent: null, builtin: true, para: { widowControl: false }, text: {} } }, character: {} };
+    const on = { widowControl: true };
+    const source: N = { type: 'doc', content: [
+      P('body', on),
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [P('cell', on), P('lent')] }] }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [P('item', on)] }] },
+    ] };
+    const read = (d: N, out: N = {}): N => {
+      if (d.type === 'paragraph' && d.content) out[d.content[0].text] = d.attrs?.widowControl ?? null;
+      d.content?.forEach((c: N) => read(c, out));
+      return out;
+    };
+    const odt = await buildOdt(source, margins, 'portrait', undefined, null, 'A4', styles);
+    expect(read(importOdt(odt).content), 'ODT').toMatchObject({ body: true, cell: true, item: true });
+    const docx = await buildDocx(source, margins, 'portrait', undefined, null, 'A4', styles);
+    expect(read(importDocx(docx).content), 'DOCX').toMatchObject({ body: true, cell: true, item: true });
+    expect(read(importOdt(odt).content).lent, 'ODT').not.toBe(true);
+    expect(read(importDocx(docx).content).lent, 'DOCX').not.toBe(true);
+  });
 });

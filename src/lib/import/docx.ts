@@ -2734,7 +2734,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const styleWc = ctx.styles.paragraphWidowControl(styleId);
   const wc = directWc ? onOff(directWc) : styleWc;
   if (!wc && (!styled || styleWc)) attrs.widowControl = false;
-  if (wc && styled && !styleWc) attrs.widowControl = true;
+  if (wc && !(styled ? styleWc : ctx.styles.base.paragraphWidowControl(unnamedStyleOf(ctx, styleId ?? '', level)))) attrs.widowControl = true;
   const directKn = fc(ppr, 'keepNext');
   const styleKn = ctx.styles.paragraphKeepNext(styleId);
   const kn = directKn ? onOff(directKn) : styleKn;

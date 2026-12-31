@@ -3869,7 +3869,9 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
   if (paraProps['fo:keep-together'] !== 'always' && lent?.['fo:keep-together'] === 'always') attrs.keepLines = false;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
-  if (namedProps && !(lines(namedProps['fo:widows']) && lines(namedProps['fo:orphans']))) {
+  // Widow control is lent in a cell and a list as well.
+  const lentLines = named && kind !== 'zone' ? resolver.paraProps(named) : null;
+  if (lentLines && !(lines(lentLines['fo:widows']) && lines(lentLines['fo:orphans']))) {
     if (attrs.widowControl === false) delete attrs.widowControl;
     else attrs.widowControl = true;
   }
