@@ -2505,7 +2505,8 @@ export const PageBreaks = Extension.create({
           // chain paragraphs into one phantom line, and a larger run starts far above its line. Tolerance is
           // a fraction of the advance, and of the tallest text: a gap a float leaves is no line advance.
           const tallest = allRects.reduce((h, r) => (atomRects.has(r) ? h : Math.max(h, r.height)), 0) || Infinity;
-          const tol = advance > 0 ? Math.min(advance, tallest) * 0.6 : 3;
+          // Without a gap all of it is one line, a raised run's middle well above its neighbour's.
+          const tol = advance > 0 || tallest < Infinity ? Math.min(advance || Infinity, tallest) * 0.6 : 3;
           const lines: LineRect[] = [];
           let lineMid = -Infinity;
           // How far down an image on the current line reaches: text beside it starts well below its top.
