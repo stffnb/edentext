@@ -20,12 +20,17 @@ const box = { type: 'textBox', attrs: { width: 240, height: 80 }, content: [p('i
 const image = { type: 'image', attrs: { src: PIC, width: 160, height: 100 } };
 const noted = [p('noted', { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote', text: '1' } }), p('last'),
   { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote', text: '1' }, content: [text('the note text')] }] }];
+const frame = (kind, wrap, more = {}) => (kind === 'picture' ? { type: 'image', attrs: { src: PIC, width: 160, height: 100, wrap, ...more } }
+  : { type: 'textBox', attrs: { width: 160, height: 100, wrap, ...(kind === 'shape' ? { shapeKind: 'ellipse', fillColor: '#ffeeaa' } : {}), ...more }, content: [p('inside')] });
+// One frame in the first of a few paragraphs, two more pages' worth of place below.
+const paged = (f) => [p(f, 'first line here'), p('second line'), p('third line'), p('fourth line'), p('fifth line'), p('sixth line'), p('seventh line'), p('eighth line'), p('ninth line'),
+  { ...p('page two line'), attrs: { pageBreakBefore: 'page' } }, p('page two next'), p('page two more'), p('last')];
 const three = [p('alpha bravo charlie delta'), p('echo foxtrot golf'), table, p('last')];
 
-const CORE = ['text dragged out of a table cell', 'format painter, double click', 'Enter in an open header', 'a picture dragged', 'a picture resized', 'typing in a footnote'];
+const CORE = ['text dragged out of a table cell', 'format painter, double click', 'Enter in an open header', 'a picture dragged', 'a text box beside the text dragged to another page', 'a picture resized', 'typing in a footnote'];
 
 export async function recordedGestures(browser, port, check, pageErrors, only = CORE) {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 1400 }, locale: 'en-US', serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 1700 }, locale: 'en-US', serviceWorkers: 'block' });
   await context.addInitScript(() => { localStorage.setItem('edentext-user-name', 'Tester'); localStorage.setItem('edentext-markup-change-place', 'pane'); });
   const page = await context.newPage();
   collectErrors(page, pageErrors, 'recorded gestures: ');
@@ -80,7 +85,31 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
     await drag(mid, await spot('last', 2), null, 300);
   };
 
+  // The last frame's top to a little above the word: a box is held by its edge, a shape by its
+  // fill. It must then stand there, whatever paragraph holds it.
+  // Clear of the handles a selected one has.
+  const grip = (kind, b) => (kind === 'picture' ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : { x: b.x + b.width * 0.4, y: b.y + (kind === 'shape' ? 4 : 1) });
+  const FRAMES = `${BODY} img[src]:visible, ${BODY} .textbox-rotor:visible`;
+  let landed = true;
+  const carry = async (kind, to, dx) => {
+    const b = await page.locator(FRAMES).last().boundingBox(), t = await spot(to);
+    const a = grip(kind, b);
+    await drag(a, { x: a.x + dx, y: a.y + t.y - 4 - b.y });
+    await quiet(500);
+    const now = await page.locator(FRAMES).last().boundingBox();
+    landed &&= Math.abs(now.y - t.y + 4) < 4 && Math.abs(now.x - b.x - dx) < 4;
+    if (process.env.SHOW && !landed) console.log(`   dropped at ${b.x + dx}/${t.y - 4}, stands at ${now.x}/${now.y}`);
+  };
+  const KINDS = ['picture', 'text box', 'shape'];
+  const FREE = KINDS.flatMap((kind) => [
+    ...[['beside the text', 'left', {}, 'undo'], ['between the lines', 'topBottom', {}, 'undo flow'], ['in front of the text', 'through', { inFront: true, wrapOffset: 4, wrapOffsetY: 0.5 }, 'undo unrecorded'], ['behind the text', 'through', { inFront: false, wrapOffset: 4, wrapOffsetY: 0.5 }, 'undo unrecorded']]
+      .flatMap(([how, wrap, more, opts]) => [['another paragraph', 'eighth'], ['another page', 'page two next']]
+        .map(([where, to]) => [`a ${kind} ${how} dragged to ${where}`, paged(frame(kind, wrap, more)), () => carry(kind, to, 30), opts])),
+    [`a ${kind} beside the text dragged twice`, paged(frame(kind, 'left')), async () => { await carry(kind, 'eighth', 30); await quiet(600); await carry(kind, 'page two next', 20); }],
+  ]);
+
   const GESTURES = [
+    ...FREE,
     ['text dragged within its paragraph', three, () => move('bravo ', 'delta')],
     ['text dragged into another paragraph', three, () => move('bravo ', 'golf')],
     ['text dragged up into another paragraph', three, () => move('foxtrot ', 'charlie')],
@@ -138,7 +167,7 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
     ['a picture dragged', [p('before ', image, ' after'), p('second line'), p('last')], async () => {
       const at = await pick(page.locator(`${BODY} img[src]`).first());
       await drag(at, await spot('second', -1));
-    }],
+    }, 'undo'],
     ['a picture copied by dragging', [p('before ', image, ' after'), p('second line'), p('last')], async () => {
       const at = await pick(page.locator(`${BODY} img[src]`).first());
       await page.keyboard.down(COPY);
@@ -155,6 +184,11 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
       const h = await page.locator('.image-resize-se:visible').last().boundingBox();
       await drag({ x: h.x + h.width / 2, y: h.y + h.height / 2 }, { x: h.x + 50, y: h.y + 30 });
     }, 'unrecorded'],
+    ...['text box', 'shape'].flatMap((kind) => {
+      const inline = [p('before ', frame(kind, 'inline'), ' after'), p('second line'), p('last')];
+      const on = async (to) => { await drag(grip(kind, await page.locator(FRAMES).last().boundingBox()), await spot(to, -1), null, 300); };
+      return [[`a ${kind} in the line dragged`, inline, () => on('second'), 'undo'], [`a ${kind} in the line dragged twice`, inline, async () => { await on('second'); await quiet(600); await on('last'); }]];
+    }),
     ['typing in a text box', [p('before ', box, ' after'), p('last')], async () => { await click('inside', 3); await typed('+new', 'End', 'Backspace', 'Enter', '+line'); }],
     ['typing in a footnote', noted, async () => { await click('note text', 4); await typed('+new ', 'End', 'Backspace'); }],
   ];
@@ -186,7 +220,8 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
     }
     await quiet(300);
   };
-  const short = (s) => s.replace(/"(type|attrs|content|text)":/g, '').slice(0, 1500);
+  // Where two states part, for SHOW.
+  const parted = (a, b) => { let i = 0; while (a[i] === b[i] && i < a.length) i++; return `\n   ${a.slice(Math.max(0, i - 160), i + 220)}\n   ${b.slice(Math.max(0, i - 160), i + 220)}`; };
   try {
     await page.goto(`http://localhost:${port}/`);
     await page.waitForFunction((s) => document.querySelector(s)?.editor, BODY);
@@ -207,6 +242,7 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
 
     for (const [name, content, act, kind] of GESTURES.filter(([n]) => (Array.isArray(only) ? only.includes(n) : n.includes(only)))) {
       try {
+        landed = true;
         await fill(content);
         const before = await held();
         await act();
@@ -217,8 +253,18 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
         const cards = await page.locator('.revisions-pane .card').allInnerTexts();
         const recorded = await held();
         if (process.env.SHOW) console.log(`${name}: ${cards.map((c) => c.replace(/\n+/g, ' / ')).join(' || ')}`);
+        if (kind?.includes('undo')) {
+          await page.locator(BODY).focus();
+          await page.keyboard.press(`${MOD}+z`);
+          await quiet();
+          const undone = await held();
+          if (undone !== before) check(false, `${name}: one undo takes the move back${process.env.SHOW ? parted(before, undone) : ''}`);
+          await page.keyboard.press(`${MOD}+Shift+z`);
+          await quiet();
+          if (await held() !== recorded) check(false, `${name}: redo brings it again`);
+        }
         const works = plain !== before && recorded !== before;
-        const listed = kind === 'unrecorded' ? !cards.length : cards.length > 0 && cards.every((c) => c.includes('Tester'));
+        const listed = kind?.includes('unrecorded') ? !cards.length : cards.length > 0 && cards.every((c) => c.includes('Tester')) && (cards.length === 1 || !/^a picture.* dragged|dragged (?!twice)/.test(name));
         let rejected = recorded, accepted = recorded;
         if (cards.length) {
           await cmd('review', 'rejectAll');
@@ -226,13 +272,15 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
           await page.locator(BODY).focus();
           await page.keyboard.press(`${MOD}+z`);
           await quiet();
-          if (await held() !== recorded) check(false, `${name}: undoing the reject gives the record back`);
+          const again = await held();
+          if (again !== recorded) check(false, `${name}: undoing the reject gives the record back${process.env.SHOW ? parted(recorded, again) : ''}`);
           await cmd('review', 'acceptAll');
           accepted = await held();
         }
-        const back = kind === 'unrecorded' || rejected === before, same = accepted === plain;
-        check(works && listed && back && same, `recorded, ${name}: ${works ? 'works' : 'DID NOTHING'}, ${listed ? 'listed' : `NOT LISTED (${cards.length})`}, reject ${back ? 'ok' : 'WRONG'}, accept ${same ? 'ok' : 'WRONG'}`);
-        if (process.env.SHOW && !(works && listed && back && same)) console.log(` before   ${short(before)}\n plain    ${short(plain)}\n recorded ${short(recorded)}\n rejected ${short(rejected)}\n accepted ${short(accepted)}`);
+        const back = kind?.includes('unrecorded') || rejected === before, same = accepted === plain || (kind?.includes('flow') && landed);
+        // Out between the lines the text closes up under the pointer unrecorded, so another paragraph holds it.
+        check(works && landed && listed && back && same, `recorded, ${name}: ${!works ? 'DID NOTHING' : landed ? 'works' : 'LANDS ELSEWHERE'}, ${listed ? 'listed' : `NOT LISTED (${cards.length})`}, reject ${back ? 'ok' : 'WRONG'}, accept ${same ? 'ok' : 'WRONG'}`);
+        if (process.env.SHOW && !(works && listed && back && same)) console.log(`${back ? '' : ` reject:${parted(before, rejected)}\n`}${same ? '' : ` accept:${parted(plain, accepted)}`}`);
       } catch (err) {
         check(false, `recorded, ${name}: ${String(err).split('\n').slice(0, 4).join(' ')}`);
         await page.keyboard.press('Escape');
