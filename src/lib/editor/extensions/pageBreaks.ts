@@ -174,10 +174,16 @@ export type FootnoteBox = { id: string; el: HTMLElement; height: number; before:
 // Every footnote, in anchor order, at the height it renders at. They are out of the flow at a
 // fixed width, so the height stands whatever page they land on. `sepSpace`: the separator's own
 // band; its three lengths are registered (@property in editor.css), so they read back in px.
+// A footnote for its page's foot: out of the flow there, listed below the text in draft view
+// (editor.css), whose pass counts it at the foot all the same.
+function atPageFoot(cs: CSSStyleDeclaration): boolean {
+  return cs.position === 'absolute' || !!cs.getPropertyValue('--page-foot');
+}
+
 export function measureFootnotes(dom: HTMLElement): { footnotes: FootnoteBox[]; heights: Map<string, number>; sepSpace: number } {
   const footnotes: FootnoteBox[] = Array
     .from(dom.querySelectorAll<HTMLElement>('.note[data-note-kind="footnote"]'))
-    .filter((el) => getComputedStyle(el).position === 'absolute')
+    .filter((el) => atPageFoot(getComputedStyle(el)))
     .map((el) => {
       const cs = getComputedStyle(el);
       return { id: el.dataset.noteId ?? '', el, height: el.offsetHeight, before: parseFloat(cs.marginTop) || 0, after: parseFloat(cs.marginBottom) || 0, lead: 0 };
@@ -196,6 +202,26 @@ export function measureFootnotes(dom: HTMLElement): { footnotes: FootnoteBox[]; 
   const sepSpace = (['--note-sep-above', '--note-sep-weight', '--note-sep-below'] as const)
     .reduce((sum, name) => sum + (parseFloat(cs.getPropertyValue(name)) || 0), 0);
   return { footnotes, heights, sepSpace };
+}
+
+// How far draft view's list pushes each endnote down: the footnotes above it and their line,
+// which print layout has at the pages' feet.
+function pushedByFootnotes(section: HTMLElement, scale: number): Map<HTMLElement, number> | null {
+  const notes = Array.from(section.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.classList.contains('note'));
+  if (!notes.some((el) => getComputedStyle(el).getPropertyValue('--page-foot'))) return null;
+  const out = new Map<HTMLElement, number>();
+  const above = section.previousElementSibling;
+  let margin = above ? parseFloat(getComputedStyle(above).marginBottom) || 0 : 0;
+  let bottom = section.getBoundingClientRect().top / scale - margin;
+  for (const el of notes) {
+    const cs = getComputedStyle(el);
+    if (cs.getPropertyValue('--page-foot') || !el.getClientRects().length) continue;
+    const box = el.getBoundingClientRect(), top = bottom + Math.max(margin, parseFloat(cs.marginTop) || 0);
+    out.set(el, box.top / scale - top);
+    bottom = top + box.height / scale;
+    margin = parseFloat(cs.marginBottom) || 0;
+  }
+  return out;
 }
 
 const layingOut = new WeakMap<EditorView, () => boolean>();
@@ -2671,6 +2697,7 @@ export const PageBreaks = Extension.create({
           // Only the first collected note opens a page; the rest follow it down. Endnotes that
           // run on below the text (editor.css --run-on) open none, footnotes after them do.
           let listOpen = false, runOn = false;
+          let listed: Map<HTMLElement, number> | null = null;
           let domTop: number | undefined;
           const boxHeight = (el: HTMLElement) => subPixel(el.offsetHeight, el.getBoundingClientRect().height / scaleFactor);
           // What a review view takes off the page (editor.css) has no box: measured, it would
@@ -3100,6 +3127,7 @@ export const PageBreaks = Extension.create({
               // page is out of the flow and placed below; a collected one flows here,
               // on a page of its own or, endnotes set so, below the text.
               if (child.classList.contains('note-section')) {
+                listed = pushedByFootnotes(child, scaleFactor);
                 walk(child, inTableCell);
                 continue;
               }
@@ -3107,7 +3135,7 @@ export const PageBreaks = Extension.create({
                 // The setting reaches this through editor.css, which takes a collected
                 // footnote out of `position: absolute` — the note's own box is the truth.
                 const cs = getComputedStyle(child);
-                if (cs.position === 'absolute') continue;
+                if (atPageFoot(cs)) continue;
                 runOn ||= !!cs.getPropertyValue('--run-on');
                 const opens = !listOpen && !(runOn && child.dataset.noteKind === 'endnote');
                 listOpen ||= opens;
@@ -3119,7 +3147,7 @@ export const PageBreaks = Extension.create({
                 leaves.push({
                   el: child,
                   kind: 'splittable',
-                  naturalTop: naturalTopOf(child),
+                  naturalTop: naturalTopOf(child) - (listed?.get(child) ?? 0),
                   naturalHeight: boxHeight(child) - spacers,
                   forceBreakBefore: opens,
                 });
@@ -4990,7 +5018,7 @@ export const PageBreaks = Extension.create({
           // A per-page restart counts within the page each anchor landed on, which only
           // this pass knows (notes.ts). Renumbering can rewrap, so it takes a pass of its
           // own — on the same budget, since a label that moves its anchor never settles.
-          const notePagesMoved = !draft && setNoteAnchorPages(placed.anchorPages);
+          const notePagesMoved = setNoteAnchorPages(placed.anchorPages);
           if (notePagesMoved && convergePasses < MAX_CONVERGE_PASSES) {
             editorView.dispatch(editorView.state.tr.setMeta(RESYNC_NOTES, true).setMeta('addToHistory', false));
           }

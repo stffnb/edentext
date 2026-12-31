@@ -2581,6 +2581,8 @@
   // count, a frame's place in its paragraph and a box's height.
   function readsPages(): boolean {
     let found = JSON.stringify(hfOpts()).includes('"type":"pageCount"');
+    // Footnotes counted per page, whose numbers the document holds.
+    if (noteSettings().footnote.restart === 'page') editor?.state.doc.lastChild?.forEach((n) => { found ||= n.attrs.kind === 'footnote'; });
     editor?.state.doc.descendants((n) => {
       found ||= ['tableOfContents', 'crossRef', 'pageCount', 'textBox'].includes(n.type.name) || (n.type.name === 'image' && !!n.attrs.wrap && n.attrs.wrap !== 'inline');
       return !found;

@@ -790,15 +790,24 @@
 :root[data-collect-footnotes] .paper .tiptap .note[data-note-kind='footnote'] {
   position: static;
 }
-/* So they do in web view, which has no page foot to put them at: one list under the text,
-   behind a line of its own. The offsets a pass left inline go with the pages. */
-.paper[data-view='web'] .tiptap-host .note[data-note-kind='footnote'] {
+/* So they do in the views without pages, which have no page foot to put them at: one list under the
+   text, behind a line of its own. The offsets a pass left inline go with the pages. */
+.paper[data-pageless] .tiptap-host .note[data-note-kind='footnote'] {
   position: relative;
   inset: auto !important;
   translate: none;
 }
-.paper[data-view='web'] .tiptap-host .note[data-note-page-first]::after { display: none; }
-.paper[data-view='web'] .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before {
+/* Draft view's pass still counts them at their pages' feet (pageBreaks.ts, atPageFoot). */
+:root:not([data-collect-footnotes]) .paper[data-view='draft'] .tiptap-host .note[data-note-kind='footnote'] {
+  --page-foot: 1;
+}
+.paper[data-view='draft'] .tiptap-host .note-section {
+  display: flow-root;
+}
+.paper[data-pageless] .tiptap-host .note[data-note-page-first]::after { display: none; }
+.paper:is([data-view='web'], [data-view='outline']):not([data-endnotes-run-on]) .tiptap-host .note-section::before,
+.paper:is([data-view='web'], [data-view='outline']) .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before,
+:root:not([data-collect-footnotes]) .paper[data-view='draft'] .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before {
   content: '';
   display: block;
   width: 25%;
@@ -831,7 +840,7 @@
 /* Endnotes running on below the text (noteSettings.ts `runOn`): the first one holds the
    separator, a line of the default paragraph style (--endnote-band, styleSheet.ts) with a two-inch rule
    62% down it, as Word and LibreOffice set it. pageBreaks.ts reads --run-on. */
-.paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote'] ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote'] ~ .note, .paper[data-view='web'] .note[data-note-kind='footnote'] ~ .note) {
+.paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote'] ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote'] ~ .note, .paper:is([data-view='web'], [data-view='outline']) .note-section:has(> [data-note-kind='footnote']) > .note) {
   --run-on: 1;
   padding-top: calc(var(--pad-top, 0px) + var(--endnote-band, 13.8pt));
   /* The box is the rule itself: html2canvas knows no min() in a background's size. */
@@ -846,6 +855,11 @@
     pointer-events: none;
     background: var(--color-page-text);
   }
+}
+/* Its line stands for all notes where the footnotes are listed with them; the room stays, as
+   draft view's pass measures it. */
+:root:not([data-collect-footnotes]) .paper[data-view='draft'] .note-section:has(> [data-note-kind='footnote']) > .note[data-note-kind='endnote']::after {
+  display: none !important;
 }
 
 /* Formulas (formula.ts). MathML needs a font with an OpenType MATH table or Chromium
