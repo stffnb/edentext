@@ -89,16 +89,20 @@ export function innerStrokeCm(attrs: Record<string, unknown> | undefined): numbe
   return ((typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1) * 2.54) / 72;
 }
 
-// A shape's text inset (cm) counts from its edge in DrawingML, VML, RTF and an ODF shape, so a
-// file states the stroke with it, and `insideStroke` takes it off what one says.
-export function edgeInsets(attrs: Record<string, unknown> | undefined): { side: number; top: number; bottom: number } {
-  const a = attrs ?? {}, stroke = innerStrokeCm(a);
+// Word keeps an inset clear of the half of the stroke that reaches into the box; LibreOffice
+// counts it from the edge itself, over the whole stroke the editor draws inside.
+export const WORD_STROKE_SHARE = 0.5;
+
+// A shape's text insets (cm) as a file states them: with the `share` of the stroke its format
+// counts into them, which `insideStroke` takes off what a file says.
+export function edgeInsets(attrs: Record<string, unknown> | undefined, share = 1): { side: number; top: number; bottom: number } {
+  const a = attrs ?? {}, stroke = innerStrokeCm(a) * share;
   const own = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 ? v : or);
   const side = own(a.paddingCm, TEXTBOX_PADDING_CM), r = (v: number) => Math.round((v + stroke) * 1000) / 1000;
   return { side: r(side), top: r(own(a.paddingTopCm, side)), bottom: r(own(a.paddingBottomCm, side)) };
 }
-export const insideStroke = (attrs: Record<string, unknown>, cm: number): number =>
-  Math.round(Math.max(0, cm - innerStrokeCm(attrs)) * 1000) / 1000;
+export const insideStroke = (attrs: Record<string, unknown>, cm: number, share = 1): number =>
+  Math.round(Math.max(0, cm - innerStrokeCm(attrs) * share) * 1000) / 1000;
 
 // The width a box's text runs in (cm): what a table in it is measured against.
 export function boxTextWidthCm(attrs: Record<string, unknown> | undefined): number {

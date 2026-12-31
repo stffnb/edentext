@@ -30,7 +30,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
 import { isPlaceholderImage, isSvgDataUrl, keptPictureFor, pictureTypeOf, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { linkedPicture } from '../utils/linkedPicture';
-import { bandStrokeCm, boxTextWidthCm, edgeInsets, type TextVAlign } from '../editor/extensions/textBox';
+import { bandStrokeCm, boxTextWidthCm, edgeInsets, WORD_STROKE_SHARE, type TextVAlign } from '../editor/extensions/textBox';
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
@@ -2195,7 +2195,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
     fillOpacity: asOpacity(a.fillOpacity),
-    inset: edgeInsets(a),
+    inset: edgeInsets(a, WORD_STROKE_SHARE),
     content: (node.content ?? []).map((c) => c.type !== 'table' ? nestedBoxes(c)
       : { type: 'boxTable', attrs: { index: docBoxTables.push({ node: c, widthCm: boxTextWidthCm(a) }) - 1 } }),
   };

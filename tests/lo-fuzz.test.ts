@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildOdt } from '../src/lib/export/odt';
 import { buildDocx } from '../src/lib/export/docx';
+import { edgeInsets, innerStrokeCm, insideStroke, TEXTBOX_PADDING_CM, WORD_STROKE_SHARE } from '../src/lib/editor/extensions/textBox';
 import { importOdt } from '../src/lib/import/odt';
 import { importRtf } from '../src/lib/import/rtf';
 import { getSchema } from '@tiptap/core';
@@ -322,6 +323,18 @@ function loControls(node: N, fmt: Fmt, inBox = false): N {
   });
   return node;
 }
+// LibreOffice takes a DOCX inset over as it is and counts it from the box's edge, Word from
+// the stroke's inner side: there the text stands half a stroke closer to the edge.
+function edgeCounted(node: N): N {
+  const a = node.attrs;
+  if (node.type === 'textBox' && innerStrokeCm(a) > 0) {
+    const { side, top, bottom } = edgeInsets(a, WORD_STROKE_SHARE), read = (cm: number) => insideStroke(a, cm);
+    const own = (cm: number, or: number) => (Math.abs(cm - or) > 0.01 ? cm : undefined);
+    Object.assign(a, { paddingCm: own(read(side), TEXTBOX_PADDING_CM), paddingTopCm: own(read(top), read(side)), paddingBottomCm: own(read(bottom), read(side)) });
+  }
+  for (const c of node.content ?? []) edgeCounted(c);
+  return node;
+}
 // Writer groups no embedded object: from our ODT a grouped chart is its picture alone and a
 // grouped box keeps a fixed height. Via DOCX WordArt gains the inset LibreOffice gives fontwork
 // Via DOCX, too, a chart in a group after another chart confuses LibreOffice (26.2, a bug):
@@ -475,7 +488,7 @@ describe.skipIf(!SOFFICE)('fuzz through LibreOffice (needs soffice on PATH)', ()
         const marked = markedTables(c.doc);
         const read = fmt === 'docx' ? noConditions(res.content) : res.content;
         const got = loContent(foldListStyles(read, res.styles?.list ?? {}), fmt, marked);
-        const held = fmt === 'docx' ? noConditions(unhidden(structuredClone(c.doc))) : structuredClone(c.doc);
+        const held = fmt === 'docx' ? edgeCounted(noConditions(unhidden(structuredClone(c.doc)))) : structuredClone(c.doc);
         const want = odtOpeners(loContent(smallestStrut(odtEffectFallback(held, fmt === 'odt'), ownSize(c.opts.styles)), fmt, marked), got);
         const skipContent = fmt === 'docx' && hardForDocx(c.doc);
         // Loose on numbers: a size or padding comes back a thousandth off through cm.

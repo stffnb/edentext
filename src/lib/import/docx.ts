@@ -40,7 +40,7 @@ import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm, innerStrokeCm, insideStroke } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, boxTextWidthCm, innerStrokeCm, insideStroke, WORD_STROKE_SHARE } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { hiddenRule, mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
@@ -4958,12 +4958,13 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
       const v = bodyPr.getAttribute(k);
       if (v && !(usual[k] ?? /^(0|false)$/).test(v)) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: v });
     }
+    const covered = innerStrokeCm(attrs) * WORD_STROKE_SHARE;
     const [l, r] = ['lIns', 'rIns'].map((k) => intAttr(bodyPr, '', k) ?? 91440);
-    if (l !== r || r / 360000 < innerStrokeCm(attrs)) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
+    if (l !== r || r / 360000 < covered) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
     // An inset the stroke covers is a ring of none, which cannot say how far it reached.
     for (const [k, dflt] of [['lIns', 91440], ['tIns', 45720], ['bIns', 45720]] as const) {
       const v = intAttr(bodyPr, '', k) ?? dflt;
-      if (v / 360000 < innerStrokeCm(attrs)) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: String(v) });
+      if (v / 360000 < covered) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: String(v) });
     }
     const warp = nsChild(bodyPr, A, 'prstTxWarp');
     if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
@@ -5524,7 +5525,7 @@ const vmlRotation = (style: string) => {
 // A box's insets as the attrs hold them: only a side ring the editor's own does not already
 // draw, and a top or bottom one only where it differs from the sides. Its stroke is set before.
 function setInsetAttrs(attrs: Record<string, unknown>, ...edge: [side: number, top: number, bottom: number]): void {
-  const [sideCm, topCm, bottomCm] = edge.map((cm) => insideStroke(attrs, cm));
+  const [sideCm, topCm, bottomCm] = edge.map((cm) => insideStroke(attrs, cm, WORD_STROKE_SHARE));
   const r = (cm: number) => Math.round(cm * 1000) / 1000;
   if (Math.abs(sideCm - TEXTBOX_PADDING_CM) > 0.01) attrs.paddingCm = r(sideCm);
   const side = (attrs.paddingCm as number | undefined) ?? TEXTBOX_PADDING_CM;

@@ -146,12 +146,12 @@ describe('a DrawingML shape', () => {
   });
 
   // VML's v:textbox inset, each side with its unit, Word's 0.1in and 0.05in where it names none.
-  it('reads a VML text box\'s insets, its 1pt stroke inside them', () => {
+  it('reads a VML text box\'s insets, half of its 1pt stroke inside them', () => {
     const vml = (inset: string) => '<w:r><w:pict><v:rect style="position:absolute;width:100pt;height:40pt" fillcolor="#ffffff"><v:textbox'
       + `${inset}><w:txbxContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r>`;
     const boxes = collect(importDocx(docxOf(`<w:p>${vml('')}${vml(' inset="0,0,0,0"')}${vml(' inset="2mm,1mm,,3mm"')}</w:p>`)).content, 'textBox');
     expect(boxes.map((b) => [b.attrs.paddingCm, b.attrs.paddingTopCm, b.attrs.paddingBottomCm])).toEqual([
-      [0.219, 0.092, 0.092], [0, undefined, undefined], [0.165, 0.065, 0.265]]);
+      [0.236, 0.109, 0.109], [0, undefined, undefined], [0.182, 0.082, 0.282]]);
   });
 });
 
