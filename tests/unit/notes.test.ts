@@ -922,3 +922,23 @@ describe('the document end key', () => {
     }
   });
 });
+
+// A formatted anchor holds the whole note in its span in ODT.
+it.each(['footnote', 'endnote'] as const)('a %s with a formatted anchor keeps the look of its first formatted run', async (kind) => {
+  const sheet = builtinStyleSheet();
+  sheet.character.Menu = { name: 'Menu', parent: null, next: null, para: {}, text: { bold: true } } as never;
+  const marked = (text: string, ...marks: object[]) => ({ type: 'text', text, marks });
+  const menu = { type: 'charStyle', attrs: { name: 'Menu' } }, wavy = { type: 'underline', attrs: { style: 'wavy' } };
+  for (const [name, mark] of Object.entries({ charStyle: menu, underline: wavy })) for (const anchor of [[], [{ type: 'bold' }], [menu]]) {
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'noteRef', attrs: { id: 'n1', kind }, marks: anchor }] },
+      { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind }, content: [{ type: 'text', text: 'see ' }, marked('File', mark), { type: 'text', text: ' and ' }, marked('Edit', mark)] }] },
+    ] };
+    const m = undefined;
+    for (const back of [await importOdt(await buildOdt(doc, m, m, m, m, m, sheet)), await importDocx(await buildDocx(doc, m, m, m, m, m, sheet))]) {
+      const body = back.content.content!.flatMap((n) => (n.type === 'noteSection' ? n.content![0].content! : []));
+      const found = body.filter((n) => n.marks?.some((k) => k.type === name)).map((n) => [n.text, n.marks!.length]);
+      expect(found, `${name}, anchor ${JSON.stringify(anchor)}`).toEqual([['File', 1], ['Edit', 1]]);
+    }
+  }
+});

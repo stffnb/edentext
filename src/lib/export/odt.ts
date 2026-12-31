@@ -6193,21 +6193,19 @@ function applyCharacterStyles(odtBytes: Uint8Array): Uint8Array {
   };
 
   // A name holds no tag and is never empty, unlike the pair that ends a run.
-  const cstRe = new RegExp(`${CST}([^${CST}<]+)${CST}`);
+  const named = `${CST}([^${CST}<]+)${CST}`;
   // A run whose span only its text effects minted has the sentinel just in front of it.
-  content = content.replace(new RegExp(`(${CST}[^${CST}<]+${CST})(<text:span\\b[^>]*>)`, 'g'), '$2$1');
+  content = content.replace(new RegExp(`(${named})(<text:span\\b[^>]*>)`, 'g'), '$3$1');
+  // The sentinel is its own span's: a note's anchor in a span holds the note's spans too.
   content = content.replace(
-    new RegExp(`<text:span\\b((?:[^>]*[^/>])?)>([\\s\\S]*?)</text:span>`, 'g'),
-    (m, attrs: string, inner: string) => {
-      const sm = cstRe.exec(inner);
-      if (!sm) return m;
-      const cleaned = inner.replace(cstRe, '');
+    new RegExp(`<text:span\\b((?:[^>]*[^/>])?)>((?:(?!</?text:(?:span|note|p)\\b)[^${CST}])*)${named}`, 'g'),
+    (_m, attrs: string, before: string, run: string) => {
       const srcM = /text:style-name="([^"]*)"/.exec(attrs);
-      const name = styleFor(srcM ? srcM[1] : '', sm[1]);
+      const name = styleFor(srcM ? srcM[1] : '', run);
       const newAttrs = srcM
         ? attrs.replace(/text:style-name="[^"]*"/, `text:style-name="${name}"`)
         : ` text:style-name="${name}"${attrs}`;
-      return `<text:span${newAttrs}>${cleaned}</text:span>`;
+      return `<text:span${newAttrs}>${before}`;
     },
   );
   // A run without a span gets one, a note's runs before the anchor holding them.
@@ -6253,17 +6251,16 @@ function resolveTextEffects(xml: string, mint: (styleXml: string) => void, prefi
   };
 
   const tefRe = new RegExp(`${TEF}([^${TEF}]*)${TEF}`);
+  // As in applyCharacterStyles, the sentinel is its own span's, not that of a note's anchor around it.
   let out = xml.replace(
-    new RegExp(`<text:span\\b((?:[^>]*[^/>])?)>([\\s\\S]*?)</text:span>`, 'g'),
-    (m, attrs: string, inner: string) => {
-      const sm = tefRe.exec(inner);
-      if (!sm) return m;
+    new RegExp(`<text:span\\b((?:[^>]*[^/>])?)>((?:(?!</?text:(?:span|note|p)\\b)[^${TEF}])*)${tefRe.source}((?:(?!</?text:(?:span|note)\\b)[\\s\\S])*)`, 'g'),
+    (_m, attrs: string, before: string, extra: string, rest: string) => {
       const srcM = /text:style-name="([^"]*)"/.exec(attrs);
-      const name = styleFor(srcM ? srcM[1] : '', sm[1]);
+      const name = styleFor(srcM ? srcM[1] : '', extra);
       const newAttrs = srcM
         ? attrs.replace(/text:style-name="[^"]*"/, `text:style-name="${name}"`)
         : ` text:style-name="${name}"${attrs}`;
-      return `<text:span${newAttrs}>${inner.replace(new RegExp(tefRe.source, 'g'), '')}</text:span>`;
+      return `<text:span${newAttrs}>${before}${rest.replace(new RegExp(tefRe.source, 'g'), '')}`;
     },
   );
   // A run whose only formatting is such an effect never got a span: give it one, up to
