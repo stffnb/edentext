@@ -4,6 +4,7 @@
   import SetupScopeChoice from '../SetupScopeChoice.svelte';
   import { focusInPlace } from '../../editor/extensions/overlay';
   import { pageSetup } from '../pageSetupScope.svelte';
+  import { heldFields } from '../heldFields';
   import { formatDecimal, parseDecimal } from '../../i18n/number';
   import { formatLength, parseLength, unitSymbol, withUnit } from '../../i18n/lengthUnit.svelte';
   import type { Editor } from '@tiptap/core';
@@ -393,7 +394,7 @@
 <!-- Absolute indent and spacing: the ruler drags these, but only here can a value be typed. -->
 <div class="toolbar-group">
   <IslandMenu id="paragraphFields" content={indentIcon} cmd="paragraphFields" title={t().ribbon.groups.paragraph} disabled={!editor} minWidth={240}>
-    <div class="im-grid">
+    <div class="im-grid" use:heldFields={editor}>
       <label class="im-field" data-cmd="indentLeft" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
         <span>{t().ribbon.indentLeft}</span>
         <input type="text" inputmode="decimal" value={formatLength(indentLeft)}

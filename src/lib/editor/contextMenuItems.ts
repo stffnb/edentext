@@ -18,7 +18,7 @@ import { openChartDialog } from './chart';
 import { asChartData } from '../utils/chartData';
 import { featureOn } from '../features';
 import { EDIT_FORMULA_EVENT } from './extensions/formula';
-import { holdMenu, type MenuHold } from './held';
+import { holdFound, holdMenu, type MenuHold } from './held';
 import { editField } from './extensions/fieldEdit';
 import { fieldLocked } from './extensions/fieldCodes';
 import type { WrapMode } from './extensions/image';
@@ -395,8 +395,9 @@ function noteEntries(editor: Editor): MenuEntry[] {
 
 // A note's own mark in place of its number; empty gives the number back.
 async function askNoteLabel(editor: Editor, id: string) {
-  const current = findNoteSection(editor.state.doc)?.node.children.find((n) => String(n.attrs.id ?? '') === id)?.attrs.label;
-  const label = await askText(t().contextMenu.customNoteMark.replace(/…$/, ''), String(current ?? ''), t().contextMenu.customNoteMarkHint);
+  const note = () => findNoteSection(editor.state.doc)?.node.children.find((n) => String(n.attrs.id ?? '') === id);
+  const current = note()?.attrs.label;
+  const label = await askText(t().contextMenu.customNoteMark.replace(/…$/, ''), String(current ?? ''), t().contextMenu.customNoteMarkHint, holdFound(editor, () => !!note()));
   if (label == null) return;
   whenUnlocked(() => editor.chain().focus().setNoteLabel(label, id).run());
 }
@@ -410,7 +411,7 @@ function commentEntries(editor: Editor): MenuEntry[] {
   const m = t().contextMenu;
   const reply = async () => {
     if (!(await ensureUserName())) return;
-    const text = (await askText(t().comments.reply))?.trim();
+    const text = (await askText(t().comments.reply, '', '', holdFound(editor, () => comments(editor.state.doc).some((x) => x.id === c.id))))?.trim();
     if (text) editor.chain().focus().replyToComment(c.id, { author: authorName(), text }).run();
   };
   return [

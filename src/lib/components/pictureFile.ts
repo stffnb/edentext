@@ -10,6 +10,7 @@ import { asDocxDrawing } from '../utils/docxDrawing';
 import { readPicture } from '../utils/pictureData';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
+import { holdSelection } from '../editor/held';
 import { isPictureFile } from '../import/fileType';
 import { refusesEdit } from '../collab/reading.svelte';
 import { modeInForce } from '../storage/editRestriction.svelte';
@@ -25,7 +26,8 @@ type Attrs = Record<string, unknown>;
 export async function insertPictureFromUrl(editor: Editor | null): Promise<void> {
   if (!editor || refusesEdit() || !takesPictures(editor)) return;
   const m = t().image;
-  const raw = (await askText(m.urlPrompt, '', 'https://…'))?.trim();
+  const there = holdSelection(editor);
+  const raw = (await askText(m.urlPrompt, '', 'https://…', there))?.trim();
   if (!raw) return;
   let url: URL | null = null;
   try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`); } catch { /* reported below */ }
@@ -34,7 +36,7 @@ export async function insertPictureFromUrl(editor: Editor | null): Promise<void>
     const blob = url && /^https?:$/.test(url.protocol) ? await fetchPictureBlob(url.href) : null;
     return { pic: blob && await readPicture(blob) };
   })());
-  if (!got || !takesPictures(editor)) return;
+  if (!got || !takesPictures(editor) || !there()) return;
   if (!got.pic) { alert(m.urlFailed); return; }
   putPicture(editor, got.pic, nameInUrl(url!), before);
 }
@@ -73,8 +75,9 @@ export function changedPicture(was: Attrs, pic: { src: string; width: number; he
 // What was selected since `before` is not replaced: the picture goes after it. A picture
 // still selected gives its place to it, as a whole node, so a recorded change can go back.
 function putPicture(editor: Editor, pic: { src: string; width: number; height: number }, alt: string, before: Selection): void {
+  // Told by what it holds: others' edits move the place of what stays selected.
   const { selection } = editor.state;
-  if (!selection.empty && !selection.eq(before)) editor.commands.setTextSelection(selection.to);
+  if (!selection.empty && !selection.content().eq(before.content())) editor.commands.setTextSelection(selection.to);
   const over = editor.state.selection;
   if (over instanceof NodeSelection && over.node.type.name === 'image') {
     const { type, marks } = over.node;

@@ -6,11 +6,12 @@
   import { samePath, type FolderPath } from '../storage/folders';
 
   type Choice = { folders: readonly FolderPath[]; root: string; at: number };
-  let request = $state<{ label: string; value: string | null; hint: string; choice?: Choice; done: (text: string | null) => void } | null>(null);
+  let request = $state<{ label: string; value: string | null; hint: string; there?: () => boolean; choice?: Choice; done: (text: string | null) => void } | null>(null);
 
-  export function askText(label: string, value = '', hint = ''): Promise<string | null> {
+  /** `there` (held.ts): whether what the text is for still is; else OK leaves the dialog open. */
+  export function askText(label: string, value = '', hint = '', there?: () => boolean): Promise<string | null> {
     request?.done(null);
-    return new Promise((done) => (request = { label, value, hint, done }));
+    return new Promise((done) => (request = { label, value, hint, there, done }));
   }
 
   /** Asks which folder something goes into, `root` naming the place outside all of them, and
@@ -54,7 +55,7 @@
     else finish(null);
   }
 
-  const accept = () => finish(request!.value ?? '');
+  const accept = () => { if (request!.there?.() ?? true) finish(request!.value ?? ''); };
   const onkeydown = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); accept(); } };
 
   function finish(text: string | null) {

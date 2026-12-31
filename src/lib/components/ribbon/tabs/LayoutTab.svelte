@@ -20,6 +20,7 @@
   import PageDecorDialog from '../../PageDecorDialog.svelte';
   import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import { pageSetup } from '../../pageSetupScope.svelte';
+  import { heldFields } from '../../heldFields';
   import { formatOrdinal } from '../../../utils/orderedListTypes';
   import { t } from '../../../i18n/i18n.svelte';
   import { featureOn } from '../../../features';
@@ -593,7 +594,7 @@
 <!-- Absolute indent and spacing: the ruler can drag these, but only here can a
      value be typed. -->
 <RibbonGroup label={t().ribbon.groups.paragraph} onLauncher={onParagraphDialog} launcherTitle={t().paragraphDialog.title}>
-  <div class="field-grid">
+  <div class="field-grid" use:heldFields={editor}>
     <label class="field" data-cmd="indentLeft" title={`${t().ribbon.indentLeft} (${unitSymbol()})`}>
       <span>{t().ribbon.indentLeft}</span>
       <input type="text" inputmode="decimal" value={formatLength(indentLeft)} disabled={!editor}

@@ -183,6 +183,15 @@ export function holdSelection(editor: Editor, by?: 'own' | 'text'): () => boolea
   };
 }
 
+/** The same for what is found by an id of its own (a note, a comment). */
+export function holdFound(editor: Editor, find: () => boolean): () => boolean {
+  return () => {
+    const there = !editor.isDestroyed && find();
+    if (!there) tellGone();
+    return there;
+  };
+}
+
 /** The open context menu's hold on what it was opened on. `there` tells whether an entry may
  *  act, and first selects the picked objects again if the selection has left them. */
 export type MenuHold = { there: () => boolean; release: () => void };

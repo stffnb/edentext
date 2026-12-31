@@ -841,7 +841,7 @@ try {
     caption: [word, 'odf-open-caption-dialog', null, 'input', 'NEW', '1,NEW,2; 0,1,NEW,2; 0,2 open line'],
     'table properties': [tableOf, 'odf-open-table-properties', 'Row', 'input[inputmode=decimal]:visible', '3', own.replace(' open', '')],
   };
-  const blocks = () => on(c, (ed) => { const o = []; ed.state.doc.forEach((n) => { if (n.textContent) o.push(JSON.stringify(n.toJSON()).replace('Q', '')); }); return o; });
+  const blocks = () => on(c, (ed) => { const o = []; ed.state.doc.forEach((n) => { if (n.textContent && n.type.name !== 'noteSection') o.push(JSON.stringify(n.toJSON()).replace('Q', '')); }); return o; });
   for (const [what, [make, event, tab, sel, value, want]] of Object.entries(PLACES)) {
     const got = [];
     for (const fn of Object.values(EDITS)) {
@@ -873,6 +873,62 @@ try {
     check(got.join('; ') === want, `the ${what} dialog writes where it was opened: ${got.join('; ')}`);
   }
 
+  // So do the prompts for one value and the fields of the ribbon, whose answer comes later.
+  const numbered = (n) => ({ type: 'orderedList', content: [{ type: 'listItem', content: [P(`item${n}`)] }] });
+  const said = (n) => P({ type: 'text', text: `word${n}`, marks: [{ type: 'comment', attrs: { id: `c${n}` } }] });
+  const withNote = (n) => P(`word${n}`, { type: 'noteRef', attrs: { id: `n${n}`, kind: 'footnote' } });
+  const notes = { type: 'noteSection', content: [0, 1, 2].map((n) => ({ type: 'note', attrs: { id: `n${n}`, kind: 'footnote' }, content: [{ type: 'text', text: `note${n}` }] })) };
+  const PICTURES = '/src/lib/components/pictureFile.ts', NUMBERS = '/src/lib/editor/numberingValue.ts';
+  const prompt = (url, name) => () => on(c, async (ed, [url, name]) => { void (await import(url))[name](ed); }, [url, name]);
+  const inRibbon = (cmd) => async () => { await c.click('.ribbon-tab:has-text("Layout")'); return `.ribbon [data-cmd="${cmd}"] input`; };
+  const entry = (label) => async () => {
+    const at = await on(c, (ed) => { const r = ed.view.coordsAtPos(ed.state.selection.from); return [r.left, (r.top + r.bottom) / 2]; });
+    await c.mouse.click(...at, { button: 'right' });
+    await c.locator('.cm-menu').getByText(label).first().click();
+  };
+  const open = 'NEW,2; 0,NEW,2; 0,2 open line', done = 'NEW,2; 0,NEW,2; 0,2 line';
+  // Each: the block, what asks, the answer, what is written; a note's own mark renumbers the next.
+  const ANSWERS = {
+    'the numbering value': [numbered, prompt(NUMBERS, 'askNumberingValue'), '7', open],
+    'the number format': [numbered, prompt(NUMBERS, 'askNumberFormat'), '(#)', open],
+    'a comment reply': [said, entry(/^Reply/), 'NEW', open],
+    'a note mark': [withNote, entry(/^Custom/), 'NEW', 'NEW,NEW; 0,NEW,NEW; 0,NEW open line'],
+    'a picture by its address': [word, prompt(PICTURES, 'insertPictureFromUrl'), `${URL0}hs.png`, open],
+    'a picture in place of one': [picture(), prompt(PICTURES, 'insertPictureFromUrl'), `${URL0}hs.png`, open],
+    'the indent field': [word, inRibbon('indentLeft'), '1', done],
+    'the spacing field': [word, inRibbon('spaceBefore'), '9', done],
+  };
+  const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await c.route('**/hs.png', (r) => r.fulfill({ contentType: 'image/png', body: PIXEL }));
+  // Pictures in the text, and what `NEW` reached.
+  const reached = () => on(c, (ed) => { let n = 0; ed.state.doc.descendants((x) => { n += +(x.type.name === 'image'); }); return [n, JSON.stringify(ed.getJSON()).split('"NEW"').length - 1]; });
+  for (const [what, [make, ask, value, want]] of Object.entries(ANSWERS)) {
+    const got = [], hits = [], into = make === numbered ? 3 : 1, over = /in place/.test(what);
+    for (const fn of Object.values(EDITS)) {
+      const content = [0, 1, 2].map(make), act = fn === EDITS.beside && into === 3 ? (ed) => { ed.commands.insertContentAt(ed.state.doc.child(0).nodeSize + 3, 'Q'); } : fn;
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, make === withNote ? [...content, notes] : content);
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      await on(c, (ed, [into, over, note]) => {
+        const at = ed.state.doc.child(0).nodeSize + into;
+        ed.commands.focus(null, { scrollIntoView: false });
+        if (over) ed.commands.setNodeSelection(at + 1); else ed.commands.setTextSelection(at + (note ? 5 : 2));
+      }, [into, over, make === withNote]);
+      const was = await blocks(), field = c.locator(await ask() ?? 'dialog[open] input').first();
+      await field.fill(value);
+      await on(a, act);
+      await alike();
+      await field.press('Enter');
+      await c.waitForTimeout(400);
+      const now = (await blocks()).map((x) => { const i = was.indexOf(x); return i < 0 ? 'NEW' : i; });
+      got.push(`${now}${await c.locator('dialog[open]').count() ? ' open' : ''}${await goneLine() ? ' line' : ''}`);
+      hits.push((await reached()).join('/'));
+      await c.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
+    }
+    check(got.join('; ') === want && (!over || hits.join() === '2/0,3/0,2/0') && (make !== withNote || /^0.[1-9],0.[1-9],0.0$/.test(hits.join())), `${what} goes where it was asked for: ${got.join('; ')} (${hits})`);
+  }
+
   // A margin drag on either ruler and the page setup menu stay with the section they began in;
   // that deleted, they change nothing. The columns menu holds the caret's own paragraph.
   const SCOPE = '/src/lib/components/pageSetupScope.svelte.ts';
@@ -898,7 +954,7 @@ try {
     }
     return o;
   }, SCOPE);
-  const marginDrag = (sel, dx, dy) => async (act) => {
+  const marginDrag = (sel, dx, dy) => async (act, i) => {
     // The top handle clear of the horizontal ruler.
     if (dy) await c.evaluate(() => { document.querySelector('.editor').scrollTop -= 200; });
     await c.waitForTimeout(200);
@@ -907,7 +963,10 @@ try {
     await c.mouse.down();
     await c.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 });
     await act();
-    await c.mouse.move(x + dx, y + dy, { steps: 3 });
+    // The page scrolled under the pointer meanwhile: the margin goes on with both.
+    const by = dy && i === 1 ? 60 : 0;
+    if (by) { await c.mouse.wheel(0, by); await c.waitForTimeout(300); }
+    await c.mouse.move(x + dx, y + dy - by, { steps: 3 });
     await c.mouse.up();
   };
   const setupMenu = (menu, entry) => async (act) => {
@@ -925,7 +984,7 @@ try {
     ['the columns menu', setupMenu('columns', 'columns-2'), 'two,two b; two,two b; line; line'],
   ]) {
     const got = [], values = new Set();
-    for (const fn of SECTION_EDITS) {
+    for (const [i, fn] of SECTION_EDITS.entries()) {
       await on(a, async (ed, [content, url]) => {
         ed.commands.setContent({ type: 'doc', content });
         const { pageSetup } = await import(url);
@@ -938,7 +997,7 @@ try {
       const was = await setups();
       await caretTo(c, 'two b');
       await c.waitForTimeout(300);
-      await way(async () => { await fn(); await alike(); await c.waitForTimeout(300); });
+      await way(async () => { await fn(); await alike(); await c.waitForTimeout(300); }, i);
       await c.waitForTimeout(300);
       const line = await goneLine(), now = await setups();
       const changed = Object.keys(now).filter((k) => now[k] !== was[k]);
