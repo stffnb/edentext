@@ -18,6 +18,7 @@ import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
 import { blockText, headingNumbers, type HeadingNumber } from '../editor/extensions/outline';
+import { cellEdgeStyles } from '../editor/extensions/tableCellBorders';
 import { columnPercents } from '../editor/extensions/tableView';
 import { columnSetup, opensPage } from '../editor/extensions/columns';
 import { chainParts, effectiveOrderedDef, formatOrdinal, knownNumFormat } from '../utils/orderedListTypes';
@@ -1239,8 +1240,8 @@ function headRows(table: HTMLTableElement): void {
 }
 
 // What node views and decorations draw on the page and generateHTML leaves out: each list's
-// effective label, start and indent (`listStyleAttrs`, a named list style's too) and each
-// formula's MathML. Serialized in document order, so the elements follow the nodes.
+// effective label, start and indent (`listStyleAttrs`, a named list style's too), what the
+// lines around a cell take off its padding (`cellEdgeStyles`) and each formula's MathML. Serialized in document order, so the elements follow the nodes.
 function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void {
   const decorated = new Map(listStyleAttrs(doc, sheet).map((d) => [d.node, d.attrs]));
   const lists: PMNode[] = [], formulas: PMNode[] = [], heads: (HeadingNumber | undefined)[] = [], pictures: PMNode[] = [];
@@ -1259,6 +1260,11 @@ function nodeViewLooks(host: HTMLElement, doc: PMNode, sheet: StyleSheet): void 
       }
     });
   }
+  const cellEls = Array.from(host.querySelectorAll<HTMLElement>('td, th')), edges = cellEdgeStyles(doc);
+  if (cellEls.length === edges.length) cellEls.forEach((el, i) => {
+    const own = el.getAttribute('style');
+    if (edges[i]) el.setAttribute('style', own ? `${own};${edges[i]}` : edges[i]);
+  });
   const headEls = Array.from(host.querySelectorAll<HTMLElement>(HEADING_TAGS));
   if (headEls.length === heads.length) headEls.forEach((el, i) => { if (heads[i]?.opened) el.style.setProperty(openedProperty(!!heads[i]!.boxed), heads[i]!.opened!); });
   const pictureEls = Array.from(host.querySelectorAll('img'));

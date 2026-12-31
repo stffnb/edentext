@@ -265,6 +265,15 @@ function rowEdges(block: PMNode): BlockDeco[] {
 }
 const rowEdgesOf = new WeakMap<PMNode, BlockDeco[]>();
 const rowEdgeDecorations = (doc: PMNode): DecorationSet => DecorationSet.create(doc, blockDecorations(doc, rowEdgesOf, rowEdges));
+/** The styles those decorations give each cell, a table's inside a cell after it, for the print page. */
+export function cellEdgeStyles(doc: PMNode): string[] {
+  const styles = new Map<number, string[]>(), out: string[] = [];
+  doc.forEach((block, pos) => {
+    for (const { from, attrs } of rowEdges(block)) styles.set(pos + from, [...(styles.get(pos + from) ?? []), attrs.style]);
+  });
+  doc.descendants((node, pos) => { if (/^table(Cell|Header)$/.test(node.type.name)) out.push((styles.get(pos) ?? []).join('; ')); });
+  return out;
+}
 const rowEdgeKey = new PluginKey<DecorationSet>('tableRowEdges');
 
 const SIDE_META: Record<BorderSide, { data: string; css: string }> = {
