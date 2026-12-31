@@ -422,6 +422,44 @@ describe('a font or bullet name a file can hold', () => {
     }
   });
 
+  // Held item by item: what every item's text gives is no format of the list, what one lacks is.
+  it.each([
+    ['one size in two styles', null, null], ['a regular label on bold items', { fontWeight: 'normal' }, { fontWeight: 'normal' }],
+  ])('%s keeps the label as it was', async (_name, markerFormat, own) => {
+    const big = { type: 'text', text: 'x', marks: [{ type: 'textStyle', attrs: { fontSize: '34pt' } }] };
+    const items = [1, 2].map((level) => ({ type: 'listItem', content: [{ type: 'heading', attrs: { level }, content: [markerFormat && level > 1 ? { type: 'text', text: 'y' } : big] }] }));
+    if (!markerFormat) items[1].content[0].type = 'paragraph';
+    const list = { type: 'orderedList', attrs: { markerFormat }, content: items };
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [list] }] }] };
+    for (const back of await roundTrips({ type: 'doc', content: [list, cell] }, sheet)) {
+      const found = [...JSON.stringify(back).matchAll(/"markerFormat":(\{[^}]*\})/g)].map((m) => JSON.parse(m[1]));
+      expect(found).toEqual(own ? [own, own] : []);
+    }
+  });
+
+  it("a list's own label format outranks its named style's in a file too", async () => {
+    const named = builtinStyleSheet();
+    named.list.Dots = { name: 'Dots', levels: [{ kind: 'bullet', bulletChar: '•', marker: { fontSize: '16pt', color: '#FF0000' } }] };
+    const doc = list({ listStyleName: 'Dots', markerFormat: { fontSize: '20pt' } }, [{ type: 'text', text: 'x' }]);
+    for (const back of await roundTrips(doc, named)) expect(listOf(back).attrs).toMatchObject({ markerFormat: { fontSize: '20pt', color: '#FF0000' } });
+  });
+
+  // A sub-list in a style of its own under a named one: its label at the text's size is
+  // direct formatting there, as the named style's level would else show.
+  it('a sub-list keeps the label size its named parent would override', () => {
+    const level = (n: number, mark: string) => `<text:list-level-style-bullet text:level="${n}" text:style-name="${mark}" text:bullet-char="${n > 1 ? "◦" : "•"}"/>`;
+    const size = (name: string, pt: number) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${pt}pt"/></style:style>`;
+    const { content } = importOdt(zipSync({
+      'styles.xml': strToU8(`<?xml version="1.0"?><office:document-styles ${ODF_NS}><office:styles><style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="12pt"/></style:style>${size('Big', 16)}${size('Text', 12)}
+        <text:list-style style:name="Dots">${level(1, 'Big')}${level(2, 'Big')}</text:list-style></office:styles></office:document-styles>`),
+      'content.xml': strToU8(`<?xml version="1.0"?><office:document-content ${ODF_NS}><office:automatic-styles>
+        <text:list-style style:name="L9">${level(1, 'Text')}${level(2, 'Text')}</text:list-style></office:automatic-styles><office:body><office:text>
+        <text:list text:style-name="Dots"><text:list-item><text:p>one</text:p><text:list text:style-name="L9"><text:list-item><text:p>two</text:p></text:list-item></text:list></text:list-item></text:list>
+        </office:text></office:body></office:document-content>`),
+    }) as never);
+    expect((content as N).content[0].content[0].content[1].attrs?.markerFormat).toEqual({ fontSize: '12pt' });
+  });
+
   it.each(['&', '<', '"'])('a bullet %s leaves the file readable', async (bulletChar) => {
     for (const back of await roundTrips(list({ bulletChar }, [{ type: 'text', text: 'x' }]))) expect(listOf(back).attrs?.bulletChar).toBe(bulletChar);
   });
@@ -433,8 +471,8 @@ describe('a font or bullet name a file can hold', () => {
 it("keeps a numbering level's own label formatting through import and both round trips", async () => {
   const doc = imported(numItem('one', NUM()) + numItem('two', NUM(), '<w:b/>'), { numbering: numbering(
     '<w:numFmt w:val="bullet"/><w:lvlText w:val="\uf0a8"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>'
-    + '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/><w:b/><w:color w:val="006465"/><w:sz w:val="24"/></w:rPr>') }).content;
-  const want = { fontFamily: 'Symbol', fontWeight: 'bold', fontSize: '12pt', color: '#006465' };
+    + '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/><w:b/><w:color w:val="006465"/><w:sz w:val="28"/></w:rPr>') }).content;
+  const want = { fontFamily: 'Symbol', fontWeight: 'bold', fontSize: '14pt', color: '#006465' };
   for (const d of [doc, ...await roundTrips(doc)]) expect(listOf(d).attrs?.markerFormat).toEqual(want);
   // Both files address the glyph by its private-use code under the symbol font.
   const numberingXml = strFromU8(unzipSync(await buildDocx(doc as never))['word/numbering.xml']);

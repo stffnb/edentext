@@ -195,7 +195,7 @@ type JsonNode = { type?: string; attrs?: Record<string, unknown> | null; content
 export function listStyleOverridden(list: JsonNode): boolean {
   if (list.type === 'bulletList' || list.type === 'orderedList') {
     const a = list.attrs ?? {};
-    if (a.bulletChar || a.bulletImage || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.numPrefix === 'string' || typeof a.numSuffix === 'string' || a.numChain || a.chainFormat || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
+    if (a.bulletChar || a.bulletImage || a.markerFormat || a.listStyleType || a.markerAlign || a.markerSuffix || typeof a.numPrefix === 'string' || typeof a.numSuffix === 'string' || a.numChain || a.chainFormat || typeof a.hanging === 'number' || (typeof a.indent === 'number' && a.indent !== 0)) return true;
   }
   return (list.content ?? []).some(listStyleOverridden);
 }

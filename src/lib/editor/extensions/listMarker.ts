@@ -93,20 +93,29 @@ export function markerFormatFromText(t: TextProps): Partial<MarkerFormat> | null
 
 // Drops from every list's `markerFormat` what its items' first portions give anyway, so
 // a file's own markers stay put and a round trip adds nothing.
-export function pruneMarkerFormats(nodes: JsonNode[] | undefined, charProps?: CharStyleProps, sheet?: StyleSheet): void {
+// A field the list's named style states stays, or that style's would show again.
+export function pruneMarkerFormats(nodes: JsonNode[] | undefined, charProps?: CharStyleProps, sheet?: StyleSheet, style: ListStyle | null = null, depth = 0): void {
   for (const n of nodes ?? []) {
+    const list = n.type === 'bulletList' || n.type === 'orderedList';
+    const named = list && !depth ? sheet?.list[n.attrs?.listStyleName as string] ?? null : list || n.type === 'listItem' ? style : null;
+    const at = list ? depth + 1 : n.type === 'listItem' ? depth : 0;
     const own = n.attrs?.markerFormat as Partial<MarkerFormat> | null | undefined;
     if (own && typeof own === 'object') {
       // What the label shows anyway, paragraph style included: a style-equal look is no
       // direct formatting (a Heading 1 item's bold number), so a round trip adds none.
-      const portion = portionMarkerFormat(n, charProps, sheet);
-      const text = portion?.fontFamily;
-      const same = (key: typeof KEYS[number]) => key === 'fontFamily' ? screenFontName(own[key]!) === (text && screenFontName(text)) : own[key] === (portion?.[key] ?? (key === 'fontWeight' || key === 'fontStyle' ? 'normal' : undefined));
-      const kept = Object.fromEntries(KEYS.filter((key) => own[key] && !same(key)).map((key) => [key, own[key]]));
+      // Held item by item and field by field: items of one size but two fonts give the size.
+      const portions = portionFormats(n, charProps, sheet);
+      const same = (key: typeof KEYS[number]) => portions.every((portion) => {
+        const text = portion?.[key];
+        if (key === 'fontFamily') return screenFontName(own[key]!) === (text && screenFontName(text));
+        return own[key] === (text ?? (key === 'fontWeight' || key === 'fontStyle' ? 'normal' : undefined));
+      });
+      const level = styleLevelMarker(n, named, at);
+      const kept = Object.fromEntries(KEYS.filter((key) => own[key] && (level?.[key] ? own[key] !== level[key] : !same(key))).map((key) => [key, own[key]]));
       n.attrs!.markerFormat = Object.keys(kept).length ? kept : null;
       if (!n.attrs!.markerFormat) delete n.attrs!.markerFormat;
     }
-    pruneMarkerFormats(n.content, charProps, sheet);
+    pruneMarkerFormats(n.content, charProps, sheet, named, at);
   }
 }
 
@@ -153,19 +162,20 @@ export const opensWithAtom = (list: JsonNode): boolean => (list.content ?? []).s
   return item.type === 'listItem' && !!first && first.type !== 'text';
 });
 
-function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
-  if (list.attrs?.atomLead) return null;
-  let common: MarkerFormat | null = null;
-  for (const item of list.content ?? []) {
-    if (item.type !== 'listItem') continue;
+// What each item's first portion gives its label; null where it gives none.
+function portionFormats(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): (MarkerFormat | null)[] {
+  if (list.attrs?.atomLead) return [null];
+  return (list.content ?? []).filter((item) => item.type === 'listItem').map((item) => {
     const block = item.content?.[0];
     const first = block?.content?.find((c) => !floats(String(c.type), c.attrs));
     const marks = first?.type === 'text' ? first.marks ?? [] : block?.content?.length ? null : emptyMarks(block?.attrs);
-    const format = block && marks ? markerFormat(marks, block.attrs?.fontSize, charProps, blockTextProps(sheet, block)) : null;
-    if (!format || (common && !sameFormat(common, format))) return null;
-    common = format;
-  }
-  return common;
+    return block && marks ? markerFormat(marks, block.attrs?.fontSize, charProps, blockTextProps(sheet, block)) : null;
+  });
+}
+
+function portionMarkerFormat(list: JsonNode, charProps?: CharStyleProps, sheet?: StyleSheet): MarkerFormat | null {
+  const [first, ...rest] = portionFormats(list, charProps, sheet);
+  return first && rest.every((format) => format && sameFormat(first, format)) ? first : null;
 }
 
 function sameFormat(a: MarkerFormat, b: MarkerFormat): boolean {
