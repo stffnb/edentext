@@ -183,10 +183,10 @@ export function scrollMarginBelowBar(el: () => Element | null | undefined) {
 
 // Scrolls `pos` to the middle of its scroller unless it is comfortably inside already,
 // through a probe at the position: the text itself has no element of its own to scroll.
-export function scrollPosIntoView(view: EditorView, pos: number): void {
+export function scrollPosIntoView(view: EditorView, pos: number, side = 1): void {
   const probe = document.createElement('div');
   probe.style.cssText = 'width:1px;visibility:hidden;pointer-events:none';
-  if (placeAt(view, probe, pos, 1)) {
+  if (placeAt(view, probe, pos, side)) {
     let port = probe.parentElement;
     while (port && port.scrollHeight <= port.clientHeight) port = port.parentElement;
     const box = probe.getBoundingClientRect();

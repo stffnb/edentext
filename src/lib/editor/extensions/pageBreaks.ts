@@ -1789,9 +1789,10 @@ export function trueLineStart(view: EditorView, pos: number, y: number | ((box: 
 export const endsHyphenated = (last: string, next: string, hyphens: string): boolean =>
   (hyphens === 'auto' && /^\p{L}{2}$/u.test(last + next)) || (hyphens !== 'none' && last === '\u00AD');
 
-/** A widget in front of a block that survives its neighbours being replaced. */
+/** A widget in front of a block that survives its neighbours being replaced. In text, its two sides
+ *  are one position: `relaxedSide` leaves the caret on the one the browser put it, a line's end or start. */
 export const spacerDeco = (pos: number, toDOM: () => HTMLElement, key: string): Decoration =>
-  Decoration.widget(pos, toDOM, { side: -1, key, spacer: toDOM });
+  Decoration.widget(pos, toDOM, { side: -1, relaxedSide: true, key, spacer: toDOM });
 
 /** A decoration repairDecos can restore when a mapping drops it. */
 export const isRepairable = (spec: { block?: unknown; spacer?: unknown }): boolean =>

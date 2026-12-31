@@ -3,7 +3,7 @@
 // A footnote longer than its page goes on at the foot of the next ones (noteParts.ts).
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/longNotes.mjs [part of a name]`.
 import { pathToFileURL } from 'node:url';
-import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+import { MOD, checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { pdfPages } from '../smoke/pdfPages.mjs';
 import { doc, HOST, settings } from './endnotes.mjs';
 import { apart, inked, live, preview, rasterPdf, thumbnails } from './pageCopies.mjs';
@@ -352,6 +352,7 @@ export async function checkLongNotes({ page, check, only = '' }) {
       }
     }
     if (name !== 'over three pages') continue;
+    await checkCutCaret({ page, check }, at);
     const second = Object.keys(at).filter((w) => at[w] === s.parts[1]), body = second.filter((w) => +w < 50_000), rest = second.filter((w) => +w >= 50_000);
     check(await clicked(page, body[3]), 'a click on the text between two parts of a note lands in the text');
     check(await clicked(page, rest[30]), 'a click in the part that goes on lands in the note');
@@ -372,6 +373,48 @@ export async function checkLongNotes({ page, check, only = '' }) {
     await settle(page, true);
     const back = await state(page);
     check(JSON.stringify(back.at) === JSON.stringify(at), 'taken back, every word stands on its page again');
+  }
+}
+
+// At a page's last line, of the text and of a note, the end key keeps the caret on that line and in view, the start
+// key at the next page's first one; what is typed or composed there goes between the two words.
+async function checkCutCaret({ page, check }, at) {
+  const cuts = [(w) => +w < 50_000, (w) => +w >= 50_000].map((of) => { const own = Object.keys(at).filter(of), i = own.findIndex((w, i) => i && at[w] > at[own[i - 1]] && +w === +own[i - 1] + 1); return [own[i - 1], own[i]]; });
+  const [END, HOME] = MOD === 'Meta' ? ['Meta+ArrowRight', 'Meta+ArrowLeft'] : ['End', 'Home'];
+  const text = () => page.evaluate((host) => document.querySelector(host).editor.state.doc.textContent, HOST), whole = await text();
+  const drawn = (word) => page.evaluate(([host, word]) => {
+    const { focusNode: n, focusOffset: o } = getSelection(), range = document.createRange(), view = document.querySelector('.editor').getBoundingClientRect();
+    if (n.nodeType !== 3) return 'beside the gap';
+    range.setStart(n, o ? o - 1 : 0); range.setEnd(n, o || 1);
+    const at = [...range.getClientRects()].at(-1);
+    for (let t, w = document.createTreeWalker(document.querySelector(host), NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+      const i = t.data.indexOf(`k${word}k`);
+      if (i < 0) continue;
+      range.setStart(t, i); range.setEnd(t, i + 5);
+      const r = range.getBoundingClientRect();
+      return Math.abs(r.top - at.top) > 4 ? 'another line' : r.top < view.top || r.bottom > view.bottom ? 'out of view' : 'there';
+    }
+  }, [HOST, word]);
+  for (const [last, first] of cuts) {
+    for (const [key, word] of [[END, last], [HOME, first]]) {
+      const go = async () => { const ok = await clicked(page, word); await page.keyboard.press(key); await page.waitForTimeout(200); return ok; };
+      const went = await go();
+      // ProseMirror writes a caret behind an uneditable element anew in WebKit, on the next page.
+      if (key === END && page.context().browser().browserType().name() !== 'webkit') { const where = await drawn(word); check(went && where === 'there', `the end key at a page's last line stays on it (k${word}k: ${where})`); }
+      const cdp = page.context().browser().browserType().name() === 'chromium' && await page.context().newCDPSession(page);
+      for (const by of ['typed', ...(cdp ? ['composed'] : [])]) {
+        if (by === 'composed') {
+          await go();
+          for (const t of ['z', 'zq', 'zqz']) { await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await page.waitForTimeout(60); }
+          await cdp.send('Input.insertText', { text: 'zqz' });
+        } else await page.keyboard.type('zqz', { delay: 20 });
+        await settle(page, true);
+        const now = await text(), i = now.indexOf('zqz');
+        check(now.length === whole.length + 3 && new RegExp(`k${last}k\\w* zqzk${first}k`).test(now), `${by} there, letters stand between the two pages (${key}: "${now.slice(i - 12, i + 12)}")`);
+        for (let n = 0; n < 5 && await text() !== whole; n++) await page.evaluate((host) => document.querySelector(host).editor.commands.undo(), HOST);
+        await settle(page, true);
+      }
+    }
   }
 }
 

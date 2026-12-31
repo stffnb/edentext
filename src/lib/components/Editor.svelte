@@ -8,7 +8,7 @@
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { touchDrag } from '../editor/touchDrag';
   import { watchKeyboard } from '../utils/visibleHeight';
-  import { revealCaretAfterLayout, showCaret } from '../editor/revealCaret';
+  import { revealCaretAfterLayout, revealLineEnd, showCaret } from '../editor/revealCaret';
   import { MediaQuery } from 'svelte/reactivity';
   import { Editor, getSchema } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
@@ -1999,7 +1999,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         // Our SpellCheck extension draws squiggles; turn off the browser's so
         // they don't double up.
         attributes: { spellcheck: 'false' },
-        handleScrollToSelection: () => multiPage || (paneCount > 1 && activePane !== 0),
+        handleScrollToSelection: (view) => multiPage || (paneCount > 1 && activePane !== 0) || revealLineEnd(view),
         // The sticky ruler covers the scroller's top: a caret brought back stays below it.
         scrollMargin: scrollMarginBelowBar(() => scrollers[activePane]),
         // A caret under the bar is out of sight too.
@@ -2433,7 +2433,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         },
         // Each pane keeps the place it was scrolled to: a caret move belongs to the pane
         // being worked in, and without this every keystroke drags the others along.
-        handleScrollToSelection: () => multiPage || activePane !== i,
+        handleScrollToSelection: (view) => multiPage || activePane !== i || revealLineEnd(view),
       });
       // What TipTap puts on its own view: the class every editor style is written against,
       // and the back-reference its node views look the editor up through.

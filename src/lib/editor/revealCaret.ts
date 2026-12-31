@@ -49,6 +49,23 @@ export function revealCaretAfterLayout(view: EditorView, laying: () => boolean):
   requestAnimationFrame(step);
 }
 
+/** Whether the caret stands at the end of a page's last line, before the gap: the same position
+ *  as the next page's start, which `coordsAt` answers with. */
+function atLineEnd(view: EditorView): boolean {
+  const { focusNode: node, focusOffset: at } = view.dom.ownerDocument.getSelection() ?? { focusNode: null, focusOffset: 0 };
+  if (!(node instanceof Text) || !at || at < node.length || !view.dom.contains(node)) return false;
+  const { head } = view.state.selection;
+  return view.posAtDOM(node, at) === head && view.domAtPos(head, 1).node !== node;
+}
+
+/** Scrolls to a caret at a page's last line end, which ProseMirror's own scroll takes for the next page's start. */
+export function revealLineEnd(view: EditorView): boolean {
+  if (!view.state.selection.empty || !atLineEnd(view)) return false;
+  const { head } = view.state.selection;
+  if (caretHidden(view, head, false, -1)) scrollPosIntoView(view, head, -1);
+  return true;
+}
+
 /** Scrolls to the caret where the visible part of its scroller got too short for it. */
 export function showCaret(view: EditorView): void {
   if (view.isDestroyed || !caretHidden(view, view.state.selection.head, true)) return;
@@ -56,9 +73,9 @@ export function showCaret(view: EditorView): void {
 }
 
 // The caret wholly outside the visible part of the scroller around the view, or `cut` by its end.
-function caretHidden(view: EditorView, pos: number, cut = false): boolean {
+function caretHidden(view: EditorView, pos: number, cut = false, side = 1): boolean {
   let at;
-  try { at = coordsAt(view, pos); } catch { return false; }
+  try { at = coordsAt(view, pos, side); } catch { return false; }
   if (!at.top && !at.bottom) return false;
   let port = view.dom.parentElement;
   // Firefox gives a footer's own box, which does not scroll, a pixel of overflow.
