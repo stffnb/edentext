@@ -2738,13 +2738,14 @@
   function noticeLosses(format: string, json: TiptapNode, macrosLeft = false) {
     // Macros left out are said at every such save: the file is missing what the document had.
     if (macrosLeft) lossNotice = t().macros.leftOut;
-    if (lossNoticed) return;
+    // An RTF file is a copy beside the document, so its losses are said at each.
+    if (lossNoticed && format !== 'rtf') return;
     const sections = [hfSetOfState(), ...extraHfSections];
     const zones = sections.map(zonesInPlay).flatMap((set) => HF_ZONE_KEYS.map((key) => set[key]));
     const losses = formatLosses(json as never, format, styleSheet(), zones as never, sections);
     if (!losses.length) return;
-    lossNoticed = true;
-    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, boxWrap: t().ribbon.boxWrapLoss, pageVAlign: t().ribbon.vAlignLoss };
+    lossNoticed ||= format !== 'rtf';
+    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, boxWrap: format === 'rtf' ? t().ribbon.boxWrapLoss.replace('DOCX', 'RTF') : t().ribbon.boxWrapLoss, pageVAlign: t().ribbon.vAlignLoss };
     lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
   }
 
@@ -3007,6 +3008,7 @@
           : htmlDocument(doc, pageLook(editor.view.dom as HTMLElement, sheet), meta));
       }
       await saveDocument(bytes, `${exportBase(json, typedName)}.${kind}`, kind);
+      noticeLosses(kind, json);
     } catch (err) {
       if ((err as DOMException)?.name === 'AbortError') return;
       console.error('[export] Failed:', err);

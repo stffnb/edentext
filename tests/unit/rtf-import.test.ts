@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
+import { formatLosses } from '../../src/lib/export/formatLosses';
 import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
@@ -476,4 +477,21 @@ it('reads what a style or a block says of keeping a heading with the next, in RT
     return importRtf(new TextEncoder().encode(rtfDocument(doc, page, { title: 'T' }, sheet))).content.content![0].attrs?.keepNext ?? null;
   };
   expect([back(true, null), back(false, null), back(true, false)]).toEqual([null, false, false]);
+});
+
+// Saved, a wrapped picture in a box's text comes back in the line; the save notice says so.
+it('names the wrap a picture in a text box loses in RTF, in the table there too', () => {
+  const schema = getSchema(extensions), page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
+  const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const para = (...content: object[]) => ({ type: 'paragraph', content: [...content, { type: 'text', text: 'x' }] });
+  const pic = (wrap: string) => para({ type: 'image', attrs: { src, width: 40, height: 30, wrap } });
+  const table = (p: object) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] });
+  const box = (b: object) => para({ type: 'textBox', attrs: { width: 300, height: 90, wrap: 'topBottom' }, content: [b] });
+  for (const [block, lost] of [[pic('left'), false], [box(pic('inline')), false], [box(pic('left')), true], [box(pic('through')), true], [box(table(pic('right'))), true]] as const) {
+    const doc = { type: 'doc', content: [block, { type: 'paragraph' }] };
+    let was = '', now = '';
+    schema.nodeFromJSON(doc).descendants((n) => { if (n.type.name === 'image') was = n.attrs.wrap; });
+    schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtfDocument(schema.nodeFromJSON(doc), page, { title: 'T' }))).content).descendants((n) => { if (n.type.name === 'image') now = n.attrs.wrap; });
+    expect([was !== now, formatLosses(doc, 'rtf').includes('boxWrap')], JSON.stringify(block).slice(0, 60)).toEqual([lost, lost]);
+  }
 });

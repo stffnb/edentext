@@ -38,6 +38,9 @@ const hasWrap = (n: Json): boolean => {
     ? !!c.attrs?.wrap && c.attrs.wrap !== 'inline' && !(row && c.attrs.wrap === 'through') : hasWrap(c));
 };
 
+// RTF puts no shape into a shape's text: every picture there goes into the line, in a table too.
+const hasWrapRtf = (n: Json): boolean => !!n.content?.some((c) => ((c.type === 'image' || c.type === 'frameGroup') && !!c.attrs?.wrap && c.attrs.wrap !== 'inline') || (c.type !== 'textBox' && hasWrapRtf(c)));
+
 const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean; section?: (s: Section) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
   { key: 'textEffects', formats: ODT, text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
@@ -55,6 +58,7 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'boxDropCaps', formats: DOCX, node: (n) => n.type === 'textBox' && hasDropCap(n) },
   // A box's text holds pictures in its lines only (docx.ts txbxImageXml).
   { key: 'boxWrap', formats: DOCX, node: (n) => n.type === 'textBox' && !!n.content?.some(hasWrap) },
+  { key: 'boxWrap', formats: ['rtf'], node: (n) => n.type === 'textBox' && hasWrapRtf(n) },
   // ODF aligns text vertically in cells and frames, not on the page.
   { key: 'pageVAlign', formats: ODT, section: (s) => !!s.vAlign && s.vAlign !== 'top' },
 ];
