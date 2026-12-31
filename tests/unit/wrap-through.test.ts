@@ -212,4 +212,20 @@ describe('the order of the frames out of the line', () => {
       expect(shown(importDocx(await buildDocx(doc, margins, 'portrait')).content)).toBe(want);
     }
   });
+
+  // A tall frame reaches past many paragraphs, over or under the ones anchored there.
+  it('keeps the order of frames anchored far apart, and of near ones among very many', async () => {
+    const tall = { wrap: 'through', inFront: true, height: 900 };
+    const page = (frames: N[], gap: number): N => ({ type: 'doc', content: frames.flatMap((a) => [
+      { type: 'paragraph', content: [IMG({ ...tall, ...a })] }, ...Array.from({ length: gap }, () => ({ type: 'paragraph' }))]) });
+    const ranks = (d: N) => { const out: N[] = []; schema.nodeFromJSON(d).descendants((n) => { if (n.type.name === 'image') out.push(n.attrs); }); return out; };
+    const painted = (d: N) => ranks(d).map((a, i) => ({ ...a, i })).sort((a, b) => a.zIndex - b.zIndex || a.i - b.i).map((a) => a.alt).join(' ');
+    const few = page([{ alt: 'a', zIndex: 1 }, { alt: 'b' }, { alt: 'c', zIndex: 2 }, { alt: 'd', zIndex: 1 }], 9);
+    const many = page(Array.from({ length: 60 }, (_, i) => ({ alt: String(i), zIndex: 60 - i })), 1);
+    for (const read of [async (d: N) => (await importOdt(await buildOdt(d, margins, 'portrait'))).content, async (d: N) => importDocx(await buildDocx(d, margins, 'portrait')).content]) {
+      expect(painted(await read(few))).toBe(painted(few));
+      const back = ranks(await read(many));
+      expect(back.slice(1).every((a, i) => a.zIndex < back[i].zIndex)).toBe(true);
+    }
+  });
 });

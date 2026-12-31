@@ -295,11 +295,12 @@ export function stackZ(inFront: boolean, rank: unknown, picture: boolean): strin
   return String(inFront ? 2 + Math.min(r, TOP_RANK) : -150 + Math.min(r, 60) + (picture ? 70 : 0));
 }
 
-// A frame's rank among the stacking numbers its file part uses (ODF draw:z-index, DOCX
-// relativeHeight, which runs into the billions): one above every lower-numbered frame
-// anchored within STACK_REACH paragraphs, so the few frames that can overlap keep their
-// order under stackZ's caps however many the part holds. Both importers read it this way.
-const STACK_REACH = 3;
+// A frame's rank from the stacking numbers its file part uses (ODF draw:z-index, DOCX
+// relativeHeight, which runs into the billions): raised only where the document order does not
+// already paint it over a lower-numbered one. Both importers read it this way.
+// Ranks past stackZ's cap are taken anew among frames ever fewer paragraphs apart.
+const ODF_TEXT = 'urn:oasis:names:tc:opendocument:xmlns:text:1.0';
+const STACK_REACHES = [Infinity, 30, 10, 3];
 // A DOCX drop cap's framed letters (w:pPr/w:framePr w:dropCap) belong to the paragraph
 // after them, which the import makes them part of: they count as no paragraph of their own.
 const dropCapFrame = (p: Element): boolean => {
@@ -314,24 +315,38 @@ export function stackRank(el: Element, ns: string | null, attr: string): number 
   let ranks = partRanks.get(doc);
   if (!ranks) {
     const paras = new Map<Element, number>();
-    const frames: { el: Element; v: number; at: number }[] = [];
+    const frames: { el: Element; v: number; at: number; within: Element | null }[] = [];
+    const held = new Set<Element>();
     for (const e of Array.from(doc.querySelectorAll('*'))) {
       // A paragraph inside a frame's text counts as its anchor's.
       let p: Element | null = e.parentElement;
       while (p && !paras.has(p)) p = p.parentElement;
       if (!p && (e.localName === 'p' || e.localName === 'h') && !dropCapFrame(e)) paras.set(e, paras.size);
       const v = Number(e.getAttributeNS(ns, attr) ?? NaN);
-      if (Number.isFinite(v)) frames.push({ el: e, v, at: p ? paras.get(p)! : paras.size });
+      if (!Number.isFinite(v)) continue;
+      // What a frame holds is stacked within it.
+      let within: Element | null = e.parentElement;
+      while (within && !held.has(within)) within = within.parentElement;
+      held.add(e);
+      // One in the line overlaps nothing.
+      if (e.getAttributeNS(ODF_TEXT, 'anchor-type') === 'as-char') continue;
+      frames.push({ el: e, v, at: p ? paras.get(p)! : paras.size, within });
     }
     frames.sort((a, b) => a.v - b.v);
     ranks = new Map();
-    for (const [i, f] of frames.entries()) {
-      let r = 0;
-      for (let j = 0; j < i; j++) {
-        const g = frames[j];
-        if (g.v < f.v && Math.abs(g.at - f.at) <= STACK_REACH) r = Math.max(r, ranks.get(g.el)! + 1);
+    for (const reach of STACK_REACHES) {
+      ranks.clear();
+      let top = 0;
+      for (const [i, f] of frames.entries()) {
+        let r = 0;
+        for (let j = 0; j < i; j++) {
+          const g = frames[j];
+          if (g.v < f.v && g.within === f.within && Math.abs(g.at - f.at) <= reach) r = Math.max(r, ranks.get(g.el)! + (g.at < f.at ? 0 : 1));
+        }
+        ranks.set(f.el, r);
+        top = Math.max(top, r);
       }
-      ranks.set(f.el, r);
+      if (top <= TOP_RANK) break;
     }
     partRanks.set(doc, ranks);
   }
