@@ -109,6 +109,35 @@ Not over the mark, one run: Backspace 53 ms a key, footnote 49, text box 62, nav
 ~300 ms (longest frame ~100), spread over the page pass (`layoutPass` ~125) and the dispatch (~70);
 recorded typing ~90, its first change restyling the page once (~190).
 
+## Changes to the whole document
+
+The same document and the showcase book (104 pages), production build, headless Chromium, one
+action each, three runs of each build in turn. "Longest" is the longest task, during which the
+page answers nothing. The replaced words: 6 388 in the long document, 2 304 in the book.
+
+| Action | 211 pages, all | Longest | Book, all | Longest |
+|---|---|---|---|---|
+| Replace All | 7 305–7 333 → 2 166–2 215 ms | 6 243–6 289 → 1 148–1 190 | 1 327–1 342 → 689–697 | 902–916 → 268–272 |
+| Undo it | 3 071–3 131 → 1 220–1 278 | 2 190–2 241 → 365–400 | 772–796 → 489–546 | 343–363 → 146–153 |
+| Select all | 414–423 → 147–157 | 353–361 → 84–100 | 112–121 → 65–75 | 79–88 → under 50 |
+| Then Bold | 4 959–5 024 → 2 866–2 904 | 1 168–1 178 → 726–770 | 1 169–1 184 → 772–817 | 214–217 → 149–158 |
+| Undo it | 4 165–4 204 → 2 133–2 172 | 942–949 → 609–625 | 766–794 → 539–564 | 216–219 → 157–172 |
+
+- A position goes through every step's map in turn, and links, decorations and the search map one
+  or more per step: quadratic. `longMapping.ts` joins runs of maps into tables and looks up.
+- With the Home tab open each button read every run of the selection: its style resolved anew, its
+  place looked up from the first block on. Both are kept (`styleIn`, `placeIn`). Can-indent
+  prepared the change of every paragraph to say yes; it now stops at the first.
+
+Others, one run at 211 pages, all (longest): open 4.7 s (0.9), narrow margins 2.9 (0.8), save as DOCX
+1.9 (1.07) and ODT 1.3 (0.9), a style's size 1.5 (0.7), print view from web view 1.8 (0.7) and
+back 1.4 (0.5), accepting 201 changes 0.9 (0.3), a row added to 200 rows 0.4 (0.1), a key in it
+98 ms, a zoom step 0.2, a picture dragged 0.1 a move, scrolling 17 ms a wheel step.
+Still open: Replace All's longest task (TipTap's `getChangedRanges` compares all ranges with
+each other, ~0.4 s, and the spelling of all changed blocks, ~0.25), the DOCX's compression in
+one task (~0.6 s), and on a margin change the ribbon's and the zoom's own measuring, which has
+the browser lay out twice more (~0.8 and ~0.7 s).
+
 ## Dropping highlight ranges in WebKit
 
 WebKit's `Highlight.delete` scans the whole highlight: in the page grid (15 cells over a
