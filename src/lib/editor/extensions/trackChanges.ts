@@ -1135,11 +1135,12 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
           const author = options.author(), fresh = revisionAttrs(author);
           const { insertion, deletion, formatChange } = newState.schema.marks;
           const composing = transactions.some((t) => t.getMeta('composition') != null);
+          const moving = transactions.some(moves);
           for (const [from, to] of ranges) {
             // Anything freshly in the document is this author's insertion — never struck
             // through or another's, which typing inside such a run would inherit. Typing
             // joins the run it continues, so a sentence is one change.
-            const attrs = (composing && ownInsertion(tr.doc.nodeAt(from), author)) || (adjacentInsertion(tr.doc, from, author) ?? fresh);
+            const attrs = (moving && movedOn(tr.doc, from, to, author)) || (composing && ownInsertion(tr.doc.nodeAt(from), author)) || (adjacentInsertion(tr.doc, from, author) ?? fresh);
             tr.removeMark(from, to, deletion).removeMark(from, to, insertion).removeMark(from, to, formatChange);
             markRange(tr, from, to, insertion.create(attrs));
             markInsertedParagraphs(tr, from, to, attrs);
@@ -1800,7 +1801,7 @@ function replayTracked(tr: Transaction, state: EditorState, author: string): Tra
   if (!steps.some((s, i) => !swapped[i] && s.to > s.from && !putAbove(s, docs[i]))) return null;
   const sel = state.selection, ui = tr.getMeta('uiEvent');
   // What a move takes out and puts in carry one id, each half's change its own.
-  const moveId = ui === 'drop' || tr.getMeta(MOVING) ? newRevisionId() : null;
+  const moveId = moves(tr) ? newRevisionId() : null;
   const fresh = () => ({ ...revisionAttrs(author), ...(moveId ? { moveId } : {}) });
   // One step is the user's edit over the selection, unless it rebuilds a block whole.
   const user = (steps.length === 1 && !rebuilt(steps[0], docs[0])) || isPureDelete(tr, state) || ui === 'paste' || ui === 'cut' || !!moveId || !!tr.getMeta(EDITING)
@@ -2223,6 +2224,25 @@ const ownInsertion = (node: PMNode | null | undefined, author: string) => ownRec
 function ownRecord(attrs: Attrs | RevisionAttrs | null | undefined, author: string): RevisionAttrs | null {
   if (!attrs || attrs.moveId || String(attrs.author ?? '') !== author) return null;
   return { id: String(attrs.id), author, date: String(attrs.date) };
+}
+
+const moves = (tr: Transaction) => tr.getMeta('uiEvent') === 'drop' || !!tr.getMeta(MOVING);
+
+// The author's own moved text moved on: all of it, so it stays the other half of that move.
+function movedOn(doc: PMNode, from: number, to: number, author: string): RevisionAttrs | null {
+  let id: string | null | undefined, attrs: RevisionAttrs | null = null;
+  const insertionOf = (node: PMNode) => node.marks.find((m) => m.type.name === 'insertion')?.attrs as RevisionAttrs | undefined;
+  doc.nodesBetween(from, to, (node) => {
+    if (!node.isInline) return true;
+    const own = insertionOf(node), move = own?.author === author ? own.moveId ?? null : null;
+    id = id === undefined || id === move ? move : null;
+    attrs ??= own ?? null;
+    return false;
+  });
+  if (!id) return null;
+  let left = false;
+  doc.descendants((node, pos) => { left ||= node.isInline && (pos < from || pos >= to) && insertionOf(node)?.moveId === id; return !left; });
+  return left ? null : attrs;
 }
 
 // The attrs of the deletion right beside [from,to), when the same author made it — what

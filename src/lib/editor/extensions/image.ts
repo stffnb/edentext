@@ -21,7 +21,7 @@ import { FRAME_PLACED, TOP_RANK, frameOrderPlugin, isFrame, restackFrame } from 
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
-import { RECORDING } from './trackChanges';
+import { MOVING, RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
 import { startWrappedDrag } from './frameDrop';
@@ -815,6 +815,12 @@ export function shownRoomPx(el: Element | null): number {
   const w = box.clientWidth - parseFloat(cs.paddingLeft || '0') - parseFloat(cs.paddingRight || '0');
   // A box not laid out yet has no width to subtract its padding from: unknown, not narrow.
   return w > 0 ? Math.max(MIN_SIZE_PX, w) : 10000;
+}
+
+/** Where a node just put at `pos` stands: a recorded move keeps the original in the text. */
+export function placeOf(doc: PMNode, made: PMNode, pos: number): number {
+  if (doc.nodeAt(pos)?.attrs !== made.attrs) doc.descendants((n, p) => { if (n.attrs === made.attrs) pos = p; });
+  return pos;
 }
 
 // setNodeMarkup replaces a leaf node outright, so the node selection maps off it and an
@@ -1842,15 +1848,15 @@ export class ImageView {
       const node = view.state.doc.nodeAt(curPos);
       if (!node || node.type !== this.node.type) return;
       try {
-        const tr = view.state.tr;
-        if (!copy) tr.delete(curPos, curPos + node.nodeSize);
+        const tr = view.state.tr, made = node.type.create({ ...node.attrs }, null, node.marks);
+        if (!copy) tr.delete(curPos, curPos + node.nodeSize).setMeta(MOVING, true);
         const ip = tr.mapping.map(target);
-        tr.insert(ip, node);
+        tr.insert(ip, made);
         tr.setSelection(NodeSelection.create(tr.doc, ip));
         tr.setMeta('composition', group).setMeta(FRAME_PLACED, true);
         if (firstMove) closeGroup(tr);
         view.dispatch(tr);
-        curPos = ip;
+        curPos = placeOf(view.state.doc, made, ip);
         firstMove = false;
         copy = false;
       } catch { /* target can't hold an inline image — ignore */ }

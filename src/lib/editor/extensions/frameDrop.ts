@@ -10,7 +10,8 @@ import { FRAME_PLACED, isFrame } from '../frameOrder';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
-import { atomAttrTr, clamp, liftCm, shownRoomPx, type WrapMode } from './image';
+import { atomAttrTr, clamp, liftCm, placeOf, shownRoomPx, type WrapMode } from './image';
+import { MOVING } from './trackChanges';
 import { FORCE_PAGE_RECALC, bandRise, isPaginating, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
 
 type Point = { left: number; top: number };
@@ -188,6 +189,7 @@ function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: 
     const $pos = tr.doc.resolve(pos), alone = whole && $pos.parent.childCount === 1 && $pos.node(-1).childCount > 1;
     if (alone) tr.delete($pos.before(), $pos.after());
     else if (!copy) tr.delete(pos, pos + node.nodeSize);
+    if (!copy) tr.setMeta(MOVING, true);
     pos = tr.mapping.map(at);
     tr.insert(pos, made);
     if (select) tr.setSelection(NodeSelection.create(tr.doc, pos));
@@ -195,10 +197,7 @@ function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: 
   if (first) closeGroup(tr);
   if (group) tr.setMeta('composition', group);
   view.dispatch(tr.setMeta(FRAME_PLACED, true));
-  // A recorded move keeps the original in the text, which puts the frame elsewhere.
-  const { doc } = view.state;
-  if (doc.nodeAt(pos)?.attrs !== made.attrs) doc.descendants((n, p) => { if (n.attrs === made.attrs) pos = p; });
-  return pos;
+  return placeOf(view.state.doc, made, pos);
 }
 
 /** Wraps the free frame at `pos` by `mode` (`set`), landing it where it shows; `group` is the
