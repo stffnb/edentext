@@ -624,8 +624,8 @@ function applyFrameRotationAndWrap(el: Element, attrs: Record<string, unknown>, 
   // after it, LibreOffice's line y upwards (probed), as the export writes an in-line group's member.
   const carried = attrs.wrap === 'through' && hrel === 'char' && rel === 'line' && x != null && y != null;
   if (carried) attrs.wrapFromCarrier = true;
-  if (y != null && attrs.wrap && (fromPage || fromBody || carried || y > 0 || ((attrs.wrap === 'through' || heights?.zone) && y < 0))) {
-    attrs.wrapOffsetY = Math.round((carried ? 0 - y : y) * 100) / 100;
+  if (y != null && attrs.wrap && (fromPage || fromBody || carried || y !== 0)) {
+    attrs.wrapOffsetY = Math.round((carried ? 0 - y : y) * 100) / 100 + 0;
     if (fromPage) attrs.wrapFromPage = true;
     if (fromBody) attrs.wrapFromBody = true;
   }
@@ -737,14 +737,13 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
   // an import leaves the schema's black stroke out.
   for (const n of content) if (n.type === 'textBox' && typeof n.attrs?.wrapOffsetY === 'number' && !textFrame.has(n.attrs)) {
     const half = bandStrokeCm({ strokeColor: '#000000', ...n.attrs });
-    if (!half) continue;
-    const y = Math.round((n.attrs.wrapOffsetY - half) * 100) / 100;
-    if (y > 0) n.attrs.wrapOffsetY = y; else delete n.attrs.wrapOffsetY;
+    if (half) n.attrs.wrapOffsetY = Math.round((n.attrs.wrapOffsetY - half) * 100) / 100 + 0;
   }
   const placed = (n: { type: string; attrs?: Record<string, unknown> }) => (n.type === 'image' || n.type === 'textBox')
     && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && (band(n) || !fromLine.has(n.attrs!));
   const kind = (n: { type: string; attrs?: Record<string, unknown> }) => (!placed(n) ? 2 : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? 0 : band(n) ? 1 : 2);
-  const down = (n: { attrs?: Record<string, unknown> }) => (n.attrs!.wrapOffsetY as number | undefined) ?? 0;
+  // One above the paragraph's top is drawn at that top (sinkFrame), so those keep the file's order.
+  const down = (n: { attrs?: Record<string, unknown> }) => Math.max(0, (n.attrs!.wrapOffsetY as number | undefined) ?? 0);
   if (content.some((n) => kind(n) < 2)) content.sort((a, b) => kind(a) - kind(b) || (kind(a) < 2 ? down(a) - down(b) : 0));
   // Each states its place, its paragraph's top too, unless the file's words do: one without an
   // offset is the editor's own, which a save sets where it is drawn (withFloatOffsets, image.ts).

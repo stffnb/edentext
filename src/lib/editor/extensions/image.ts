@@ -464,14 +464,15 @@ export function cropOffsets(view: EditorView, pos: number, c1: Crop | null, w1: 
   const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos);
   if (!a || !a.wrap || a.wrap === 'inline' || typeof a.width !== 'number' || typeof a.height !== 'number' || !(el instanceof HTMLElement)) return {};
   const none = { l: 0, t: 0, r: 0, b: 0 };
-  const page = typeof a.anchorPage === 'number', free = a.wrap === 'through' || page || !!(view.dom as HTMLElement).closest('.hf-zone');
+  const page = typeof a.anchorPage === 'number', free = a.wrap === 'through' || page || inZoneView(view);
   const by = cropShift(a, cropOf(a.crop) ?? none, c1 ?? none, w1, h1, !free && (a.wrap === 'left' || a.wrap === 'right'));
   const cm = (v: number, px: number) => Math.round((v + (px * 2.54) / 96) * 1000) / 1000;
   const out: { wrapOffset?: number; wrapOffsetY?: number } = {};
   if (typeof a.wrapOffset === 'number' && !(a.wrap === 'topBottom' && a.wrapAlign)) out.wrapOffset = cm(by.x ? shownX(el, a.wrapOffset) : a.wrapOffset, by.x);
   else if (a.wrap === 'through' || page) out.wrapOffset = cm(x0 ?? freeDragX(view, el, a.wrapOffset), by.x);
   if (typeof a.wrapOffsetY === 'number' || a.wrapFromPage || a.wrapFromBody || a.wrap === 'through' || page) {
-    out.wrapOffsetY = cm(typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0, by.y);
+    const y = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY : 0;
+    out.wrapOffsetY = cm(!by.y || free || a.wrapFromPage || a.wrapFromBody ? y : Math.max(0, y), by.y);
   }
   return out;
 }
@@ -539,8 +540,11 @@ export function moveFrames(view: EditorView, tr: Transaction, positions: readonl
     let { x, y } = at;
     // A float stays in its column and below its paragraph's top: CSS places it no further.
     if (!at.free) {
-      x = clamp(x + dx, 0, at.room) - dx;
-      if (!a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
+      // Of a header's or footer's frames CSS places none, and a move one way keeps the other offset.
+      const zone = inZoneView(view);
+      if (dx && !zone) x = clamp(x + dx, 0, at.room) - dx;
+      if (!dy && typeof a.wrapOffsetY === 'number') y = a.wrapOffsetY;
+      else if (!zone && !a.wrapFromPage && !a.wrapFromBody) y = Math.max(0, y + dy) - dy;
     }
     tr.setNodeMarkup(pos, undefined, { ...a, wrapOffset: r(x + dx), wrapOffsetY: r(y + dy) }, node.marks);
     moved = true;
@@ -577,6 +581,8 @@ const shownX = (el: HTMLElement, x: number): number => (Number(el.dataset.xShift
 // How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView).
 export const liftCm = (el: HTMLElement): number => Number(el.dataset.lift) || 0;
 
+const inZoneView = (view: EditorView): boolean => !!(view.dom as HTMLElement).closest('.hf-zone');
+
 // The offsets (cm) of the frame at `pos` that is not in the line, as it stands: its own,
 // or where it shows without them. `room` is how far right a float can go in its column.
 export function frameOffsets(view: EditorView, pos: number): { x: number; y: number; room: number; free: boolean } | null {
@@ -593,7 +599,8 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   const x = typeof a.wrapOffset === 'number' ? shownX(el, a.wrapOffset) : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
   const paged = countsFromPage(el, a);
   // Where its place on the page is out of reach (text above it, the sheet's end), the one it shows at.
-  const y = set != null && !paged ? set : shownFloatY(view, el, !paged ? 'paragraph' : a.wrapFromPage ? 'page' : 'margin');
+  // So is one above its block's top, which the text's own frames show at (sinkFrame).
+  const y = set != null && !paged ? (inZoneView(view) ? set : Math.max(0, set)) : shownFloatY(view, el, !paged ? 'paragraph' : a.wrapFromPage ? 'page' : 'margin');
   return { x, y: set != null && Math.abs(set - y) < 0.05 ? set : y, room, free };
 }
 
@@ -705,7 +712,8 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
     sinkFromPage(view, d);
     return;
   }
-  const at = typeof y === 'number' && turnPx > 0 ? Math.max(0, y - (turnPx * 2.54) / 96) : y;
+  // One above its block's top stands at that top: higher it would lie over the block before.
+  const at = typeof y === 'number' ? Math.max(0, y - (turnPx * 2.54) / 96) : y;
   const gap = sinkToOffset(d, at);
   if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
   d.dataset.sinkY = String(cmToPx(at as number));
@@ -1311,7 +1319,7 @@ function leadBandsPlugin(): Plugin {
     && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
   const leads = (n: PMNode) => placed(n) && ['left', 'right', 'topBottom'].includes(n.attrs.wrap);
   const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom';
-  const bandY = (n: PMNode) => (typeof n.attrs.wrapOffsetY === 'number' ? n.attrs.wrapOffsetY : 0);
+  const bandY = (n: PMNode) => (typeof n.attrs.wrapOffsetY === 'number' ? Math.max(0, n.attrs.wrapOffsetY) : 0);
   return new Plugin({
     appendTransaction(trs, _old, state) {
       let ranges: Range[] = [];

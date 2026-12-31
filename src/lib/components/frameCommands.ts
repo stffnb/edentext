@@ -341,7 +341,9 @@ export function frameFrom(a: Record<string, unknown>): FrameFrom {
 }
 export function shownFrameOffsets(editor: Editor | null): { x: number; y: number } | null {
   const f = selectedFrame(editor);
-  return f && editor ? frameOffsets(editor.view, f.pos) : null;
+  const at = f && editor ? frameOffsets(editor.view, f.pos) : null, own = f?.node.attrs.wrapOffsetY;
+  // One above its paragraph shows at that paragraph's top and keeps its offset, so that is named.
+  return at && at.y === 0 && own < 0 ? { ...at, y: own } : at;
 }
 // The Position menu: anchor and reference over the two offsets, in one grid (toolbar/MenuFields.svelte).
 // A frame in the line has no offsets, one anchored to its page no other reference.

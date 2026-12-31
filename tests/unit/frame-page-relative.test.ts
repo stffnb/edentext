@@ -334,3 +334,35 @@ describe('a frame with text along its outline', () => {
       .toEqual(['10800,0', '0,10800', '10800,21600', '10800,0', '16200,5400', '16200,16200', '21600,16200', '16200,5400', '10800,0']);
   });
 });
+
+// A wrapped frame set above its paragraph's top is drawn at that top, but its offset stays the
+// file's: every kind of frame, wrap and place, over three saves in either format.
+describe('a wrapped frame above its paragraph', () => {
+  const KINDS: Record<string, N> = {
+    picture: { type: 'image', attrs: { src: PNG } },
+    chart: { type: 'image', attrs: { src: PNG, chart: { kind: 'bar', stacked: false, title: '', legend: false, categories: ['A', 'B'], series: [{ name: 'S', color: '#4472C4', values: [1, 2] }] } } },
+    box: { type: 'textBox', attrs: { strokeColor: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Box' }] }] },
+    shape: { type: 'textBox', attrs: { shapeKind: 'ellipse', strokeColor: '#4472C4', strokeWidth: 3, fixedHeight: true }, content: [{ type: 'paragraph' }] },
+  };
+  const WRAPS = [['left', -0.8], ['right', -0.02], ['topBottom', -1.25]] as const;
+  const blocks = (kind: string): N[] => WRAPS.map(([wrap, wrapOffsetY]) => ({ type: 'paragraph', content: [
+    { ...KINDS[kind], attrs: { ...KINDS[kind].attrs, width: 100, height: 50, wrap, wrapOffsetY } }, { type: 'text', text: 'Body' }] }));
+  const offsets = (n: N): N[] => (n.attrs?.wrap && n.attrs.wrap !== 'inline' ? [[n.attrs.wrap, n.attrs.wrapOffsetY]] : (n.content ?? []).flatMap(offsets));
+  const end = { type: 'paragraph' };
+  const trips: Record<string, (content: N, hf: N) => Promise<N>> = {
+    ODF: async (content, hf) => importOdt(await buildOdt(content, undefined, undefined, hf)),
+    DOCX: async (content, hf) => importDocx(await buildDocx(content, undefined, undefined, hf)),
+  };
+  it.each(Object.keys(trips).flatMap((f) => Object.keys(KINDS).flatMap((k) => ['body', 'cell', 'header'].map((p) => [f, k, p]))))('keeps its offset through %s (%s, %s)', async (format, kind, place) => {
+    const inner = blocks(kind);
+    let content: N = { type: 'doc', content: place === 'body' ? inner : place === 'cell'
+      ? [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: inner }] }] }, end] : [end] };
+    let hf: N = place === 'header' ? { ...EMPTY_HF_SET, header: { type: 'doc', content: inner } } : EMPTY_HF_SET;
+    for (let round = 1; round <= 3; round++) {
+      const back = await trips[format](content, hf);
+      content = back.content;
+      if (place === 'header') hf = { ...EMPTY_HF_SET, ...back.hfSections[0] };
+      expect(offsets(place === 'header' ? hf.header : content), `save ${round}`).toEqual(WRAPS.map((w) => [...w]));
+    }
+  });
+});

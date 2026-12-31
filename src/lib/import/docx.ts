@@ -5339,8 +5339,7 @@ function anchorOffsetY(anchor: Element, ctx: Ctx): { cm: number | null; fromPage
   if (!Number.isFinite(off)) return none;
   // The exporter floors this offset at one twip (LO derails on 0); sub-visible
   // remainders round back to none, not to a 0 that would accrete as an attribute.
-  // A page-relative one keeps its sign — a cover block may start above the page top —
-  // and so does one in front of or behind the text (anchorWrap drops it for the rest).
+  // Every one keeps its sign: a wrapped frame above its paragraph is drawn at its top (sinkFrame).
   const cm = round2(strip + emuToCm(off));
   return { cm: fromPage || fromBody || cm !== 0 ? cm : null, fromPage, fromBody };
 }
@@ -5433,10 +5432,7 @@ function anchorWrap(anchor: Element, ctx: Ctx, attrs: Record<string, unknown>): 
     const cm = (name: string) => { const emu = parseInt(anchor.getAttribute(name) ?? '', 10); return Number.isFinite(emu) && emu > 0 ? round2(emu / 360000) : 0; };
     return gapOf(cm('distT'), cm('distB'), wrap === 'right' ? cm('distL') : 0, wrap === 'left' ? cm('distR') : 0);
   };
-  // A wrapped frame can't start above its paragraph; a run-through one simply overlaps,
-  // as every frame of a header or footer does.
-  const y = (wrap: string) => (offsetYCm != null && offsetYCm < 0 && wrap !== 'through' && !ctx.zone && !fromPage && !fromBody ? null : offsetYCm);
-  const at = (wrap: 'left' | 'right' | 'topBottom' | 'through') => ({ wrap, offsetCm, alignXCm: null as number | null, offsetYCm: y(wrap), fromPage, fromBody, alignH, distCm: distOf(wrap) });
+  const at = (wrap: 'left' | 'right' | 'topBottom' | 'through') => ({ wrap, offsetCm, alignXCm: null as number | null, offsetYCm, fromPage, fromBody, alignH, distCm: distOf(wrap) });
   const cx = intAttr(anchor.getElementsByTagNameNS(WP, 'extent')[0], '', 'cx') ?? 0;
   // wrapNone is Word's in-front-of / behind-text: the text runs through the frame, so it
   // reserves neither width nor height. behindDoc picks the side of the text it lands on.

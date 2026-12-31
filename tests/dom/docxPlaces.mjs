@@ -483,6 +483,60 @@ async function pushedReopened(page, port, check, only = '') {
   }
 }
 
+// Frames set above their paragraph's top: drawn at that top, as with offset 0, and keeping the
+// offset over three saves and a move sideways; a move down starts from where they show.
+const aboveDoc = (kind, place, up) => {
+  const wide = place === 'body' ? 200 : 100, text = (t) => ({ type: 'text', text: t });
+  const frame = (alt, wrap, y, k = kind) => ({ ...PUSHED_KINDS[k], attrs: { ...PUSHED_KINDS[k].attrs, alt, width: wide, height: 60, wrap, wrapOffsetY: up ? y : 0 } });
+  const p = (...content) => ({ type: 'paragraph', attrs: { spaceBefore: 6 }, content });
+  const inner = [p(text('Lorem')), p(frame('left', 'left', -0.8), text('Beside it runs the text of its paragraph. '.repeat(3))), p(text('Between. '.repeat(20))), p(frame('right', 'right', -0.3), text('Beside it runs the text of its paragraph. '.repeat(3))),
+    p(text('Between. '.repeat(20))), p(frame('first', 'topBottom', 0, 'picture'), frame('band', 'topBottom', -1.2), text('Under both.'))];
+  return { type: 'doc', content: [...(place === 'body' ? inner : [{ type: 'table', content: [{ type: 'tableRow', content: [260, 260].map((w, i) => ({ type: 'tableCell', attrs: { colwidth: [w] }, content: i ? [p(text('Next'))] : inner })) }] }]), p(text('End'))] };
+};
+const frameLayout = () => {
+  const host = document.querySelector('.tiptap-host .tiptap'), top = host.getBoundingClientRect().top, out = [];
+  const add = (r) => out.push([r.left, r.top - top, r.width]);
+  for (const el of host.querySelectorAll('.image-rotor, .textbox-rotor')) add(el.getBoundingClientRect());
+  for (const el of host.querySelectorAll('p')) {
+    if (el.closest('.textbox-node')) continue;
+    const range = document.createRange(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest('.textbox-node')) { range.selectNodeContents(n); for (const r of range.getClientRects()) if (r.width > 1) add(r); }
+  }
+  return out;
+};
+async function aboveReopened(page, port, check) {
+  const { fresh, save, calm, open } = filing(page, port);
+  for (const [kind, place] of [['picture', 'body'], ['picture', 'cell'], ['box', 'body'], ['shape', 'cell'], ['chart', 'body']]) {
+    const off = [], drawn = async (up) => {
+      await fresh();
+      await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), aboveDoc(kind, place, up));
+      await calm();
+      return page.evaluate(frameLayout);
+    };
+    const same = (a, b) => a.length === b.length && a.every((r, i) => r.every((v, k) => Math.abs(v - b[i][k]) < 1.1));
+    const plain = await drawn(false), was = await drawn(true), offsets = await page.evaluate(frameOffsets), files = {};
+    if (!same(plain, was)) off.push(`drawn at ${was.slice(0, 4).map((r) => Math.round(r[1]))} for ${plain.slice(0, 4).map((r) => Math.round(r[1]))}`);
+    for (const format of ['docx', 'odt']) files[format] = await save(format);
+    for (const format of ['docx', 'odt']) for (const round of [1, 2, 3]) {
+      await open(format, files[format], 'Lorem');
+      const now = await page.evaluate(frameOffsets), at = await page.evaluate(frameLayout);
+      for (const [name, [y, wrap]] of Object.entries(offsets)) if (Math.abs((now[name]?.[0] ?? 9) - y) > 0.011 || now[name][1] !== wrap) off.push(`${format} ${round} ${name} ${now[name]} for ${y}`);
+      if (!same(was, at)) off.push(`${format} ${round} drawn at ${at.slice(0, 4).map((r) => Math.round(r[1]))} for ${was.slice(0, 4).map((r) => Math.round(r[1]))}`);
+      if (round < 3) files[format] = await save(format);
+    }
+    await page.evaluate(() => {
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      let at = -1;
+      editor.state.doc.descendants((n, pos) => { if (n.attrs.alt === 'left') at = pos; });
+      editor.chain().focus().setNodeSelection(at).run();
+    });
+    const y = async (key) => { await page.keyboard.press(key); return (await page.evaluate(frameOffsets)).left[0]; };
+    const moved = [await y('ArrowRight'), await y('ArrowDown')];
+    if (Math.abs(moved[0] + 0.8) > 0.011 || Math.abs(moved[1] - 0.1) > 0.011) off.push(`moved right and down to ${moved}`);
+    check(!off.length, `frames above their paragraph keep their offset over three saves and stand at its top (${kind}, ${place})${off.length ? ` (${off.join('; ')})` : ''}`);
+  }
+}
+
 // A pasted table over three pages, its cells filled to within half a pixel: every line, the
 // repeated header's too, stands after saving and opening where it stood before.
 async function tablesReopened(page, port, check) {
@@ -541,6 +595,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
   }
   if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
   if (!only || 'pushed reopened'.includes(only)) await pushedReopened(page, port, check);
+  if (!only || 'above reopened'.includes(only)) await aboveReopened(page, port, check);
   if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);
   await page.close();
 }
