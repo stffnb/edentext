@@ -34,7 +34,7 @@ import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { spaceRise } from './columns';
-import { frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
+import { alignOf, frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
@@ -750,13 +750,24 @@ export function takeFocus(view: EditorView): void {
   if (!view.hasFocus()) view.focus();
 }
 
-// The document's JSON with each side-wrapped picture or box standing below where its wrapOffsetY
-// puts it carrying that distance from its paragraph's top, which is what a file places a
-// frame by. Rounded up, or the line ending at the frame's top would wrap beside it too.
+// The line (client px) a float's anchor stands in behind other content of its block; null where
+// only frames out of the line lead it.
+function anchorLine(view: EditorView, parent: PMNode, index: number, pos: number): { top: number; bottom: number } | null {
+  let at = pos, i = index - 1;
+  for (; i >= 0; at -= parent.child(i).nodeSize, i--) {
+    const n = parent.child(i);
+    if (!isFrame(n.type.name) || (n.attrs.wrap ?? 'inline') === 'inline') break;
+  }
+  return i < 0 ? null : view.coordsAtPos(at, -1);
+}
+
+// The document's JSON with each wrapped frame that text put before its anchor lowers, or that has
+// no offset, carrying its distance from its paragraph's top. Another float pushes a frame down for
+// every reader, so that stays out. Rounded up, or the line ending at its top would wrap beside it.
 type JsonNode = { type?: string; attrs?: Record<string, unknown>; content?: JsonNode[] };
 export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T): T {
   const offsets: (number | null)[] = [];
-  view.state.doc.descendants((node, pos) => {
+  view.state.doc.descendants((node, pos, parent, index) => {
     if (!isFrame(node.type.name)) return true;
     const a = node.attrs, el = view.nodeDOM(pos), block = el instanceof HTMLElement ? el.parentElement : null;
     let cm: number | null = null;
@@ -767,9 +778,16 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const at = frame.getBoundingClientRect(), beside = columns && (at.left > box.right || at.top > box.bottom);
-      const px = beside ? 0 : (at.top - box.top) / scale + bandRise(block) + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      let px = beside ? 0 : (at.top - box.top) / scale + bandRise(block) + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      const set = typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : alignOf('v', a) ? 0 : null;
+      if (set != null && px >= set + 1) {
+        const line = anchorLine(view, parent!, index, pos);
+        // More than two lines below its anchor's it is pushed down too: its line's place counts.
+        if (!line) px = 0;
+        else if (at.top > line.bottom + 2 * (line.bottom - line.top)) px -= (at.top - (a.wrap === 'topBottom' ? line.bottom : line.top)) / scale;
+      }
       // An offset the frame stands at is kept as it is: a save moves nothing by rounding.
-      if (px >= 1 + (typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
+      if (px >= 1 + (set ?? 0)) cm = Math.ceil((px * 2.54 * 1000) / 96) / 1000;
     }
     offsets.push(cm);
     return node.type.name !== 'image';

@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { dropHeight, keepAlign, keepColumnX, keepPageX, odfWord } from '../utils/frameAlign';
+import { alignOf, dropHeight, keepAlign, keepColumnX, keepPageX, odfWord } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -746,10 +746,12 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
   const kind = (n: { type: string; attrs?: Record<string, unknown> }) => (!placed(n) ? 2 : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? 0 : band(n) ? 1 : 2);
   const down = (n: { attrs?: Record<string, unknown> }) => (n.attrs!.wrapOffsetY as number | undefined) ?? 0;
   if (content.some((n) => kind(n) < 2)) content.sort((a, b) => kind(a) - kind(b) || (kind(a) < 2 ? down(a) - down(b) : 0));
-  // A side frame at its paragraph's top stands above the text by the space there; without an
-  // offset the editor sets it at the text.
-  const lead = content[0];
-  if (spaceCm > 0 && lead && kind(lead) === 0 && !fromContentTop.has(lead.attrs!)) lead.attrs!.wrapOffsetY ??= 0;
+  // Each states its place, its paragraph's top too, unless the file's words do: one without an
+  // offset is the editor's own, which a save sets where it is drawn (withFloatOffsets, image.ts).
+  content.forEach((n, i) => {
+    if (kind(n) > 1 || (alignOf('v', n.attrs) && (i || !spaceCm || band(n)))) return;
+    n.attrs!.wrapOffsetY ??= fromContentTop.has(n.attrs!) ? Math.round(spaceCm * 100) / 100 : 0;
+  });
 }
 
 // Two top-and-bottom pictures set against opposite ends of nearby paragraphs share one

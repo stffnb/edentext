@@ -171,6 +171,8 @@ export function normalize(node: N): N {
     if (k === 'latex') { attrs.latex = String(v).trim(); continue; }
     attrs[k] = v;
   }
+  // An import states a wrapped frame's place at its paragraph's top, which the editor leaves out.
+  if (attrs.wrapOffsetY === 0 && /^(left|right|topBottom)$/.test(attrs.wrap) && !attrs.wrapFromPage && !attrs.wrapFromBody) delete attrs.wrapOffsetY;
   if (node.attrs?.level != null) attrs.level = node.attrs.level;
   if (frameRanks.get(node)) attrs.zIndex = frameRanks.get(node);
   if (Object.keys(attrs).length) out.attrs = attrs;

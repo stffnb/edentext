@@ -430,6 +430,59 @@ async function bandsReopened(page, port, check) {
   }
 }
 
+// Frames another float pushes down, in the text, a cell, columns and a box: a save keeps the
+// offset they have, where one lowered by the text typed before it is written as it stands.
+const PUSHED_KINDS = {
+  picture: { type: 'image', attrs: { src: DOT } },
+  chart: { type: 'image', attrs: { src: DOT, chart: { kind: 'bar', stacked: false, title: '', legend: false, categories: ['A', 'B'], series: [{ name: 'S', color: '#4472C4', values: [1, 2] }] } } },
+  box: { type: 'textBox', attrs: {}, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Box' }] }] },
+  shape: { type: 'textBox', attrs: { shapeKind: 'ellipse', strokeColor: '#4472C4', strokeWidth: 1, fixedHeight: true }, content: [{ type: 'paragraph' }] },
+};
+const pushedDoc = (kind, place) => {
+  const room = place === 'body' ? 600 : place === 'columns' ? 280 : 230, wide = Math.round(room * 0.65);
+  const p = (...content) => ({ type: 'paragraph', content: content.map((c) => (typeof c === 'string' ? { type: 'text', text: c } : c)) });
+  const frame = (alt, wrap, wrapOffsetY, k = kind) => ({ ...PUSHED_KINDS[k], attrs: { ...PUSHED_KINDS[k].attrs, alt, width: wide, height: 90, wrap, wrapOffsetY } });
+  // Behind 'side' and 'band' the float of the block before; 'second' and 'under' share a block.
+  const inner = [p('Typed before the frame, so that it stands lower. '.repeat(4), frame('typed', 'left', 0.1), 'six'), p('Between'), p(frame('first', 'left', 0.1, 'picture'), 'Lorem'), p(frame('side', 'right', 0.3), 'one'), p('Between'), p(frame('tall', 'left', 0.2, 'picture'), 'two'), p(frame('band', 'topBottom', 0.4), 'three'),
+    p(frame('own', 'left', 0.5, 'picture'), frame('second', 'right', 0.6), 'four'), p(frame('top', 'topBottom', 0.2, 'picture'), frame('under', 'topBottom', 0.7), 'five')];
+  const wrapped = { body: inner, cell: [{ type: 'table', content: [{ type: 'tableRow', content: [230, 230].map((w, i) => ({ type: 'tableCell', attrs: { colwidth: [w + 12] }, content: i ? [p('Next')] : inner })) }] }],
+    columns: [{ type: 'columns', attrs: { count: 2 }, content: inner }], textbox: [p({ type: 'textBox', attrs: { width: 250, height: 700, wrap: 'left' }, content: inner }, 'Beside')] }[place];
+  return { type: 'doc', content: [p('Head'), ...wrapped, p('End')] };
+};
+const frameOffsets = () => {
+  const out = {};
+  document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (n.attrs.wrap && n.attrs.alt) out[n.attrs.alt] = [n.attrs.wrapOffsetY, n.attrs.wrap]; });
+  return out;
+};
+async function pushedReopened(page, port, check, only = '') {
+  const { fresh, save, calm, open } = filing(page, port);
+  for (const [kind, place] of [['picture', 'body'], ['box', 'cell'], ['chart', 'columns'], ['shape', 'body'], ['picture', 'textbox']]) {
+    if (only && !`${place} ${kind}`.includes(only)) continue;
+    await fresh();
+    await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), pushedDoc(kind, place));
+    await calm();
+    const was = await page.evaluate(frameOffsets), files = {}, off = [];
+    // The DOCX export writes the pictures of a text box into its line.
+    const formats = place === 'textbox' ? ['odt'] : ['docx', 'odt'];
+    for (const format of formats) files[format] = await save(format);
+    for (const format of formats) {
+      let typed = null;
+      for (const round of [1, 2, 3]) {
+        await open(format, files[format], 'Lorem');
+        const now = await page.evaluate(frameOffsets);
+        for (const [name, [y, wrap]] of Object.entries(was)) {
+          const [at, as] = now[name] ?? [];
+          const held = name === 'typed' ? at > 0.5 && Math.abs(at - (typed ?? at)) < 0.02 : Math.abs((at ?? 0) - (y ?? 0)) < 0.02;
+          if (!held || as !== wrap) off.push(`${format} ${round} ${name} ${at} ${as} for ${name === 'typed' ? typed ?? 'its line' : y}`);
+          if (name === 'typed') typed = at;
+        }
+        if (round < 3) files[format] = await save(format);
+      }
+    }
+    check(!off.length, `frames pushed down by another keep their offset over three saves (${kind}, ${place})${off.length ? ` (${off.join('; ')})` : ''}`);
+  }
+}
+
 // A pasted table over three pages, its cells filled to within half a pixel: every line, the
 // repeated header's too, stands after saving and opening where it stood before.
 async function tablesReopened(page, port, check) {
@@ -487,6 +540,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
     await c.then?.(page, check);
   }
   if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
+  if (!only || 'pushed reopened'.includes(only)) await pushedReopened(page, port, check);
   if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);
   await page.close();
 }

@@ -185,6 +185,8 @@ function normalize(node: N, inBox = false): N {
     // A shape's text carries the document language spelled out; LibreOffice hands it back
     // on the runs and stamps its own locale on the paragraph, so neither is compared.
     if (k === 'lang' && inBox) continue;
+    // An import states a wrapped frame's place at its paragraph's top, which the editor leaves out.
+    if (k === 'wrapOffsetY' && v === 0 && /^(left|right|topBottom)$/.test(node.attrs!.wrap)) continue;
     attrs[k] = v;
   }
   if (Object.keys(attrs).length) out.attrs = attrs;

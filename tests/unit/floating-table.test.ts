@@ -262,6 +262,8 @@ describe("a floating table's place across the page", () => {
     const editor = new Editor({ element: document.createElement('div'), extensions, content: importDocx(file(place)).content as never });
     let at = 0;
     editor.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') at = pos; });
+    // Without an offset, as one placed in the editor.
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(at, 'wrapOffsetY', null));
     (editor.view.nodeDOM(at) as HTMLElement).getBoundingClientRect = () => ({ top: 40 }) as DOMRect;
     const live = withFloatOffsets(editor.view, editor.getJSON() as N);
     expect(find(live, 'textBox').attrs.wrapOffsetY).toBeGreaterThan(1);
