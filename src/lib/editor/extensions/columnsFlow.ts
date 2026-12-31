@@ -264,7 +264,8 @@ function rowHeights(rows: HTMLTableRowElement[], scale: number): number[] {
 // How many rows fill `count` columns of `columnPx`, the first from flow offset `startPx`:
 // a row is never cut between two columns, so one that does not fit opens the next, `lead`
 // down (the plan's spacer row and repeated header rows, columnFill.ts), if that leaves it room.
-export function rowsWithin(heights: number[], startPx: number, columnPx: number, count: number, lead = 0): number {
+// A row broken over columns leaves up to a line (`line`) free at each column's end.
+export function rowsWithin(heights: number[], startPx: number, columnPx: number, count: number, lead = 0, line = 0): number {
   let col = Math.floor(startPx / columnPx);
   let at = startPx - col * columnPx;
   let empty = at <= 0;
@@ -274,7 +275,7 @@ export function rowsWithin(heights: number[], startPx: number, columnPx: number,
       // Taller than a column: its section is left to the engine (data-col-free-rows), which
       // breaks it where it starts, on into the next columns; past the last one it is cut.
       const end = col * columnPx + at + h;
-      if (end > count * columnPx) break;
+      if (end + (count - 1 - col) * line > count * columnPx) break;
       col = Math.floor(end / columnPx);
       at = end - col * columnPx;
       empty = at <= 0;
@@ -296,6 +297,14 @@ function rowLeadPx(rows: HTMLTableRowElement[], scale: number): number {
   const table = rows[0]?.closest('table');
   return ROW_LEAD_PX + (table ? headerRowsOf(table) : []).reduce((s, r) => s + rowHeight(r) / scale, 0);
 }
+
+// The tallest line step in a table's rows.
+function rowLinePx(rows: HTMLTableRowElement[], scale: number): number {
+  return rows.reduce((most, tr) => Math.max(most, ...Array.from(tr.querySelectorAll('p'), (p) => (lineAdvance(lineRects(p)) || 0) / scale)), DEFAULT_LINE_PX);
+}
+// Only a row taller than a column is broken over them.
+const brokenLinePx = (rows: HTMLTableRowElement[], columnPx: number, scale: number) =>
+  rowLinePx(rows.filter((tr) => rowHeight(tr) / scale > columnPx), scale);
 
 // The header copies above a continuation's first row, which its rows start below.
 function rowsTopPx(rows: HTMLTableRowElement[], scale: number): number {
@@ -460,6 +469,30 @@ export const ColumnsFlow = Extension.create({
             sameColumnsAttrs(frags[i].node, next.node);
         }
 
+        // The most height a page leaves the fragment's columns: this one above its notes, or, unless
+        // it opens this one, the next. The rests of long notes count, the fragment's own notes not.
+        function mostRoom(el: HTMLElement, top: number, continued: boolean, page: number, vm: ReturnType<typeof readVerticalMargins>): number {
+          const band = continued ? landingBand(vm, top) : bandAt(vm, top);
+          const room = continued ? band.height : band.end - top;
+          const rests = noteRestsOf(editorView), pages = anchorPagesOf(editorView);
+          const above = Array.from(editorView.dom.querySelectorAll<HTMLElement>(FOOTNOTE_REF)).filter((ref) => el.compareDocumentPosition(ref) & globalThis.Node.DOCUMENT_POSITION_PRECEDING);
+          const opens = room >= band.height - 1;
+          const notesOn = (p: number, own: boolean) => {
+            const px = above.reduce((sum, ref) => {
+              const id = ref.dataset.noteRef ?? '', parted = rests?.parts.get(id);
+              if (parted) return sum + (parted.landed < p || own ? parted.pages.get(p) ?? 0 : 0);
+              return own && pages?.get(id) === p ? sum + heightOf(ref) : sum;
+            }, 0);
+            return px ? px + footnotesNow().sepSpace : 0;
+          };
+          // A lone row that may not part passed pages by: told by the first it could have opened.
+          let before = isLone(el) && opens && !continued ? el.previousElementSibling : null;
+          while (before instanceof HTMLElement && before.dataset.pageBreakSpacer) before = before.previousElementSibling;
+          if (before instanceof HTMLElement) page = Math.min(page, vm.grid.pageAt(topWithin(before) + before.offsetHeight - 1) + 1);
+          const here = room - notesOn(page, !opens);
+          return opens ? here : Math.max(here, band.height - notesOn(page + 1, false));
+        }
+
         // A row taller than all the columns of a page, in a fragment of its own, runs on in one
         // column, which pageBreaks.ts cuts between lines page by page like a table in the body.
         const isLone = (el: Element | null) => el instanceof HTMLElement && el.dataset.colLone !== undefined;
@@ -469,13 +502,14 @@ export const ColumnsFlow = Extension.create({
           if (!table || !rows) return false;
           const map = TableMap.get(table);
           for (let r = 1; r < rows.length; r++) if (rowBoundaryFree(map, r)) return false;
-          let px = rowHeights(rows, scale).reduce((a, b) => a + b, 0);
+          let px = rowHeights(rows, scale).reduce((a, b) => a + b, 0) + rowsTopPx(rows, scale);
           // As the page pass stretched it already, less the tenth a row at the limit may swing by.
           if (isLone(el)) {
             for (const tr of rows) px -= Math.max(0, ...Array.from(tr.cells, (c) => Array.from(c.querySelectorAll<HTMLElement>('[data-page-break-spacer]')).reduce((a, s) => a + s.offsetHeight, 0)));
             px *= 1.1;
           }
-          return px > Math.max(1, node.attrs.count as number) * pagePx;
+          const count = Math.max(1, node.attrs.count as number);
+          return px > pagePx && px + (count - 1) * rowLinePx(rows, scale) > count * pagePx;
         }
         // Whether a fragment goes on from a full page, and so opens the next.
         const goesOn = (frags: Fragment[], i: number) =>
@@ -686,7 +720,7 @@ export const ColumnsFlow = Extension.create({
           const block = frag.node.child(blockIndex);
           const rows = children[blockIndex] && tableRows(children[blockIndex], block);
           if (!rows || rows.length < 2) return false;
-          const fit = rowsWithin(rowHeights(rows, scale), startPx + rowsTopPx(rows, scale), columnPx, count, rowLeadPx(rows, scale));
+          const fit = rowsWithin(rowHeights(rows, scale), startPx + rowsTopPx(rows, scale), columnPx, count, rowLeadPx(rows, scale), brokenLinePx(rows, columnPx, scale));
           const map = TableMap.get(block);
           let r = Math.min(fit, rows.length - 1, atRow);
           while (r > 0 && !rowBoundaryFree(map, r)) r--;
@@ -940,7 +974,7 @@ export const ColumnsFlow = Extension.create({
             const fill = sided || (count > 1 && !lastRows && usedPerColumn > available - 2 * HYSTERESIS_PX)
               ? pageCut(measureColumnBlocks(children, scale), available, count) : undefined;
             const overflows = lastRows
-              ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale)) < lastRows.length
+              ? rowsWithin(rowHeights(lastRows, scale), spans.start[last] + rowsTopPx(lastRows, scale), available, count, rowLeadPx(lastRows, scale), brokenLinePx(lastRows, available, scale)) < lastRows.length
               : fill === undefined ? usedPerColumn > available - SAFETY_PX : fill !== null || (!sided && !isList(node.child(last)) && usedPerColumn > available - SAFETY_PX);
             // Lines the average has room for, the columns' ends not: they would stand past the last one.
             const spills = !!fill && !lastRows && !isList(node.child(last)) && usedPerColumn <= available - SAFETY_PX;
@@ -1342,13 +1376,14 @@ export const ColumnsFlow = Extension.create({
             }
             const children = sectionBlocks(el);
             const count = Math.max(1, node.attrs.count as number);
-            if (loneRow(el, node, children, (continued ? landingBand(vm, top) : bandAt(vm, top)).height, scale)) {
+            const page = chainPage(pages, i, continued, vm, top);
+            if (loneRow(el, node, children, mostRoom(el, top, continued, page, vm), scale)) {
               const gaps = `${count - 1} * ${getComputedStyle(el).columnGap}`;
-              items.push({ from: pos, to: pos + node.nodeSize, height: NaN, plan: false, free: false, lone: `column-count:auto;width:calc((100% - ${gaps}) / ${count})` });
+              items.push({ from: pos, to: pos + node.nodeSize, height: NaN, plan: false, free: false, lone: `width:calc((100% - ${gaps}) / ${count})` });
               continue;
             }
             // The box is border-box: the space above a page break keeps on it is no room.
-            const { pad, available: room } = roomOf(el, children, top, continued, count, vm, scale, chainPage(pages, i, continued, vm, top));
+            const { pad, available: room } = roomOf(el, children, top, continued, count, vm, scale, page);
             const available = Math.max(0, room + pad);
             const hasTable = children.some((c) => c.querySelector(':scope > table'));
 

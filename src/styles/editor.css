@@ -1477,6 +1477,9 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper:not([data-pageless]) .tiptap .columns-node:not([data-col-lone]) {
   max-height: calc(2 * var(--page-height));
 }
+/* One row in one column. Here, not in the decoration's style, which takes the node's own count
+   along when it goes. */
+.columns-node[data-col-lone] { column-count: auto !important; }
 .paper .tiptap .columns-node[data-col-dir='rtl'] { direction: rtl; }
 .paper .tiptap .columns-node[data-col-dir='ltr'] { direction: ltr; }
 :where(.columns-node[data-col-dir] > :not([dir])) { direction: var(--page-dir, ltr); }
