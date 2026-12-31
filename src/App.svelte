@@ -3543,6 +3543,7 @@
           footerEvenDoc,
           differentOddEven: layout.differentOddEven,
           sections: extraHfSections,
+          firstPage: layout.hfFrames,
           rtl: layout.pageRtl,
           commentLabels: { heading: t().comments.title, onPage: t().comments.onPage },
           pageDecor: layout.pageDecor,

@@ -13,8 +13,9 @@ import { livePage } from './printPlaces';
 import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './printNumbers';
 
 type El = HTMLElement;
-/** The text area of a section's pages, in px, with the `spare` room only a page of the editor's may fill. */
-export type Sheet = { size: string; width: number; height: number; first: number; spare: number };
+/** The text area of a section's pages, in px, with the `spare` room only a page of the editor's may fill.
+ *  `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own. */
+export type Sheet = { size: string; width: number; height: number; first: number; spare: number; firstWidth?: number; firstPage?: number };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
@@ -312,8 +313,8 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
 }
 
 // Parts a cell at a place in it, or leaves its later part empty.
-function partCell(cell: HTMLTableCellElement, spot?: Spot): HTMLTableCellElement {
-  const rest = cell.cloneNode(false) as HTMLTableCellElement;
+function partCell<T extends El>(cell: T, spot?: Spot): T {
+  const rest = cell.cloneNode(false) as T;
   if (!spot) return rest;
   const { before, text, hyphen } = spot, range = document.createRange(), chain: El[] = [];
   for (let el = text ? before : before.parentElement!; el !== cell; el = el.parentElement!) chain.unshift(el);
@@ -580,6 +581,29 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     // From the end, so the places found in the text still stand; the rows of later pages are the engine's.
     const spots = found.map((s) => (s && 'row' in s ? (s.between ? { before: s.row } : null) : s));
     for (let i = Math.min(found.length, needed) - 1; i >= 0; i--) { const s = found[i]; if (s && 'row' in s) spots[i] = s.between ? partSpans(s) : partRow(s); }
+    // What goes on from a first page with side margins of its own takes the next page's width.
+    for (const { firstPage } of sheets) {
+      const i = firstPage ? ends.indexOf(firstPage) : -1, spot = i < 0 ? null : spots[i];
+      const top = spot && (spot.text || spot.before.matches('li, li *')) ? children.find((el) => el.contains(spot.before)) : null;
+      if (!spot || !top?.matches(`${BLOCK}, ul, ol`)) continue;
+      const { before, text } = spot, holder = document.createElement('div');
+      top.before(holder);
+      holder.append(top);
+      const rest = partCell(holder, spot).firstElementChild as El;
+      holder.replaceWith(top, rest);
+      delete rest.dataset.printFirst;
+      rest.style.removeProperty('--sec-inset-right');
+      sheetOf.set(rest, sheetOf.get(top)!);
+      children.splice(children.indexOf(top) + 1, 0, rest);
+      spots[i] = { before: rest };
+      // The text cut in two is another node there, its paragraph too.
+      let part = rest;
+      while (text && !part.matches(BLOCK)) part = part.firstElementChild as El;
+      if (text) for (const s of spots.slice(i + 1)) if (s?.before === before) {
+        s.before = part;
+        if (s.text?.node === text.node) s.text = { node: textNodes(part)[0], at: s.text.at - text.at };
+      }
+    }
     // In one length, a frame hanging below its page would push the next one's text aside.
     const opening = [...forced, ...spots.flatMap((s) => (s && !s.text && s.before.tagName !== 'TR' ? [s.before] : []))];
     for (const el of opening) withHoles(el).classList.add('print-opens');
@@ -758,7 +782,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         top -= tall;
         // A note's own indents and its style's are its margins at the sides.
         const own = getComputedStyle(copy), sides = px(own.marginLeft) + px(own.marginRight);
-        copy.style.cssText += `;margin-block:0;top:${cut2(top)}px;left:${cut2(inset)}px;width:${sheets[sheet].width - sides}px`;
+        copy.style.cssText += `;margin-block:0;top:${cut2(top)}px;left:${cut2(inset)}px;width:${((first && sheets[sheet].firstWidth) || sheets[sheet].width) - sides}px`;
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';

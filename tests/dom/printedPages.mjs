@@ -3,12 +3,13 @@
 // Contents and index rows name a page by the number it prints: a roman part, then two parts
 // that each count from 1. Of two rows with the same number each leads to its own heading, and
 // the RTF and the vector PDF write the index rows as the page shows them.
+// A first page with margins of its own prints with them.
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/printedPages.mjs`.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
-import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
+import { answerUnsaved, checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
 
 const field = (code, shown = '') => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>`
@@ -72,9 +73,42 @@ async function printedColours(browser, page, check) {
   await sheet.close();
 }
 
+// A page style of its own margins that hands over to another, which opens the text and a later section.
+const coverOdt = () => {
+  const O = 'urn:oasis:names:tc:opendocument:xmlns:', NS = ['office', 'style', 'text'].map((n) => `xmlns:${n}="${O}${n}:1.0"`).join(' ') + ` xmlns:fo="${O}xsl-fo-compatible:1.0"`;
+  const layout = (name, [top, right, bottom, left]) => `<style:page-layout style:name="${name}"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="${top}cm" fo:margin-right="${right}cm" fo:margin-bottom="${bottom}cm" fo:margin-left="${left}cm"/></style:page-layout>`;
+  const part = (name) => `<text:p text:style-name="P">${name}</text:p><text:p>${'long '.repeat(1500)}</text:p><text:p>${name} end</text:p>`;
+  const files = {
+    mimetype: 'application/vnd.oasis.opendocument.text',
+    'content.xml': `<office:document-content ${NS}><office:automatic-styles><style:style style:name="P" style:family="paragraph" style:master-page-name="First"/></office:automatic-styles><office:body><office:text>${part('One')}${part('Two')}</office:text></office:body></office:document-content>`,
+    'styles.xml': `<office:document-styles ${NS}><office:automatic-styles>${layout('L1', [3, 3, 2, 4])}${layout('L2', [1.5, 1, 1.5, 2])}</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="L1"/><style:master-page style:name="First" style:page-layout-name="L2" style:next-style-name="Standard"/></office:master-styles></office:document-styles>`,
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+};
+
+// A first page with margins of its own prints with them, in the first section and in a later
+// one, and the paragraph it ends in goes on between the next page's.
+async function printedCover(page, check) {
+  await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'cover.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: coverOdt() });
+  await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.textContent.includes('Two end'), null, { timeout: 30_000 });
+  await settle(page, true);
+  const html = await vectorHtml(page);
+  const got = await page.evaluate((html) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html'), css = [...doc.querySelectorAll('style')].map((s) => s.textContent).join('');
+    // What the sheet's own padding takes of the side margins counts to them.
+    const pad = (side) => parseFloat(css.match(new RegExp(`width: auto !important;[^}]*padding-${side}: ([\\d.]+)cm`))?.[1] ?? 0), pads = [0, pad('right'), 0, pad('left')];
+    const margins = (name) => css.match(new RegExp(`@page ${name}\\s*\\{ margin: ([^;]*);`))?.[1].split(' ').map((v, i) => Math.round((parseFloat(v) + pads[i]) * 10) / 10).join(' ') ?? 'none';
+    const parts = [...doc.querySelectorAll('.tiptap > p')].filter((p) => p.textContent.startsWith('long')).map((p) => p.dataset.printPage ?? '');
+    return { pages: [':first', '', 'section1first', 'section1'].map(margins), parts };
+  }, html);
+  check(got.pages.join(' | ') === '1.5 1 1.5 2 | 3 3 2 4 | 1.5 1 1.5 2 | 3 3 2 4', `a first page prints between margins of its own, a later section's too (${got.pages.join(' | ')})`);
+  check(got.parts.join('|') === '||section1first|section1', `the paragraph it ends in goes on between the next page's (${got.parts.join('|')})`);
+}
+
 export async function printedPages(browser, port, check, pageErrors) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
   collectErrors(page, pageErrors, 'printed pages: ');
+  await answerUnsaved(page);
   try {
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
@@ -110,6 +144,7 @@ export async function printedPages(browser, port, check, pageErrors) {
     const written = lines.map((l) => l.replace(/^[\s\S]*\\tx\d+ /, '').replace(/^\{\\field.*\\fldrslt\{([^{}]*)\}+/, '$1').replace('\\tab ', ' '));
     check(written.join(' | ') === printed.join(' | ') && lines.every((l) => /\\tqr(\\tl\w+)?\\tx\d+ /.test(l)), `the RTF too, each page column on a right tab (${written.join(' | ')})`);
     await printedColours(browser, page, check);
+    await printedCover(page, check);
   } finally {
     await page.close();
   }

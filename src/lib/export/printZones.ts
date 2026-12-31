@@ -19,6 +19,8 @@ type El = HTMLElement;
 export type ZoneSection = {
   zones: Pick<HfSet, HfZoneKey | 'differentFirstPage' | 'differentOddEven'>;
   size: { w: number; h: number }; margins: PageMargins; distances: HfDistances;
+  /** What its first page has of its own. */
+  first?: { margins: PageMargins; distances: HfDistances };
 };
 type Looks = [text: CSSStyleDeclaration, field: CSSStyleDeclaration];
 type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; room: number; look: string; mixed: Looks | null };
@@ -29,8 +31,8 @@ export type DrawnZone = { markup: string; faces: Set<string>; boxes: FieldBox[];
 
 const BLOCK = /^(P|H\d+)$/;
 
-const shownKeys = (z: ZoneSection['zones']) =>
-  HF_ZONE_KEYS.filter((k) => (!k.endsWith('First') || z.differentFirstPage) && (!k.endsWith('Even') || z.differentOddEven));
+const shownKeys = ({ zones: z, first }: ZoneSection) =>
+  HF_ZONE_KEYS.filter((k) => (!k.endsWith('First') || z.differentFirstPage || first) && (!k.endsWith('Even') || z.differentOddEven));
 
 const urls = new Map<string, Promise<string>>();
 function dataUrl(src: string): Promise<string> {
@@ -320,7 +322,7 @@ async function mixFaces(boxes: FieldBox[], id: string): Promise<string[]> {
 
 /** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text. */
 export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone>> {
-  if (sections.every((s) => shownKeys(s.zones).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
+  if (sections.every((s) => shownKeys(s).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
   const frame = document.body.appendChild(document.createElement('iframe'));
   frame.style.cssText = 'position:fixed;left:-1000px;width:500px;height:500px;visibility:hidden';
   const bare = frame.contentDocument!;
@@ -329,9 +331,11 @@ export async function drawZones(sections: ZoneSection[], labels: (root: El) => v
   bare.close();
   const out = new Map<string, DrawnZone>(), known = new Map<string, Map<string, string>>();
   try {
-    for (const [i, s] of sections.entries()) {
-      for (const key of shownKeys(s.zones)) {
-        const id = `${i}:${key}`;
+    for (const [i, section] of sections.entries()) {
+      for (const key of shownKeys(section)) {
+        const opens = key.endsWith('First'), s = opens && section.first ? { ...section, ...section.first } : section;
+        // A first page that differs in its margins alone shows the running zone.
+        const id = `${i}:${opens && !section.zones.differentFirstPage ? key.slice(0, -5) : key}`;
         const source = document.querySelector<El>(`.hf-layer [data-zone="${id}"]`) ?? document.querySelector<El>(`.hf-measure [data-zone="${id}"]`);
         const zone = source && await drawZone(source, key.startsWith('footer'), s, labels, bare, known);
         if (!zone) continue;
@@ -339,7 +343,7 @@ export async function drawZones(sections: ZoneSection[], labels: (root: El) => v
           zone.turned = await drawZone(source!, key.startsWith('footer'), s, labels, bare, known, true) ?? undefined;
           zone.fonts.push(...zone.turned?.fonts ?? []);
         }
-        out.set(id, zone);
+        out.set(`${i}:${key}`, zone);
       }
     }
   } finally {
