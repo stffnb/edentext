@@ -2202,7 +2202,9 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
 }
 
 // A box inside a box's own text takes its descriptor now, while its tables can still be staged.
+// A group stands in the line there, as a picture does.
 function nestedBoxes(node: TiptapNode): TiptapNode {
+  if (node.type === 'frameGroup') return { type: 'nestedBox', attrs: { box: groupDocxDescriptor({ ...node, attrs: { ...node.attrs, wrap: 'inline' } }) } };
   if (node.type === 'textBox') return { type: 'nestedBox', attrs: { box: textBoxDocxDescriptor(node) } };
   return node.content?.length && node.type !== 'table' ? { ...node, content: node.content.map(nestedBoxes) } : node;
 }
