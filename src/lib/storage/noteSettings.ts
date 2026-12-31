@@ -43,6 +43,10 @@ export type NoteClassSettings = {
   // Endnotes only: the list goes on right below the text, as Word sets it (ODF's
   // ContinuousEndnotes). Absent, it opens a page of its own, LibreOffice's default.
   runOn?: true;
+  // A DOCX whose separator or continuation separator is an empty paragraph, which draws no rule.
+  // A footnote's own is `separator.relWidthPercent` 0; its continuation is carried only.
+  bareSeparator?: true;
+  bareContinuation?: true;
 };
 
 export type NoteSeparator = {
@@ -124,6 +128,8 @@ function clampClass(raw: unknown, fallback: NoteClassSettings, endnote = false):
     ...(carriedFormat(o.docxFormat) ? { docxFormat: o.docxFormat } : {}),
     ...(o.docxPos === 'beneathText' || o.docxPos === 'sectEnd' ? { docxPos: o.docxPos } : {}),
     ...(endnote && o.runOn === true ? { runOn: true as const } : {}),
+    ...(endnote && o.bareSeparator === true ? { bareSeparator: true as const } : {}),
+    ...(o.bareContinuation === true ? { bareContinuation: true as const } : {}),
   };
 }
 
@@ -177,6 +183,8 @@ export function applyNoteVars(s: NoteSettings): void {
   if (normalizeColor(s.separator.color) === '#000000') root.removeProperty('--note-sep-color');
   else root.setProperty('--note-sep-color', s.separator.color);
   root.setProperty('--note-sep-align', s.separator.align);
+  root.setProperty('--endnote-rule', s.endnote.bareSeparator ? 'none' : 'block');
+  root.setProperty('--endnote-rule-on', s.endnote.bareContinuation ? 'none' : 'block');
   // "Collect at end of document": the footnotes leave the page foot and flow with the
   // endnote list. editor.css takes them out of `position: absolute` from this, which is
   // also how pageBreaks.ts reads the setting.

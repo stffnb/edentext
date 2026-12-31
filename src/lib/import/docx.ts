@@ -7262,9 +7262,21 @@ const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
   decimal: '1', lowerLetter: 'aa', upperLetter: 'AA', lowerRoman: 'i', upperRoman: 'I', chicago: '*', decimalZero: '01, 02, 03, ...',
 };
 
-// The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator is not
-// Word's to describe — it draws a fixed one — so it keeps the editor's. Word knows no page
-// of their own for the endnotes: they run on below the text.
+// Whether a part's separator entry of a type draws nothing: Word's own rule taken out of it.
+function bareSeparator(files: Record<string, Uint8Array>, kind: NoteKind, type: string): boolean {
+  const bytes = files[`word/${kind}s.xml`];
+  if (!bytes) return false;
+  try {
+    const el = Array.from(parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, kind)).find((e) => e.getAttributeNS(W, 'type') === type);
+    return !!el && !['separator', 'continuationSeparator', 't', 'sym', 'drawing', 'pict', 'object', 'pBdr'].some((t) => el.getElementsByTagNameNS(W, t).length);
+  } catch {
+    return false;
+  }
+}
+
+// The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator's look is not
+// Word's to describe, only whether it is there (`bareSeparator`), so it keeps the editor's. Word
+// knows no page of their own for the endnotes: they run on below the text.
 function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
   const bytes = files['word/settings.xml'];
   const out: NoteSettings = {
@@ -7272,6 +7284,9 @@ function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
     endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, runOn: true },
     separator: { ...DEFAULT_NOTE_SETTINGS.separator },
   };
+  if (bareSeparator(files, 'footnote', 'separator')) out.separator.relWidthPercent = 0;
+  if (bareSeparator(files, 'endnote', 'separator')) out.endnote.bareSeparator = true;
+  for (const kind of ['footnote', 'endnote'] as NoteKind[]) if (bareSeparator(files, kind, 'continuationSeparator')) out[kind].bareContinuation = true;
   if (!bytes) return out;
   try {
     const root = parseXml(strFromU8(bytes)).documentElement;

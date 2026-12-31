@@ -855,7 +855,7 @@ export function styleCss(sheet: StyleSheet): string {
     // The line the endnotes' separator stands in (editor.css, data-endnotes-run-on).
     const { fontFamily, fontSizePt } = resolved.text;
     if (style.name === DEFAULT_STYLE && fontFamily && fontSizePt) {
-      rules.push(`.paper .tiptap .note[data-note-kind='endnote'] {\n  --endnote-band: ${Math.round(singleLineHeight(fontFamily) * fontSizePt * 20) / 20}pt;\n}`);
+      rules.push(`.paper .tiptap :is(.note[data-note-kind='endnote'], .note-section) {\n  --endnote-band: ${Math.round(singleLineHeight(fontFamily) * fontSizePt * 20) / 20}pt;\n}`);
     }
     if (style.name === DEFAULT_STYLE) selectors.push('.paper .tiptap p:not([data-style]):where(:not(.hf-zone *))', '.paper .tiptap .toc');
     rules.push(`${selectors.join(',\n')} {\n  ${decls.join(';\n  ')};\n}`);

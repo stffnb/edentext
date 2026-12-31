@@ -730,6 +730,7 @@
    separator's own band out of the page and an unregistered var reads back as "0.1cm". */
 @property --note-sep-above { syntax: '<length>'; inherits: true; initial-value: 0.1cm; }
 @property --note-sep-weight { syntax: '<length>'; inherits: true; initial-value: 0.5pt; }
+@property --endnote-band { syntax: '<length>'; inherits: true; initial-value: 13.8pt; }
 @property --note-sep-below { syntax: '<length>'; inherits: true; initial-value: 0.1cm; }
 .paper .tiptap .note-ref {
   /* style:text-position="super 58%" on LibreOffice's Footnote anchor style. */
@@ -843,12 +844,13 @@
    review view hides holds none: the first one it shows does. */
 .paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, .paper:is([data-view='web'], [data-view='outline']) .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion)) > .note) {
   --run-on: 1;
-  padding-top: calc(var(--pad-top, 0px) + var(--endnote-band, 13.8pt));
+  padding-top: calc(var(--pad-top, 0px) + var(--endnote-band));
   /* The box is the rule itself: html2canvas knows no min() in a background's size. */
   &::after {
     content: '';
+    display: var(--endnote-rule, block);
     position: absolute;
-    top: calc(0.62 * (var(--endnote-band, 13.8pt) - 1px));
+    top: calc(0.62 * (var(--endnote-band) - 1px));
     height: max(1px, 0.5pt);
     inset-inline-start: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px)));
     width: 2in;
@@ -856,6 +858,25 @@
     pointer-events: none;
     background: var(--color-page-text);
   }
+}
+/* The same line atop each further page of the list (pageBreaks.ts, printNotes.ts), its rule over
+   the full width where a note goes on from the page before. */
+.paper .tiptap .note-rule {
+  position: relative;
+  height: var(--endnote-band);
+  pointer-events: none;
+  &::after {
+    content: '';
+    display: var(--endnote-rule, block);
+    position: absolute;
+    top: calc(0.62 * (var(--endnote-band) - 1px));
+    inset-inline-start: 0;
+    height: max(1px, 0.5pt);
+    width: 2in;
+    max-width: 100%;
+    background: var(--color-page-text);
+  }
+  &[data-goes-on]::after { display: var(--endnote-rule-on, block); width: 100%; }
 }
 /* Its line stands for all notes where the footnotes are listed with them; the room stays, as
    draft view's pass measures it. */

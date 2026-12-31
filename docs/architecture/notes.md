@@ -66,10 +66,9 @@ wrapped them in a text box, which breaks the ODT's XML, or dropped all but the f
 **Formats**: five numbering ones plus `*`, symbols *, †, ‡, §, **, … (Word `chicago`, ODF `*, †, ‡, §, **, ††, ...`, probed). A note's own mark (`label`; context menu Custom Mark…, `setNoteLabel`) replaces its number on both sides and takes none from the count.
 
 **Where the endnotes stand** (`endnote.runOn`, ODF's `ContinuousEndnotes` in settings.xml): absent, on a page of their own, as LibreOffice's new documents (it writes `false`) and an ODT without the flag; set, below the text. DOCX and RTF have no such setting and always run on, so a list on its own page comes back from them below the text. The first endnote then holds the separator, a line of the default paragraph style with a two-inch rule (`--endnote-band`, `--run-on` in `editor.css`; LibreOffice 26.8 measures the same, whatever `footnote-sep` says). Collected footnotes after it open their page; an endnote anchored after such a footnote stands with them there.
-Open: the full-width continuation separator atop each further page of the list, a line high in both word processors. In the vector PDF the notes in the flow are parted as text (`flowNotes` in `printNotes.ts`), each page's footnotes at its foot below them; `tests/dom/endnotes.mjs`.
+Each further page of the list opens with the same line (`noteBand`, `noteRule` in `pageBreaks.ts`), its rule over the full width where a note goes on from the page before, two inches where one begins (measured in LibreOffice, DOCX and ODT; ECMA-376 17.11.1: `continuationSeparator` is for notes going on). A list on its own page has none. LibreOffice sets a full page's notes against its foot, so its band starts up to a line lower; ours stands at the top. In the vector PDF the notes in the flow are parted as text (`flowNotes` in `printNotes.ts`), each page's footnotes at its foot below them; `tests/dom/endnotes.mjs`.
 
-**The affixes stay in the note area.** A configured prefix/suffix wraps the number in
-the note's own `text` only — the anchor keeps the bare number, which is where
+**The affixes stay in the note area.** A configured prefix/suffix wraps the number in the note's own `text` only — the anchor keeps the bare number, which is where
 LibreOffice draws its Before/After text too (probed; Word has no such setting, so the
 DOCX carries none anywhere).
 
@@ -191,10 +190,11 @@ Limitation: a comment inside a note is written as Word writes it (the range and 
 the whole file ("source file could not be loaded", probed). The markup stays Word's: a
 LibreOffice bug is not copied.
 
+A separator entry left empty draws no rule, its line stays: `bareSeparator`, `bareContinuation` (a footnote's own: `relWidthPercent` 0), as in Word; LibreOffice draws them all the same, and an ODT cannot say it. A footnote never goes on here, so its continuation is carried only.
 The numbering settings ride `<w:footnotePr>`/`<w:endnotePr>` in `word/settings.xml` — a
 post-pack pass beside `applyMirrorMarginsDocx`, as the package exposes neither. Word's
 `eachSect` is ODF's `chapter`; the separator is not Word's to describe (it draws a fixed
-one), so it keeps the editor's.
+one), so it keeps the editor's look.
 
 A note's lines stand in their line spacing as a paragraph's do (`--line-shift`, `editor.css`): a
 footnote, placed by `top`, is moved by `translate`, which `printNotes.ts` takes off what it measures.

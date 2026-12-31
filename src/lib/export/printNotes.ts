@@ -4,7 +4,7 @@
 // out here first: each page of the editor ends in a foot that fills it and holds its notes,
 // or a little above where the print page runs longer.
 
-import { leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
+import { leadingBelow, noteRule, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { heightSet } from '../editor/extensions/tableRow';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { textLines } from '../utils/textLines';
@@ -124,6 +124,12 @@ const drawnShift = (cs: CSSStyleDeclaration) => (cs.position === 'relative' ? px
 
 // The notes in the flow, below the text or on pages of their own.
 const flowNotes = (live: El): El[] => Array.from(live.querySelectorAll<El>(':scope > .note-section > .note')).filter((n) => getComputedStyle(n).position !== 'absolute');
+
+// Of those, the endnotes that run on below the text, whose further pages open with the separator (pageBreaks.ts).
+function runningOn(notes: El[]): boolean[] {
+  let on = false;
+  return notes.map((n) => { on = n.dataset.noteKind === 'endnote' && (on || !!getComputedStyle(n).getPropertyValue('--run-on')); return on; });
+}
 
 // The last block in the flow, and the page it ends on.
 function lastBlock(live: El): El | null {
@@ -555,6 +561,14 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
   if (closing) ends.push(lastPage(live, closing, grid));
   const gaps = rowGaps(live), found = editorSpots(live, host).map((s) => (s && list && !('row' in s) && !s.text && s.before === list.firstElementChild ? { before: list } : s)), needed = carried.length ? Infinity : Math.max(held, ...items.map((i) => i.page));
   if (list) section.append(...items.map((n) => n.copy));
+  const running = new Set(list ? runningOn(flowNotes(live)).flatMap((on, i) => (on ? [list.children[i]] : [])) : []);
+  const band = flowing ? px(getComputedStyle(flowing).getPropertyValue('--endnote-band')) : 0;
+  // The separator a page begun at a spot in them opens with: none before the first.
+  const ruleAt = ({ before, text }: Spot): El | undefined => {
+    const above = before.previousElementSibling as El | null;
+    if (!running.has(before) || (!text && !(above && running.has(above)))) return undefined;
+    return noteRule(!!text || above?.dataset.noteId === before.dataset.noteId);
+  };
   const looks = getComputedStyle(live);
   const look = [...INHERITED, ...SEPARATOR].map((p) => [p, looks.getPropertyValue(p)]).filter(([, v]) => v).map((p) => p.join(':')).concat('color:var(--color-page-text)').join(';');
 
@@ -586,7 +600,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean; gap: number }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean; gap: number; rule?: El }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -799,13 +813,13 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
-      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0 };
+      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0, rule: ruleAt(spot) };
       placed.push(put);
       left = left.filter((n) => !notes.includes(n));
       if (spot.before === section) break;
       begin = at(spot).start;
       opened = spot;
-      lead = leadOf(spot);
+      lead = leadOf(spot) + (put.rule ? band : 0);
       repeated = spot.before.tagName === 'TR' ? spot.before.closest('table')!.tHead?.offsetHeight ?? 0 : 0;
       sheet = sheetOf.get(topChild(spot.before))!;
       // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
@@ -821,8 +835,9 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     }
     for (const el of opening) withHoles(el).classList.remove('print-opens');
     // From the end, so the places found in the text still stand.
-    for (const { foot, spot, forced: opens, carry, repeats, gap } of placed.reverse()) {
+    for (const { foot, spot, forced: opens, carry, repeats, gap, rule } of placed.reverse()) {
       putFoot(foot, spot, opens, repeats, gap);
+      if (rule) foot.after(rule);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();

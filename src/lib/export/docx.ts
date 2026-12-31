@@ -4725,6 +4725,14 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
     files['word/document.xml'] = strToU8(strFromU8(docBytes).replace(
       /<w:sectPr\b[^>]*>(?:<w:(?:header|footer)Reference\b[^>]*\/>)*/g, (m) => `${m}${block('footnote')}${block('endnote')}`));
   }
+  // A separator without its rule is an empty paragraph.
+  for (const [kind, mark, bare] of [
+    ['footnote', 'separator', !notes.separator.relWidthPercent], ['footnote', 'continuationSeparator', notes.footnote.bareContinuation],
+    ['endnote', 'separator', notes.endnote.bareSeparator], ['endnote', 'continuationSeparator', notes.endnote.bareContinuation],
+  ] as const) {
+    const part = files[`word/${kind}s.xml`];
+    if (bare && part) files[`word/${kind}s.xml`] = strToU8(strFromU8(part).replace(new RegExp(`<w:${mark}\\s*(?:/>|></w:${mark}>)`, 'g'), ''));
+  }
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};
   for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
   return zipSync(out);

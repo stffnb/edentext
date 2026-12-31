@@ -1562,6 +1562,15 @@ function spanReach(tr: HTMLElement, columns: number): { columns: number[]; left:
   return { columns: runs.map((r) => r.columns), left: px(runs[0].left - box.left), right: px(box.right - runs[0].right) };
 }
 
+/** The separator atop a further page of endnotes that run on below the text (editor.css): over
+ *  the full width where a note goes on, two inches where one begins. */
+export function noteRule(goesOn: boolean): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'note-rule';
+  if (goesOn) el.dataset.goesOn = '';
+  return el;
+}
+
 // What a spacer's DOM shows, as the widget key: without one a fresh toDOM is a fresh
 // widget, and an edit near the top moves — and so rebuilds — every spacer below it.
 // A repeated header drawn by a spacer inside a broken row's cell: at the foot of the
@@ -1596,9 +1605,12 @@ function decoSignature(decos: readonly Decoration[]): string {
   return decos.map((d) => `${d.from}:${d.to}:${d.spec.key ?? ''}:${d.spec.block ? JSON.stringify(d.spec.block) : ''}:${d.spec.inline ?? ''}`).sort().join('|');
 }
 
+// The endnotes' separator a spacer draws at its foot, placed against the spacer's left.
+type SpacerRule = { goesOn: boolean; left: number; width: number };
+
 // Everything a spacer's DOM is built from: the widget keeps its DOM while this stays the same.
-function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean; under?: boolean }): string {
-  if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}${p.under ? 'u' : ''}`;
+function spacerKey(p:{ height: number; row?: RowSpacer | null; lead?: boolean; under?: boolean; rule?: SpacerRule }): string {
+  if (!p.row) return `s${p.height}${p.lead ? 'l' : ''}${p.under ? 'u' : ''}${p.rule ? `n${p.rule.goesOn}:${p.rule.left}:${p.rule.width}` : ''}`;
   return `r${p.height}|${p.row.columns}|${p.row.close}|${p.row.open}|${p.row.reach?.left}:${p.row.reach?.right}|${p.row.header?.html ?? ''}`;
 }
 
@@ -1669,6 +1681,9 @@ type Leaf = {
   // In a row of a table that repeats its header: the table's wrapper. A page break in the
   // cell grows by the header's height, and one spacer per break draws the copy.
   repeatWrapper?: HTMLElement;
+  // On an endnote that runs on below the text: the separator's line, which each further page of
+  // the list opens with. `first` holds its own; `goesOn`: a later paragraph of the note above.
+  noteBand?: { px: number; first: boolean; goesOn: boolean };
   // A multi-column section fragment (columns.ts): pagination only pushes it when
   // the first block alone can't fit the remaining space (else columnsFlow.ts splits
   // the overflow at a block boundary).
@@ -2705,7 +2720,7 @@ export const PageBreaks = Extension.create({
           let cumulativeDropped = 0;
           // Only the first collected note opens a page; the rest follow it down. Endnotes that
           // run on below the text (editor.css --run-on) open none, footnotes after them do.
-          let listOpen = false, runOn = false;
+          let listOpen = false, runOn = false, noteAbove: string | undefined;
           let listed: Map<HTMLElement, number> | null = null;
           let domTop: number | undefined;
           const boxHeight = (el: HTMLElement) => subPixel(el.offsetHeight, el.getBoundingClientRect().height / scaleFactor);
@@ -3148,6 +3163,8 @@ export const PageBreaks = Extension.create({
                 runOn ||= !!cs.getPropertyValue('--run-on');
                 const opens = !listOpen && !(runOn && child.dataset.noteKind === 'endnote');
                 listOpen ||= opens;
+                const first = !!cs.getPropertyValue('--run-on'), goesOn = child.dataset.noteId === noteAbove;
+                noteAbove = child.dataset.noteId;
                 let spacers = 0;
                 for (const sp of child.querySelectorAll<HTMLElement>('[data-page-break-spacer]')) spacers += boxHeight(sp);
                 // One page for the collected notes, in anchor order. LibreOffice
@@ -3159,6 +3176,7 @@ export const PageBreaks = Extension.create({
                   naturalTop: naturalTopOf(child) - (listed?.get(child) ?? 0),
                   naturalHeight: boxHeight(child) - spacers,
                   forceBreakBefore: opens,
+                  noteBand: runOn && !listOpen ? { px: parseFloat(cs.getPropertyValue('--endnote-band')) || 0, first, goesOn } : undefined,
                 });
                 cumulativeSpacerHeight += spacers;
                 continue;
@@ -3597,6 +3615,7 @@ export const PageBreaks = Extension.create({
               under?: boolean;
               lead?: boolean;
               header?: { html: string; left: number; width: number };
+              rule?: SpacerRule;
             }[] = [];
             // Each repeating table's header, and the page boundaries a cell's spacer draws it at.
             const headers = new Map<HTMLElement, { html: string; height: number } | null>();
@@ -3903,8 +3922,10 @@ export const PageBreaks = Extension.create({
               let noPushReason: string | null = null;
               // A break in a row under a repeated header starts the rest below the header's copy.
               const repeated = leaf.repeatWrapper ? headerOf(leaf.repeatWrapper) : null;
-              const headerExtra = (pg: number) => (repeated && leaf.repeatWrapper
-                ? headerOn(leaf.repeatWrapper, pg, () => cellNeed(i, repeated.height, roomOf(pg))) : 0);
+              // So does an endnote's below the separator there, but the first one moved on whole.
+              const headerExtra = (pg: number, split = false) => (repeated && leaf.repeatWrapper
+                ? headerOn(leaf.repeatWrapper, pg, () => cellNeed(i, repeated.height, roomOf(pg)))
+                : leaf.noteBand && (split || !leaf.noteBand.first) ? leaf.noteBand.px : 0);
               // A section whose top page margin is smaller than the document's starts above
               // where .tiptap's own padding puts it. Only where nothing was pushed down onto
               // this page ahead of it — a spacer can add space, so only a lift is missing.
@@ -4061,7 +4082,7 @@ export const PageBreaks = Extension.create({
                     break;
                   }
                   if (!breaks.length) keepShared();
-                  const h = target + headerExtra(next) - (effectiveTop + shift + split.naturalLineTop);
+                  const h = target + headerExtra(next, true) - (effectiveTop + shift + split.naturalLineTop);
                   pg = next;
                   // The line before ran over onto this page or past it: on to this page's end.
                   if (h > 0) {
@@ -4113,7 +4134,7 @@ export const PageBreaks = Extension.create({
                 // first block already sits at the content start.
                 const { docPos, row } = leafSpacer(leaf);
                 breaks.push({
-                  height: contentStart - effectiveTop,
+                  height: contentStart + (leaf.noteBand ? headerExtra(page) : 0) - effectiveTop,
                   docPos,
                   row,
                   bandOpenY: contentStart,
@@ -4396,7 +4417,15 @@ export const PageBreaks = Extension.create({
                     header = { html: repeated.html, left: Math.round((t.left - hb.left) / scale - inset), width: Math.round(t.width / scale) };
                   }
                 }
-                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, under: br.under, lead: br.reason === 'cell-align', header });
+                let rule: SpacerRule | undefined;
+                const split = br.reason === 'line-split';
+                if (leaf.noteBand && br.bandOpenY !== null && (split || !leaf.noteBand.first)) {
+                  // Across the text, past the note's own indents.
+                  const area = leaf.el.parentElement!, host = spacerHost(leaf, split, false), cs = getComputedStyle(host);
+                  const [a, b] = [area.getBoundingClientRect(), host.getBoundingClientRect()];
+                  rule = { goesOn: split || leaf.noteBand.goesOn, left: Math.round((a.left - b.left) / scale - host.clientLeft - (host === area ? 0 : parseFloat(cs.paddingLeft) || 0)), width: area.offsetWidth };
+                }
+                placements.push({ docPos: br.docPos, height: h, row: br.row, hyphen: br.hyphen, under: br.under, lead: br.reason === 'cell-align', header, rule });
                 placementsDebug.push({
                   leafIndex: i,
                   docPos: br.docPos,
@@ -4842,6 +4871,12 @@ export const PageBreaks = Extension.create({
                   spacerEl.style.position = 'relative';
                   spacerEl.style.overflow = 'visible';
                   spacerEl.appendChild(headerCopy(p.header));
+                }
+                if (p.rule) {
+                  spacerEl.style.position = 'relative';
+                  spacerEl.style.overflow = 'visible';
+                  const el = spacerEl.appendChild(noteRule(p.rule.goesOn));
+                  el.style.cssText = `position:absolute;bottom:0;left:${p.rule.left}px;width:${p.rule.width}px`;
                 }
                 return spacerEl;
               }, `${spacerKey(p)}|${dx}${p.header ? `|${p.header.left}:${p.header.width}:${p.header.html}` : ''}`);

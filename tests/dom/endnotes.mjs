@@ -27,11 +27,15 @@ export function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} })
 const kind = { numFormat: '1', startAt: 1, restart: 'document', position: 'page', prefix: '', suffix: '' };
 export const settings = (runOn, position = 'page') => ({ footnote: { ...kind, position }, endnote: { ...kind, numFormat: 'i', ...(runOn ? { runOn: true } : {}) } });
 
+const bare = settings(true);
+Object.assign(bare.endnote, { bareSeparator: true, bareContinuation: true });
+
 export const DOCS = {
   'a short list below the text': [settings(true), () => doc(6, 60, { end: 2 })],
   'a list over several pages': [settings(true), () => doc(8, 60, { end: 1, long: 330 })],
   'a list of short notes over several pages': [settings(true), () => doc(130, 4, { end: 1, long: 9 })],
   'a list below the text, footnotes on its page': [settings(true), () => doc(6, 60, { end: 2, foot: 3 })],
+  'a list whose separators the file left empty': [bare, () => doc(8, 60, { end: 1, long: 330 })],
   'a list over several pages, footnotes on its first': [settings(true), () => doc(8, 60, { end: 1, foot: 3, long: 150 })],
   'a list the text leaves no room for': [settings(true), () => doc(46, 5, { end: 23, long: 40 })],
   'a list on a page of its own': [settings(false), () => doc(6, 60, { end: 2, foot: 3 })],
@@ -52,30 +56,61 @@ const livePages = (page) => page.evaluate((host) => {
   return { sheets: sheets.length, out };
 }, HOST);
 
+// The separators atop the further pages of endnotes below the text, `page:over the full width:drawn`,
+// and those due: one a page, the full width where the page's first word belongs to a note begun before.
+const separators = (page) => page.evaluate((host) => {
+  const root = document.querySelector(host), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const pageOf = (y) => sheets.findIndex((s) => y < s.bottom) + 1, range = document.createRange(), due = new Map();
+  const notes = [...root.querySelectorAll('.note[data-note-kind="endnote"]')], drawn = !document.documentElement.style.getPropertyValue('--endnote-rule-on').includes('none');
+  if (notes[0] && getComputedStyle(notes[0]).getPropertyValue('--run-on')) for (const note of notes) {
+    let begun = 0;
+    for (let t, w = document.createTreeWalker(note, NodeFilter.SHOW_TEXT); (t = w.nextNode());) for (const m of t.data.matchAll(/k\d+k/g)) {
+      range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+      const r = range.getBoundingClientRect(), at = pageOf(r.top);
+      begun ||= at;
+      if (!due.has(at)) due.set(at, [begun < at, r.top]);
+    }
+  }
+  const width = root.querySelector('.note-section')?.getBoundingClientRect().width, found = [...root.querySelectorAll('.note-rule')].map((el) => {
+    const box = el.getBoundingClientRect(), at = pageOf(box.top), cs = getComputedStyle(el, '::after'), k = width / el.parentElement.closest('.note-section').offsetWidth;
+    // The line's own room, right above the page's first line.
+    const placed = Math.abs(box.width - width) < 2 && due.has(at) && due.get(at)[1] - box.bottom > -1 && due.get(at)[1] - box.bottom < 6 * k;
+    return `${at}:${cs.display === 'none' ? el.hasAttribute('data-goes-on') : Math.abs(parseFloat(cs.width) * k - width) < 2}:${cs.display !== 'none'}${placed ? '' : ' misplaced'}`;
+  });
+  return { due: [...due].slice(1).map(([at, [on]]) => `${at}:${on}:${drawn}`), found };
+}, HOST);
+
 async function printed(page, name, check) {
+  const lines = await separators(page);
+  check(JSON.stringify(lines.due) === JSON.stringify(lines.found), `each further page of endnotes below the text opens with a separator: ${name} (${JSON.stringify(lines)})`);
   const live = await livePages(page), html = await vectorHtml(page);
-  // The pages the print page ends itself, and what the first endnote draws.
+  // The pages the print page ends itself, and what the first endnote draws: WebKit reports a content
+  // for a pseudo-element that is not there, so --run-on is asked too.
   const own = await page.evaluate(async (html) => {
     const frame = document.body.appendChild(document.createElement('iframe')), doc = frame.contentDocument;
     doc.open(); doc.write(html); doc.close();
     await doc.fonts.ready;
     let at = 1;
-    const out = {};
+    const out = {}, atop = [];
     const walk = (el) => {
       for (const c of el.childNodes) {
         if (c.nodeType === 3) for (const m of c.data.matchAll(/k(\d+)k/g)) out[m[1]] = at;
-        else if (c.nodeType === 1) { walk(c); if (c.matches('.print-foot-breaks')) at++; }
+        else if (c.matches?.('.note-rule')) {
+          const cs = frame.contentWindow.getComputedStyle(c, '::after');
+          atop.push(`${at}:${c.hasAttribute('data-goes-on')}:${cs.display !== 'none'}`);
+        } else if (c.nodeType === 1) { walk(c); if (c.matches('.print-foot-breaks')) at++; }
       }
     };
     walk(doc.querySelector('.tiptap'));
-    const rules = [...doc.querySelectorAll('.note[data-note-kind="endnote"]')].filter((e) => frame.contentWindow.getComputedStyle(e, '::after').content !== 'none');
+    const rules = [...doc.querySelectorAll('.note[data-note-kind="endnote"]')].filter((e) => frame.contentWindow.getComputedStyle(e).getPropertyValue('--run-on') && frame.contentWindow.getComputedStyle(e, '::after').content !== 'none');
     const held = rules.every((e) => frame.contentWindow.getComputedStyle(e).position === 'relative');
     frame.remove();
-    return { out, rules: rules.length, held };
+    return { out, atop, rules: rules.length, held };
   }, html);
   const apart = (pages) => Object.keys(live.out).filter((k) => pages[k] !== live.out[k]).map((k) => `${k}: ${live.out[k]}/${pages[k] ?? '-'}`);
-  const rules = await page.evaluate((host) => [...document.querySelectorAll(`${host} .note[data-note-kind="endnote"]`)].filter((e) => getComputedStyle(e, '::after').content !== 'none').length, HOST);
+  const rules = await page.evaluate((host) => [...document.querySelectorAll(`${host} .note[data-note-kind="endnote"]`)].filter((e) => getComputedStyle(e).getPropertyValue('--run-on') && getComputedStyle(e, '::after').content !== 'none').length, HOST);
   const other = apart(own.out);
+  check(JSON.stringify(own.atop) === JSON.stringify(lines.due), `the print page sets the same separators: ${name} (${own.atop})`);
   check(!other.length && own.rules === rules && own.held, `the print page parts endnotes as the page does: ${name} (${JSON.stringify({ sheets: live.sheets, words: Object.keys(live.out).length, other: other.length, first: other.slice(0, 3), rules: [rules, own.rules, own.held] })})`);
   if (page.context().browser().browserType().name() !== 'chromium') return;
   const sheet = await page.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });

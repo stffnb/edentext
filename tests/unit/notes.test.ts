@@ -671,6 +671,32 @@ it('carries a DOCX file\'s own note number format and position', async () => {
   expect(crafted).toEqual(DEFAULT_NOTE_SETTINGS);
 });
 
+it('keeps a separator that a DOCX left empty without its rule', async () => {
+  const text = [{ type: 'text', text: 'x' }], kinds = ['footnote', 'endnote'] as const;
+  const body = { type: 'doc', content: [
+    { type: 'paragraph', content: [...text, ...kinds.map((kind) => ({ type: 'noteRef', attrs: { id: kind, kind } }))] },
+    { type: 'noteSection', content: kinds.map((kind) => ({ type: 'note', attrs: { id: kind, kind }, content: text })) },
+  ] };
+  const save = (notes: NoteSettings): Promise<Uint8Array> => (buildDocx as any)(body, ...Array(9).fill(undefined), notes);
+  const read = (bytes: Uint8Array) => (importDocx(bytes) as any).notes as NoteSettings;
+  const stock = await save({ ...DEFAULT_NOTE_SETTINGS, endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, runOn: true } });
+  const plain = read(stock);
+  expect([plain.separator.relWidthPercent, plain.footnote.bareContinuation, plain.endnote.bareSeparator, plain.endnote.bareContinuation]).toEqual([25, undefined, undefined, undefined]);
+  // Each of the four taken out alone, as Word leaves an empty paragraph.
+  for (const kind of kinds) for (const mark of ['separator', 'continuationSeparator']) {
+    const files = unzipSync(stock), path = `word/${kind}s.xml`, xml = strFromU8(files[path]);
+    expect(xml).toContain(`<w:${mark}/>`);
+    files[path] = strToU8(xml.replace(`<w:${mark}/>`, ''));
+    const notes = read(zipSync(files)), own = kind === 'footnote' && mark === 'separator';
+    expect(notes).toEqual(own ? { ...plain, separator: { ...plain.separator, relWidthPercent: 0 } }
+      : { ...plain, [kind]: { ...plain[kind], [mark === 'separator' ? 'bareSeparator' : 'bareContinuation']: true } });
+    const again = await save(clampNoteSettings(JSON.parse(JSON.stringify(notes))));
+    if (hasXmllint) expect(validateDocx(unzipSync(again)).join('\n\n')).toBe('');
+    expect(strFromU8(unzipSync(again)[path])).not.toContain(`<w:${mark}/>`);
+    expect(read(again)).toEqual(notes);
+  }
+});
+
 // A DOCX note whose file names no indent stands at the margin; the stock hang belongs to the
 // notes that name one, or that this editor made.
 describe('the indent of a DOCX note', () => {
