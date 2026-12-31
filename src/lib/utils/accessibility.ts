@@ -78,7 +78,7 @@ const quote = (s: string) => (s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` :
 
 export function objectOf(node: PmNode): A11yObject {
   if (node.type.name === 'frameGroup') return 'group';
-  if (node.type.name === 'textBox') return node.attrs.shapeKind ? 'shape' : 'textBox';
+  if (node.type.name === 'textBox') return node.attrs.shapePath || (node.attrs.shapeKind ?? 'textbox') !== 'textbox' ? 'shape' : 'textBox';
   return node.attrs.chart ? 'chart' : 'picture';
 }
 

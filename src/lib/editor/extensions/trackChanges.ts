@@ -12,6 +12,7 @@ import { AddMarkStep, AttrStep, Mapping, type MapResult, RemoveMarkStep, Replace
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
+import { inlineObject, markObject, type RevisionObject } from '../revisionObject';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
 import { floats } from './listMarker';
@@ -49,6 +50,8 @@ export type Revision = {
   /** The text the change covers — a deletion's is what would come back on reject; a
    *  paragraph mark in it reads as a newline. */
   text: string;
+  /** What stands in it without text of its own, the first of several. */
+  object?: RevisionObject;
   /** The inline stretches of the change, each within one textblock. */
   spans: [number, number][];
   /** The blocks whose paragraph mark belongs to the change, with the rows and cells. */
@@ -296,9 +299,12 @@ const tableLine = (node: PMNode): 'row' | 'column' | null => {
   return role === 'row' ? 'row' : role === 'cell' || role === 'header_cell' ? 'column' : null;
 };
 
-// What a change's card quotes of a run: its text, or what a field in it shows.
+// What a change's card quotes of a run: its text, or what a field in it shows. A note's
+// number is no word of the text, and a ruby's is its base.
 const textOf = (node: PMNode, pos: number): string => node.text
-  ?? (node.type.spec.toText as ((p: { node: PMNode; pos: number }) => string) | undefined)?.({ node, pos }) ?? '';
+  ?? (node.type.name === 'noteRef' ? '' : (node.type.spec.toText as ((p: { node: PMNode; pos: number }) => string) | undefined)?.({ node, pos })
+    ?? (node.isAtom ? String(node.attrs.base ?? node.attrs.text ?? '') : ''));
+const objectIn = (node: PMNode, pos: number) => (textOf(node, pos).trim() ? undefined : inlineObject(node));
 
 // Every recorded change in document order, adjacent runs of one change merged, across a
 // paragraph mark of it too. Text one author inserted and another struck through is in
@@ -348,6 +354,7 @@ function collectRevisions(doc: PMNode): Revision[] {
         else prev.spans.push([pos, pos + node.nodeSize]);
         prev.to = pos + node.nodeSize;
         prev.text += textOf(node, pos);
+        prev.object ??= objectIn(node, pos);
         continue;
       }
       out.push(last[kind] = {
@@ -355,7 +362,7 @@ function collectRevisions(doc: PMNode): Revision[] {
         id: String(mark.attrs.id ?? ''),
         author: String(mark.attrs.author ?? ''),
         date: String(mark.attrs.date ?? ''),
-        from: pos, to: pos + node.nodeSize, text: textOf(node, pos),
+        from: pos, to: pos + node.nodeSize, text: textOf(node, pos), object: objectIn(node, pos),
         spans: [[pos, pos + node.nodeSize]], marks: [],
         ...(mark.attrs.moveId ? { moveId: String(mark.attrs.moveId) } : {}),
         ...(mark.attrs.comment ? { comment: String(mark.attrs.comment) } : {}),
@@ -401,8 +408,9 @@ function collectRevisions(doc: PMNode): Revision[] {
       if (prev && sameChange(prev, attrs) && prev.to === end) {
         prev.marks.push(pos);
         prev.text += '\n';
+        prev.object ??= markObject(doc, pos, kind === 'deletion');
       } else {
-        out.push(last[kind] = { kind, ...attrs, from: end, to: end, text: '', spans: [], marks: [pos] });
+        out.push(last[kind] = { kind, ...attrs, from: end, to: end, text: '', object: markObject(doc, pos, kind === 'deletion'), spans: [], marks: [pos] });
       }
       bridging.push(last[kind]!);
     }
@@ -458,6 +466,7 @@ function gatherChanges(list: Revision[], doc: PMNode): Revision[] {
     host.spans.push(...r.spans);
     host.marks.push(...r.marks);
     host.text += r.text;
+    host.object ??= r.object;
     if (r.changed) host.changed = [...new Set([...host.changed!, ...r.changed])];
     host.from = Math.min(host.from, r.from);
     host.to = Math.max(host.to, r.to);

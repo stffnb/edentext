@@ -4,6 +4,7 @@
   import type { Editor } from '@tiptap/core';
   import type { Revision } from '../editor/extensions/trackChanges';
   import { commentRevision, settleRevisions } from './reviewItems';
+  import type { RevisionObject } from '../editor/revisionObject';
   import { authorInk } from '../editor/authorColors';
   import { t } from '../i18n/i18n.svelte';
   import { formatMoment } from '../storage/dateFormat.svelte';
@@ -27,9 +28,22 @@
     return [t().revisions.formatted, names.join(', ')].filter(Boolean).join(': ');
   });
 
-  // What a change without text of its own is on.
+  // What a change without text of its own is of or on; an empty paragraph is its mark.
+  function objectLabel(object: RevisionObject): string {
+    const m = t();
+    switch (object) {
+      case 'picture': case 'chart': case 'shape': case 'textBox': case 'group': return m.accessibility.objects[object];
+      case 'footnote': case 'endnote': return m.crossRef.kinds[object];
+      case 'pageNumber': case 'pageCount': return m.hf[object];
+      case 'lineBreak': return m.findReplace.lineBreak;
+      case 'hiddenParagraph': return m.userFields.hiddenParagraphTitle;
+      case 'field': return m.fields.menu;
+      default: return m.ribbon[object];
+    }
+  }
   const standIn = $derived(r.table === 'column' ? t().revisions.tableColumn : r.table || r.part === 'row' ? t().revisions.tableRow
-    : r.part === 'cell' ? t().tableProps.cellTab : r.part ? t().ribbon.table : '¶');
+    : r.part === 'cell' ? t().tableProps.cellTab : r.part ? t().ribbon.table : r.object && objectLabel(r.object));
+  const quote = $derived(standIn && !r.text.replace(/\n/g, '') ? standIn : r.text.replace(/\n/g, '¶') || '¶');
 
   const ZONE_NAMES = { header: 'headerLabel', footer: 'footerLabel', headerFirst: 'firstPageHeader', footerFirst: 'firstPageFooter', headerEven: 'evenPageHeader', footerEven: 'evenPageFooter' } as const;
   const place = $derived(r.zone ? t().hf[ZONE_NAMES[r.zone.split(':')[2] as keyof typeof ZONE_NAMES]] : '');
@@ -57,7 +71,7 @@
     <span>{formatMoment(r.date)}</span>
   </div>
   <div class="kind">{[place, kind].filter(Boolean).join(' · ')}</div>
-  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={authorInk(color)}>{r.text.replace(/\n/g, '¶') || standIn}</div>
+  <div class="quote doc-quote" dir="auto" class:struck={r.kind === 'deletion'} style:color={authorInk(color)}>{quote}</div>
 </button>
 {#if editing}
   <!-- svelte-ignore a11y_autofocus -->
