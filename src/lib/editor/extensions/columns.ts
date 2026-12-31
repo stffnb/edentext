@@ -271,32 +271,6 @@ export function firstText(el: Element): Element {
   return at;
 }
 
-// What of a section's first block must fit the room left on a page for the section to
-// start there: two lines of a paragraph, a picture in them whole, or the first row of a
-// table the flow can cut, else its share of the columns. pageBreaks.ts and columnsFlow.ts must agree on it.
-export function headFitPx(el: Element, count: number, scale: number): number {
-  let whole = 0;
-  for (const r of Array.from(el.getClientRects())) whole += r.height;
-  whole = whole / scale / count;
-  const frame = headFramePx(el);
-  if (el.tagName === 'P') {
-    const lines = lineRects(el);
-    if (lines.length > MIN_TAIL_LINES) {
-      return Math.max(frame, Math.min(whole, MIN_TAIL_LINES * ((lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale)));
-    }
-  }
-  // A list is cut after its first item, or in it.
-  if (isListEl(el)) {
-    const first = firstText(el);
-    if (first !== el) return headFitPx(first, count, scale);
-  }
-  const rows = el.querySelectorAll<HTMLTableRowElement>(':scope > table > tbody > tr');
-  if (rows.length > 1 && Array.from(rows[0].cells).every((c) => c.rowSpan <= 1)) {
-    return Math.min(whole, rows[0].getBoundingClientRect().height / scale);
-  }
-  return Math.max(frame, whole);
-}
-
 // Whether a block keeps with the one after it, as pagination reads it (pageBreaks.ts).
 export function keepsNext(el: Element | null | undefined): boolean {
   const kept = (el as HTMLElement | null | undefined)?.dataset?.keepNext;

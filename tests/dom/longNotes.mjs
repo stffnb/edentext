@@ -268,8 +268,37 @@ export async function open(page, body, markup = 'all', paper = null) {
   await settle(page, true);
 }
 
+// A row higher than its page's columns, in one of its own over the pages, and what follows it.
+const words = (count, from) => ({ type: 'paragraph', content: [{ type: 'text', text: Array.from({ length: count }, (_, i) => `k${from + i}k${'aeimlowt'.slice(0, (i * 7) % 9)}`).join(' ') }] });
+const tallRow = (count, rows, { header = false, note = false, after = [] } = {}) => {
+  let from = 1000;
+  const para = (n) => words(n, (from += 1000)), cell = (content) => ({ type: 'tableCell', content: [content] });
+  const above = [para(40), para(40)], body = rows.map((n) => ({ type: 'tableRow', content: [cell(para(n)), cell(para(2))] }));
+  if (header) body.unshift({ type: 'tableRow', content: [0, 1].map(() => cell({ type: 'paragraph', content: [{ type: 'text', text: 'Head' }] })) });
+  if (note) above[0].content.push({ type: 'noteRef', attrs: { id: 'n1', kind: 'footnote' } });
+  const content = [...above, { type: 'columns', attrs: { count, gapCm: 1 }, content: [{ type: 'table', attrs: header ? { repeatHeader: 1 } : {}, content: body }, ...after.map(para)] }, para(40), para(40)];
+  if (note) content.push({ type: 'notes', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote' }, content: para(30).content }] });
+  return { type: 'doc', content };
+};
+const TALL = {
+  'a row the rest of the page is too low for, in three columns under a repeated header': () => tallRow(3, [147, 30, 8], { header: true }),
+  'rows, in two columns': () => tallRow(2, [135, 20, 20, 20, 20, 20, 20]),
+  'a second one and text, above a footnote': () => tallRow(2, [155, 155], { header: true, note: true, after: [50, 50] }),
+  'text, in two columns': () => tallRow(2, [135], { after: [50, 50, 50, 50] }),
+};
+async function checkTallRows({ page, check, only }) {
+  for (const [name, make] of Object.entries(TALL).filter(([n]) => `below a tall row: ${n}`.includes(only))) {
+    await open(page, make());
+    const s = await state(page), { heads, row } = await headed(page), total = JSON.stringify(make()).match(/k\d+k/g).length;
+    await page.waitForTimeout(500);
+    check(!s.off && !s.over && Object.keys(s.at).length === total && row.length > 1 && JSON.stringify((await state(page)).at) === JSON.stringify(s.at), `every word stands on a page and rests, below a tall row: ${name} (${JSON.stringify({ off: s.off, over: s.over, sheets: s.sheets, row })})`);
+    if (heads.some(Boolean)) check(row[0] === 0 && heads[0] === 2, `the header stands with the tall row on the page it starts on: ${name} (${JSON.stringify({ heads, row })})`);
+  }
+}
+
 export async function checkLongNotes({ page, check, only = '' }) {
   if (!only) await checkWhole({ page, check });
+  await checkTallRows({ page, check, only });
   for (const [name, make] of Object.entries(DOCS).filter(([n]) => n.includes(only))) {
     await open(page, make(), name.includes('deletions hidden') ? 'none' : 'all', PAPER[name]);
     const s = await state(page), { at, ...told } = s;

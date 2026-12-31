@@ -38,9 +38,15 @@ needs a break in every cell, which the document model has no part for. The flow 
 alone in its fragment (`loneRow`; rows a cell spans count as one), and that fragment runs on
 in a single column of the section's width (`data-col-lone`). `pageBreaks.ts` walks it like a
 table in the body, so its lines break page by page and none is clipped; the columns beside it
-stay empty, and the rows after it go on in columns below. Beside the rest of a long
-footnote the vector PDF takes its pages' ends in that row as in a table in the body
-(`editorSpots`, printNotes.ts); without one the print engine parts it. What the page's
+stay empty, and what follows it goes on in columns below: the next rows, or, where it is
+its table's last, the text or picture after the table. The header rows a table opens with
+stay in its fragment, so they stand on the page it starts on. What follows starts on that page
+only if its head fits there: for a table the header rows and the row below them, broken over
+the columns with a line free at the end of each but the last (`headFitPx`, columnFill.ts, read
+by the flow and by `pageBreaks.ts`). Taken as the table's share of the columns, a row too high
+for the rest of the page was neither cut nor moved on and ran over the page's edge. Beside
+the rest of a long footnote the vector PDF takes its pages' ends in that row as in a table in
+the body (`editorSpots`, printNotes.ts); without one the print engine parts it. What the page's
 columns hold is told above the notes there (`mostRoom`: a long note's rest shortens a page) and
 less the line each column's end may leave free; a row in mid-page may have the next page's room.
 The single column comes from `editor.css`: a decoration's `column-count` took the node's own

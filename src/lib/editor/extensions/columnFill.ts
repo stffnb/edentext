@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { bandsIn, bandPx, isListEl, leadBandTops, leadLift, lineRects, spaceRise, sunkBandsIn, textBeside, type LineRect } from './columns';
+import { bandsIn, bandPx, DEFAULT_LINE_PX, firstText, headFramePx, isListEl, leadBandTops, leadLift, lineAdvance, lineRects, MIN_TAIL_LINES, spaceRise, sunkBandsIn, textBeside, type LineRect } from './columns';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 
@@ -276,6 +276,54 @@ export function headerRowsOf(table: Element): HTMLTableRowElement[] {
   const out: HTMLTableRowElement[] = [];
   for (let tr = rows[0]?.previousElementSibling; tr instanceof HTMLTableRowElement && tr.dataset.colHeader; tr = tr.previousElementSibling) out.unshift(tr);
   return out;
+}
+
+/** The rows a table starts with on a page: those it repeats and the next, with what its cells span. */
+export function headRowsOf(rows: HTMLTableRowElement[]): HTMLTableRowElement[] {
+  const heads = rows.length ? headerRowsOf(rows[0].closest('table')!) : [];
+  const from = heads[0] === rows[0] && heads.length < rows.length ? heads.length : 0;
+  let end = from + 1;
+  for (let r = 0; r < end; r++) for (const cell of Array.from(rows[r]?.cells ?? [])) end = Math.max(end, r + cell.rowSpan);
+  return rows.slice(0, end);
+}
+
+// The tallest line step in a table's rows.
+export function rowLinePx(rows: HTMLTableRowElement[], scale: number): number {
+  return rows.reduce((most, tr) => Math.max(most, ...Array.from(tr.querySelectorAll('p'), (p) => (lineAdvance(lineRects(p)) || 0) / scale)), DEFAULT_LINE_PX);
+}
+
+// The header copies above a continuation's first row, which its rows start below.
+export function rowsTopPx(rows: HTMLTableRowElement[], scale: number): number {
+  let px = 0;
+  for (let tr = rows[0]?.previousElementSibling; tr instanceof HTMLTableRowElement && tr.dataset.colHeader; tr = tr.previousElementSibling) px += rowHeight(tr) / scale;
+  return px;
+}
+
+// What of a section's first block must fit the room left on a page for the section to
+// start there: two lines of a paragraph, a picture in them whole, or the first rows of a
+// table, else its share of the columns. pageBreaks.ts and columnsFlow.ts must agree on it.
+export function headFitPx(el: Element, count: number, scale: number): number {
+  let whole = 0;
+  for (const r of Array.from(el.getClientRects())) whole += r.height;
+  whole = whole / scale / count;
+  const frame = headFramePx(el);
+  if (el.tagName === 'P') {
+    const lines = lineRects(el);
+    if (lines.length > MIN_TAIL_LINES) {
+      return Math.max(frame, Math.min(whole, MIN_TAIL_LINES * ((lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale)));
+    }
+  }
+  // A list is cut after its first item, or in it.
+  if (isListEl(el)) {
+    const first = firstText(el);
+    if (first !== el) return headFitPx(first, count, scale);
+  }
+  const table = el.querySelector(':scope > table'), rows = table ? tableRowEls(table) : [];
+  if (!rows.length) return Math.max(frame, whole);
+  // Broken over the columns, each but the last may leave a line free at its end.
+  const head = headRowsOf(rows), px = head.reduce((sum, tr) => sum + rowHeight(tr) / scale, rowsTopPx(rows, scale));
+  const need = Math.min(px, Math.max(whole, (px + (count - 1) * rowLinePx(head, scale)) / count));
+  return rows.length > 1 ? need : Math.max(frame, need);
 }
 
 // A table as slices between which a column may start: its rows, a row span or the repeated

@@ -12,7 +12,7 @@ import {
   endsHyphenated, trueLineStart,
 } from './pageBreaks';
 import {
-  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
+  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
   isListEl, firstText, bandsIn, sunkBandsIn,
   type LineRect,
 } from './columns';
@@ -24,7 +24,7 @@ import { inSession, writesLayout } from '../layoutWriter';
 import { headerRowCount } from '../../utils/headerRows';
 import { drawnZoom } from '../../utils/zoom';
 import { changedRanges } from '../changedRanges';
-import { balanceColumns, bandShift, brokenTextPx, fillColumns, flowPlaces, listLines, measureColumnBlocks, sectionBands, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
+import { balanceColumns, bandShift, headFitPx, headRowsOf, rowLinePx, rowsTopPx, brokenTextPx, fillColumns, flowPlaces, listLines, measureColumnBlocks, sectionBands, sideFrames, rowHeight, rowsTearInColumns, tablesWholeInColumns, ROW_LEAD_PX, headerRowsOf, tableRowEls, type ColumnPlan, type MeasuredBlock } from './columnFill';
 
 // Cross-page column flow: keeps a columns chain's fragmentation in sync with the
 // page grid (split an overflowing fragment at a block or line boundary and any before a
@@ -298,20 +298,9 @@ function rowLeadPx(rows: HTMLTableRowElement[], scale: number): number {
   return ROW_LEAD_PX + (table ? headerRowsOf(table) : []).reduce((s, r) => s + rowHeight(r) / scale, 0);
 }
 
-// The tallest line step in a table's rows.
-function rowLinePx(rows: HTMLTableRowElement[], scale: number): number {
-  return rows.reduce((most, tr) => Math.max(most, ...Array.from(tr.querySelectorAll('p'), (p) => (lineAdvance(lineRects(p)) || 0) / scale)), DEFAULT_LINE_PX);
-}
 // Only a row taller than a column is broken over them.
 const brokenLinePx = (rows: HTMLTableRowElement[], columnPx: number, scale: number) =>
   rowLinePx(rows.filter((tr) => rowHeight(tr) / scale > columnPx), scale);
-
-// The header copies above a continuation's first row, which its rows start below.
-function rowsTopPx(rows: HTMLTableRowElement[], scale: number): number {
-  let px = 0;
-  for (let tr = rows[0]?.previousElementSibling; tr instanceof HTMLTableRowElement && tr.dataset.colHeader; tr = tr.previousElementSibling) px += rowHeight(tr) / scale;
-  return px;
-}
 
 // Whether a table may be cut above row `r`: no cell of the rows above reaches into it.
 function rowBoundaryFree(map: TableMap, r: number): boolean {
@@ -493,15 +482,16 @@ export const ColumnsFlow = Extension.create({
           return opens ? here : Math.max(here, band.height - notesOn(page + 1, false));
         }
 
-        // A row taller than all the columns of a page, in a fragment of its own, runs on in one
-        // column, which pageBreaks.ts cuts between lines page by page like a table in the body.
+        // A row taller than all the columns of a page, in a fragment of its own below the header
+        // rows that open its table, runs on in one column, which pageBreaks.ts cuts between lines
+        // page by page like a table in the body.
         const isLone = (el: Element | null) => el instanceof HTMLElement && el.dataset.colLone !== undefined;
         function loneRow(el: HTMLElement, node: PMNode, children: HTMLElement[], pagePx: number, scale: number): boolean {
           const table = node.childCount === 1 && node.child(0).type.name === 'table' ? node.child(0) : null;
           const rows = table && children[0] ? tableRows(children[0], table) : null;
           if (!table || !rows) return false;
           const map = TableMap.get(table);
-          for (let r = 1; r < rows.length; r++) if (rowBoundaryFree(map, r)) return false;
+          for (let r = headRowsOf(rows).length; r < rows.length; r++) if (rowBoundaryFree(map, r)) return false;
           let px = rowHeights(rows, scale).reduce((a, b) => a + b, 0) + rowsTopPx(rows, scale);
           // As the page pass stretched it already, less the tenth a row at the limit may swing by.
           if (isLone(el)) {
@@ -586,7 +576,7 @@ export const ColumnsFlow = Extension.create({
               const r = ref.getBoundingClientRect();
               const y = (r.top + r.bottom) / 2;
               const line = lines.findIndex((l) => y >= l.top - 2 && y <= l.top + l.height + 2 && r.left >= l.left - 2 && r.left <= l.right + 2);
-              const row = rows.findIndex((tr) => tr.contains(ref));
+              const row = rows.findIndex((tr) => tr.contains(ref)), opens = row < headRowsOf(rows).length;
               const rowEnd = row < 0 ? 0 : rowsTopPx(rows, scale) + rowHeights(rows.slice(0, row + 1), scale).reduce((a, b) => a + b, 0);
               const splits = line >= tail && lines.length > tail;
               const bottom = line >= 0 ? start[block] + ends[splits ? line : Math.min(tail, lines.length) - 1] : row >= 0 ? start[block] + rowEnd : end[block];
@@ -614,14 +604,14 @@ export const ColumnsFlow = Extension.create({
               }
               // Nothing before it to leave on a page it opens: anchor and note run over there,
               // or the note waits for the rest of another.
-              if (atPageTop && block === 0 && !splits && row <= 0) {
+              if (atPageTop && block === 0 && !splits && opens) {
                 if (rest) continue;
                 taken += h;
                 available = Math.max(next, bottom / count + SAFETY_PX + 1);
                 continue;
               }
-              const px = splits ? start[block] + ends[line - 1] + 1 : row > 0 ? end[block] : start[block];
-              return { available, noted: taken > 0, cut: { block, px, row: row > 0 ? row : 0, line: splits ? line : 0 } };
+              const px = splits ? start[block] + ends[line - 1] + 1 : !opens ? end[block] : start[block];
+              return { available, noted: taken > 0, cut: { block, px, row: opens ? 0 : row, line: splits ? line : 0 } };
             }
           }
           return { available, noted: taken > 0, cut: null };
@@ -722,10 +712,13 @@ export const ColumnsFlow = Extension.create({
           if (!rows || rows.length < 2) return false;
           const fit = rowsWithin(rowHeights(rows, scale), startPx + rowsTopPx(rows, scale), columnPx, count, rowLeadPx(rows, scale), brokenLinePx(rows, columnPx, scale));
           const map = TableMap.get(block);
+          // The header rows alone are no part of a table: they go with the row below them.
+          const head = headRowsOf(rows).length;
           let r = Math.min(fit, rows.length - 1, atRow);
           while (r > 0 && !rowBoundaryFree(map, r)) r--;
+          if (r < head) r = 0;
           if (r === 0 && force) {
-            r = 1;
+            r = head;
             while (r < rows.length && !rowBoundaryFree(map, r)) r++;
             if (r >= rows.length) return false;
           }
@@ -809,8 +802,8 @@ export const ColumnsFlow = Extension.create({
           const headBlock = next.node.child(0);
           const headIsJoinPrev = seamDepth(node.lastChild, headBlock) > 0;
           if (headBlock.type.name === 'table') {
-            const first = tableRows(nextFirst, headBlock)?.[0];
-            const row = first ? rowHeight(first) / scale + rowsTopPx([first], scale) : blockHeightPx(nextFirst, scale, []) / count;
+            const rows = headRowsOf(tableRows(nextFirst, headBlock) ?? []);
+            const row = rows.length ? rowHeights(rows, scale).reduce((a, b) => a + b, rowsTopPx(rows, scale)) : blockHeightPx(nextFirst, scale, []) / count;
             return { headIsJoinPrev, need: Math.max(row, MIN_BLOCK_PX), frame: 0 };
           }
           const text = firstText(nextFirst);
@@ -984,6 +977,8 @@ export const ColumnsFlow = Extension.create({
               // Overflow. Same first-block fit test (incl. margin) as pageBreaks'
               // push decision — the two must agree, or split/push/join cycle.
               const first = Math.max(headFitPx(children[0], count, scale), MIN_BLOCK_PX);
+              // A table no row of which can go on by itself lets go of what follows it.
+              const headAlone = atPageTop && node.childCount > 1 && node.child(0).type.name === 'table';
               if (first + COLUMNS_FIT_MARGIN_PX > available && !(atPageTop && sided)) {
                 // Not even the first block's head fits. Mid-page, pageBreaks pushes the
                 // fragment; at a page top pushing can't help — split the paragraph
@@ -993,8 +988,9 @@ export const ColumnsFlow = Extension.create({
                   splitBlock(frags[i], children, 0, 0, available, count, scale, true)
                 ) {
                   done(false);
+                  continue;
                 }
-                continue;
+                if (!headAlone) continue;
               }
               let k = 0;
               for (let j = 0; j < children.length - 1; j++) {
@@ -1021,8 +1017,8 @@ export const ColumnsFlow = Extension.create({
                 done(false);
                 continue;
               }
-              if (k === 0) continue;
-              k = beforeKept(children, k, spans, count, band.height);
+              if (k === 0 && !headAlone) continue;
+              k = beforeKept(children, Math.max(k, 1), spans, count, band.height);
               let boundary = pos + 1;
               for (let j = 0; j < k; j++) boundary += node.child(j).nodeSize;
               const typesAfter = [{ type: node.type, attrs: node.attrs }];
