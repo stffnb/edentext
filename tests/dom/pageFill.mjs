@@ -945,6 +945,42 @@ export async function ownZoneHeights(browser, port, check, pageErrors) {
   }
 }
 
+// Switching left pages of their own on and off, and text put in before them, leaves every page filled to
+// its own footer with no text under it; undone, each page starts where it did.
+export async function switchedZones(browser, port, check, pageErrors) {
+  const zone = (n) => JSON.stringify({ type: 'doc', content: Array.from({ length: n }, () => p('zone', { lineHeight: '16pt' })) });
+  const rows = (name, n) => Array.from({ length: n }, (_, i) => p(`${name}${i}`, { lineHeight: '15pt' }));
+  for (const [name, keys] of [['', {}], [' with a first page', { 'edentext-hf-different-first': 'true', 'edentext-footer-first': zone(6) }]]) {
+    const { page, close } = await opened(browser, port, pageErrors, `switched zones${name}`, rows('q', 280), { 'edentext-footer': zone(1), 'edentext-footer-even': zone(12), ...keys });
+    // Each page's first line and footer lines, and the room between its last line and its footer.
+    const look = async () => {
+      await settle(page, true, 60_000, 500);
+      return page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top), out = sheets.map(() => ({ texts: [], feet: [] }));
+        const put = (sel, key) => { for (const el of document.querySelectorAll(sel)) { const r = el.getBoundingClientRect(); out[sheets.filter((s) => r.top >= s - 1).length - 1][key].push([el.textContent, r.top, r.bottom]); } };
+        put('.tiptap-host .tiptap > p', 'texts');
+        put('.hf-layer .hf-zone.hf-footer p', 'feet');
+        return { starts: out.map((o) => `${o.texts[0]?.[0]}/${o.feet.length}`).join(), room: out.map((o) => Math.round(Math.min(...o.feet.map((f) => f[1])) - Math.max(...o.texts.map((t) => t[2])))) };
+      });
+    };
+    const flip = () => page.locator('[data-cmd="differentOddEven"] input').click();
+    const run = (fn, arg) => page.evaluate(([f, x]) => { (0, eval)(f)(document.querySelector('.tiptap-host .tiptap').editor, x); }, [fn.toString(), arg]);
+    const undo = () => run((ed) => { ed.commands.undo(); });
+    const put = () => run((ed, content) => { ed.commands.insertContentAt(0, content); }, rows('n', 48));
+    try {
+      await page.locator('.hf-layer .hf-zone.hf-footer').first().dblclick({ position: { x: 100, y: 5 } });
+      const seen = [await look()];
+      for (const step of [flip, put, undo, flip, undo, undo]) { await step(); seen.push(await look()); }
+      const [off, on, moved, back, offAgain, onAgain, end] = seen.map((s) => s.starts);
+      const bad = seen.flatMap(({ room }, i) => room.filter((r, n) => r < 0 || (r >= 20 && n < room.length - 1)).map((r) => `${i}: ${r}`));
+      check(!bad.length && seen.every((s) => s.room.length >= 6), `switched left pages${name}: every page is filled to its own footer (${bad.slice(0, 6).join(', ') || 'none past or short'})`);
+      check(on !== off && moved !== on && back === on && offAgain === off && onAgain === on && end === off, `switched left pages${name}: undone, the pages start where they did (${on} | ${end})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 // A picture aligned to the bottom of the text area ends above the footer its own page shows, or at the margin.
 export async function picturesAtTextFoot(browser, port, check, pageErrors) {
   const line = { lineHeight: '15pt' }, y = 23.58, src = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#00c"/></svg>')}`;
@@ -1086,6 +1122,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await setLinesAtPageEnd(browser, port, check, pageErrors);
     await cellLinesAtPageEnd(browser, port, check, pageErrors);
     await ownZoneHeights(browser, port, check, pageErrors);
+    await switchedZones(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);

@@ -72,7 +72,7 @@ import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
 import { recordedGestures } from './recordedGestures.mjs';
 import { navigatorViews, revisionCards } from './recordedNames.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, switchedZones, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4834,6 +4834,7 @@ try {
     await setLinesAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `lines of a set height at the page end threw: ${err.message ?? err}`));
     await cellLinesAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `cell lines at the page end threw: ${err.message ?? err}`));
     await ownZoneHeights(browser, PORT, check, pageErrors).catch((err) => check(false, `own zone heights threw: ${err.message ?? err}`));
+    await switchedZones(browser, PORT, check, pageErrors).catch((err) => check(false, `switched zones threw: ${err.message ?? err}`));
     await picturesAtTextFoot(browser, PORT, check, pageErrors).catch((err) => check(false, `pictures at the text foot threw: ${err.message ?? err}`));
     await framesHeldInTextArea(browser, PORT, check, pageErrors).catch((err) => check(false, `frames held in the text area threw: ${err.message ?? err}`));
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));
