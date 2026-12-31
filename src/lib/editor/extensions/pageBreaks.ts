@@ -3205,7 +3205,8 @@ export const PageBreaks = Extension.create({
               rowStartSet = true;
               rowLastLeafIdx = leaves.length - 1;
             }
-            cumulativeSpacerHeight = baseline + (rowStartSet ? Math.max(0, drawnFoot - foot) : 0);
+            // A grown row is as high as set (tableRow.ts): its cells' breaks add nothing to it.
+            cumulativeSpacerHeight = baseline + (rowStartSet && tr.dataset.grown === undefined ? Math.max(0, drawnFoot - foot) : 0);
             if (rowLastLeafIdx >= 0) leaves[rowLastLeafIdx].rowEnd = true;
           }
 
@@ -4721,7 +4722,7 @@ export const PageBreaks = Extension.create({
               // flow continues below the row from there.
               if (leaf.rowEnd) {
                 endCell(leaf);
-                cumulativeShift = rowBaseline + Math.max(0, rowDrawnFoot - rowFoot);
+                cumulativeShift = rowBaseline + (leaf.ofRow?.dataset.grown === undefined ? Math.max(0, rowDrawnFoot - rowFoot) : 0);
                 if (leaf.rowBox) {
                   const { from, to, top, natural, min, table } = leaf.rowBox, start = top + rowBaseline;
                   let y = start, px = 0;

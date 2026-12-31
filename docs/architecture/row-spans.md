@@ -58,6 +58,8 @@ The last row's growth holds the breaks in the cell's text, and what stands below
 row. So a pass over a cut span has the rows measured at its start and again once its spacers are in
 (`growRows`), not in some later frame: the next pass reads them settled. Read a frame late, the rows
 below ran up to 12 lines past the page's end, with no pass to follow (`checkTallSpan`).
+A grown row is as high as set, so the breaks in its other cells add nothing to it: counted as well,
+a long neighbour in the last row put the rows below into the gap or a page too far.
 
 ## Footnotes
 
