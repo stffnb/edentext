@@ -104,6 +104,11 @@ function canonFrameOrder(doc: N): void {
   })(doc);
 }
 
+const toSecond = (date: N): N => {
+  const t = typeof date === 'string' ? Date.parse(date) : NaN;
+  return Number.isNaN(t) ? date : Math.floor(t / 1000);
+};
+
 export function normalize(node: N): N {
   if (node.type === 'doc') { canonNoteIds(node); canonFrameOrder(node); }
   const out: N = { type: node.type };
@@ -122,10 +127,8 @@ export function normalize(node: N): N {
         // ODF keeps the authored (naive local) comment/revision date, DOCX re-serializes
         // the same instant as UTC — compare the instant, to the second, as files keep it.
         if ((m.type === 'comment' || m.type === 'insertion' || m.type === 'deletion')
-            && typeof attrs.date === 'string') {
-          const t = Date.parse(attrs.date);
-          if (!Number.isNaN(t)) attrs.date = Math.floor(t / 1000);
-        }
+            && typeof attrs.date === 'string') attrs.date = toSecond(attrs.date);
+        if (m.type === 'comment' && Array.isArray(attrs.replies)) attrs.replies = attrs.replies.map((r: N) => ({ ...r, date: toSecond(r.date) }));
         if (Object.keys(attrs).length) mm.attrs = attrs;
         return mm;
       })

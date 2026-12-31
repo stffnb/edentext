@@ -471,7 +471,6 @@ export function monkeyOn(page) {
       (n.content ?? []).forEach(hungNotes);
       return n;
     };
-    const chartPictures = new Set();
     // The editor spells an unset attribute as null, which a file leaves absent: the block's
     // own font fills it in (unhoist).
     const setOnly = (attrs) => Object.fromEntries(Object.entries(attrs).filter(([, v]) => v != null));
@@ -556,13 +555,6 @@ export function monkeyOn(page) {
         // An automatic style colour draws black, and both importers take an explicit black for it.
         if (String(m.attrs.color).toUpperCase() === (!text.color || text.color === 'auto' ? '#000000' : text.color).toUpperCase()) delete m.attrs.color;
       }
-      // A chart in a text box goes out as its picture (docs/architecture/charts.md): a PNG of
-      // the same size and description, taken for it on the read side.
-      if (boxed && ext === 'docx' && n.type === 'image') {
-        const key = JSON.stringify([n.attrs.width, n.attrs.height, n.attrs.alt || null]);
-        if (n.attrs.chart) { chartPictures.add(key); n.attrs = { ...n.attrs, chart: null, src: 'chart' }; }
-        else if (chartPictures.has(key) && n.attrs.src?.startsWith('data:image/png')) n.attrs.src = 'chart';
-      }
       // The importers keep a frame's distance to a tenth of a millimetre.
       if (n.type === 'image' || n.type === 'textBox') for (const k of ['wrapOffset', 'wrapOffsetY']) if (typeof n.attrs?.[k] === 'number') n.attrs[k] = Math.round(n.attrs[k] * 100) / 100;
       // Read back, a side float leads its paragraph, where an offset of 0 and none are one place.
@@ -615,7 +607,8 @@ export function monkeyOn(page) {
         // A sub-list counts nothing on by its attr (listStarts): no file keeps it there.
         const count = eff.kind === 'bullet' ? { start: null, continueNumbering: null } : depth > 0 ? { continueNumbering: null } : {};
         n.attrs = { ...(n.attrs ?? {}), ...count, listStyleName: null, indent: eff.indent || null, hanging: eff.hanging,
-          bulletChar: eff.kind === 'bullet' ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
+          // A picture is the whole marker: the character it was set over draws nowhere and no file keeps it.
+          bulletChar: eff.kind === 'bullet' && !n.attrs?.bulletImage ? eff.bulletChar ?? defaultLevelBullet(depth + 1) : null };
       }
       const key = n.attrs?.listStyleType;
       const inner = list ? childCycle(cycle, key, n.type === 'orderedList') : n.type === 'listItem' ? cycle : ROOT_ORDERED_CYCLE;
