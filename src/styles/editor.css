@@ -314,6 +314,12 @@
 .paper .tiptap .pb-hyphen::after {
   content: '-';
 }
+/* The same at a column's end, on the word's last letter (columnsFlow.ts). */
+.paper .tiptap .col-hyphen::after {
+  content: '-';
+  position: absolute;
+  text-indent: 0;
+}
 /* While a pass measures the lines without their breaks (hideLineSpacers): Chromium hyphenates
    no word a node stands in, so the word's own break stands in for it. */
 .paper .tiptap .pb-hyphen.pb-hyphen-soft {

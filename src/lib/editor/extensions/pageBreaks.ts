@@ -1748,8 +1748,9 @@ export const blockDeco = (from: number, to: number, attrs: Record<string, string
 export const isBlockDeco = (spec: { block?: Record<string, string> }): boolean => spec.block !== undefined;
 
 /** The start of the line at height `y`, near `pos`: Chromium reports a line's first letter on
- *  the line above when an automatic hyphen ends that one, as its first box is the hyphen's. */
-export function trueLineStart(view: EditorView, pos: number, y: number): number {
+ *  the line above when an automatic hyphen ends that one, as its first box is the hyphen's.
+ *  In columns the line above may stand lower: `y` is then whether a box is on the line. */
+export function trueLineStart(view: EditorView, pos: number, y: number | ((box: DOMRect) => boolean)): number {
   const range = view.dom.ownerDocument.createRange();
   for (;;) {
     const { node, offset } = view.domAtPos(pos, -1);
@@ -1757,10 +1758,16 @@ export function trueLineStart(view: EditorView, pos: number, y: number): number 
     range.setStart(node, offset - 1);
     range.setEnd(node, offset);
     const rects = range.getClientRects();
-    if (!rects.length || rects[rects.length - 1].bottom <= y) return pos;
+    const box = rects[rects.length - 1];
+    if (!box || !(typeof y === 'number' ? box.bottom > y : y(box))) return pos;
     pos--;
   }
 }
+
+/** Whether a line forced to end between two letters drops the hyphen its own break draws there:
+ *  inside a word hyphenated automatically (`hyphens`), or at a soft hyphen. */
+export const endsHyphenated = (last: string, next: string, hyphens: string): boolean =>
+  (hyphens === 'auto' && /^\p{L}{2}$/u.test(last + next)) || (hyphens !== 'none' && last === '\u00AD');
 
 /** A widget in front of a block that survives its neighbours being replaced. */
 export const spacerDeco = (pos: number, toDOM: () => HTMLElement, key: string): Decoration =>
@@ -2749,7 +2756,7 @@ export const PageBreaks = Extension.create({
           }
           // The spacer ends the line by force, so the hyphen the automatic break drew
           // has to be drawn again (`pb-hyphen`, editor.css).
-          const hyphen = cs.hyphens === 'auto' && /^\p{L}{2}$/u.test(editorView.state.doc.textBetween(lo - 1, lo + 1));
+          const hyphen = endsHyphenated(editorView.state.doc.textBetween(lo - 1, lo), editorView.state.doc.textBetween(lo, lo + 1), cs.hyphens);
           return { naturalLineTop, docPos: lo, hyphen, rewraps: rewraps(lo, lines[k]), under: k === 0 || (!opensBand && underFrame(el, lines[k], lines[k - 1])) };
         }
 

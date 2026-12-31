@@ -133,6 +133,22 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
+// The hyphen a forced break drops: out of flow, as on the page (`col-hyphen`, editor.css).
+function lineHyphen(): HTMLElement {
+  const el = document.createElement('span');
+  el.style.cssText = 'position: absolute; text-indent: 0;';
+  el.textContent = '-';
+  return el;
+}
+
+/** The hyphen of a word whose rest a page took on into the section's next part. */
+export function takeColumnHyphens(host: HTMLElement): void {
+  const page = livePage(), ends = Array.from(page?.querySelectorAll<HTMLElement>('.columns-node .col-hyphen') ?? []).filter((el) => !el.nextSibling);
+  if (!page || !ends.length) return;
+  const pair = pairBlocks(page, host);
+  for (const el of ends) pair.get(el.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10')!)?.append(lineHyphen());
+}
+
 /** The columns of a section as the page's plan breaks them (columnFill.ts): the engine balancing
  *  them itself sets a line more in one, or tears a frame (WebKit). A part the section goes on
  *  after fills its columns in turn. Firefox knows no such break, so there nothing is forced. */
@@ -169,12 +185,12 @@ export function takeColumnCuts(host: HTMLElement): void {
       if (block) {
         const copy = pair.get(block), nodes = textNodes(block), above = nodes.filter((n) => spacer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
         const text = textOf(nodes), at = textOf(above).length, spot = copy && spotIn(copy, text, at);
-        // In a hyphenated word the engine's own break draws the hyphen.
-        if (!spot || /^\p{L}{2}$/u.test(text.slice(at - 1, at + 1))) return;
+        if (!spot) return;
         breaks.push(() => {
-          const line = document.createElement('span');
+          const line = document.createElement('span'), rest = spot.node.splitText(spot.at);
           line.style.cssText = 'display: block; break-before: column;';
-          spot.node.splitText(spot.at).before(line);
+          if (spacer.previousElementSibling?.matches('.col-hyphen')) rest.before(lineHyphen());
+          rest.before(line);
         });
       } else {
         // A list's item or its later paragraph, whose label moves on with it.

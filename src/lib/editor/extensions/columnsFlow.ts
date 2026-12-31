@@ -9,6 +9,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { TableMap } from '@tiptap/pm/tables';
 import {
   readVerticalMargins, bandAt, anchorPagesOf, noteRestsOf, measureFootnotes, FORCE_PAGE_RECALC, LAYOUT_ANSWER, LAYOUT_RESTART, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
+  endsHyphenated, trueLineStart,
 } from './pageBreaks';
 import {
   sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
@@ -1046,6 +1047,27 @@ export const ColumnsFlow = Extension.create({
         let spilled = new WeakSet<PMNode>();
         let replanned = new WeakSet<PMNode>();
         let plannedFor = sheets;
+        // The columns' ends in a hyphenated word, where the forced break drops the hyphen: at the
+        // spacers, and where a page took the rest of the paragraph on (`col-hyphen`, editor.css).
+        function hyphenEnds(widgets: Drawn['spacers'], frags: Fragment[]): number[] {
+          const { doc } = editorView.state;
+          const parts = (pos: number, next: string) => {
+            const $pos = doc.resolve(pos);
+            if (!$pos.parent.isTextblock || !$pos.parentOffset || !$pos.nodeBefore?.isText) return false;
+            const el = editorView.nodeDOM($pos.before());
+            return el instanceof HTMLElement && endsHyphenated(doc.textBetween(pos - 1, pos), next, getComputedStyle(el).hyphens);
+          };
+          const out = widgets.map((w) => w.pos).filter((pos) => parts(pos, doc.textBetween(pos, pos + 1)));
+          frags.forEach((frag, i) => {
+            if (!hasNextInChain(frags, i)) return;
+            let pos = frag.pos + frag.node.nodeSize - 1;
+            for (let at = frag.node.lastChild; at; at = at.isTextblock ? null : at.lastChild) pos--;
+            let below = frags[i + 1].node.firstChild;
+            while (below && !below.isTextblock) below = below.firstChild;
+            if (below?.attrs.joinPrev && parts(pos, below.textContent.slice(0, 1))) out.push(pos);
+          });
+          return out;
+        }
         function shift(drawn: Drawn | null, by: number): Drawn | null {
           return drawn && { height: drawn.height, spacers: drawn.spacers.map((s) => ({ ...s, pos: s.pos + by, ...(s.table !== undefined && { table: s.table + by }) })) };
         }
@@ -1064,9 +1086,12 @@ export const ColumnsFlow = Extension.create({
             if (lineOf(mid) >= u) hi = mid;
             else lo = mid + 1;
           }
-          if (lineOf(lo) === u) return lo;
           const line = lines[u];
-          return line ? lineStartPos(line, from, to) : null;
+          const at = lineOf(lo) === u ? lo : line ? lineStartPos(line, from, to) : null;
+          return at === null || !line ? at : trueLineStart(editorView, at, (box) => {
+            const y = (box.top + box.bottom) / 2;
+            return y >= line.top - 1 && y <= line.top + line.height + 1 && box.left >= line.left - 2 && box.left <= line.right + 2;
+          });
         }
         // The text position a list's line `n` starts at.
         function listLineStart(lines: ReturnType<typeof listLines>, n: number): number | null {
@@ -1366,10 +1391,11 @@ export const ColumnsFlow = Extension.create({
           const keyOf = (blocks: string[], spacers: string[]) => blocks.join('|') + '#' + spacers.join('|');
           // Each cut's copy of its table's repeated header rows, as they render now.
           const heads = widgets.map((w) => (w.header && w.table !== undefined ? headerCopies(w.table, w.header) : []));
+          const hyphens = hyphenEnds(widgets, frags);
           const cells = tablesWholeInColumns() ? items.flatMap((d) => mergedCellPlaces(d.from, scale)) : [];
           const key = keyOf(
             [...items.map((d) => `${d.from}:${d.to}:${d.lone ?? style(d.height)}:${d.plan}:${d.free}`), ...cells.map((c) => `${c.from}:${c.style}`)],
-            [...widgets.map((w, i) => `${w.pos}:${w.height}${w.clear ? 'c' : ''}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`)],
+            [...widgets.map((w, i) => `${w.pos}:${w.height}${w.clear ? 'c' : ''}:${w.columns ?? 0}:${heads[i].join('')}`), ...leads.map((l) => `lead:${l.pos}:${l.heads.join('')}`), ...hyphens.map((pos) => `-${pos}`).sort()],
           );
           const found = decorations.find();
           const live = keyOf(
@@ -1380,10 +1406,11 @@ export const ColumnsFlow = Extension.create({
             [
               ...found.filter((d) => d.spec.colSpacer !== undefined).map((d) => `${d.from}:${d.spec.colSpacer}${d.spec.colClear ? 'c' : ''}:${d.spec.colSpacerColumns}:${d.spec.colHeads}`),
               ...found.filter((d) => d.spec.colLead !== undefined).map((d) => `lead:${d.from}:${d.spec.colLead}`),
+              ...found.filter((d) => d.spec.colHyphen).map((d) => `-${d.to}`).sort(),
             ],
           );
           if (key === live) return;
-          decorations = items.length || leads.length
+          decorations = items.length || leads.length || hyphens.length
             ? DecorationSet.create(editorView.state.doc, [
               ...items.map((d) => blockDeco(d.from, d.to, { style: d.lone ?? style(d.height), ...(d.lone && { 'data-col-lone': '' }), ...(d.plan && { 'data-col-plan': '' }), ...(d.free && { 'data-col-free-rows': '' }) })),
               ...cells.map((c) => Decoration.node(c.from, c.to, { style: c.style, ...(c.afterSpan && { 'data-col-after-span': '' }), ...(c.spans && { 'data-col-span-rows': '' }) }, { colCell: c.style })),
@@ -1397,6 +1424,7 @@ export const ColumnsFlow = Extension.create({
                 })),
               ]),
               ...leadDecos(leads),
+              ...hyphens.map((pos) => Decoration.inline(pos - 1, pos, { class: 'col-hyphen' }, { colHead: true, colHyphen: true })),
             ])
             : DecorationSet.empty;
           // Re-render + let pageBreaks re-measure the new box heights: an answer to its pass,

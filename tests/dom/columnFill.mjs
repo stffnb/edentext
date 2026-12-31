@@ -977,3 +977,76 @@ export async function checkColumnBalance({ page: tab, check }) {
   const tall = await read([p(1), { type: 'columns', attrs: { count: 2 }, content: [p(70, { keepLines: true })] }, p(1)]);
   check(JSON.stringify(tall) === '["35|35"]', `a paragraph kept together but taller than a column still parts (${JSON.stringify(tall)})`);
 }
+
+// A column ending in a hyphenated word breaks where the line does by itself and keeps the
+// hyphen, on the page and in the vector PDF; so does the last one of a page.
+export async function checkColumnHyphens({ page: tab, check }) {
+  const engine = tab.context().browser().browserType().name();
+  const long = 'internationalization characteristically misunderstandings telecommunications interchangeability responsibilities ', soft = 'inter\u00ADchange\u00ADability misunder\u00ADstandings telecom\u00ADmuni\u00ADcations responsi\u00ADbilities ';
+  const p = (text, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text }] }), columns = (count, ...content) => ({ type: 'columns', attrs: { count }, content });
+  const open = async (auto) => {
+    await tab.evaluate((on) => { localStorage.setItem('edentext-hyphenation', on); localStorage.setItem('edentext-doc-language', 'en-US'); }, String(auto));
+    await tab.reload({ waitUntil: 'load' });
+    await tab.waitForSelector('.tiptap');
+  };
+  // Each column's last letters and the next one's first where a word parts, the hyphens drawn
+  // there and whether the paragraph's own lines, unparted, break there too.
+  const read = () => tab.evaluate(() => {
+    const out = [], range = document.createRange(), host = document.querySelector('.tiptap-host .tiptap');
+    const chars = (el) => {
+      const all = [], walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) for (let i = 0; i < t.length; i++) {
+        range.setStart(t, i); range.setEnd(t, i + 1);
+        all.push({ c: t.data[i], r: [...range.getClientRects()].pop(), node: t });
+      }
+      return all;
+    };
+    const blocks = [...host.querySelectorAll('.columns-node p')], groups = [];
+    for (const el of blocks) (el.dataset.joinPrev === 'true' && groups.length ? groups.at(-1) : (groups.push([]), groups.at(-1))).push(el);
+    for (const group of groups) {
+      const all = group.flatMap(chars), copy = group[0].cloneNode(false);
+      copy.textContent = all.map((a) => a.c).join('');
+      copy.style.cssText += `;position:absolute;left:0;top:0;width:${getComputedStyle(group[0]).width}`;
+      host.append(copy);
+      const own = chars(copy);
+      copy.remove();
+      for (let i = 1; i < all.length; i++) {
+        const [a, b] = [all[i - 1], all[i]];
+        if (!a.r || !b.r || !/[\p{L}\u00AD]/u.test(a.c) || !/\p{L}/u.test(b.c)) continue;
+        if (b.r.top > a.r.top - 9 && b.r.top < a.r.top + 60 && b.r.left < a.r.left + 100) continue;
+        out.push({ word: all.slice(i - 6, i).map((x) => x.c).join('') + '|' + all.slice(i, i + 4).map((x) => x.c).join(''),
+          // Without a plan of ours (WebKit with soft hyphens) the engine breaks the line and draws it.
+          hyphen: a.node.parentElement.closest('.columns-node').dataset.colPlan === undefined ? '"-"' : getComputedStyle(a.node.parentElement, '::after').content, natural: own[i].r.top > (own.slice(0, i).findLast((x) => x.r?.width)?.r.top ?? 0) + 9 });
+      }
+    }
+    return out;
+  });
+  const list = (text) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [p(text)] }] });
+  let parted = 0;
+  for (const [name, auto, content] of [
+    ['two columns', true, [p('x'), columns(2, p(long.repeat(7))), p('end')]],
+    ['three columns, first-line indent', true, [p('x'), columns(3, p(long.repeat(8), { indentFirst: 1 })), p('end')]],
+    ['justified', true, [p('x'), columns(3, p(long.repeat(8), { textAlign: 'justify' })), p('end')]],
+    ['a list', true, [p('x'), columns(2, list(long.repeat(8))), p('end')]],
+    ['over pages', true, [p('x'), columns(2, p(long.repeat(100))), p('end')]],
+    ['soft hyphens', false, [p('x'), columns(3, p(soft.repeat(9)), p(soft.repeat(7))), p('end')]],
+  ]) {
+    await open(auto);
+    await tab.evaluate((c) => { const { editor } = document.querySelector('.tiptap'); editor.commands.setContent({ type: 'doc', content: c }); editor.commands.setTextSelection(1); }, content);
+    await settle(tab, true, 60_000, 1500);
+    const got = await read();
+    parted += got.length;
+    check(got.every((g) => g.hyphen === '"-"' && g.natural), `a column ending in a hyphenated word ends where its line does, with the hyphen: ${name} (${JSON.stringify(got)})`);
+    if (engine !== 'chromium' || !got.length) continue;
+    const html = await vectorHtml(tab), sheet = await tab.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    const pdf = pdfPages(await sheet.pdf({ preferCSSPageSize: true })).map(({ runs }) => runs.map((r) => r.text).join('')).join('').replace(/\s/g, '');
+    await sheet.close();
+    const missing = got.filter(({ word }) => !new RegExp(`${word.split('|')[0].replace(/[\s\u00AD]/g, '').slice(-4)}[-\u2010\u00AD]`).test(pdf));
+    check(!missing.length, `the vector PDF keeps the hyphen at the column's end: ${name} (${JSON.stringify(missing)}${missing.length ? pdf.slice(0, 1500) : ''})`);
+  }
+  check(parted > 3, `columns end in hyphenated words (${parted})`);
+  await tab.evaluate(() => localStorage.clear());
+}
