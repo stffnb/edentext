@@ -805,9 +805,9 @@
   display: flow-root;
 }
 .paper[data-pageless] .tiptap-host .note[data-note-page-first]::after { display: none; }
-.paper:is([data-view='web'], [data-view='outline']):not([data-endnotes-run-on]) .tiptap-host .note-section::before,
-.paper:is([data-view='web'], [data-view='outline']) .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before,
-:root:not([data-collect-footnotes]) .paper[data-view='draft'] .tiptap-host .note-section:has(> [data-note-kind='footnote'])::before {
+.paper:is([data-view='web'], [data-view='outline']):not([data-endnotes-run-on]) .tiptap-host .note-section:has(> .note:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion))::before,
+.paper:is([data-view='web'], [data-view='outline']) .tiptap-host .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion))::before,
+:root:not([data-collect-footnotes]) .paper[data-view='draft'] .tiptap-host .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion))::before {
   content: '';
   display: block;
   width: 25%;
@@ -839,8 +839,9 @@
 
 /* Endnotes running on below the text (noteSettings.ts `runOn`): the first one holds the
    separator, a line of the default paragraph style (--endnote-band, styleSheet.ts) with a two-inch rule
-   62% down it, as Word and LibreOffice set it. pageBreaks.ts reads --run-on. */
-.paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote'] ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote'] ~ .note, .paper:is([data-view='web'], [data-view='outline']) .note-section:has(> [data-note-kind='footnote']) > .note) {
+   62% down it, as Word and LibreOffice set it. pageBreaks.ts reads --run-on. A note that a
+   review view hides holds none: the first one it shows does. */
+.paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, .paper:is([data-view='web'], [data-view='outline']) .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion)) > .note) {
   --run-on: 1;
   padding-top: calc(var(--pad-top, 0px) + var(--endnote-band, 13.8pt));
   /* The box is the rule itself: html2canvas knows no min() in a background's size. */
@@ -858,7 +859,7 @@
 }
 /* Its line stands for all notes where the footnotes are listed with them; the room stays, as
    draft view's pass measures it. */
-:root:not([data-collect-footnotes]) .paper[data-view='draft'] .note-section:has(> [data-note-kind='footnote']) > .note[data-note-kind='endnote']::after {
+:root:not([data-collect-footnotes]) .paper[data-view='draft'] .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion)) > .note[data-note-kind='endnote']::after {
   display: none !important;
 }
 
