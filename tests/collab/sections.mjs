@@ -2,8 +2,10 @@
 
 // Two clients on one Yjs doc (relayed by this script) with three sections, a header each: a
 // section break put in, undone and redone beside the other's typing, header edits and page
-// setup. Both end alike, every header on its own section's page.
-import { MOD, answerUnsaved, checker, collectErrors, devServer, openApp, until } from '../browser.mjs';
+// setup. Both end alike, every header on its own section's page. And a footnote longer than its
+// page that one types in, on a later page, while the other types in the text above it.
+import { MOD, answerUnsaved, checker, collectErrors, devServer, openApp, settle, until } from '../browser.mjs';
+import { DOCS, state } from '../dom/longNotes.mjs';
 
 const PORT = +(process.env.COLLAB_PORT ?? 4391);
 const ONLY = process.env.CASE;
@@ -164,6 +166,34 @@ const CASES = {
     await breakAt(a, 'one b'); await pause(); await shows('put in', ['H0', 'H1', 'H1', 'H2 old']);
     await undo(b); await pause(); await shows("B's undo", BROKEN);
     await undo(a); await pause(); await shows('undone', OPEN);
+  },
+  async 'typed in a long note and above it'() {
+    await a.evaluate((body) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(body), DOCS['before the notes of the next pages']());
+    const alike = async (label) => {
+      let all;
+      await until(async () => { await pause(); all = await Promise.all([a, b].map(texts)); return `${all[0]}` === `${all[1]}`; });
+      for (const page of [a, b]) await settle(page, true);
+      const [x, y] = await Promise.all([a, b].map(state));
+      check(`${all[0]}` === `${all[1]}` && JSON.stringify([x.at, x.ids]) === JSON.stringify([y.at, y.ids]) && x.parts.length > 2 && !x.off && !x.over && x.ordered, `${label}: both have the same words on the same pages (${x.parts} | ${y.parts}, off ${x.off})`);
+      return { at: x.at, parts: x.parts, text: all[0].join('') };
+    };
+    const { at, parts, text } = await alike('a long note');
+    const put = (page, word) => page.evaluate(([word]) => {
+      const { editor } = document.querySelector('.tiptap-host .tiptap');
+      editor.state.doc.descendants((n, pos) => { const i = n.isText ? n.text.indexOf(`k${word}k`) : -1; if (i >= 0) editor.chain().focus(null, { scrollIntoView: false }).setTextSelection(pos + i).run(); });
+    }, [word]);
+    const words = Object.keys(at), inNote = words.filter((w) => +w >= 50_000 && at[w] === parts[1])[40], above = words.filter((w) => +w < 50_000 && at[w] === 1)[20];
+    await put(a, inNote); await put(b, above);
+    const [mine, theirs] = ['alpha beta gamma '.repeat(12), 'uno due tre '.repeat(12)];
+    let typing = true;
+    const typed = Promise.all([a.keyboard.type(mine, { delay: 10 }), b.keyboard.type(theirs, { delay: 10 })]).then(() => { typing = false; });
+    while (typing) await relay();
+    await typed;
+    const both = await alike('typed at once');
+    check(both.text.length === text.length + mine.length + theirs.length && both.text.includes(mine) && both.text.includes(theirs), 'no letter is lost or doubled');
+    for (let n = 0; n < 40 && (await texts(a)).join('').includes('alpha'); n++) await undo(a);
+    const undone = await alike("A's undo");
+    check(undone.text.includes(theirs) && undone.text.length === text.length + theirs.length, "A's undo leaves what B typed");
   },
 };
 try {
