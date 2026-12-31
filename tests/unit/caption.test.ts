@@ -126,34 +126,54 @@ describe('insertCaption', () => {
 // A floating picture and its caption share one borderless box that takes the picture's
 // wrap and place, so the two move together; both formats keep the box with both inside.
 describe('a floating picture\'s caption', () => {
-  it('frames picture and caption together and keeps them framed through both formats', async () => {
+  it('frames picture and caption together, placed and aligned as the picture was, through two saves in both formats', async () => {
     const { extensions } = await import('../../src/lib/editor/extensions');
     const { buildDocx } = await import('../../src/lib/export/docx');
     const { importDocx } = await import('../../src/lib/import/docx');
     const { buildOdt } = await import('../../src/lib/export/odt');
     const { importOdt } = await import('../../src/lib/import/odt');
+    const { alignOf, keepAlign, liftPx } = await import('../../src/lib/utils/frameAlign');
     const { NodeSelection } = await import('@tiptap/pm/state');
     (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
     const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const editor = new Editor({ element: el, extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [
-      { type: 'text', text: 'Text ' }, { type: 'image', attrs: { src, width: 200, height: 100, wrap: 'right', wrapOffsetY: 0.5 } }] }] } });
-    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 6)));
-    editor.chain().insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'A cat', above: false }).run();
+    const SHOWN = 125; // the framed picture and its caption as laid out, which a save reads off the page
+    const boxIn = (n: any): any => (n.type === 'textBox' ? n : (n.content ?? []).map(boxIn).find(Boolean));
+    const saved = (n: any): any => (n.type === 'textBox' ? { ...n, attrs: { ...n.attrs, shownHeight: SHOWN } } : n.content ? { ...n, content: n.content.map(saved) } : n);
     const framed = (json: any) => {
-      let box: any = null;
-      const walk = (n: any) => { if (n.type === 'textBox') box ??= n; (n.content ?? []).forEach(walk); };
-      walk(json);
-      const kids = (box?.content ?? []).flatMap((p: any) => (p.content ?? []).map((c: any) => c.type));
-      return { wrap: box?.attrs?.wrap, kids };
+      const { attrs: a, content } = boxIn(json), kids = content.flatMap((p: any) => p.content ?? []), pic = kids.find((c: any) => c.type === 'image').attrs;
+      return { wrap: a.wrap, side: a.wrapAlign ?? null, x: a.wrapOffset ?? null, y: Math.round((a.wrapOffsetY - (liftPx(a, SHOWN) * 2.54) / 96) * 20) / 20, aligned: alignOf('v', a), width: a.width, pic: [Math.round(pic.width), Math.round(pic.height), pic.wrap ?? 'inline'], kids: kids.map((c: any) => c.type) };
     };
-    const want = { wrap: 'right', kids: expect.arrayContaining(['image', 'sequenceField']) };
-    expect(framed(editor.getJSON())).toMatchObject(want);
-    const doc = editor.getJSON() as never;
-    expect(framed(importDocx(await buildDocx(doc)).content)).toMatchObject(want);
-    expect(framed(importOdt(await buildOdt(doc)).content)).toMatchObject(want);
-    editor.destroy();
+    // Across its band a picture without a place of its own is centred, a box is not.
+    const foot = { wrapFromBody: true, wrapOffsetY: 23.05 }, middle = { wrapFromBody: true, wrapOffsetY: 11.55 };
+    for (const [place, align, side] of [
+      [{ wrap: 'right', wrapOffsetY: 0.5 }, null, null],
+      [{ wrap: 'topBottom', wrapOffsetY: 0.5 }, null, 'center'],
+      [{ wrap: 'topBottom', ...foot }, 'bottom', 'center'],
+      [{ wrap: 'topBottom', wrapOffset: 2, ...foot }, 'bottom', null],
+      [{ wrap: 'topBottom', ...middle }, 'center', 'center'],
+      [{ wrap: 'through', wrapOffset: 3, inFront: true, ...foot }, 'bottom', null],
+      [{ wrap: 'left', ...middle }, 'center', null],
+    ] as const) {
+      const attrs: Record<string, unknown> = { src, width: 200, height: 100, ...place };
+      if (align) keepAlign(attrs, { v: ['margin', align] });
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const editor = new Editor({ element: el, extensions, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text ' }, { type: 'image', attrs }] }] } });
+      editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, 6)));
+      editor.chain().insertCaption({ category: 'figure', label: 'Figure', separator: ': ', text: 'A cat', above: false }).run();
+      const doc = editor.getJSON(), want = framed(doc);
+      editor.destroy();
+      expect(want).toMatchObject({ wrap: place.wrap, side, aligned: align && ['margin', align], kids: ['image', 'text', 'sequenceField', 'text'] });
+      const docx = async (d: any) => importDocx(await buildDocx(saved(d))).content, odt = async (d: any) => importOdt(await buildOdt(saved(d))).content;
+      for (const save of [docx, odt]) {
+        const once = await save(doc);
+        for (const back of [once, await save(once)]) {
+          const { y, ...rest } = framed(back);
+          expect(rest).toEqual((({ y: _, ...r }) => r)(want));
+          expect(y).toBeCloseTo(want.y, 1);
+        }
+      }
+    }
   });
 });
 

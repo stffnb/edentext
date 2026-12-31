@@ -120,6 +120,12 @@ const BOX_KEYS = ['wrap', 'wrapOffset', 'wrapOffsetY', 'wrapSide', 'wrapDist', '
 /** The place and width of a picture for the box around it, `height` high (null: its text decides), aligned
  *  as the picture was; and what that leaves the picture, each at its default in `specs`. */
 export function framedPlace(pic: NonNullable<Attrs>, height: number | null, specs: Record<string, { default?: unknown }>): { box: Record<string, unknown>; inner: Record<string, unknown> } {
+  // A picture without a place across its band is centred there, a box stands at the band's start.
+  if (pic.wrap === 'topBottom' && typeof pic.wrapOffset !== 'number' && !pic.wrapAlign) {
+    const centred: Record<string, unknown> = { ...pic, wrapAlign: 'center' }, kept = asFrameAlign(pic.frameAlign);
+    if (alignOf('h', pic)) centred.frameAlign = { ...kept, h: { ...kept!.h, at: placeKey('h', centred) } };
+    pic = centred;
+  }
   const box: Record<string, unknown> = Object.fromEntries([...BOX_KEYS, 'width', 'height'].map((k) => [k, pic[k]]));
   if (height === null) dropHeight(box); else Object.assign(box, keepAligned(pic, { height }));
   return { box: { ...box, height }, inner: { ...pic, ...Object.fromEntries(BOX_KEYS.map((k) => [k, specs[k]?.default ?? null])), wrap: 'inline' } };
