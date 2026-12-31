@@ -2757,6 +2757,8 @@ const nl: Messages = {
     chartsSavedAsPictures: 'Grafieken worden in deze indeling als afbeeldingen opgeslagen. Ze blijven alleen grafieken in de indeling waarin ze zijn binnengekomen.',
     objectsSavedAsPictures: 'Sommige ingesloten objecten (bijv. spreadsheets) worden alleen als afbeelding opgeslagen, omdat deze indeling ze niet kan bevatten of omdat hun afbeelding is gewijzigd.',
     smartArtAsShapes: 'SmartArt-afbeeldingen worden in deze indeling als gewone vormen opgeslagen. Alleen in DOCX blijven ze SmartArt.',
+    notKept: (format: string, list: string) => `Niet opgeslagen in ${format}: ${list}.`,
+    notKeptParts: { rightTurn: 'de richting van naar rechts gedraaide tekst', firstMargins: 'eigen marges van de eerste pagina', noteAffixes: 'tekst voor en na nootnummers', tableSpace: 'ruimte tussen tabellen en andere inhoud', pictureBullets: 'afbeeldingen als opsommingsteken', fields: 'velden (opgeslagen als tekst)', controls: 'formulierbesturingselementen (opgeslagen als tekst)' },
     fileChangedElsewhere: (name: string) => `“${name}” is buiten EdenText gewijzigd sinds het voor het laatst is geopend of opgeslagen. Toch overschrijven? Anders wordt het document onder een nieuwe naam opgeslagen.`,
     scriptBlocked: 'Een deel van de app kan niet worden geladen, omdat een scriptblokker (uBlock Origin, NoScript, strikte privacymodus) het tegenhoudt. Sta deze site toe en probeer het opnieuw.',
     notHereOffline: 'Dit deel van de app staat nog niet op dit apparaat en er is geen verbinding om het op te halen. Probeer het opnieuw zodra u online bent.',

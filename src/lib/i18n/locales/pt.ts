@@ -2740,6 +2740,8 @@ const pt: Messages = {
     chartsSavedAsPictures: 'Neste formato, os gráficos são guardados como imagens. Só continuam a ser gráficos no formato de origem.',
     objectsSavedAsPictures: 'Alguns objetos incorporados (p. ex., folhas de cálculo) são guardados apenas como imagens, porque este formato não os suporta ou porque a sua imagem foi alterada.',
     smartArtAsShapes: 'Neste formato, os gráficos SmartArt são guardados como formas simples. Só continuam a ser SmartArt em DOCX.',
+    notKept: (format: string, list: string) => `Não é guardado em ${format}: ${list}.`,
+    notKeptParts: { rightTurn: 'o sentido do texto rodado para a direita', firstMargins: 'as margens próprias da primeira página', noteAffixes: 'o texto antes e depois dos números das notas', tableSpace: 'o espaço entre as tabelas e o restante conteúdo', pictureBullets: 'as marcas com imagem', fields: 'os campos (guardados como texto)', controls: 'os controlos de formulário (guardados como texto)' },
     fileChangedElsewhere: (name: string) => `«${name}» foi alterado fora do EdenText desde a última vez que foi aberto ou guardado. Substituí-lo mesmo assim? Caso contrário, o documento é guardado com um novo nome.`,
     scriptBlocked: 'Não foi possível carregar parte da aplicação: um bloqueador de scripts (uBlock Origin, NoScript ou modo de privacidade estrito) está a bloqueá-la. Autorize este site e tente novamente.',
     notHereOffline: 'Esta parte da aplicação ainda não está neste dispositivo e não há ligação para a carregar. Tente novamente quando estiver online.',

@@ -2761,6 +2761,8 @@ const pl: Messages = {
     chartsSavedAsPictures: 'W tym formacie wykresy są zapisywane jako obrazy. Wykresami pozostają tylko w formacie, z którego pochodzą.',
     objectsSavedAsPictures: 'Niektóre osadzone obiekty (np. arkusze kalkulacyjne) są zapisywane tylko jako obrazy, ponieważ ten format ich nie obsługuje lub ich obraz został zmieniony.',
     smartArtAsShapes: 'W tym formacie grafiki SmartArt są zapisywane jako zwykłe kształty. Jako SmartArt zostają tylko w DOCX.',
+    notKept: (format: string, list: string) => `W formacie ${format} nie zapisano: ${list}.`,
+    notKeptParts: { rightTurn: 'kierunku tekstu obróconego w prawo', firstMargins: 'osobnych marginesów pierwszej strony', noteAffixes: 'tekstu przed numerami przypisów i po nich', tableSpace: 'odstępów między tabelami a inną treścią', pictureBullets: 'punktorów obrazkowych', fields: 'pól (zapisano jako tekst)', controls: 'formantów formularza (zapisano jako tekst)' },
     fileChangedElsewhere: (name: string) => `Plik „${name}” został zmieniony poza programem EdenText od czasu ostatniego otwarcia lub zapisania. Czy mimo to chcesz go zastąpić? W przeciwnym razie dokument zostanie zapisany pod nową nazwą.`,
     scriptBlocked: 'Nie można wczytać części aplikacji – blokuje ją narzędzie do blokowania skryptów (uBlock Origin, NoScript, ścisły tryb prywatności). Zezwól na tę witrynę i spróbuj ponownie.',
     notHereOffline: 'Tej części aplikacji nie ma jeszcze na tym urządzeniu, a bez połączenia nie można jej pobrać. Spróbuj ponownie, gdy będziesz online.',

@@ -53,6 +53,7 @@ import { formulaFonts, type FormulaFonts } from '../math/formulaFonts';
 import { dropCapChars, dropCapSize, normalizeDropCap } from '../editor/extensions/dropCap';
 import { normalizeFramePr, type FramePr } from '../editor/extensions/paragraphFrame';
 import { emphasisToWord, isEmphasis } from '../editor/extensions/textEffects';
+import { tableSpaceToParagraphs } from './tableSpace';
 import { isTextAnimation, TEXT_ANIMATIONS, textCombineOf, textRotationOf, type TextCombine } from '../utils/eastAsianLayout';
 import { lcidOf } from '../utils/lcid';
 import type { LineNumbering } from '../storage/lineNumbering';
@@ -1539,6 +1540,15 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
     if (linked !== json) doc = doc.type.schema.nodeFromJSON(linked);
   }
   if (sheet) doc = withDroppedSpace(doc, sheet);
+  if (sheet) {
+    const [json, hf] = [doc.toJSON(), page.hf], model = page.spacingModel ?? 'add';
+    const [spaced, zones] = tableSpaceToParagraphs([json, hf], sheet, model, wordLayout(model, page.rulesOutside === true));
+    if (spaced !== json) doc = doc.type.schema.nodeFromJSON(spaced);
+    page = { ...page, hf: zones };
+  }
+  // RTF has no margins for a first page alone: they are the document's where it is the only page.
+  const onlyPage = page.hf?.pageCount === 1 && page.hf.sections?.length === 1 ? page.hf.sections[0].marginsFirst : null;
+  if (onlyPage) page = { ...page, margins: onlyPage };
   doc = joinedColumns(doc);
   doc = doc.copy(countedLists(doc.content, sheet));
   const w = new RtfWriter(doc, sheet);
@@ -1629,6 +1639,12 @@ export async function pngPictures<T>(v: T): Promise<T> {
       const h = typeof n.attrs.height === 'number' && n.attrs.height > 0 ? n.attrs.height : 150;
       const png = await svgToPngDataUrl(n.attrs.src, w, h);
       return png ? { ...n, attrs: { ...n.attrs, src: png } } : n;
+    }
+    // A watermark's picture has no node type; its size is in points.
+    const mark = x as { src?: unknown; original?: unknown; widthPt?: unknown; heightPt?: unknown };
+    if (typeof mark.src === 'string' && mark.src.startsWith('data:image/') && Number(mark.widthPt) > 0 && Number(mark.heightPt) > 0 && !rtfPicture(x as Record<string, unknown>)) {
+      const png = await svgToPngDataUrl(mark.src, Number(mark.widthPt) / 0.75, Number(mark.heightPt) / 0.75);
+      return png ? { ...mark, src: png } : x;
     }
     return Object.fromEntries(await Promise.all(Object.entries(n).map(async ([k, c]) => [k, await one(c)])));
   };

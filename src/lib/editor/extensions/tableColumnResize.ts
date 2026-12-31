@@ -566,7 +566,8 @@ export const TableColumnResize = Extension.create({
               attributes.dir === 'rtl' || attributes.dir === 'ltr' ? { dir: String(attributes.dir) } : {},
           },
           // The space above/below the table (ODF fo:margin-top/-bottom on the table
-          // style). Word has no equivalent, so it only round-trips through ODF.
+          // style). Word has no equivalent: DOCX and RTF give it
+          // to the paragraphs beside the table (export/tableSpace.ts).
           marginTop: {
             default: 0,
             parseHTML: (element: HTMLElement) => marginCm(element.style.marginTop),

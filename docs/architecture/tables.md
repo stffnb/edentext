@@ -150,7 +150,8 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
 - **A table's own space above/below** (`marginTop`/`marginBottom`, cm, beside the two horizontal
   ones) — ODF `fo:margin-top`/`-bottom` on the table style, which LibreOffice honours like a
   paragraph's. Rendered on the `.tableWrapper` (`TableView`, plus the inline style for the static
-  paths). Word has no table-level spacing, so it round-trips through ODF only. the Math Guide's callout
+  paths). Word has no table-level spacing: DOCX and RTF give it to the paragraphs beside the table
+  (`export/tableSpace.ts`), and the save notice names it where there are none. The Math Guide's callout
   tables carry 0.109/0.409cm and lost half a line each without it. The space **above** rides
   `--space-before`, so the document's spacing model adds it to the block above instead of
   collapsing against it, exactly as a paragraph's does.

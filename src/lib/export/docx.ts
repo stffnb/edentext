@@ -48,6 +48,7 @@ import type { RecordLock } from '../storage/trackChanges.svelte';
 import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
+import { tableSpaceToParagraphs } from './tableSpace';
 import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
 import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, zoneEdges, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
@@ -1950,8 +1951,8 @@ async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
 // A picture watermark shown as an SVG goes out as PNG too, unless it keeps its metafile.
 async function rasterizePictureMark(mark: PageMark | null): Promise<PageMark | null> {
   const pic = mark?.picture;
-  if (!pic || !isSvgDataUrl(pic.src) || keptPictureFor(pic, 'docx')) return mark;
-  const png = await svgToPngDataUrl(pic.src, pic.widthPt / 0.75, pic.heightPt / 0.75);
+  if (!pic || !needsPng(pic.src) || keptPictureFor(pic, 'docx')) return mark;
+  const png = await svgToPngDataUrl(pic.src, pic.widthPt / 0.75, pic.heightPt / 0.75, !isSvgDataUrl(pic.src));
   return png ? { picture: { ...pic, src: png } } : mark;
 }
 async function rasterizeMarks(marks: MarkSet): Promise<MarkSet> {
@@ -6915,6 +6916,7 @@ async function writeDocx(
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);
   exportWordLayout = wordLayout(spacingModel, rulesOutside);
+  [docJson, hf] = tableSpaceToParagraphs([docJson, hf] as [TiptapNode, typeof hf], styles, spacingModel, exportWordLayout);
   docFormulas = [];
   // DOCX has no margins for a first page alone, so they are the section's where it is the only page.
   if (hf?.pageCount === 1 && hf.sections?.length === 1) margins = hf.sections[0].marginsFirst ?? margins;

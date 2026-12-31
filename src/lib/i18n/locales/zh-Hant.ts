@@ -2741,6 +2741,8 @@ const zhHant: Messages = {
     chartsSavedAsPictures: '此格式會將圖表儲存為圖片。只有以原始格式儲存時，圖表才會保留為圖表。',
     objectsSavedAsPictures: '部分內嵌物件（如試算表）僅儲存為圖片，因為此格式無法容納它們，或其圖片已變更。',
     smartArtAsShapes: '此格式會將 SmartArt 圖形儲存為一般圖案。只有 DOCX 會保留 SmartArt。',
+    notKept: (format: string, list: string) => `${format} 中不會儲存：${list}。`,
+    notKeptParts: { rightTurn: '向右旋轉的文字方向', firstMargins: '首頁的個別邊界', noteAffixes: '註釋編號前後的文字', tableSpace: '表格與其他內容之間的間距', pictureBullets: '圖片項目符號', fields: '功能變數（儲存為文字）', controls: '表單控制項（儲存為文字）' },
     fileChangedElsewhere: (name: string) => `「${name}」自上次開啟或儲存後，已在 EdenText 以外的地方變更。仍要覆寫嗎？否則文件會以新名稱儲存。`,
     scriptBlocked: '應用程式的一部分未能載入——指令碼封鎖程式（uBlock Origin、NoScript、嚴格的隱私模式）擋住了它。請允許此網站後再試一次。',
     notHereOffline: '應用程式的這一部分尚未儲存到此裝置，且目前沒有網路連線，無法載入。請連線後再試一次。',

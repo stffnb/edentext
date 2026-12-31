@@ -2742,6 +2742,8 @@ const ko: Messages = {
     chartsSavedAsPictures: '이 형식에서는 차트가 그림으로 저장됩니다. 차트는 원래 형식으로 저장할 때만 차트로 유지됩니다.',
     objectsSavedAsPictures: '일부 포함된 개체(예: 스프레드시트)는 그림으로만 저장됩니다. 이 형식에 담을 수 없거나 그림이 변경되었기 때문입니다.',
     smartArtAsShapes: '이 형식에서는 SmartArt 그래픽이 일반 도형으로 저장됩니다. SmartArt로 남는 것은 DOCX뿐입니다.',
+    notKept: (format: string, list: string) => `${format} 형식으로 저장되지 않는 항목: ${list}.`,
+    notKeptParts: { rightTurn: '오른쪽으로 회전한 텍스트의 방향', firstMargins: '첫 페이지의 별도 여백', noteAffixes: '각주·미주 번호 앞뒤의 텍스트', tableSpace: '표와 다른 내용 사이의 간격', pictureBullets: '그림 글머리 기호', fields: '필드(텍스트로 저장됨)', controls: '양식 컨트롤(텍스트로 저장됨)' },
     fileChangedElsewhere: (name: string) => `"${name}" 파일이 마지막으로 열거나 저장한 후 EdenText 밖에서 변경되었습니다. 그래도 덮어쓰시겠습니까? 덮어쓰지 않으면 문서가 새 이름으로 저장됩니다.`,
     scriptBlocked: '앱의 일부를 불러올 수 없습니다. 스크립트 차단 기능(uBlock Origin, NoScript, 엄격한 개인 정보 보호 모드)이 차단하고 있습니다. 이 사이트를 허용한 후 다시 시도하십시오.',
     notHereOffline: '앱의 이 부분은 아직 기기에 없으며, 연결이 없어 불러올 수 없습니다. 온라인 상태가 되면 다시 시도하세요.',

@@ -15,7 +15,7 @@
   import EventDialogs from './lib/components/EventDialogs.svelte';
   import SaveNotice from './lib/components/SaveNotice.svelte';
   import type { SignatureInfo } from './lib/import/signatures';
-  import { formatLosses } from './lib/export/formatLosses';
+  import { formatLosses, type FormatLoss, type UnkeptPart } from './lib/export/formatLosses';
   import CommandSearch from './lib/components/ribbon/CommandSearch.svelte';
   import Icon from './lib/components/ribbon/Icon.svelte';
   import { viewModeIcon, viewModeLabel, viewModeTitle } from './lib/components/ribbon/viewModes';
@@ -2744,11 +2744,17 @@
     if (lossNoticed && format !== 'rtf') return;
     const sections = [hfSetOfState(), ...extraHfSections];
     const zones = sections.map(zonesInPlay).flatMap((set) => HF_ZONE_KEYS.map((key) => set[key]));
-    const losses = formatLosses(json as never, format, styleSheet(), zones as never, sections);
+    const losses = formatLosses(json as never, format, styleSheet(), zones as never, sections, { notes: noteSettings(), onePage: numPages === 1 && sections.length === 1 });
     if (!losses.length) return;
     lossNoticed ||= format !== 'rtf';
-    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, boxWrap: format === 'rtf' ? t().ribbon.boxWrapLoss.replace('DOCX', 'RTF') : t().ribbon.boxWrapLoss, pageVAlign: t().ribbon.vAlignLoss };
-    lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
+    const text: Record<Exclude<FormatLoss, UnkeptPart>, string> = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, boxWrap: t().ribbon.boxWrapLoss, pageVAlign: t().ribbon.vAlignLoss };
+    const parts = t().dialogs.notKeptParts, name = format === 'rtf' ? 'RTF' : 'DOCX';
+    const isPart = (k: FormatLoss): k is UnkeptPart => k in parts;
+    const sentences = losses.flatMap((k) => (isPart(k) ? [] : [k === 'textEffects' || format !== 'rtf' ? text[k] : text[k].replace('DOCX', 'RTF')]));
+    // The smaller losses are one list, so the notice stays short where several apply.
+    const list = losses.filter(isPart).map((k) => parts[k]);
+    if (list.length) sentences.push(t().dialogs.notKept(name, new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(list)));
+    lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...sentences].join(' ');
   }
 
   // Save As asks for the format first (SaveFormatDialog): it has to be settled before the

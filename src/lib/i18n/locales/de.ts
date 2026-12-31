@@ -2746,6 +2746,8 @@ const de: Messages = {
     chartsSavedAsPictures: 'In diesem Format werden Diagramme als Bilder gespeichert. Als Diagramm bleiben sie nur in dem Format erhalten, aus dem sie stammen.',
     objectsSavedAsPictures: 'Einige eingebettete Objekte (z. B. Tabellenblätter) werden nur als Bild gespeichert, weil dieses Format sie nicht aufnehmen kann oder ihr Bild geändert wurde.',
     smartArtAsShapes: 'In diesem Format werden SmartArt-Grafiken als einfache Formen gespeichert. SmartArt bleiben sie nur in DOCX.',
+    notKept: (format: string, list: string) => `In ${format} nicht gespeichert: ${list}.`,
+    notKeptParts: { rightTurn: 'Drehrichtung von nach rechts gedrehtem Text', firstMargins: 'eigene Seitenränder der ersten Seite', noteAffixes: 'Text vor und nach Notennummern', tableSpace: 'Abstände zwischen Tabellen und anderen Inhalten', pictureBullets: 'Bilder als Aufzählungszeichen', fields: 'Felder (als Text gespeichert)', controls: 'Formularfelder (als Text gespeichert)' },
     fileChangedElsewhere: (name: string) => `„${name}“ wurde seit dem letzten Öffnen oder Speichern außerhalb von EdenText geändert. Trotzdem überschreiben? Andernfalls wird das Dokument unter einem neuen Namen gespeichert.`,
     scriptBlocked: 'Ein Teil der App konnte nicht geladen werden, weil ein Skriptblocker (uBlock Origin, NoScript, strenger Schutzmodus) ihn blockiert. Bitte diese Seite zulassen und erneut versuchen.',
     notHereOffline: 'Dieser Teil der App ist noch nicht auf dem Gerät, und es besteht keine Verbindung, um ihn zu laden. Versuchen Sie es noch einmal, sobald Sie wieder online sind.',

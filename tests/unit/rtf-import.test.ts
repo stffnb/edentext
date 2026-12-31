@@ -510,6 +510,23 @@ it('names the wrap a picture in a text box loses in RTF, in the table there too'
   }
 });
 
+it('names what RTF or DOCX cannot hold', () => {
+  const p = (marks: object[], ...more: object[]) => ({ type: 'paragraph', content: [{ type: 'text', text: 'x', marks }, ...more] });
+  const style = (attrs: object) => [{ type: 'textStyle', attrs }];
+  const doc = { type: 'doc', content: [
+    p(style({ textRotation: 270, fontFeatures: 'frac', textGlow: { radius: 5, color: '#FF0000' } }), { type: 'crossRef' }, { type: 'noteRef', attrs: { kind: 'footnote' } }, { type: 'contentControl', content: [] }),
+    { type: 'bulletList', attrs: { bulletImage: { src: 'data:image/png;base64,' } }, content: [] }, { type: 'table', attrs: { marginTop: 1 } }, p([])] };
+  const affix = { prefix: '', suffix: ')' }, none = { prefix: '', suffix: '' };
+  const first = [{ marginsFirst: { top: 5, bottom: 2, left: 2, right: 2 } }];
+  const settings = { notes: { footnote: affix, endnote: none } };
+  const losses = (format: string, set = {}) => formatLosses(doc, format, undefined, [], first, { ...settings, ...set });
+  expect(losses('rtf')).toEqual(['textEffects', 'fontFeatures', 'rightTurn', 'firstMargins', 'tableSpace', 'pictureBullets', 'fields', 'controls']);
+  expect(losses('docx')).toEqual(['fontFeatures', 'rightTurn', 'firstMargins', 'noteAffixes', 'tableSpace']);
+  expect(losses('docx', { onePage: true, notes: { footnote: none, endnote: affix } })).toEqual(['fontFeatures', 'rightTurn', 'tableSpace']);
+  expect(losses('odt')).toEqual(['textEffects']);
+  expect(formatLosses({ type: 'doc', content: [p(style({ textRotation: 90 }))] }, 'rtf')).toEqual([]);
+});
+
 const PAGE = { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } };
 const reopened = (content: object[], sheet = builtinStyleSheet()) =>
   importRtf(new TextEncoder().encode(rtfDocument(schema.nodeFromJSON({ type: 'doc', content }), PAGE, { title: 't' }, sheet)));
@@ -579,10 +596,20 @@ describe('a character style in RTF', () => {
     }
   });
 
-  it('is only a look where the editor has no style of that name', () => {
-    const text = importRtf(bytes(`${HEAD}{\\stylesheet{\\s0 Normal;}{\\*\\cs15\\additive\\i\\b Mine;}{\\*\\cs16\\additive\\i emphasis;}{\\s15\\qc Other;}}\\pard {\\cs15\\i\\b a}{\\cs16\\i b}{\\cs16 c}\\par}`)).content.content![0];
+  it('of the author\'s own comes back with its formatting', () => {
+    const sheet = builtinStyleSheet();
+    const text = { bold: true, color: '#C00000', underline: { style: 'double' as const }, letterSpacingPt: 1, caps: 'uppercase' as const };
+    sheet.character['Product name'] = { name: 'Product name', parent: null, next: null, para: {}, text };
+    const mark = { type: 'charStyle', attrs: { name: 'Product name' } };
+    const back = reopened([{ type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [mark] }, { type: 'text', text: ' plain' }] }], sheet);
+    expect(back.styles!.character['Product name'].text).toEqual(text);
+    expect(back.content.content![0].content!.map((n: any) => n.marks ?? [])).toEqual([[mark], []]);
+  });
+
+  it('is only a look where a program ships the style or the text lacks part of it', () => {
+    const text = importRtf(bytes(`${HEAD}{\\stylesheet{\\s0 Normal;}{\\*\\cs15\\additive\\i\\b Internet Link;}{\\*\\cs17\\additive\\caps Mine;}{\\*\\cs16\\additive\\i emphasis;}{\\s15\\qc Other;}}\\pard {\\cs15\\i\\b a}{\\cs17\\i a}{\\cs16\\i b}{\\cs16 c}\\par}`)).content.content![0];
     expect(text.attrs?.textAlign ?? null).toBeNull();
-    expect(text.content!.map((n: any) => n.marks)).toEqual([[{ type: 'bold' }, { type: 'italic' }],
+    expect(text.content!.map((n: any) => n.marks)).toEqual([[{ type: 'bold' }, { type: 'italic' }], [{ type: 'italic' }],
       [{ type: 'charStyle', attrs: { name: 'Emphasis' } }], [{ type: 'charStyle', attrs: { name: 'Emphasis' } }, { type: 'textStyle', attrs: { fontStyle: 'normal' } }]]);
   });
 });

@@ -5,14 +5,21 @@ import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { asEmbeddedObject, keptSmartArt, oleObjectFor } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
+import { strandedTableSpace } from './tableSpace';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'boxWrap' | 'pageVAlign';
+export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'boxWrap' | 'pageVAlign'
+  | UnkeptPart;
+/** Losses said as one list, each a phrase (`dialogs.notKept`). */
+export type UnkeptPart = 'rightTurn' | 'firstMargins' | 'noteAffixes' | 'tableSpace' | 'pictureBullets' | 'fields' | 'controls';
 // With VBA macros a DOCX document is a .docm.
-const DOCX = ['docx', 'dotx', 'docm', 'dotm'], ODT = ['odt', 'ott'];
+const DOCX = ['docx', 'dotx', 'docm', 'dotm'], ODT = ['odt', 'ott'], RTF = ['rtf'];
 type Attrs = Record<string, unknown>;
-type Section = { vAlign?: string | null };
+type Section = { vAlign?: string | null; marginsFirst?: object | null };
+type Affixes = { prefix?: string; suffix?: string };
+/** The document's own settings: its note numbers and whether it has one page only. */
+export type LossSettings = { notes?: { footnote: Affixes; endnote: Affixes }; onePage?: boolean };
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
 
 // A chart kept from one format (utils/embeddedObject.ts) goes to the other as its picture,
@@ -26,6 +33,8 @@ const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' &
 
 // Word's drawing group holds pictures, charts and shapes, no embedded object.
 const groupsObject = (n: Json) => n.type === 'frameGroup' && !!n.content?.some((c) => c.type === 'image' && !!oleObjectFor(c.attrs, 'docx'));
+
+const has = (n: Json, is: (n: Json) => boolean): boolean => is(n) || !!n.content?.some((c) => has(c, is));
 
 const hasDropCap = (n: Json): boolean => !!normalizeDropCap(n.attrs?.dropCap) || !!n.content?.some(hasDropCap);
 
@@ -41,9 +50,12 @@ const hasWrap = (n: Json): boolean => {
 // RTF puts no shape into a shape's text: every picture there goes into the line, in a table too.
 const hasWrapRtf = (n: Json): boolean => !!n.content?.some((c) => ((c.type === 'image' || c.type === 'frameGroup') && !!c.attrs?.wrap && c.attrs.wrap !== 'inline') || (c.type !== 'textBox' && hasWrapRtf(c)));
 
-const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean; section?: (s: Section) => boolean }[] = [
-  // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
-  { key: 'textEffects', formats: ODT, text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
+// Fields the RTF export writes as the text they show (rtf.ts inlineLeaf).
+const TEXT_FIELDS = new Set(['crossRef', 'sequenceField', 'docInfoField', 'variableField', 'conditionalText', 'mergeField', 'placeholderField', 'foreignField', 'tableFormula']);
+
+const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean; section?: (s: Section, set: LossSettings) => boolean; notes?: (s: Affixes) => boolean }[] = [
+  // ODF and RTF have a plain shadow at most (textEffects.ts effectsToOdf).
+  { key: 'textEffects', formats: [...ODT, ...RTF], text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
   { key: 'charts', formats: ODT, node: keptChart('docx') },
   { key: 'charts', formats: DOCX, node: keptChart('odt') },
   { key: 'objects', formats: ODT, node: lostObject('odt') },
@@ -52,26 +64,39 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   { key: 'smartArt', formats: ODT, node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.
   { key: 'fontFeatures', formats: DOCX, text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
+  { key: 'fontFeatures', formats: RTF, text: (a) => !!(a as Attrs).fontFeatures },
   // DOCX has no paragraph a condition hides (userFields.ts).
-  { key: 'hiddenParagraphs', formats: DOCX, node: (n) => n.type === 'hiddenParagraph' },
+  { key: 'hiddenParagraphs', formats: [...DOCX, ...RTF], node: (n) => n.type === 'hiddenParagraph' },
   // Word's drop cap is a frame (w:framePr), which a text box cannot hold.
   { key: 'boxDropCaps', formats: DOCX, node: (n) => n.type === 'textBox' && hasDropCap(n) },
   // A box's text holds pictures in its lines only (docx.ts txbxImageXml).
   { key: 'boxWrap', formats: DOCX, node: (n) => n.type === 'textBox' && !!n.content?.some(hasWrap) },
-  { key: 'boxWrap', formats: ['rtf'], node: (n) => n.type === 'textBox' && hasWrapRtf(n) },
+  { key: 'boxWrap', formats: RTF, node: (n) => n.type === 'textBox' && hasWrapRtf(n) },
   // ODF aligns text vertically in cells and frames, not on the page.
   { key: 'pageVAlign', formats: ODT, section: (s) => !!s.vAlign && s.vAlign !== 'top' },
+  // Word and RTF have one direction of upright text in a line (w:vert, \\horzvert).
+  { key: 'rightTurn', formats: [...DOCX, ...RTF], text: (a) => Number((a as Attrs).textRotation) === 270 },
+  // A first page has margins of its own in ODF only (docx.ts takes them where it is the only page).
+  { key: 'firstMargins', formats: [...DOCX, ...RTF], section: (s, set) => !!s.marginsFirst && !set.onePage },
+  { key: 'noteAffixes', formats: DOCX, notes: (s) => !!(s.prefix || s.suffix) },
+  // The paragraphs beside a table take its space; between other blocks nothing does.
+  { key: 'tableSpace', formats: [...DOCX, ...RTF], node: (n) => strandedTableSpace(n.content as never) },
+  { key: 'pictureBullets', formats: RTF, node: (n) => n.type === 'bulletList' && !!n.attrs?.bulletImage },
+  { key: 'fields', formats: RTF, node: (n) => TEXT_FIELDS.has(n.type ?? '') },
+  { key: 'controls', formats: RTF, node: (n) => n.type === 'contentControl' || n.type === 'docxSdt' || n.type === 'docxSdtBlocks' },
 ];
 
-/** The features of `doc`, its header and footer `zones`, its styles and its `sections` that a file of
+/** The features of `doc`, its header and footer `zones`, its styles, its `sections` and `settings` that a file of
  *  `format` drops, in rule order. */
-export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zones: (Json | null | undefined)[] = [], sections: Section[] = []): FormatLoss[] {
+export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zones: (Json | null | undefined)[] = [], sections: Section[] = [], settings: LossSettings = {}): FormatLoss[] {
   const rules = RULES.filter((r) => r.formats.includes(format));
   const keys = [...new Set(rules.map((r) => r.key))];
   const found = new Set<FormatLoss>();
   const styles = sheet ? [...Object.values(sheet.paragraph), ...Object.values(sheet.character)] : [];
   for (const r of rules) if (r.text && styles.some((s) => r.text!(s.text))) found.add(r.key);
-  for (const r of rules) if (r.section && sections.some(r.section)) found.add(r.key);
+  for (const r of rules) if (r.section && sections.some((s) => r.section!(s, settings))) found.add(r.key);
+  const noted = (kind: string): boolean => [doc, ...zones].some((p) => p && has(p, (n) => n.type === 'noteRef' && (n.attrs?.kind ?? 'footnote') === kind));
+  for (const r of rules) for (const kind of ['footnote', 'endnote'] as const) if (settings.notes && r.notes?.(settings.notes[kind]) && noted(kind)) found.add(r.key);
   const walk = (n: Json) => {
     for (const r of rules) if (r.node?.(n)) found.add(r.key);
     for (const m of n.marks ?? []) for (const r of rules) if (m.type === 'textStyle' && m.attrs && r.text?.(m.attrs)) found.add(r.key);
