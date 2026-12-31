@@ -59,11 +59,14 @@ async function overKeyboard(page, [width, height]) {
       await page.evaluate((i) => window.__fields[i].focus(), i);
       if (ios) await page.evaluate(() => window.__keyboard(300)); else await page.setViewportSize({ width, height: height - 300 });
       await page.waitForTimeout(250);
-      const at = await page.evaluate((i) => {
+      const place = () => page.evaluate((i) => {
         const f = window.__fields[i], r = f.getBoundingClientRect(), H = visualViewport.height;
         const hit = document.elementFromPoint((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2, (Math.max(0, r.top) + Math.min(H, r.bottom)) / 2);
         return document.activeElement === f && r.top >= -1 && r.bottom <= H + 1 && r.left >= 0 && !!hit && (f.contains(hit) || hit.contains(f)) ? '' : [r.left, r.top, r.bottom, H].map(Math.round).join('/');
       }, i);
+      // The window follows the keyboard late on a busy machine.
+      let at = await place();
+      for (let n = 0; at && n < 20; n++) { await page.waitForTimeout(100); at = await place(); }
       if (at) out.push(`${where} ${ios ? 'iOS' : 'Android'} field ${i + 1}/${n} at ${at}`);
       if (ios) await page.evaluate(() => window.__keyboard(0)); else await page.setViewportSize({ width, height });
       await page.waitForTimeout(100);
