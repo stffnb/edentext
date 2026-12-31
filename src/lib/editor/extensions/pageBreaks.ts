@@ -4146,34 +4146,57 @@ export const PageBreaks = Extension.create({
               // kept blocks goes down from its first one, whole, when it fits on a page.
               // `beside`: the block is measured back beside a float, where the next one may start below it.
               const strands = (top: number, bottom: number, end: number, beside = false): boolean => {
-                if (!leaf.keepNext || i + 1 >= leaves.length) return false;
+                // A block that opens a page of its own cannot stand below this one anywhere.
+                if (!leaf.keepNext || i + 1 >= leaves.length || leaves[i + 1].forceBreakBefore) return false;
                 // What the run needs below this block: its space below, the kept blocks with the margins
                 // between, the last one's padding (an atomic leaf has it) and first lines. A box may begin
                 // beside this block's float: only what lies below its bottom counts, no line beside it.
                 const from = leaf.naturalTop + leaf.naturalHeight + (leaf.spaceAfter ?? 0);
                 const run = (j: number) => leaves[j].naturalTop - from + (beside ? floatLead(leaves[j].el, scale) : 0);
-                const needs = (j: number) => {
+                // The notes anchored in a block's first `down` px, or in all of it.
+                const notesIn = (l: Leaf, down = Infinity) => (l.refs ?? []).reduce((n, a) => n + (a.dy < down ? noteHeights.get(a.id) ?? 0 : 0), 0);
+                // The room block `j` needs, and that its notes take with it: a line stands on the page of its note.
+                const needs = (j: number): [body: number, notes: number] => {
                   const next = leaves[j];
                   const wantLines = next.el.getAttribute('data-widow-control') === 'false' ? 1 : MIN_KEPT_LINES;
-                  if (next.indexHead !== undefined) return run(j) + next.indexHead;
+                  if (next.indexHead !== undefined) return [run(j) + next.indexHead, 0];
                   // A section in columns starts where its head fits, however tall the flow drew it for
                   // another page: held to that box, a heading left it and both stayed apart.
-                  if (next.columnsFragment) return run(j) + Math.min(next.naturalHeight, next.columnsFragment.firstBlockNeededPx + COLUMNS_FIT_MARGIN_PX);
+                  if (next.columnsFragment) {
+                    const head = Math.min(next.naturalHeight, next.columnsFragment.firstBlockNeededPx + COLUMNS_FIT_MARGIN_PX);
+                    const first = (next.refs ?? []).filter((a) => next.el.firstElementChild?.querySelector(`.note-ref[data-note-ref="${CSS.escape(a.id)}"]`));
+                    return [run(j) + head, notesIn({ ...next, refs: first }, head)];
+                  }
                   // A block that cannot split needs the box the fit test holds against the page
                   // end, not its glyphs' extent, or it is pushed from under a block kept with it.
-                  if (next.kind === 'atomic') return run(j) + Math.min(next.naturalHeight, textHeight(sectionIndex));
+                  if (next.kind === 'atomic') return [run(j) + Math.min(next.naturalHeight, textHeight(sectionIndex)), notesIn(next)];
                   const pad = parseFloat(getComputedStyle(next.el).paddingTop) || 0;
                   const first = firstLinesHeight(next.el, scale, wantLines, next.naturalHeight - (next.hang ?? 0) - pad, textHeight(sectionIndex));
                   // The last kept line's leading may hang past the page end, as in findLineSplit.
-                  return (first.box ? run(j) : Math.max(0, run(j)) - (next.hang ?? 0)) + first.h + pad;
+                  return [(first.box ? run(j) : Math.max(0, run(j)) - (next.hang ?? 0)) + first.h + pad, notesIn(next, first.box ? Infinity : first.h + pad - 1)];
                 };
+                const own = bottom - top + (leaf.spaceAfter ?? 0), ownNotes = notesIn(leaf);
+                const fresh = roomOf(page + 1) + LINE_FIT_SLACK_PX;
+                const fitsFresh = (body: number, notes: number) => own + body + (notes + ownNotes && notes + ownNotes + sepSpace) <= fresh;
+                const lacks = (body: number, notes: number) => bottom + (leaf.spaceAfter ?? 0) + body
+                  + (notes && notes + (claimed.get(page) || ownNotes ? 0 : sepSpace)) > end + LINE_FIT_SLACK_PX;
                 let last = i + 1;
                 if (!leaves[i - 1]?.keepNext) {
                   while (last + 1 < leaves.length && leaves[last].keepNext && !leaves[last + 1].forceBreakBefore) last++;
                 }
-                let needed = needs(last);
-                if (last > i + 1 && bottom - top + (leaf.spaceAfter ?? 0) + needed > contentEnd - contentStart) needed = needs(i + 1);
-                return bottom + (leaf.spaceAfter ?? 0) + needed > end + LINE_FIT_SLACK_PX;
+                let [body, notes] = needs(last);
+                const row = leaves[last];
+                const between = leaves.slice(i + 1, last).reduce((n, l) => n + notesIn(l), 0);
+                // A row that may break stands where the first lines of its cells do.
+                if (row.cells && lacks(body, notes + between)) {
+                  const least = Math.max(0, ...row.cells().map((c) => (c.cellStart ? c.naturalTop - row.naturalTop + leastOf(c) : 0)));
+                  [body, notes] = [run(last) + least, notesIn(row, least)];
+                }
+                notes += between;
+                if (last > i + 1 && !fitsFresh(body, notes)) [body, notes] = needs(i + 1);
+                // Notes that no page has room for beside this block hold nothing together.
+                if (notes && !fitsFresh(body, notes)) notes = 0;
+                return lacks(body, notes);
               };
               if (breaks.length === 0 && effectiveTop > contentStart + 0.5 && strands(effectiveTop, effectiveBottom, contentEnd)) {
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);

@@ -738,6 +738,80 @@ export async function insertedPictures(browser, port, check, pageErrors) {
   }
 }
 
+// A block kept with the next goes on with it where the first lines of that one fit a page only
+// without their footnotes: headings, kept paragraphs and captions before text, a list, a table
+// or a section in columns, and at the foot of a section's last column.
+export async function keptWithNotes(browser, port, check, pageErrors) {
+  const h = (n, level = 1, mark = 'H') => ({ type: 'heading', attrs: { level }, content: [t(`${mark}${n}.`)] });
+  const kept = (n) => p(`H${n}.`, { keepNext: true });
+  const cell = (...content) => ({ type: 'tableCell', content });
+  const table = (rows, attrs = {}) => ({ type: 'table', attrs, content: rows.map((content) => ({ type: 'tableRow', content })) });
+  const cols = (content) => ({ type: 'columns', attrs: { count: 2, gapCm: 1 }, content });
+  const cases = {
+    'a heading and a paragraph with a note': (n, a) => [h(n), p([t(`P${n}.`), a()])],
+    'a heading and a paragraph with two notes': (n, a) => [h(n), p([t(`P${n}.`), a(), t(' and'), a()])],
+    'a heading and a long paragraph with a note in its first line': (n, a) => [h(n), p([t(`P${n}.`), a(), t(words(90))])],
+    'a kept paragraph and one with two notes': (n, a) => [kept(n), p([t(`P${n}.`), a(), t(' and'), a()])],
+    'two headings and a paragraph with two notes': (n, a) => [h(n), h(n, 2, 'I'), p([t(`P${n}.`), a(), t(' and'), a()])],
+    'a heading with a note and a paragraph with one': (n, a) => [{ ...h(n), content: [t(`H${n}.`), a()] }, p([t(`P${n}.`), a()])],
+    'a heading before a page break': (n) => [h(n), p(`P${n}.`, { breakBefore: 'page' })],
+    'a page with a note already': (n, a) => [p([t('claims'), a()]), h(n), p([t(`P${n}.`), a(), t(' and'), a()])],
+    'a caption and a table row with a note': (n, a) => [kept(n), table([[cell(p([t(`P${n}.`), a()])), cell(p('b'))], [cell(p('c')), cell(p('d'))]])],
+    'a caption and a table kept whole with a note': (n, a) => [kept(n), table([[cell(p(`P${n}.`))], [cell(p([t('c'), a()]))]], { keepRows: true })],
+    'a heading and a list item with a note': (n, a) => [h(n), { type: 'bulletList', content: [{ type: 'listItem', content: [p([t(`P${n}.`), a()])] }] }],
+    'a heading and a section in columns with a note': (n, a) => [h(n), cols([p([t(`P${n}.`), a()]), ...plain(7)])],
+    'a section in columns opening with a heading': (n, a) => [cols([h(n), p([t(`P${n}.`), a(), t(' and'), a()]), ...plain(12)])],
+  };
+  const inColumns = {
+    'a heading at the foot of a section in columns': (n) => [h(n), p(`P${n}.`)],
+    'a heading there and a paragraph with two notes': (n, a) => [h(n), p([t(`P${n}.`), a(), t(' and'), a()])],
+  };
+  const build = (make, first, last, within) => {
+    const ids = [];
+    const a = () => anchor(ids[ids.push(`k${ids.length}`) - 1]);
+    const content = [];
+    for (let n = first; n <= last; n++) {
+      const start = p('start', { breakBefore: 'page' });
+      content.push(...(within ? [start, cols([...plain(n), ...make(n, a), ...plain(12)])] : [start, ...plain(n - 1), ...make(n, a), p('tail')]));
+    }
+    if (ids.length) content.push({ type: 'noteSection', content: ids.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t('a footnote')] })) });
+    return content;
+  };
+  for (const [name, content] of [
+    ...Object.entries(cases).map(([name, make]) => [name, build(make, 40, 52)]),
+    ...Object.entries(inColumns).map(([name, make]) => [name, build(make, 88, 102, true)]),
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, content);
+    try {
+      // Per probe: the pages its marked blocks stand on, counted from the page it starts on.
+      const got = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top);
+        const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        const out = {};
+        let start = 0;
+        while (walk.nextNode()) {
+          const mark = /^(start$|[HIP](\d+)\.)/.exec(walk.currentNode.data);
+          if (!mark) continue;
+          range.selectNodeContents(walk.currentNode);
+          const top = range.getClientRects()[0].top;
+          const on = sheets.filter((s) => top >= s).length;
+          if (mark[1] === 'start') start = on;
+          else out[mark[2]] = (out[mark[2]] ?? '') + (on - start);
+        }
+        return Object.values(out);
+      });
+      // A heading above a page break has nothing to keep with: it stays where it fits.
+      const apart = name === 'a heading before a page break';
+      check(apart ? got.slice(0, -2).every((g) => g === '01')
+        : got[0][0] === '0' && got.at(-1)[0] === '1' && got.every((g) => new Set(g).size === 1),
+        `${name}: ${apart ? 'the heading stays' : 'they stay together'} at the page foot (${got.join(' ')})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { check, failures } = checker();
   const port = +(process.env.DOM_PORT ?? 4185);
@@ -755,6 +829,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);
+    await keptWithNotes(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

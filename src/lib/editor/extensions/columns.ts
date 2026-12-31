@@ -290,6 +290,19 @@ export function headFitPx(el: Element, count: number, scale: number): number {
   return Math.max(frame, whole);
 }
 
+// Whether a block keeps with the one after it, as pagination reads it (pageBreaks.ts).
+export function keepsNext(el: Element | null | undefined): boolean {
+  const kept = (el as HTMLElement | null | undefined)?.dataset?.keepNext;
+  return kept === 'true' || (!!el && /^H\d+$/.test(el.tagName) && kept !== 'false');
+}
+
+// How many of these blocks keep with the next in a row from the first on; 0 where nothing follows them.
+export function keptRun(blocks: ArrayLike<Element>): number {
+  let n = 0;
+  while (n < blocks.length && keepsNext(blocks[n])) n++;
+  return n < blocks.length && (blocks[n] as HTMLElement).dataset.pageBreakBefore === undefined ? n : 0;
+}
+
 export function clampColumnCount(n: number): number {
   return Math.min(MAX_COLUMN_COUNT, Math.max(2, Math.round(n)));
 }

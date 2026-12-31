@@ -11,7 +11,7 @@ import {
   readVerticalMargins, bandAt, anchorPagesOf, measureFootnotes, FORCE_PAGE_RECALC, LAYOUT_ANSWER, LAYOUT_RESTART, isSplitPane, isPageless, isDraft, draftFragmentTop, blockDeco, isBlockDeco, repairDecos, decoMapping,
 } from './pageBreaks';
 import {
-  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
+  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, headFitPx, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
   isListEl, firstText, bandsIn, sunkBandsIn,
   type LineRect,
 } from './columns';
@@ -580,6 +580,22 @@ export const ColumnsFlow = Extension.create({
           }
           return sum && sum + (noted ? 0 : sepSpace);
         }
+        // The same for a continuation's head: the `run` blocks kept with the next one whole, then `n` lines of that one.
+        function runNotesPx(blocks: Element[], run: number, n: number, noted: boolean): number {
+          let sum = 0;
+          for (let i = 0; i <= run; i++) sum += headNotesPx(blocks[i], i < run ? Infinity : n, noted || sum > 0);
+          return sum;
+        }
+        // The block a cut before `k` moves back to, so that no block kept with the next ends the page:
+        // the run of them goes along, where it is no more than a page and leaves something behind.
+        function beforeKept(children: Element[], k: number, spans: { start: number[] }, count: number, pagePx: number): number {
+          if (k >= children.length || isColumnBreak(children[k])) return k;
+          let from = k, to = k;
+          while (from > 0 && keepsNext(children[from - 1])) from--;
+          while (to + 1 < children.length && keepsNext(children[to])) to++;
+          if (from < k && (spans.start[to] - spans.start[from]) / count > pagePx) from = k - 1;
+          return from || k;
+        }
 
         // The first frame in a fragment's paragraphs taller than its columns that a page without
         // notes (`pagePx`) holds. One opening a page has nothing above it to leave behind there.
@@ -784,26 +800,29 @@ export const ColumnsFlow = Extension.create({
             const { available, noted, spans, cut } = roomOf(el, children, top, continued, count, vm, scale);
             if (cut) continue;
             const used = (spans.end[spans.end.length - 1] ?? 0) / count;
-            const head = frags[i + 1].node.child(0);
+            const joined = seamDepth(node.lastChild, frags[i + 1].node.child(0)) > 0;
+            // Blocks kept with the next count with its first lines.
+            const heads = sectionBlocks(nextEl), run = joined ? 0 : keptRun(heads);
+            const head = frags[i + 1].node.child(run), headEl = heads[run];
             if (head.type.name === 'table' || isColumnBreak(nextFirst)) continue;
-            if (headFramePx(nextFirst) > available) continue;
+            if (headFramePx(headEl) > available) continue;
             // A list goes line by line: more of it than stands here would fill these columns.
-            if (isList(head) || hasSideFrame([...children, nextFirst])) {
-              const all = pageCut(measureColumnBlocks([...children, nextFirst as HTMLElement], scale), available - headNotesPx(nextFirst, 1, noted), count);
-              if (all === null || (all && all.block === children.length && all.unit > 0)) return true;
+            if (isList(head) || hasSideFrame([...children, ...heads.slice(0, run + 1)])) {
+              const all = pageCut(measureColumnBlocks([...children, ...heads.slice(0, run + 1)], scale), available - runNotesPx(heads, run, 1, noted), count);
+              if (all === null || (all && all.block === children.length + run && all.unit > 0)) return true;
               continue;
             }
-            const lines = head.type.name === 'paragraph' ? lineRects(nextFirst) : [];
+            const lines = head.type.name === 'paragraph' ? lineRects(headEl) : [];
             const advance = (lineAdvance(lines) || DEFAULT_LINE_PX * scale) / scale;
             let share: number;
-            const joined = seamDepth(node.lastChild, head) > 0;
             if (joined) share = advance / count;
             else {
               const last = children[children.length - 1];
               const gap = Math.max(parseFloat(getComputedStyle(last).marginBottom) || 0, parseFloat(getComputedStyle(nextFirst).marginTop) || 0);
-              share = (gap + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(nextFirst, scale, bandsIn(nextFirst)))) / count;
+              const above = run ? flowSpans(heads.slice(0, run + 1), scale).start[run] : 0;
+              share = (gap + above + (lines.length > MIN_TAIL_LINES ? MIN_TAIL_LINES * advance : blockHeightPx(headEl, scale, bandsIn(headEl)))) / count;
             }
-            if (used + share <= available - SAFETY_PX - headNotesPx(nextFirst, joined ? 1 : MIN_TAIL_LINES, noted)) return true;
+            if (used + share <= available - SAFETY_PX - runNotesPx(heads, run, joined ? 1 : MIN_TAIL_LINES, noted)) return true;
           }
           return false;
         }
@@ -937,6 +956,7 @@ export const ColumnsFlow = Extension.create({
                 continue;
               }
               if (k === 0) continue;
+              k = beforeKept(children, k, spans, count, band.height);
               let boundary = pos + 1;
               for (let j = 0; j < k; j++) boundary += node.child(j).nodeSize;
               const typesAfter = [{ type: node.type, attrs: node.attrs }];
@@ -956,14 +976,17 @@ export const ColumnsFlow = Extension.create({
               if (!nextFirst || opensPage(nextFirst)) continue;
               const joinPos = pos + node.nodeSize;
               if (available <= (splitAt.get(joinPos) ?? -Infinity) + HYSTERESIS_PX || (cutsInside.get(joinPos) ?? 0) > 1) continue; // this budget split here; see splitAt
-              const { headIsJoinPrev, need, frame } = headNeed(node, next, nextFirst, count, scale);
+              const { headIsJoinPrev, need: headPx, frame } = headNeed(node, next, nextFirst, count, scale);
               if (frame > available) continue;
-              if ((sided || hasSideFrame([nextFirst])) && pageCut(measureColumnBlocks([...children, nextFirst as HTMLElement], scale), available - HYSTERESIS_PX, count) !== null) continue;
+              // A head kept with the next comes back only with that one's first lines.
+              const heads = sectionBlocks(nextEl), run = headIsJoinPrev ? 0 : keptRun(heads);
+              const need = run ? flowSpans(heads.slice(0, run + 1), scale).start[run] / count + Math.max(headFitPx(heads[run], count, scale), MIN_BLOCK_PX) : headPx;
+              if ((sided || hasSideFrame(heads.slice(0, run + 1))) && pageCut(measureColumnBlocks([...children, ...heads.slice(0, run + 1)], scale), available - HYSTERESIS_PX, count) !== null) continue;
               // A head that breaks the column needs a column still free on this page.
               const used = isColumnBreak(nextFirst)
                 ? nextColumnTop(usedPerColumn * count, available - SAFETY_PX) / count
                 : usedPerColumn;
-              if (used + need <= available - HYSTERESIS_PX - headNotesPx(nextFirst, headIsJoinPrev ? 1 : MIN_TAIL_LINES, noted) && canJoin(editorView.state.doc, joinPos)) {
+              if (used + need <= available - HYSTERESIS_PX - runNotesPx(heads, run, headIsJoinPrev ? 1 : MIN_TAIL_LINES, noted) && canJoin(editorView.state.doc, joinPos)) {
                 // The depth rejoins the split block in the same step.
                 const tr = editorView.state.tr;
                 try {

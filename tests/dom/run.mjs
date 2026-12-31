@@ -69,7 +69,7 @@ import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
 import { recordedGestures } from './recordedGestures.mjs';
 import { navigatorViews, revisionCards } from './recordedNames.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4799,6 +4799,7 @@ try {
     // One that starts where no line of it fits leaves no edge on the page it moves from.
     await tallRowAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row at a page's end threw: ${err.message ?? err}`));
     await tallRows(browser, PORT, check, pageErrors).catch((err) => check(false, `tall rows threw: ${err.message ?? err}`));
+    await keptWithNotes(browser, PORT, check, pageErrors).catch((err) => check(false, `blocks kept with noted ones threw: ${err.message ?? err}`));
     await hyphenAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `hyphen at the page end threw: ${err.message ?? err}`));
     await insertedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `inserted pictures threw: ${err.message ?? err}`));
     await captionedPictures(browser, PORT, check, pageErrors).catch((err) => check(false, `captioned pictures threw: ${err.message ?? err}`));
