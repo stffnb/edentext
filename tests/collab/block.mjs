@@ -117,6 +117,34 @@ try {
   await pause();
   [ta, tb] = await both();
   check(ta === 'C00 1111 99|BB00 2222 99|00 3333 99!' && tb === ta, `B's undo gives the slices back, A's mark stays (${ta} / ${tb})`);
+  // Selected cells or frames, the size box open on them, while B types before them, or takes one away.
+  const on = (page, fn, arg) => page.evaluate(([f, x]) => (0, eval)(f)(document.querySelector('.tiptap-host .tiptap').editor, x), [fn.toString(), arg]);
+  const P = (...content) => ({ type: 'paragraph', content }), T = (text) => ({ type: 'text', text });
+  const box = (t) => ({ type: 'textBox', attrs: { width: 160, height: 60 }, content: [P(T(t))] });
+  const table = { type: 'table', content: ['a', 'b', 'c'].map((r) => ({ type: 'tableRow', content: [1, 2].map((c) => ({ type: 'tableCell', content: [P(T(r + c))] })) })) };
+  const content = [P(T('before')), table, P(T('o '), box('x1'), T(' m '), box('x2')), P(T('last'))];
+  await a.locator('.ribbon-tab:has-text("Home")').first().click();
+  for (const [what, type, gone, want] of [['cells', 'tableCell', false, 'a1,b1,c1'], ['frames', 'textBox', false, 'x1,x2'], ['cells', 'tableCell', true, '']]) {
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, content);
+    await pause();
+    await on(a, async (ed, type) => {
+      const at = [];
+      ed.state.doc.descendants((n, pos) => { if (n.type.name === type) at.push(pos); });
+      if (type === 'tableCell') return void ed.commands.setCellSelection({ anchorCell: at[4], headCell: at[0] });
+      const { FrameSelection } = await import('/src/lib/editor/frameSelection.ts');
+      ed.view.dispatch(ed.state.tr.setSelection(new FrameSelection(ed.state.doc, at)));
+    }, type);
+    const size = a.locator('.ribbon .rb-combo-input').nth(1);
+    await size.click();
+    await size.fill('30');
+    await on(b, (ed, gone) => { const t = ed.state.doc.child(1), at = ed.state.doc.child(0).nodeSize; if (gone) ed.commands.deleteRange({ from: at, to: at + t.nodeSize }); else ed.view.dispatch(ed.state.tr.insertText('Q', 1)); }, gone);
+    await relay();
+    await size.press('Enter');
+    await a.waitForTimeout(300);
+    const got = await on(a, (ed) => { const hit = []; ed.state.doc.descendants((n) => { if (n.isText && n.marks.some((m) => m.attrs.fontSize === '30pt')) hit.push(n.text); }); return hit.join(); });
+    const line = await a.evaluate(async () => +!!(await import('/src/lib/collab/gone.svelte.ts')).goneNews());
+    check(got === want && line === +gone, `a size for several ${what} ${gone ? 'B deleted is not written, and a line says so' : 'reaches each through B\'s typing'} (${got}, ${line} line)`);
+  }
 } catch (e) {
   check(false, `threw: ${e.message}`);
 }

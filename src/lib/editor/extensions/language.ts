@@ -74,14 +74,14 @@ export const Language = Extension.create({
       setBlockLanguage: (tag) => ({ tr, state, dispatch }) => {
         const want = slot(tag);
         const types = this.options.types;
-        const { from, to, empty, $from } = state.selection;
+        const { ranges, empty, $from } = state.selection;
         const blocks: [PMNode, number][] = [];
         if (empty) {
           for (let d = $from.depth; d > 0; d--) {
             if (types.includes($from.node(d).type.name)) { blocks.push([$from.node(d), $from.before(d)]); break; }
           }
         } else {
-          state.doc.nodesBetween(from, to, (n, pos) => { if (types.includes(n.type.name)) blocks.push([n, pos]); });
+          for (const r of ranges) state.doc.nodesBetween(r.$from.pos, r.$to.pos, (n, pos) => { if (types.includes(n.type.name)) blocks.push([n, pos]); });
         }
         if (dispatch) {
           for (const [n, pos] of blocks) if (differs(n.attrs, want)) tr.setNodeMarkup(pos, undefined, { ...n.attrs, ...want });
@@ -91,10 +91,10 @@ export const Language = Extension.create({
 
       setRunLanguage: (tag) => ({ state, chain }) => {
         const want = slot(tag);
-        const { from, to, empty } = state.selection;
+        const { ranges, empty } = state.selection;
         let change = empty;
         if (!empty) {
-          state.doc.nodesBetween(from, to, (n) => {
+          for (const r of ranges) state.doc.nodesBetween(r.$from.pos, r.$to.pos, (n) => {
             if (n.isText) change ||= differs(n.marks.find((m) => m.type.name === 'textStyle')?.attrs ?? {}, want);
           });
         }

@@ -5,7 +5,7 @@ import { Plugin, type EditorState } from '@tiptap/pm/state';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import { DEFAULT_SHORTCUTS, shortcut, type ShortcutId } from '../shortcuts';
 import { shortcutKeymap } from '../shortcutKeymap';
-import { FONT_SIZES, blockFontSize, coversWholeBlock } from '../../utils/fontSize';
+import { FONT_SIZES, blockFontSize, coversWholeBlocks } from '../../utils/fontSize';
 import { withoutMarkSize } from '../../utils/markRun';
 import { headingStyleName } from '../../styles/styleSheet';
 import { defaultDateFormat, DEFAULT_TIME_FORMAT } from '../../utils/dateTime';
@@ -88,9 +88,8 @@ function resize(editor: Editor, step: (pt: number) => number): boolean {
 }
 
 function applySize(editor: Editor, next: number): boolean {
-  const { from, to } = editor.state.selection;
   const chain = editor.chain().focus().setFontSize(`${next}pt`);
-  if ('setBlockFontSize' in editor.commands && coversWholeBlock(editor.state.doc, from, to)) {
+  if ('setBlockFontSize' in editor.commands && coversWholeBlocks(editor.state.doc, editor.state.selection)) {
     chain.setBlockFontSize(`${next}pt`);
   }
   return chain.run();

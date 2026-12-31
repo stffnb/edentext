@@ -10,6 +10,8 @@ import {
 } from '../../src/lib/utils/selectionFormat';
 import { shownEffect, shownEffects, shownRun, shownUnderline } from '../../src/lib/editor/shownFormat';
 import type { EditorView } from '@tiptap/pm/view';
+import { FrameSelection } from '../../src/lib/editor/frameSelection';
+import { MultiRangeSelection } from '../../src/lib/editor/multiSelection';
 import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
@@ -285,5 +287,47 @@ describe('shownLineShapes', () => {
       expect(shownLineShapes(e.state, 'underline')).toMatchObject({ wavy: true, solid: false });
       e.destroy();
     } finally { setStyleSheet(was); }
+  });
+});
+
+// The pickers give the selection's own from/to back before they apply; of several ranges
+// that is only the first.
+describe('several ranges selected', () => {
+  // jsdom has none, and a text box measures itself with one.
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+  const cell = (t: string): N => ({ type: 'tableCell', content: [para({}, run(t))] });
+  const table: N = { type: 'table', content: ['a', 'b', 'c'].map((r) => ({ type: 'tableRow', content: [cell(`${r}1`), cell(`${r}2`)] })) };
+  const box = (t: string): N => ({ type: 'textBox', attrs: { width: 160, height: 60 }, content: [para({}, run(t))] });
+  const at = (editor: Editor, type: string) => {
+    const out: number[] = [];
+    editor.state.doc.descendants((n, pos) => { if (n.type.name === type) out.push(pos); });
+    return out;
+  };
+  const PICK: Record<string, (editor: Editor) => void> = {
+    'a column': (editor) => { const c = at(editor, 'tableCell'); editor.commands.setCellSelection({ anchorCell: c[4], headCell: c[0] }); },
+    'two frames': (editor) => editor.view.dispatch(editor.state.tr.setSelection(new FrameSelection(editor.state.doc, at(editor, 'textBox')))),
+    'found text': (editor) => { const p = at(editor, 'paragraph'); editor.view.dispatch(editor.state.tr.setSelection(MultiRangeSelection.of(editor.state.doc, [p[0], p[p.length - 1]].map((x) => [x + 1, x + 3]))!)); },
+  };
+  const WANT: Record<string, string> = { 'a column': 'a1,b1,c1', 'two frames': 'x1,x2', 'found text': 'xx,zz' };
+
+  for (const [what, pick] of Object.entries(PICK)) it(`${what}: a size, a shading, tab stops and a language reach each one`, () => {
+    const editor = makeEditor(doc(para({}, run('xx')), table, para({}, run('o'), box('x1'), run('m'), box('x2')), para({}, run('zz'))));
+    pick(editor);
+    const { selection } = editor.state, { from, to } = selection;
+    editor.chain().focus().setTextSelection({ from, to }).setFontSize('30pt').run();
+    editor.chain().setTextSelection({ from, to }).setParagraphBackground('#ff0000').run();
+    editor.chain().setTabStops([{ pos: 3, type: 'left' } as N]).setBlockLanguage('fr-FR').run();
+    expect(editor.state.selection.eq(selection) || editor.state.selection.ranges.length === selection.ranges.length).toBe(true);
+    const got: Record<string, string[]> = { size: [], shade: [], tabs: [], lang: [] };
+    editor.state.doc.descendants((n) => {
+      if (n.isText && n.marks.some((m) => m.attrs.fontSize === '30pt')) got.size.push(n.text!);
+      // A frame's anchor paragraph counts as covered with it.
+      if (!n.isTextblock || n.childCount > 1) return;
+      if (n.attrs.backgroundColor) got.shade.push(n.textContent);
+      if (n.attrs.tabStops) got.tabs.push(n.textContent);
+      if (n.attrs.lang) got.lang.push(n.textContent);
+    });
+    for (const [key, texts] of Object.entries(got)) expect(texts.join(), key).toBe(WANT[what]);
+    editor.destroy();
   });
 });

@@ -139,9 +139,9 @@ function typedOverCells(view: EditorView, _from: number, _to: number, text: stri
 const REVISION_MARKS = new Set(['insertion', 'deletion', 'formatChange']);
 
 /** The ribbon's and menus' pickers save the selection's `from`/`to` and put it back before
- *  they apply. For cells selected (or a table selected whole) that is one cell, and a caret
- *  set anew loses its stored marks (a bold switched on), so the same range given back keeps
- *  the selection as it is. */
+ *  they apply. Of several ranges (cells, frames, a block) that is one, and a caret set anew
+ *  loses its stored marks (a bold switched on), so the same range given back keeps the
+ *  selection as it is. */
 export const KeepCellSelection = Extension.create({
   name: 'keepCellSelection',
   addProseMirrorPlugins: () => [new Plugin({ appendTransaction: keepCellFormat, props: { handleTextInput: typedOverCells } })],
@@ -150,7 +150,7 @@ export const KeepCellSelection = Extension.create({
       setTextSelection: (position) => (props) => {
         const sel = props.tr.selection;
         const range = typeof position === 'number' ? { from: position, to: position } : position;
-        const kept = sel instanceof CellSelection || selectedTableNode(sel) != null || sel instanceof TextSelection;
+        const kept = sel.ranges.length > 1 || sel instanceof CellSelection || selectedTableNode(sel) != null || sel instanceof TextSelection;
         if (kept && range.from === sel.from && range.to === sel.to) return true;
         return core.setTextSelection(position)(props);
       },

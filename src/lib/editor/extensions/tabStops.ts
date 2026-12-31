@@ -1017,10 +1017,9 @@ export const TabStops = Extension.create({
     const types = this.options.types as string[];
     return {
       setTabStops: (stops: TabStop[]) => ({ state, tr, dispatch }: CommandProps) => {
-        const { from, to } = state.selection;
         const value = formatTabStops(stops);
         let changed = false;
-        state.doc.nodesBetween(from, to, (node, pos) => {
+        for (const { $from, $to } of state.selection.ranges) state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
           if (!types.includes(node.type.name)) return;
           // The style's set is the style's again; none at all over a style's is 'none'.
           const styled = blockStyleOf(node).para.tabStops;

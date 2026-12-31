@@ -5,7 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
-import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
+import { CellSelection, TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { FrameSelection } from './frameSelection';
 import { whenPaged } from './extensions/pageBreaks';
 import { holdPaper } from './extensions/scrollAnchor';
@@ -200,15 +200,15 @@ export function holdFound(editor: Editor, find: () => boolean): () => boolean {
  *  act, and first selects the picked objects again if the selection has left them. */
 export type MenuHold = { there: () => boolean; release: () => void };
 export function holdMenu(editor: Editor): MenuHold {
-  const { selection } = editor.state, several = selection instanceof FrameSelection;
-  if (!several && !(selection instanceof NodeSelection)) return { there: holdSelection(editor, 'text'), release: () => {} };
-  const held = (several ? selection.positions : [selection.from]).map((pos) => new HeldNode(editor, pos));
+  const { selection } = editor.state, several = selection instanceof FrameSelection, cells = selection instanceof CellSelection;
+  if (!several && !cells && !(selection instanceof NodeSelection)) return { there: holdSelection(editor, 'text'), release: () => {} };
+  const held = (several ? selection.positions : cells ? [selection.$anchorCell.pos, selection.$headCell.pos] : [selection.from]).map((pos) => new HeldNode(editor, pos));
   return {
     there() {
       const at = held.map((h) => h.take());
       if (!at.every((pos) => pos !== null)) return false;
       const { doc, selection: now, tr } = editor.state;
-      const picked = several ? new FrameSelection(doc, at) : NodeSelection.create(doc, at[0]);
+      const picked = several ? new FrameSelection(doc, at) : cells ? CellSelection.create(doc, at[0], at[1]) : NodeSelection.create(doc, at[0]);
       if (!now.eq(picked)) editor.view.dispatch(tr.setSelection(picked));
       return true;
     },

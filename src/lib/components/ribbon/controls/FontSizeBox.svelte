@@ -5,7 +5,7 @@
   import Icon from '../Icon.svelte';
   import { anchored, clickOutside, isMenuOpen, showMenu, closeMenu } from '../menu.svelte';
   import { uniformFontSize } from '../../../utils/selectionFormat';
-  import { coversWholeBlock, parseSize, sizeLabel, sizeMenu } from '../../../utils/fontSize';
+  import { coversWholeBlocks, parseSize, sizeLabel, sizeMenu } from '../../../utils/fontSize';
   import { heldRange } from '../selection';
   import { locale, t } from '../../../i18n/i18n.svelte';
   import { focusInPlace } from '../../../editor/extensions/overlay';
@@ -40,7 +40,7 @@
     const chain = editor.chain().focus().setTextSelection(r).setFontSize(`${pt}pt`);
     // A whole-block selection also moves the block's own size, so a later run typed
     // into it inherits the new one instead of the style's.
-    if (coversWholeBlock(editor.state.doc, r.from, r.to)) chain.setBlockFontSize(`${pt}pt`);
+    if (coversWholeBlocks(editor.state.doc, editor.state.selection)) chain.setBlockFontSize(`${pt}pt`);
     chain.run();
   }
 

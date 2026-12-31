@@ -79,9 +79,11 @@ declare module '@tiptap/core' {
 // The paragraph/heading textblocks the selection covers (the caret's own block when empty).
 function selectedBlocks(state: EditorState): { pos: number; node: PMNode }[] {
   const out: { pos: number; node: PMNode }[] = [];
-  const { from, to } = state.selection;
-  state.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type.name === 'paragraph' || node.type.name === 'heading') out.push({ pos, node });
+  const seen = new Set<number>();
+  for (const { $from, $to } of state.selection.ranges) state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+    if ((node.type.name !== 'paragraph' && node.type.name !== 'heading') || seen.has(pos)) return;
+    seen.add(pos);
+    out.push({ pos, node });
   });
   if (out.length === 0) {
     const { $from } = state.selection;

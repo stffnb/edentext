@@ -4,7 +4,7 @@
   import type { Editor } from '@tiptap/core';
   import { heldRange } from '../ribbon/selection';
   import { clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../ribbon/menu.svelte';
-  import { blockFontSize, coversWholeBlock, DEFAULT_FONT_SIZE, parseSize, sizeLabel, sizeMenu, type SizedBlock } from '../../utils/fontSize';
+  import { blockFontSize, coversWholeBlocks, DEFAULT_FONT_SIZE, parseSize, sizeLabel, sizeMenu, type SizedBlock } from '../../utils/fontSize';
   import { locale, t } from '../../i18n/i18n.svelte';
 
   // The island's font size field: a typed size or one from the list.
@@ -63,9 +63,8 @@
     if (!editor) return;
     const range = held.take(editor);
     if (!range) return;
-    const { from, to } = range;
     const chain = editor.chain().focus().setTextSelection(range).setFontSize(`${size}pt`);
-    if (coversWholeBlock(editor.state.doc, from, to)) chain.setBlockFontSize(`${size}pt`);
+    if (coversWholeBlocks(editor.state.doc, editor.state.selection)) chain.setBlockFontSize(`${size}pt`);
     chain.run();
   }
 

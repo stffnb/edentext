@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Selection } from '@tiptap/pm/state';
 import { resolveStyle } from '../styles/styleSheet';
 import { styleSheet } from '../styles/sheet.svelte';
 import { blockStyleName } from '../editor/extensions/paragraphStyle';
@@ -61,3 +62,7 @@ export function coversWholeBlock(doc: PMNode, from: number, to: number): boolean
     ? rFrom.parent.content.size === 0
     : rFrom.parentOffset === 0 && rTo.parentOffset === rTo.parent.content.size;
 }
+
+/** The same for a selection: each of its ranges (cells, slices of a block) does. */
+export const coversWholeBlocks = (doc: PMNode, { ranges }: Pick<Selection, 'ranges'>): boolean =>
+  ranges.every((r) => coversWholeBlock(doc, r.$from.pos, r.$to.pos));
