@@ -129,6 +129,8 @@ export async function fontFeaturesUi(page, check, storeDoc) {
 
   // Tabular figures change the digits' widths, and the pages follow.
   await page.keyboard.press('Escape');
+  // A dialog's close event lands a few ms after the key: no hand is back within them.
+  await page.waitForTimeout(100);
   await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.commands.selectAll());
   await page.keyboard.press(`${MOD}+d`);
   await dialog.getByRole('tab').nth(2).click();
