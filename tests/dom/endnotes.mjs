@@ -13,7 +13,9 @@ export const HOST = '.tiptap-host .tiptap';
 let n = 0;
 const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
 // Paragraphs of `length` words, each `every`th with a note of that kind, `long` words in it.
+// The words are counted anew, so a case holds the same text alone as after the others.
 export function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} }) {
+  n = 0;
   const notes = [], content = Array.from({ length: count }, (_, i) => {
     const refs = [['endnote', end], ['footnote', foot]].filter(([, every]) => every && i % every === every - 1).map(([kind]) => {
       const id = `${kind}${i}`;
@@ -38,7 +40,7 @@ export const DOCS = {
   'a list whose separators the file left empty': [bare, () => doc(8, 60, { end: 1, long: 330 })],
   'a list over several pages, footnotes on its first': [settings(true), () => doc(8, 60, { end: 1, foot: 3, long: 150 })],
   'a list the text leaves no room for': [settings(true), () => doc(46, 5, { end: 23, long: 40 })],
-  'a list on a page of its own': [settings(false), () => doc(6, 60, { end: 2, foot: 3 })],
+  'a list on a page of its own': [settings(false), () => doc(5, 60, { end: 2, foot: 3 })],
   'a list over several pages of its own': [settings(false), () => doc(30, 40, { end: 1, foot: 7, long: 90 })],
   'below collected footnotes': [settings(true, 'document'), () => doc(20, 40, { end: 3, foot: 2, long: 90 })],
 };
