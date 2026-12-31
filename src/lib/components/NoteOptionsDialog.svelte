@@ -139,7 +139,7 @@
       </label>
     </fieldset>
 
-    <!-- The footnotes' separator: the one above endnotes below the text is fixed, as in Word (editor.css). -->
+    <!-- The footnotes' separator: the one above endnotes below the text shares its side alone (editor.css). -->
     {#if kind === 'footnote'}
       <fieldset>
         <legend>{t().notesDialog.separator}</legend>

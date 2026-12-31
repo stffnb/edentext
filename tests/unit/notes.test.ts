@@ -671,6 +671,34 @@ it('carries a DOCX file\'s own note number format and position', async () => {
   expect(crafted).toEqual(DEFAULT_NOTE_SETTINGS);
 });
 
+// Word sets the separator as the paragraph it is, a file from an Arabic or Hebrew Word with
+// a right-to-left default style at the right.
+it('takes the side of a DOCX separator from its paragraph, and writes it back', async () => {
+  const text = [{ type: 'text', text: 'x' }];
+  const body = { type: 'doc', content: [
+    { type: 'paragraph', content: [...text, { type: 'noteRef', attrs: { id: 'f', kind: 'footnote' } }] },
+    { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'f', kind: 'footnote' }, content: text }] },
+  ] };
+  const read = (bytes: Uint8Array) => (importDocx(bytes) as any).notes.separator.align as string;
+  const save = (align: 'left' | 'center' | 'right'): Promise<Uint8Array> =>
+    (buildDocx as any)(body, ...Array(9).fill(undefined), { ...DEFAULT_NOTE_SETTINGS, separator: { ...DEFAULT_NOTE_SETTINGS.separator, align } });
+  for (const align of ['left', 'center', 'right'] as const) {
+    const out = await save(align);
+    expect(read(out)).toBe(align);
+    if (hasXmllint) expect(validateDocx(unzipSync(out)).join('\n\n')).toBe('');
+  }
+  const files = unzipSync(await save('left')), sides: Record<string, string> = {};
+  const stock = { notes: strFromU8(files['word/footnotes.xml']), styles: strFromU8(files['word/styles.xml']) };
+  const entry = /(w:type="separator"[^>]*><w:p><w:pPr>)(<w:spacing[^>]*>)/;
+  for (const [name, bidi, jc, base] of [['own', '<w:bidi/>', '', ''], ['style', '', '', '<w:bidi/>'], ['off', '<w:bidi w:val="0"/>', '', '<w:bidi/>'],
+    ['trailing', '<w:bidi/>', '<w:jc w:val="right"/>', ''], ['centre', '', '<w:jc w:val="center"/>', '<w:bidi/>']]) {
+    files['word/footnotes.xml'] = strToU8(stock.notes.replace(entry, `$1${bidi}$2${jc}`));
+    files['word/styles.xml'] = strToU8(stock.styles.replace('<w:pPrDefault><w:pPr>', `$&${base}`));
+    sides[name] = read(zipSync(files));
+  }
+  expect(sides).toEqual({ own: 'right', style: 'right', off: 'left', trailing: 'left', centre: 'center' });
+});
+
 it('keeps a separator that a DOCX left empty without its rule', async () => {
   const text = [{ type: 'text', text: 'x' }], kinds = ['footnote', 'endnote'] as const;
   const body = { type: 'doc', content: [

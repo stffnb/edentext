@@ -1854,6 +1854,8 @@ function paperLooks(quote: (s: string) => string): string {
   const first = paper.querySelector('.tiptap-host .note[data-note-kind="endnote"]');
   const vars = ['--grid-pitch', '--font-asian', '--bold-weight', '--bold-stroke'].map((p) => [p, paper.style.getPropertyValue(p)]).filter(([, v]) => v);
   for (const p of ['--endnote-rule', '--endnote-rule-on']) if (document.documentElement.style.getPropertyValue(p) === 'none') vars.push([p, 'none']);
+  const side = document.documentElement.style.getPropertyValue('--endnote-rule-side');
+  if (side && side !== '0 auto 0 0') vars.push(['--endnote-rule-side', side]);
   return ['data-line-grid', 'data-balance-spaces'].filter((a) => paper.hasAttribute(a)).map((a) => ` ${a}`).join('')
     + (first && getComputedStyle(first).getPropertyValue('--run-on') ? ' data-endnotes-run-on' : '')
     + (vars.length ? ` style="${quote(vars.map((v) => v.join(': ')).join('; '))}"` : '');

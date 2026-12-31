@@ -183,6 +183,8 @@ export function applyNoteVars(s: NoteSettings): void {
   if (normalizeColor(s.separator.color) === '#000000') root.removeProperty('--note-sep-color');
   else root.setProperty('--note-sep-color', s.separator.color);
   root.setProperty('--note-sep-align', s.separator.align);
+  // The margins that put the endnotes' rule at the same side, whatever way a note's text runs.
+  root.setProperty('--endnote-rule-side', { left: '0 auto 0 0', center: '0 auto', right: '0 0 0 auto' }[s.separator.align]);
   root.setProperty('--endnote-rule', s.endnote.bareSeparator ? 'none' : 'block');
   root.setProperty('--endnote-rule-on', s.endnote.bareContinuation ? 'none' : 'block');
   // "Collect at end of document": the footnotes leave the page foot and flow with the

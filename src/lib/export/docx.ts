@@ -4725,6 +4725,19 @@ function applyNotePrDocx(bytes: Uint8Array, notes: NoteSettings): Uint8Array {
     files['word/document.xml'] = strToU8(strFromU8(docBytes).replace(
       /<w:sectPr\b[^>]*>(?:<w:(?:header|footer)Reference\b[^>]*\/>)*/g, (m) => `${m}${block('footnote')}${block('endnote')}`));
   }
+  // Word sets a separator as its paragraph stands, in the default style: another side is stated.
+  const styles = strFromU8(files['word/styles.xml'] ?? new Uint8Array());
+  const base = [/<w:style [^>]*w:styleId="Normal"[^>]*>[\s\S]*?<\/w:style>/, /<w:pPrDefault>[\s\S]*?<\/w:pPrDefault>/]
+    .map((re) => re.exec(styles)?.[0] ?? '');
+  const tag = (name: string) => base.map((x) => new RegExp(`<w:${name}(?: w:val="(\\w+)")?/>`).exec(x)).find(Boolean);
+  const bidi = tag('bidi'), rtl = !!bidi && !/^(?:0|false|off)$/.test(bidi[1] ?? ''), edge = tag('jc')?.[1] ?? '';
+  const side = edge === 'center' ? 'center' : /^(?:right|end)$/.test(edge) !== rtl ? 'right' : 'left';
+  if (side !== notes.separator.align) for (const kind of ['footnote', 'endnote'] as const) {
+    const part = files[`word/${kind}s.xml`];
+    if (part) files[`word/${kind}s.xml`] = strToU8(strFromU8(part).replace(
+      /(<w:(?:foot|end)note w:type="(?:continuationS|s)eparator"[^>]*><w:p><w:pPr>)(<w:spacing\b[^>]*\/>)/g,
+      (_m, open: string, spacing: string) => `${open}<w:bidi w:val="0"/>${spacing}<w:jc w:val="${notes.separator.align}"/>`));
+  }
   // A separator without its rule is an empty paragraph.
   for (const [kind, mark, bare] of [
     ['footnote', 'separator', !notes.separator.relWidthPercent], ['footnote', 'continuationSeparator', notes.footnote.bareContinuation],

@@ -301,6 +301,51 @@ async function viewed(page, check) {
   check(drawn.all === '3,1,1' && drawn.none === '2,1,1' && drawn.original === '3,1,1', `the line before the endnotes stays with the first one a review view shows (notes, lines, pages: ${JSON.stringify(drawn)})`);
 }
 
+// The side of each separator and of the notes' numbers, `kind page:left:right` in px off the text's edges.
+const sidesOf = (frame, live) => frame.evaluate(({ live, host }) => {
+  const root = document.querySelector(live ? host : '.tiptap'), out = [], rtl = [], base = root.getBoundingClientRect(), k = live ? base.width / root.offsetWidth : 1;
+  const cs = getComputedStyle(root), left = base.left + parseFloat(cs.paddingLeft) * k, right = base.right - parseFloat(cs.paddingRight) * k;
+  for (const el of root.querySelectorAll('.note, .note-rule')) {
+    const held = el.matches('[data-note-page-first], .note-rule') || !!getComputedStyle(el).getPropertyValue('--run-on'), a = getComputedStyle(el, '::after'), box = el.getBoundingClientRect();
+    const mark = el.querySelector('.note-marker')?.getBoundingClientRect();
+    if (mark?.width) rtl.push(`${el.dataset.noteId}:${Math.round((mark.left - left) / k)}:${Math.round((right - mark.right) / k)}`);
+    if (!held || a.display === 'none') continue;
+    // A footnote's is a part of its box's background, the others' the box itself.
+    const part = a.backgroundImage === 'none' ? 1 : parseFloat(a.backgroundSize) / 100, whole = parseFloat(a.width), width = whole * part;
+    const from = (box.left - left) / k + parseFloat(a.left) + (parseFloat(a.marginLeft) || 0) + (part < 1 ? (whole - width) * parseFloat(a.backgroundPositionX) / 100 : 0);
+    out.push(`${el.dataset.noteKind ?? 'further'}:${Math.round(from)}:${Math.round((right - left) / k - from - width)}`);
+  }
+  return { out: out.sort(), rtl: rtl.sort() };
+}, { live, host: HOST });
+
+// Both separators stand at the side the settings name, whatever way the page and the notes run
+// (LibreOffice's PDF of the same ODT); the number stands where its note's text begins.
+async function sided(page, check) {
+  const bad = [];
+  const near = (a, b) => a.length === b.length && a.every((s, i) => { const x = s.split(':'), y = b[i].split(':'); return x[0] === y[0] && Math.abs(x[1] - y[1]) <= 2 && Math.abs(x[2] - y[2]) <= 2; });
+  for (const align of ['left', 'center', 'right']) for (const [pageRtl, dir] of [[true, null], [true, 'ltr'], [false, 'rtl']]) {
+    const notes = settings(true), body = doc(6, 60, { end: 2, foot: 3, long: 230 });
+    if (align !== 'left') notes.separator = { relWidthPercent: 25, weightPt: 0.5, spaceAboveCm: 0.1, spaceBelowCm: 0.1, align, color: '#000000' };
+    for (const note of body.content.at(-1).content) Object.assign(note.attrs, { dir }, note.attrs.id === 'endnote1' ? { indent: 2, indentFirst: 0, indentRight: 1 } : {});
+    await open(page, notes, body, { 'edentext-page-rtl': String(pageRtl) });
+    const live = await sidesOf(page, true), name = `${align}, page ${pageRtl ? 'rtl' : 'ltr'}, notes ${dir ?? 'as the page'}`;
+    const rules = live.out.filter((s) => !/^further:-?[01]:-?[01]$/.test(s)).map((s) => s.split(':'));
+    if (!['endnote', 'footnote'].every((kind) => rules.some(([k]) => k === kind)) || !rules.every(([, l, r]) => (align === 'left' ? Math.abs(l) <= 1 && r > 300 : align === 'right' ? Math.abs(r) <= 1 && l > 300 : Math.abs(l - r) <= 2 && l > 200))) bad.push(`${name}: ${live.out}`);
+    // Firefox hangs a line's last space, 3px, out of Latin text set right-to-left, a body paragraph's too.
+    const atRight = dir ? dir === 'rtl' : pageRtl;
+    if (!live.rtl.every((s) => { const [id, l, r] = s.split(':'); return id === 'endnote1' || Math.abs(atRight ? r : l) <= 4; })) bad.push(`${name}: numbers ${live.rtl}`);
+    // The print page at its text's width.
+    const html = await vectorHtml(page), sheet = await page.context().browser().newPage({ viewport: { width: 643, height: 971 }, serviceWorkers: 'block' });
+    await page.keyboard.press('Escape');
+    await sheet.setContent(html);
+    await sheet.evaluate(() => document.fonts.ready);
+    const print = await sidesOf(sheet, false);
+    await sheet.close();
+    if (!near(live.out, print.out) || !near(live.rtl, print.rtl)) bad.push(`${name}: print page ${print.out} ${print.rtl} for ${live.out} ${live.rtl}`);
+  }
+  check(!bad.length, `the separators and numbers of the notes keep their sides in right-to-left text, on the page and in print (${bad.slice(0, 3).join('; ') || 'nine cases'})`);
+}
+
 // How many lines of a note each page change leaves on the page before and carries over.
 const parted = (page) => page.evaluate((host) => {
   const range = document.createRange(), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
@@ -354,6 +399,7 @@ export async function endnotes(browser, port, check, pageErrors, only = '') {
       await printed(page, name, check);
       if (name === 'a list on a page of its own') await edited(page, check);
     }
+    if ('right-to-left'.includes(only)) await sided(page, check);
     if ('styles'.includes(only)) await kept(page, check);
     if ('views'.includes(only)) await viewed(page, check);
   } finally {

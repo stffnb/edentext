@@ -648,7 +648,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // The *first* section's, as the paper and the margins are: a document whose front
   // matter is roman is not a roman document, and vice versa.
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
-  const notes = docNoteSettings(files);
+  const notes = docNoteSettings(files, ctx);
   const ownLooks = looks.filter((_, gi) => !colsOnly[gi] && marked[gi]);
   const sectPrs = groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr);
   sectionMarks(sectPrs, ctx, files, oddEven, convertedImages).forEach((marks, i) => { ownLooks[i].marks = marks; });
@@ -7263,6 +7263,22 @@ const NUM_FMT_FROM_DOCX: Record<string, NoteFormat> = {
   decimal: '1', lowerLetter: 'aa', upperLetter: 'AA', lowerRoman: 'i', upperRoman: 'I', chicago: '*', decimalZero: '01, 02, 03, ...',
 };
 
+// The side Word draws the separator at: its paragraph's, by that one's own alignment and direction.
+function separatorSide(files: Record<string, Uint8Array>, kind: NoteKind, ctx: Ctx): NoteSettings['separator']['align'] | null {
+  const bytes = files[`word/${kind}s.xml`];
+  if (!bytes) return null;
+  try {
+    const rule = parseXml(strFromU8(bytes)).getElementsByTagNameNS(W, 'separator')[0], p = rule?.closest('p');
+    if (!p) return null;
+    const ppr = fc(p, 'pPr'), jc = fc(ppr, 'jc'), direct = fc(ppr, 'bidi');
+    const bidi = (direct ? onOff(direct) : ctx.styles.paragraphBidi(styleIdOf(ppr, ctx))) ?? (ctx.sectionDir && ctx.pageRtl);
+    const side = DocxStyles.physicalJc(jc ? wVal(jc) : ctx.styles.paragraphAlign(namedStyleOf(ppr, ctx)), bidi);
+    return side === 'center' || side === 'left' || side === 'right' ? side : bidi ? 'right' : 'left';
+  } catch {
+    return null;
+  }
+}
+
 // Whether a part's separator entry of a type draws nothing: Word's own rule taken out of it.
 function bareSeparator(files: Record<string, Uint8Array>, kind: NoteKind, type: string): boolean {
   const bytes = files[`word/${kind}s.xml`];
@@ -7275,16 +7291,17 @@ function bareSeparator(files: Record<string, Uint8Array>, kind: NoteKind, type: 
   }
 }
 
-// The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. The separator's look is not
-// Word's to describe, only whether it is there (`bareSeparator`), so it keeps the editor's. Word
+// The document-wide <w:footnotePr>/<w:endnotePr> in settings.xml. Of the separator's look
+// Word says only whether it is there (`bareSeparator`) and its side; the rest is the editor's. Word
 // knows no page of their own for the endnotes: they run on below the text.
-function docNoteSettings(files: Record<string, Uint8Array>): NoteSettings {
+function docNoteSettings(files: Record<string, Uint8Array>, ctx: Ctx): NoteSettings {
   const bytes = files['word/settings.xml'];
   const out: NoteSettings = {
     footnote: { ...DEFAULT_NOTE_SETTINGS.footnote },
     endnote: { ...DEFAULT_NOTE_SETTINGS.endnote, runOn: true },
     separator: { ...DEFAULT_NOTE_SETTINGS.separator },
   };
+  out.separator.align = separatorSide(files, 'footnote', ctx) ?? separatorSide(files, 'endnote', ctx) ?? out.separator.align;
   if (bareSeparator(files, 'footnote', 'separator')) out.separator.relWidthPercent = 0;
   if (bareSeparator(files, 'endnote', 'separator')) out.endnote.bareSeparator = true;
   for (const kind of ['footnote', 'endnote'] as NoteKind[]) if (bareSeparator(files, kind, 'continuationSeparator')) out[kind].bareContinuation = true;

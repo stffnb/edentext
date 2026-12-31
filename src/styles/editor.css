@@ -840,7 +840,8 @@
 
 /* Endnotes running on below the text (noteSettings.ts `runOn`): the first one holds the
    separator, a line of the default paragraph style (--endnote-band, styleSheet.ts) with a two-inch rule
-   62% down it, as Word and LibreOffice set it. pageBreaks.ts reads --run-on. A note that a
+   62% down it, as Word and LibreOffice set it, at the footnotes' separator's side of the text
+   (`applyNoteVars`). pageBreaks.ts reads --run-on. A note that a
    review view hides holds none: the first one it shows does. */
 .paper[data-endnotes-run-on] .tiptap .note[data-note-kind='endnote']:not(.note[data-note-kind='endnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, :root[data-collect-footnotes] .note[data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion) ~ .note, .paper:is([data-view='web'], [data-view='outline']) .note-section:has(> [data-note-kind='footnote']:not(.paper[data-hide-deletions] .pm-gone-deletion, .paper[data-hide-insertions] .pm-gone-insertion)) > .note) {
   --run-on: 1;
@@ -852,7 +853,8 @@
     position: absolute;
     top: calc(0.62 * (var(--endnote-band) - 1px));
     height: max(1px, 0.5pt);
-    inset-inline-start: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px)));
+    inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang, 0px))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
+    margin: var(--endnote-rule-side, 0 auto 0 0);
     width: 2in;
     max-width: 100%;
     pointer-events: none;
@@ -870,7 +872,8 @@
     display: var(--endnote-rule, block);
     position: absolute;
     top: calc(0.62 * (var(--endnote-band) - 1px));
-    inset-inline-start: 0;
+    inset-inline: 0;
+    margin: var(--endnote-rule-side, 0 auto 0 0);
     height: max(1px, 0.5pt);
     width: 2in;
     max-width: 100%;
