@@ -969,10 +969,10 @@ export function shiftToOffset(el: HTMLElement): void {
   const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
   [el.style.marginLeft, el.style.marginRight] = keep;
   const before = queuedBehind(el, side, top, s);
-  // The outer edge it lines up against, and the near side's gap, cut at the block's edge. A frame
-  // reaching no further in than the one before keeps a pixel there, where the block has one:
-  // a float of no width excludes no text, which would run under it.
-  const reach = (room: number, far: number, on: number) => Math.max(0, Math.min(gap, room), before && on >= s ? 1 - far - w : 0);
+  // The outer edge it lines up against, and the near side's gap, cut at the block's edge, over
+  // which one beside another may reach (half a pixel to spare, or WebKit drops it). One reaching no
+  // further in keeps a pixel there: a float of no width excludes no text, which would run under it.
+  const reach = (room: number, far: number, on: number) => Math.max(before ? (on >= s ? 1 : 0) - far - w : 0, Math.min(gap, room < 0 ? room - 0.5 : room));
   if (side === 'right') {
     const edge = before ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * s : right;
     const far = (edge - x1) / s;
@@ -983,9 +983,11 @@ export function shiftToOffset(el: HTMLElement): void {
     setFloatMargins(el, far, reach((right - x1) / s, far, right - edge));
   }
   el.style.shapeOutside = shape;
-  // Set beside the earlier frame it no longer stands below it, so its offset counts from that line.
+  // Set beside the earlier frame it no longer stands below it, so its offset counts from the
+  // line it has now: still a lower one where a frame of the other side leaves it no room.
   if (el.dataset.sinkY == null || !followsFrame(el)) return;
-  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (top - b.top) / s));
+  const line = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
+  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (line - b.top) / s));
   if (String(down) === el.dataset.sinkGap) return;
   el.dataset.sinkGap = String(down);
   if (down > 0) sinkSideFloat(el);

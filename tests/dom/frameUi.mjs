@@ -35,6 +35,21 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(alone.every((h) => h === alone[0]) && oneLine, `a paragraph of side-wrapped frames alone is a line high (${alone.join(' ')}), and behind text they add none (${bare.join(' ')} | ${beside.map((h) => h.join(' ')).join(' | ')})`);
   }
 
+  // Two frames in a cell too narrow for both: at its own offsets over the cell's edge on one side,
+  // and one of the other side that drops below stands where a file with that offset puts it.
+  for (const type of ['image', 'textBox']) {
+    const frame = (width, attrs) => ({ type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width, height: 54, wrap: 'left', ...attrs }, ...(type === 'image' ? {} : { content: [para('x')] }) });
+    const cell = (colwidth, ...content) => ({ type: 'tableCell', attrs: { colwidth: [colwidth] }, content: [{ type: 'paragraph', content }] });
+    const tops = async (attrs) => {
+      await load({ type: 'doc', content: [para('Above'), { type: 'table', content: [{ type: 'tableRow', content: [cell(130, frame(100, { wrapOffset: -0.25 }), frame(60, attrs), { type: 'text', text: 'Beside' }), cell(400, { type: 'text', text: 'Next' })] }] }, para('Below')] });
+      return ed(`const p = ed.view.dom.querySelector('td p'), b = p.getBoundingClientRect(), z = b.width / p.offsetWidth; return [...p.querySelectorAll(':scope > [data-wrap]')].map((e) => (e.getBoundingClientRect().top - b.top) / z);`);
+    };
+    const cm = (px) => px * 2.54 / 96, off = [];
+    for (const y of [0.1, 1, 2.5]) off.push((await tops({ wrapOffset: 2.6, wrapOffsetY: y }))[1] - y * 96 / 2.54);
+    const [, dropped] = await tops({ wrap: 'right', wrapOffsetY: 0.1 }), [, again] = await tops({ wrap: 'right', wrapOffsetY: cm(dropped) });
+    check(off.every((d) => Math.abs(d) < 1) && dropped > 40 && Math.abs(again - dropped) < 1, `the second ${type} of a narrow cell stands at its offset (off by ${off.map((d) => d.toFixed(1)).join(' ')} px; dropped ${dropped.toFixed(1)}, set there ${again.toFixed(1)})`);
+  }
+
   // A frame the text wraps round lands where its outline was dropped, whichever part was grabbed:
   // across the column, a little down, in no cell its middle is not in, over a right-to-left line; one undo.
   for (const type of ['image', 'textBox']) {
