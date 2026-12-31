@@ -74,6 +74,14 @@ describe('a DOCX saved twice', () => {
       for (const m of runs) expect(m.map((x: any) => x.type)).toEqual(['charStyle']);
     }
   });
+  it('keeps the lines of a description', async () => {
+    const alt = 'First line\n\nThird & last', raw = 'First line&#10;&#10;Third &amp; last';
+    const box = `<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="360000"/><wp:docPr id="2" name="b" descr="${raw}"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="900000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent>${p('', run('in'))}</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    const d = docWith(p('', picture.replace('name="i"/>', `name="i" descr="${raw}"/>`)) + p('', box)
+      + `<w:tbl><w:tblPr><w:tblDescription w:val="${raw}"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${p('', run('c'))}</w:tc></w:tr></w:tbl>`, { styles: styles() });
+    const bytes = docxOf(d.body, d.parts), alts = (n: any): string[] => [n.attrs?.alt, n.attrs?.altText, ...(n.content ?? []).flatMap(alts)].filter(Boolean);
+    for (const doc of [importDocx(bytes), importDocx((await openAndSave(bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(alts(doc.content)).toEqual([alt, alt, alt]);
+  });
   it.each(['bullet', 'lowerLetter'])('counts a split list on where its %s sub-lists look different', async (format) => {
     const level = (l: number, fmt: string, text: string) => `<w:lvl w:ilvl="${l}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (l + 1)}" w:hanging="360"/></w:pPr></w:lvl>`;
     const numbering = `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${level(0, 'decimal', '%1.')}${level(1, format, format === 'bullet' ? 'o' : '%2.')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;

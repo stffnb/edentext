@@ -4104,7 +4104,8 @@ function patchPackedXml(bytes: Uint8Array, carried: readonly string[] = []): Uin
   const files = unzipSync(bytes);
   let changed = false;
   for (const path of Object.keys(files).filter((p) => /^word\/[^/]*\.xml$/.test(p))) {
-    const xml = strFromU8(files[path]), out = boxesAfterTables(xml);
+    // A line break in an attribute (a description of several lines) is a space to a reader unless named.
+    const xml = strFromU8(files[path]), out = boxesAfterTables(xml).replace(/="[^"<>]*[\t\n\r][^"<>]*"/g, (v) => v.replace(/[\t\n\r]/g, (c) => `&#${c.charCodeAt(0)};`));
     if (out !== xml) { files[path] = strToU8(out); changed = true; }
   }
   if (uniqueDocPrIds(files)) changed = true;
