@@ -233,11 +233,11 @@ function rowEdges(block: PMNode): BlockDeco[] {
       if (seen.has(offset)) return;
       seen.add(offset);
       const cell = table.nodeAt(offset)!;
-      const trim = trims(offset, map.findCell(offset));
+      const rect = map.findCell(offset);
+      const trim = trims(offset, rect);
       if (trim) decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize, attrs: { style: trim } });
       const diag = autoDiagonal(cell.attrs.diagonalDown, cell.attrs.diagonalUp);
       if (diag) decos.push({ from: pos + 1 + offset, to: pos + 1 + offset + cell.nodeSize, attrs: { style: `--diag-auto: ${diag}` } });
-      const rect = map.findCell(offset);
       const row = table.child(rect.top);
       if (row.attrs.fixedHeight) return;
       const own = (line: number) => Array.from({ length: rect.right - rect.left }, (_, k) => seg(line, rect.left + k))
