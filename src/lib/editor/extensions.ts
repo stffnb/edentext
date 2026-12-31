@@ -192,10 +192,12 @@ const pxToPt = (size: string): string | null => {
 };
 
 // A selection running over cells: dropped, its open rows would split the table it lands in.
-function cutsCells(slice: Slice): boolean {
+// One within a single cell brings only its text; the cell and its table are the wrapping.
+function cutsCells({ content, openStart, openEnd }: Slice): boolean {
+  for (; openStart && openEnd && content.childCount === 1; openStart--, openEnd--) content = content.firstChild!.content;
   const open = (node: PMNode | null | undefined, depth: number, next: (n: PMNode) => PMNode | null): boolean =>
     depth > 0 && !!node && (!!node.type.spec.tableRole || open(next(node), depth - 1, next));
-  return open(slice.content.firstChild, slice.openStart, (n) => n.firstChild) || open(slice.content.lastChild, slice.openEnd, (n) => n.lastChild);
+  return open(content.firstChild, openStart, (n) => n.firstChild) || open(content.lastChild, openEnd, (n) => n.lastChild);
 }
 
 // A mark extension's commands with its toggle replaced by the style-aware one.
