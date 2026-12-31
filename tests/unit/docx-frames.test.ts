@@ -755,3 +755,40 @@ it('reads a frame without a place of its own back without one, in columns and in
     }
   }
 });
+
+// A box's own text holds pictures in its lines alone in DOCX, its table cells and ODT hold any.
+it('names the wrap a picture or group in a text box loses in DOCX, and keeps the group there', async () => {
+  const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const pic = (attrs: N = {}) => ({ type: 'image', attrs: { src, width: 60, height: 40, wrap: 'inline', ...attrs } });
+  const at = { wrap: 'through', inFront: true, wrapOffset: 1, wrapOffsetY: 0.5 };
+  const group = (attrs: N = {}) => ({ type: 'frameGroup', attrs: { width: 160, height: 60, wrap: 'inline', ...attrs }, content: [pic({ ...at, wrapOffset: 0, wrapOffsetY: 0 }), pic(at)] });
+  const chart = { type: 'column', categories: ['a'], series: [{ name: 's', values: [1] }] };
+  const line = (...c: N[]) => ({ type: 'paragraph', content: c });
+  const text = { type: 'text', text: 'beside' };
+  const cell = (p: N) => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] });
+  const item = (p: N) => ({ type: 'bulletList', content: [{ type: 'listItem', content: [p] }] });
+  const boxed = (block: N) => ({ type: 'doc', content: [line({ type: 'textBox', attrs: { width: 300, height: 200 }, content: [block] })] });
+  // Each picture's or group's wrap, but for a group's members.
+  const wraps = (n: N): string[] => (n.type === 'image' || n.type === 'frameGroup' ? [n.attrs.wrap ?? 'inline'] : (n.content ?? []).flatMap(wraps));
+  for (const [block, lost] of [
+    [line(pic(), text), false],
+    ...['left', 'right', 'topBottom', 'through'].map((wrap) => [line(pic({ ...at, wrap }), text), true]),
+    [line(pic({ ...at, wrap: 'left', chart }), text), true],
+    [item(line(pic({ ...at, wrap: 'left' }), text)), true],
+    [cell(line(pic({ ...at, wrap: 'left' }), text)), false],
+    [line(group(), text), false],
+    [line(group({ ...at, wrap: 'left' }), text), true],
+  ] as [N, boolean][]) {
+    const doc = boxed(block), was = wraps(doc);
+    const back = importDocx(await buildDocx(doc)).content as N;
+    expect(wraps(back)).toEqual(lost ? ['inline'] : was);
+    expect(collect(back, 'image').length).toBe(collect(doc, 'image').length);
+    expect(wraps(importOdt(await buildOdt(doc)).content)).toEqual(was);
+    // A document with VBA macros is a .docm.
+    for (const format of ['docx', 'dotx', 'docm', 'dotm']) expect(formatLosses(doc, format)).toEqual(lost ? ['boxWrap'] : []);
+    expect(formatLosses(doc, 'odt')).toEqual([]);
+  }
+  // A line of pictures alone goes out as one group: they keep their places, not a wrap.
+  expect(formatLosses(boxed(line(pic(), pic(at))), 'docx')).toEqual([]);
+  expect(formatLosses(boxed(line(pic(), pic({ ...at, wrap: 'left' }))), 'docx')).toEqual(['boxWrap']);
+});

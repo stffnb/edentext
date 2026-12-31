@@ -56,6 +56,8 @@ every plugin's) spills a **size-less** box's blocks back where the paste went. E
 carries a size, from the insert command or either importer. Left in, a paste into a box was dropped
 whole: a box inside a box never enters the document.
 
+**Limit:** a picture, chart or picture group with a wrap in a box's own text goes to DOCX in the line, without its wrap and offset (Word's boxes hold no other); one in a table cell of the box keeps both, and so does ODT. A save says it once (`formatLosses.ts`, `boxWrap`).
+
 ## What a frame costs a big document
 
 Every frame is refitted by **one** `ResizeObserver` for the whole document, and a round's reads run before its writes: a per-view observer is delivered in a callback of its own, so the wrapper written for one frame makes the browser lay the document out again before the next one's `offsetWidth` is read — 1.4 s of forced layout on a document holding 450 frames, and the ProseMirror DOM observer flushes (each reading the selection, each another layout) once per callback on top. The size is read from the rotor, not taken from the observation: `offsetWidth` snaps to the pixel grid the frame sits on, and the fractional border box moves blocks below it by a pixel. Both node views also leave the DOM alone when `update()` brings the same `attrs` object — everything they write is drawn from the attrs, and text typed inside a box keeps them, so there is nothing to redraw. A refit that changes the height of a frame in the flow asks for one more page pass (`repaginateResized`): the observer reports after the frame's passes, and a shape grows in steps as its text area narrows, so the last pass had measured a lower one.

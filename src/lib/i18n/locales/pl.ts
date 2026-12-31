@@ -2541,6 +2541,7 @@ const pl: Messages = {
     likeDocument: 'Jak dokument',
     vAlign: 'Wyrównanie w pionie',
     vAlignLoss: 'Ten format nie obsługuje wyrównania strony w pionie. Po ponownym otwarciu pliku tekst zaczyna się u góry strony.',
+    boxWrapLoss: 'W polach tekstowych DOCX dopuszcza tylko obrazy równo z tekstem. Zawijanie tekstu i położenie tych obrazów nie są zapisywane.',
     vAlignHint: 'Gdzie stoi tekst na stronach tej sekcji, między górnym a dolnym marginesem',
     vAlignTop: 'Do góry',
     vAlignCenter: 'Do środka',

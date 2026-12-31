@@ -2539,6 +2539,7 @@ const en = {
     likeDocument: 'Like the document',
     vAlign: 'Vertical Alignment',
     vAlignLoss: 'This format has no vertical page alignment. When you open the file again, the text starts at the top of the page.',
+    boxWrapLoss: 'In a text box, DOCX holds pictures only in line with the text. Their text wrapping and position there are not saved.',
     vAlignHint: 'Where the text sits on the pages of this section, between the top and bottom margin',
     vAlignTop: 'Top',
     vAlignCenter: 'Center',

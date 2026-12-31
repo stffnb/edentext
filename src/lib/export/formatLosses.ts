@@ -8,7 +8,9 @@ import { featuresBeyondDocx } from '../utils/fontFeatures';
 
 // What a save format cannot carry of a document, so the app can say so once. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
-export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'pageVAlign';
+export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'boxWrap' | 'pageVAlign';
+// With VBA macros a DOCX document is a .docm.
+const DOCX = ['docx', 'dotx', 'docm', 'dotm'], ODT = ['odt', 'ott'];
 type Attrs = Record<string, unknown>;
 type Section = { vAlign?: string | null };
 type Json = { type?: string; attrs?: Attrs; marks?: { type: string; attrs?: Attrs }[]; content?: Json[] };
@@ -24,23 +26,34 @@ const lostObject = (format: 'docx' | 'odt') => (n: Json) => n.type === 'image' &
 
 const hasDropCap = (n: Json): boolean => !!normalizeDropCap(n.attrs?.dropCap) || !!n.content?.some(hasDropCap);
 
+// Pictures (charts too) and groups standing out of the line in a box's own text; its table cells keep
+// them. A line of pictures alone goes out as one group, where those in front or behind keep their place.
+const hasWrap = (n: Json): boolean => {
+  if (n.type === 'table' || n.type === 'textBox') return false;
+  const row = (n.content?.length ?? 0) > 1 && n.content!.every((c) => c.type === 'image');
+  return !!n.content?.some((c) => c.type === 'image' || c.type === 'frameGroup'
+    ? !!c.attrs?.wrap && c.attrs.wrap !== 'inline' && !(row && c.attrs.wrap === 'through') : hasWrap(c));
+};
+
 const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps) => boolean; node?: (n: Json) => boolean; section?: (s: Section) => boolean }[] = [
   // ODF has a plain shadow at most (textEffects.ts effectsToOdf).
-  { key: 'textEffects', formats: ['odt', 'ott'], text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
-  { key: 'charts', formats: ['odt', 'ott'], node: keptChart('docx') },
-  { key: 'charts', formats: ['docx', 'dotx'], node: keptChart('odt') },
-  { key: 'objects', formats: ['odt', 'ott'], node: lostObject('odt') },
-  { key: 'objects', formats: ['docx', 'dotx'], node: lostObject('docx') },
+  { key: 'textEffects', formats: ODT, text: (a) => !!(a.textOutline || a.textShadow || a.textGlow || a.textFxRaw) },
+  { key: 'charts', formats: ODT, node: keptChart('docx') },
+  { key: 'charts', formats: DOCX, node: keptChart('odt') },
+  { key: 'objects', formats: ODT, node: lostObject('odt') },
+  { key: 'objects', formats: DOCX, node: lostObject('docx') },
   // A SmartArt kept from DOCX goes to ODF as the group of shapes it shows.
-  { key: 'smartArt', formats: ['odt', 'ott'], node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
+  { key: 'smartArt', formats: ODT, node: (n) => n.type === 'frameGroup' && !!keptSmartArt(n as never) },
   // w14 has ligatures, figures, stylistic sets and contextual alternates only.
-  { key: 'fontFeatures', formats: ['docx', 'dotx'], text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
+  { key: 'fontFeatures', formats: DOCX, text: (a) => featuresBeyondDocx((a as Attrs).fontFeatures).length > 0 },
   // DOCX has no paragraph a condition hides (userFields.ts).
-  { key: 'hiddenParagraphs', formats: ['docx', 'dotx'], node: (n) => n.type === 'hiddenParagraph' },
+  { key: 'hiddenParagraphs', formats: DOCX, node: (n) => n.type === 'hiddenParagraph' },
   // Word's drop cap is a frame (w:framePr), which a text box cannot hold.
-  { key: 'boxDropCaps', formats: ['docx', 'dotx'], node: (n) => n.type === 'textBox' && hasDropCap(n) },
+  { key: 'boxDropCaps', formats: DOCX, node: (n) => n.type === 'textBox' && hasDropCap(n) },
+  // A box's text holds pictures in its lines only (docx.ts txbxImageXml).
+  { key: 'boxWrap', formats: DOCX, node: (n) => n.type === 'textBox' && !!n.content?.some(hasWrap) },
   // ODF aligns text vertically in cells and frames, not on the page.
-  { key: 'pageVAlign', formats: ['odt', 'ott'], section: (s) => !!s.vAlign && s.vAlign !== 'top' },
+  { key: 'pageVAlign', formats: ODT, section: (s) => !!s.vAlign && s.vAlign !== 'top' },
 ];
 
 /** The features of `doc`, its header and footer `zones`, its styles and its `sections` that a file of

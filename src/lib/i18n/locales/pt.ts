@@ -2519,6 +2519,7 @@ const pt: Messages = {
     likeDocument: 'Como o documento',
     vAlign: 'Alinhamento vertical',
     vAlignLoss: 'Este formato não suporta o alinhamento vertical da página. Quando voltar a abrir o ficheiro, o texto começa no topo da página.',
+    boxWrapLoss: 'Nas caixas de texto, o DOCX só admite imagens em linha com o texto. A moldagem do texto e a posição dessas imagens não são guardadas.',
     vAlignHint: 'Onde o texto fica nas páginas desta secção, entre a margem superior e a inferior',
     vAlignTop: 'Superior',
     vAlignCenter: 'Centro',

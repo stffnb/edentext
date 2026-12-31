@@ -2521,6 +2521,7 @@ const es: Messages = {
     likeDocument: 'Como el documento',
     vAlign: 'Alineación vertical',
     vAlignLoss: 'Este formato no admite la alineación vertical de la página. Al volver a abrir el archivo, el texto empieza en la parte superior de la página.',
+    boxWrapLoss: 'En los cuadros de texto, DOCX solo admite imágenes en línea con el texto. Su ajuste de texto y su posición no se guardan.',
     vAlignHint: 'Dónde se coloca el texto en las páginas de esta sección, entre el margen superior y el inferior',
     vAlignTop: 'Superior',
     vAlignCenter: 'Centrada',

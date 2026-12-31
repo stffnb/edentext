@@ -2517,6 +2517,7 @@ const id: Messages = {
     likeDocument: 'Seperti dokumen',
     vAlign: 'Perataan vertikal',
     vAlignLoss: 'Format ini tidak mendukung perataan vertikal halaman. Saat file dibuka lagi, teks dimulai dari bagian atas halaman.',
+    boxWrapLoss: 'Di dalam kotak teks, DOCX hanya mendukung gambar yang sejajar dengan teks. Pembungkusan teks dan posisi gambar di sana tidak disimpan.',
     vAlignHint: 'Letak teks di halaman bagian ini, di antara margin atas dan bawah',
     vAlignTop: 'Atas',
     vAlignCenter: 'Tengah',

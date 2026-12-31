@@ -2729,7 +2729,7 @@
     const losses = formatLosses(json as never, format, styleSheet(), zones as never, sections);
     if (!losses.length) return;
     lossNoticed = true;
-    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, pageVAlign: t().ribbon.vAlignLoss };
+    const text = { textEffects: t().ribbon.textEffects.odtLoss, charts: t().dialogs.chartsSavedAsPictures, objects: t().dialogs.objectsSavedAsPictures, smartArt: t().dialogs.smartArtAsShapes, fontFeatures: t().characterDialog.featDocxLoss, hiddenParagraphs: t().userFields.hiddenParagraphLoss, boxDropCaps: t().ribbon.dropCap.boxLoss, boxWrap: t().ribbon.boxWrapLoss, pageVAlign: t().ribbon.vAlignLoss };
     lossNotice = [...(macrosLeft ? [t().macros.leftOut] : []), ...losses.map((k) => text[k])].join(' ');
   }
 

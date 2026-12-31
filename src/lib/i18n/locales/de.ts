@@ -2539,6 +2539,7 @@ const de: Messages = {
     likeDocument: 'Wie das Dokument',
     vAlign: 'Vertikale Ausrichtung',
     vAlignLoss: 'Dieses Format kennt keine vertikale Seitenausrichtung. Nach dem erneuten Öffnen beginnt der Text oben auf der Seite.',
+    boxWrapLoss: 'In Textfeldern kennt DOCX Bilder nur in der Textzeile. Umbruch und Position der Bilder darin werden nicht gespeichert.',
     vAlignHint: 'Wo der Text auf den Seiten dieses Abschnitts zwischen oberem und unterem Rand steht',
     vAlignTop: 'Oben',
     vAlignCenter: 'Zentriert',

@@ -2522,6 +2522,7 @@ const ko: Messages = {
     likeDocument: '문서와 같게',
     vAlign: '세로 맞춤',
     vAlignLoss: '이 형식은 페이지 세로 맞춤을 지원하지 않습니다. 파일을 다시 열면 텍스트가 페이지 위쪽에서 시작됩니다.',
+    boxWrapLoss: 'DOCX의 텍스트 상자에서는 그림을 텍스트 줄 안에만 둘 수 있습니다. 그 안에 있는 그림의 텍스트 줄 바꿈과 위치는 저장되지 않습니다.',
     vAlignHint: '이 구역의 페이지에서 위쪽 여백과 아래쪽 여백 사이 어디에 텍스트를 둘지',
     vAlignTop: '위쪽',
     vAlignCenter: '가운데',

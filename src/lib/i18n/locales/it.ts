@@ -2518,6 +2518,7 @@ const it: Messages = {
     likeDocument: 'Come il documento',
     vAlign: 'Allineamento verticale',
     vAlignLoss: 'Questo formato non prevede l’allineamento verticale della pagina. Alla riapertura del file il testo inizia in cima alla pagina.',
+    boxWrapLoss: 'Nelle caselle di testo DOCX ammette solo immagini in linea con il testo. La disposizione del testo e la posizione di queste immagini non vengono salvate.',
     vAlignHint: 'Dove si trova il testo nelle pagine di questa sezione, tra il margine superiore e quello inferiore',
     vAlignTop: 'In alto',
     vAlignCenter: 'Al centro',
