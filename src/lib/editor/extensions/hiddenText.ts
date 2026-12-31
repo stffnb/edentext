@@ -4,7 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
-import { blockDecorations, type BlockDeco } from '../blockDecorations';
+import { blockDecorations, nestedDecorations, type BlockDeco } from '../blockDecorations';
 import { resolveStyle, type StyleSheet } from '../../styles/styleSheet';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { blockStyleName } from './paragraphStyle';
@@ -104,28 +104,22 @@ export function isHiddenItem(item: PMNode): boolean {
 // A collapsed textblock, else each run a style hides (its own attr draws itself), or
 // that its own `false` shows inside a hiding style (editor.css; styleSheet.ts hides the
 // style's elements only where nothing in them shows).
-function textblockDecos(node: PMNode, at: number, out: BlockDeco[]): void {
+function textblockDecos(node: PMNode, out: BlockDeco[]): void {
   if (isHiddenBlock(node)) {
-    out.push({ from: at, to: at + node.nodeSize, attrs: { class: 'pm-hidden-block' } });
+    out.push({ from: 0, to: node.nodeSize, attrs: { class: 'pm-hidden-block' } });
     return;
   }
   const para = paraHides(node);
   node.forEach((child, offset) => {
     if (child.marks.some((m) => m.type.name === 'textStyle' && m.attrs.hidden != null)) return;
-    if (runHidden(child.marks, para)) out.push({ from: at + 1 + offset, to: at + 1 + offset + child.nodeSize, attrs: { class: 'pm-hidden' }, inline: true });
+    if (runHidden(child.marks, para)) out.push({ from: 1 + offset, to: 1 + offset + child.nodeSize, attrs: { class: 'pm-hidden' }, inline: true });
   });
 }
 
-function hiddenBlocks(block: PMNode): BlockDeco[] {
-  const out: BlockDeco[] = [];
-  if (block.isTextblock) textblockDecos(block, 0, out);
-  block.descendants((node, pos) => {
-    if (node.type.name === 'listItem' && isHiddenItem(node)) out.push({ from: pos + 1, to: pos + 1 + node.nodeSize, attrs: { class: 'pm-hidden-item' } });
-    if (node.isTextblock) textblockDecos(node, pos + 1, out);
-    // Into a textblock too: a text box stands inline in its anchor's paragraph.
-    return true;
-  });
-  return out;
+// Below a textblock is asked too: a text box stands inline in its anchor's paragraph.
+function hiddenDecos(node: PMNode, out: BlockDeco[]): void {
+  if (node.type.name === 'listItem' && isHiddenItem(node)) out.push({ from: 0, to: node.nodeSize, attrs: { class: 'pm-hidden-item' } });
+  if (node.isTextblock) textblockDecos(node, out);
 }
 
 export const HiddenText = Extension.create({
@@ -176,7 +170,7 @@ export const HiddenText = Extension.create({
     // Cached per block node, and afresh whenever the styles that hide change.
     let cache = new WeakMap<PMNode, BlockDeco[]>(), styles = hidingStyles();
     const build = (doc: PMNode) => {
-      const decos = blockDecorations(doc, cache, hiddenBlocks);
+      const decos = blockDecorations(doc, cache, (block) => nestedDecorations(block, cache, hiddenDecos));
       return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
     };
     return [new Plugin<DecorationSet>({

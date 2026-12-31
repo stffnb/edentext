@@ -23,6 +23,23 @@ export function blockDecorations(doc: PMNode, cache: WeakMap<PMNode, BlockDeco[]
   return decos;
 }
 
+const NONE: BlockDeco[] = [];
+// The decorations of a node and all below it, where `own` answers from the node alone, at offset 0
+// (false: nothing below it is asked). Kept at every level: a letter in a table reads its cell
+// and row again and takes the other rows' as they are.
+export function nestedDecorations(node: PMNode, cache: WeakMap<PMNode, BlockDeco[]>, own: (node: PMNode, out: BlockDeco[]) => boolean | void): BlockDeco[] {
+  const kept = cache.get(node);
+  if (kept) return kept;
+  const out: BlockDeco[] = [];
+  if (own(node, out) !== false) node.forEach((child, offset) => {
+    if (child.isLeaf) return;
+    for (const d of nestedDecorations(child, cache, own)) out.push({ ...d, from: offset + 1 + d.from, to: offset + 1 + d.to });
+  });
+  const decos = out.length ? out : NONE;
+  cache.set(node, decos);
+  return decos;
+}
+
 // A set of `blockDecorations` carried through a change: only the top-level blocks between the
 // first and last one it touched are drawn anew, so typing costs no rebuild of a long document's.
 export function mapBlockDecorations(set: DecorationSet, tr: Transaction, of: (block: PMNode) => BlockDeco[]): DecorationSet {

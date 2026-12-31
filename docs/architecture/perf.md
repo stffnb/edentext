@@ -109,6 +109,15 @@ Not over the mark, one run: Backspace 53 ms a key, footnote 49, text box 62, nav
 ~300 ms (longest frame ~100), spread over the page pass (`layoutPass` ~125) and the dispatch (~70);
 recorded typing ~90, its first change restyling the page once (~190).
 
+## Typing in a table of 200 rows
+Nothing else in the document; 20 keys 120 ms apart in the middle row, ms per key, median (worst) of 5–7 runs, builds
+alternating: plain 19 (21) → 15 (18), rows set 14 (17) → 11 (13), exact 18 (19) → 15 (18), a cell over three rows
+21 (22) → 17 (19), formulas 17 (25) → 12 (19); 300 paragraphs without a table 8 (12) → 9 (12).
+- Hidden text and emphasis marks kept decorations per top-level block, and a table is one: each key resolved 800 cells'
+  styles, 3.1 of a dispatch's 5 ms. `nestedDecorations` (`blockDecorations.ts`) keeps them per row and cell too.
+- Left: exact rows and spans are all measured again a frame later (~2.9 ms, `measureIn`, `tableRow.ts`), the ribbon ~2.
+  The page pass once keys pause: 45 ms with its key, 113 with 120 pages of text around the table (one run each).
+
 ## Changes to the whole document
 
 The same document and the showcase book (104 pages), production build, headless Chromium, one
@@ -132,7 +141,7 @@ page answers nothing. The replaced words: 6 388 in the long document, 2 304 in t
 Others, one run at 211 pages, all (longest): open 4.7 s (0.9), narrow margins 2.9 (0.8), save as DOCX
 1.9 (1.07) and ODT 1.3 (0.9), a style's size 1.5 (0.7), print view from web view 1.8 (0.7) and
 back 1.4 (0.5), accepting 201 changes 0.9 (0.3), a row added to 200 rows 0.4 (0.1), a key in it
-98 ms, a zoom step 0.2, a picture dragged 0.1 a move, scrolling 17 ms a wheel step.
+98 ms with the page pass after it, a zoom step 0.2, a picture dragged 0.1 a move, scrolling 17 ms a wheel step.
 Still open: Replace All's longest task (TipTap's `getChangedRanges` compares all ranges with
 each other, ~0.4 s, and the spelling of all changed blocks, ~0.25), and on a margin change the ribbon's and the zoom's own measuring, which has
 the browser lay out twice more (~0.8 and ~0.7 s).

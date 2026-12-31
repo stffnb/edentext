@@ -5,7 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { AddMarkStep, RemoveMarkStep, ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { BlockDeco } from '../blockDecorations';
+import { nestedDecorations, type BlockDeco } from '../blockDecorations';
 import { headingStyleName, resolveStyle, type StyleSheet } from '../../styles/styleSheet';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { blockStyleName } from './paragraphStyle';
@@ -50,7 +50,7 @@ const UNMARKED = new Set(['hardBreak', 'image', 'frameGroup', 'formula', 'noteRe
 // A run's own emphasis, else its character style's, else its paragraph style's; the cascade
 // in the CSS decides what is drawn, so a span here too many only costs an element. A run is
 // its two `RUN`s, or with `glyphs` its `em-ch` and `em-gap` spans alone (an atom keeps `RUN`s).
-function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: StyleSheet, glyphs: boolean): void {
+function textblockDecos(node: PMNode, out: BlockDeco[], sheet: StyleSheet, glyphs: boolean): void {
   let para: unknown;
   let paraRead = false;
   node.forEach((child, offset) => {
@@ -63,7 +63,7 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
       e = para;
     }
     if (!isEmphasis(e)) return;
-    let pos = at + 1 + offset;
+    let pos = 1 + offset;
     // An atom's text is its node view's: `markAtoms` puts the spans into it near the viewport.
     if (!glyphs || atom) {
       const cls = atom && glyphs ? 'em-run em-atom' : 'em-run';
@@ -85,18 +85,6 @@ function textblockDecos(node: PMNode, at: number, out: BlockDeco[], sheet: Style
   });
 }
 
-function emphasisBlocks(block: PMNode, glyphs: boolean): BlockDeco[] {
-  const out: BlockDeco[] = [];
-  const sheet = styleSheet();
-  if (block.isTextblock) textblockDecos(block, 0, out, sheet, glyphs);
-  else block.descendants((node, pos) => {
-    if (!node.isTextblock) return true;
-    textblockDecos(node, pos + 1, out, sheet, glyphs);
-    return false;
-  });
-  return out;
-}
-
 type State = { set: DecorationSet; live: [number, number] };
 const LIVE = 'emphasisLive';
 
@@ -109,9 +97,11 @@ export const EmphasisMarks = Extension.create({
     // every pagination pass. Cached per block node, afresh when the styles that set marks change.
     let caches = [new WeakMap<PMNode, BlockDeco[]>(), new WeakMap<PMNode, BlockDeco[]>()], styles = emphasisStyles(), atoms = false;
     const of = (block: PMNode, glyphs: boolean) => {
-      const cache = caches[+glyphs];
-      let own = cache.get(block);
-      if (!own) cache.set(block, (own = emphasisBlocks(block, glyphs)));
+      const sheet = styleSheet();
+      const own = nestedDecorations(block, caches[+glyphs], (node, out) => {
+        if (node.isTextblock) textblockDecos(node, out, sheet, glyphs);
+        return !node.isTextblock;
+      });
       atoms ||= glyphs && own.some((d) => d.attrs.class.includes('em-atom'));
       return own;
     };

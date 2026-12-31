@@ -13,9 +13,11 @@ import type { DecorationSet } from '@tiptap/pm/view';
 import { Table, TableHeader, TableCell, TableRow } from '@tiptap/extension-table';
 import { Image } from '../../src/lib/editor/extensions/image';
 import { TableCellBorders } from '../../src/lib/editor/extensions/tableCellBorders';
+import { UndoRedo } from '@tiptap/extensions';
 import { TextStyle } from '@tiptap/extension-text-style';
 import { TextEffects } from '../../src/lib/editor/extensions/textEffects';
 import { EmphasisMarks } from '../../src/lib/editor/extensions/emphasisMarks';
+import { HiddenText } from '../../src/lib/editor/extensions/hiddenText';
 import { BlockFontSize } from '../../src/lib/editor/extensions/blockFontSize';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
@@ -93,4 +95,36 @@ describe('decorations carried through an edit', () => {
       e.destroy();
     });
   }
+
+  // Each cell keeps its own decorations: they stand on their words wherever an edit moves the cells.
+  it('stay on hidden and marked words in a table', () => {
+    const el = document.createElement('div');
+    const hidden = (t: string) => ({ type: 'text', text: t, marks: [{ type: 'textStyle', attrs: { hidden: true } }] });
+    const td = (...content: object[]) => ({ type: 'tableCell', content: content.map((t) => ({ type: 'paragraph', content: [t] })) });
+    const e = new Editor({
+      element: el,
+      extensions: [Document, Paragraph, Text, Table, TableRow, TableHeader, TableCell, TextStyle, TextEffects, EmphasisMarks, HiddenText, UndoRedo],
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [text('above')] },
+        { type: 'table', content: Array.from({ length: 6 }, (_, r) => ({ type: 'tableRow', content: [td(text(`r${r}`), hidden(`hide${r}`)), td(marked(`mark${r}`))] })) }] },
+    });
+    const drawn = () => e.state.plugins.flatMap((p) => ((p.props.decorations && p.spec.state ? p.props.decorations.call(p, e.state) as DecorationSet | null : null)?.find() ?? [])
+      .map((d) => e.state.doc.textBetween(d.from, d.to))).filter(Boolean).sort();
+    const words = (rows: number[], mark = (r: number) => `mark${r}`) => rows.flatMap((r) => [`hide${r}`, mark(r), mark(r)]).sort();
+    const at = (t: string) => { let p = 0; e.state.doc.descendants((n, pos) => { if (n.text === t) p = pos; }); return p; };
+    const all = [0, 1, 2, 3, 4, 5];
+    expect(drawn()).toEqual(words(all));
+    e.view.dispatch(e.state.tr.insertText('x', at('r2') + 1));
+    e.view.dispatch(e.state.tr.insertText('x', at('mark3') + 2));
+    const typed = words(all, (r) => (r === 3 ? 'maxrk3' : `mark${r}`));
+    expect(drawn()).toEqual(typed);
+    e.view.dispatch(e.state.tr.split(at('r1') + 1));
+    expect(drawn()).toEqual(typed);
+    let row = 0;
+    e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableRow' && n.textContent.includes('hide4')) row = pos; });
+    e.view.dispatch(e.state.tr.delete(row, row + e.state.doc.nodeAt(row)!.nodeSize));
+    expect(drawn()).toEqual(typed.filter((w) => !w.endsWith('4')));
+    e.commands.undo();
+    expect(drawn()).toEqual(typed);
+    e.destroy();
+  });
 });
