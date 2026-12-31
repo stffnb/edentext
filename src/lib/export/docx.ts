@@ -2379,9 +2379,10 @@ function txbxImageXml(node: TiptapNode, parts: TxbxParts): string {
 
 // The box paragraph's own formatting, hand-serialized in CT_PPr child order
 // (pBdr, shd, bidi, spacing, ind, jc) — mirrors what paragraphToDocx hands the package.
-function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number): string {
+function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number, styleName = DEFAULT_STYLE, outlineLevel?: number): string {
   const out: string[] = [];
-  const borders = paraBordersOf(attrs, resolveStyle(exportSheet, (attrs?.styleName as string) || DEFAULT_STYLE).para);
+  const styled = resolveStyle(exportSheet, styleName).para;
+  const borders = paraBordersOf(attrs, styled);
   if (borders) {
     const side = (name: string, b?: IBorderOptions) =>
       b ? `<w:${name} w:val="${b.style}" w:sz="${b.size}" w:space="${b.space ?? 0}" w:color="${b.color}"/>` : '';
@@ -2389,12 +2390,10 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   }
   const shd = paraShadingOf(attrs);
   if (shd) out.push(`<w:shd w:val="clear" w:fill="${shd.fill}"/>`);
-  const stops = parseTabStops(attrs?.tabStops);
-  if (stops.length) {
-    out.push(`<w:tabs>${stops.map((t) => {
-      const leader = DOCX_LEADER[t.leader ?? ''];
-      return `<w:tab w:val="${DOCX_TAB_TYPE[t.align]}"${leader ? ` w:leader="${leader}"` : ''} w:pos="${cmToTwip(t.pos)}"/>`;
-    }).join('')}</w:tabs>`);
+  const stops = docxTabStops(attrs?.tabStops, styled.tabStops);
+  if (stops) {
+    out.push(`<w:tabs>${stops.map((t) =>
+      `<w:tab w:val="${t.type}"${'leader' in t && t.leader ? ` w:leader="${t.leader}"` : ''} w:pos="${t.position}"/>`).join('')}</w:tabs>`);
   }
   if (attrs?.noHyphenation === true) out.push('<w:suppressAutoHyphens/>');
   if (attrs?.dir === 'rtl' || attrs?.dir === 'ltr') out.push(attrs.dir === 'rtl' ? '<w:bidi/>' : '<w:bidi w:val="0"/>');
@@ -2423,6 +2422,7 @@ function txbxPPrXml(attrs: TiptapNode['attrs'], indentTwip: number, pt: number):
   const jc = ta === 'center' ? 'center' : ta === 'justify' ? 'both'
     : ta === 'right' || ta === 'left' ? ((ta === 'right') !== bidi ? 'right' : 'left') : '';
   if (jc) out.push(`<w:jc w:val="${jc}"/>`);
+  if (outlineLevel != null) out.push(`<w:outlineLvl w:val="${outlineLevel}"/>`);
   // w:rPr closes CT_PPr; it formats the paragraph mark and names the block's language.
   const font = fontPair(attrs?.fontFamily, attrs?.fontFamilyAsian, screenToDoc);
   const revMark = attrs?.revMark as Record<string, Record<string, unknown>> | null | undefined;
@@ -2460,17 +2460,15 @@ function hiddenMarkOf(node: TiptapNode): boolean | undefined {
 function txbxBlockPPr(node: TiptapNode, indentTwip: number, numPr: string): string {
   const attrs = node.attrs ?? {};
   const pPr: string[] = [];
-  if (node.type === 'heading') {
-    const lvl = Math.min(MAX_HEADING_LEVEL, Math.max(1, Number(attrs.level) || 1));
-    pPr.push(`<w:pStyle w:val="Heading${lvl}"/>`);
-  }
+  const style = styleOf(node);
+  if (style !== DEFAULT_STYLE) pPr.push(`<w:pStyle w:val="${escapeXml(docxStyleId(style))}"/>`);
   // CT_PPr puts both right after the style; an explicit off overrides a heading's keep.
   if (typeof attrs.keepNext === 'boolean') pPr.push(attrs.keepNext ? '<w:keepNext/>' : '<w:keepNext w:val="0"/>');
   if (typeof attrs.keepLines === 'boolean') pPr.push(attrs.keepLines ? '<w:keepLines/>' : '<w:keepLines w:val="0"/>');
   const frame = framePrPayload(attrs.framePr);
   if (frame) pPr.push(framePrXml(frame));
   if (typeof attrs.widowControl === 'boolean') pPr.push(attrs.widowControl ? '<w:widowControl/>' : '<w:widowControl w:val="0"/>');
-  pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node)));
+  pPr.push(numPr, txbxPPrXml({ ...attrs, hiddenMark: hiddenMarkOf(node) ?? null, markRun: markRunOf(attrs, node) }, indentTwip, blockPt(node), style, outlineLevelOf(node)));
   return placeParaRaw(pPr.join(''), blockRawPayload(attrs));
 }
 
@@ -2504,8 +2502,7 @@ const txbxNumPr = (num: Numbering, reference: string, level: number) =>
   `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${TXBX_NUM}${num.config.findIndex((c) => c.reference === reference)}${TXBX_NUM}"/></w:numPr>`;
 // A box's heading that carries no number, or another level's, as `outlineItemOf` in the body.
 function txbxHeadingNum(node: TiptapNode): string {
-  // It is written in its level's heading style.
-  const item = node.type === 'heading' ? headingItemOf({ ...node, attrs: { ...node.attrs, styleName: null } }) : undefined;
+  const item = node.type === 'heading' ? headingItemOf(node) : undefined;
   return item ? `<w:numPr><w:ilvl w:val="${item.level}"/><w:numId w:val="${outlineNumIds.get(item.reference) ?? 0}"/></w:numPr>` : item === false ? FURTHER_NUMPR : '';
 }
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
@@ -5151,6 +5148,16 @@ function headingItemOf(node: TiptapNode): { reference: string; level: number } |
   return { reference: outlineReference(base / MAX_OUTLINE_LEVELS), level: Math.min(9, counts - base) - 1 };
 }
 
+// w:outlineLvl — the locale- and name-independent heading signal. A heading wearing
+// a style of its own ("Appendix 1") has nothing else that says what level it is.
+function outlineLevelOf(node: TiptapNode): number | undefined {
+  const level = (node.attrs?.level as number) ?? 1;
+  // Level 10 has none (9 is body text): its Heading10 style names it.
+  if (node.type === 'heading') return level <= 9 ? level - 1 : undefined;
+  // A heading style's paragraph that is body text says so (9), or Word takes the style's level.
+  return node.type === 'paragraph' && exportSheet.paragraph[styleOf(node)]?.outlineLevel ? 9 : undefined;
+}
+
 // A block's w:pPr; a recorded format change writes the earlier one with the same builder.
 function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesOptions {
   const attrs = node.attrs ?? {};
@@ -5178,12 +5185,7 @@ function paragraphProps(node: TiptapNode, opts: ParaOpts): IParagraphPropertiesO
     spacing: opts.inCell ? cellSpacingOf(attrs, node) : spacingOf(attrs),
     indent: Object.keys(indent).length ? indent : undefined,
     pageBreakBefore: attrs.breakBefore === 'page' || undefined,
-    // w:outlineLvl — the locale- and name-independent heading signal. A heading wearing
-    // a style of its own ("Appendix 1") has nothing else that says what level it is.
-    // A heading style's paragraph that is body text says so (9), or Word takes the style's level.
-    // Level 10 has none (9 is body text): its Heading10 style names it.
-    outlineLevel: node.type === 'heading' ? (((attrs.level as number) ?? 1) <= 9 ? ((attrs.level as number) ?? 1) - 1 : undefined)
-      : node.type === 'paragraph' && exportSheet.paragraph[styleOf(node)]?.outlineLevel ? 9 : undefined,
+    outlineLevel: outlineLevelOf(node),
     widowControl: typeof attrs.widowControl === 'boolean' ? attrs.widowControl : undefined,
     keepNext: typeof attrs.keepNext === 'boolean' ? attrs.keepNext : undefined,
     keepLines: typeof attrs.keepLines === 'boolean' ? attrs.keepLines : undefined,

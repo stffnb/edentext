@@ -2784,15 +2784,14 @@ type TableProps = { ml: number; mr: number; mt: number; mb: number; keepRows: bo
 // Collect the alignment + paragraph spacing of each listItem's first paragraph, and in
 // `extras` the same for its further blocks, in DFS order — matching the order odf-kit
 // emits <text:list-item> in. Items without overrides yield an all-null descriptor.
-const namedStyle = (b: TiptapNode) => (b.type === 'paragraph' && typeof b.attrs?.styleName === 'string' && b.attrs.styleName ? { named: b.attrs.styleName } : {});
+const namedStyle = (b: TiptapNode) => (typeof b.attrs?.styleName === 'string' && b.attrs.styleName ? { named: b.attrs.styleName } : {});
 
 function collectListItemStyles(node: TiptapNode, result: ParaStyle[], extras: ListItemExtra[][] = []): void {
   if (node.type === 'listItem') {
     const blocks = (node.content ?? []).filter(c => c.type === 'paragraph' || c.type === 'heading');
     // A lone vertical margin takes its partner from the block's style, as a body
     // paragraph's does (pairMargins), not 0.
-    const paired = (b: TiptapNode | undefined) => pairMargins(paraStyleFromAttrs(b?.attrs, false),
-      b?.type === 'heading' ? `Heading ${(b.attrs?.level as number) ?? 1}` : (b?.attrs?.styleName as string | undefined) ?? DEFAULT_STYLE);
+    const paired = (b: TiptapNode | undefined) => pairMargins(paraStyleFromAttrs(b?.attrs, false), b ? styleOf(b) : DEFAULT_STYLE);
     const firstList = (node.content ?? []).findIndex(c => c.type === 'bulletList' || c.type === 'orderedList');
     // A list item's blocks break and keep like body ones (pageBreaks.ts walks into lists).
     const flow = (b: TiptapNode) => ({ ...paired(b), ...namedStyle(b), breakBefore: b.attrs?.breakBefore === 'column' ? 'column' as const : b.attrs?.breakBefore === 'page' });
@@ -6429,7 +6428,7 @@ function buildCellContent(cell: TiptapNode, c: CellBuilder, force: TextProps = {
     } else if (block.type === 'heading') {
       emitSegment(block.content, block.attrs);
       const level = (block.attrs?.level as number) ?? 1;
-      blocks.push({ kind: 'heading', level, style: pairMargins(paraStyleFromAttrs(block.attrs), `Heading ${level}`) });
+      blocks.push({ kind: 'heading', level, style: { ...pairMargins(paraStyleFromAttrs(block.attrs), styleOf(block)), ...namedStyle(block) } });
     } else if (block.type === 'bulletList' || block.type === 'orderedList') {
       blocks.push(walkList(block, listStyleOf(block)));
     }

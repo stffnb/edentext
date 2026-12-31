@@ -348,6 +348,25 @@ describe('a named style on a block in a list or a cell', () => {
   it.each([['an item', item(para)], ['a further block', item(plain, para)], ['a cell', cell(para)], ['an item in a cell', cell(item(para))]])('keeps its effect in %s', async (_name, block) => {
     for (const back of await roundTrips({ type: 'doc', content: [block] })) expect(blocks(back).at(-1).attrs?.spaceAfter).toBe(14);
   });
+
+  const box = (...content: N[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 90 }, content }] });
+  const sheet = builtinStyleSheet();
+  const look = { para: { spaceAfter: 14 }, text: { color: '#00AA00', fontSizePt: 14 } };
+  sheet.paragraph.Remark = { name: 'Remark', parent: 'Standard', ...look };
+  sheet.paragraph['Appendix 1'] = { name: 'Appendix 1', parent: 'Heading 1', outlineLevel: 1, ...look };
+  it.each([
+    ['paragraph', { styleName: 'Remark' }], ['heading', { styleName: 'Appendix 1', level: 1 }],
+  ])('a %s wears it in an item, a cell and a text box', async (type, attrs) => {
+    const block = { type, attrs, content: [{ type: 'text', text: 'x' }] };
+    for (const holder of [item(block), item(plain, block), cell(block), cell(item(block)), box(block), box(item(block))]) {
+      for (const back of await roundTrips({ type: 'doc', content: [holder] }, sheet)) {
+        const found: N[] = [];
+        (function walk(n: N) { if (n.content?.some((c: N) => c.text === 'x')) found.push(n); (n.content ?? []).forEach(walk); })(back);
+        expect(found[0]).toMatchObject({ type, attrs: { spaceAfter: 14, fontSize: '14pt', ...(type === 'heading' ? { level: 1 } : {}) } });
+        expect(JSON.stringify(found[0].content)).toContain('#00AA00');
+      }
+    }
+  });
 });
 
 describe('a font or bullet name a file can hold', () => {
