@@ -480,9 +480,10 @@ it('reads what a style or a block says of keeping a heading with the next, in RT
 });
 
 // Saved, a wrapped picture in a box's text comes back in the line; the save notice says so.
-it('keeps a picture’s crop, turn, flips and alternative text in RTF, in the line and wrapped', () => {
+it('keeps a picture’s crop, turn, flips, outline and alternative text in RTF, in the line and wrapped', () => {
   const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
-  const looks = [{ crop: { l: 0.05, t: 0.1, r: 0.2, b: 0.25 } }, { rotation: 90 }, { rotation: 315 }, { flipH: true }, { flipV: true }, { alt: 'Größe {a}' }];
+  const looks = [{ crop: { l: 0.05, t: 0.1, r: 0.2, b: 0.25 } }, { rotation: 90 }, { rotation: 315 }, { flipH: true }, { flipV: true }, { alt: 'Größe {a}' },
+    { border: { widthPt: 2.25, color: '#C00000', dash: null } }, { border: { widthPt: 1, color: '#0070C0', dash: 'dash' }, rotation: 90 }];
   for (const look of looks) for (const wrap of ['inline', 'left']) {
     const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }, { type: 'image', attrs: { src, width: 120, height: 60, wrap, ...look } }] }] });
     const back = schema.nodeFromJSON(importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 't' }))).content);

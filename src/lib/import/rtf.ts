@@ -10,6 +10,7 @@ import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
+import { asPictureBorder } from '../utils/pictureLook';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { LIST_LEVEL_STEP_CM } from '../styles/listStyles';
 import { chainLook, DEFAULT_OUTLINE_LEVEL, listBase, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
@@ -59,6 +60,8 @@ type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[]; m
 
 const TWIPS_PER_CM = 1440 / 2.54;
 const bound = (twips: number) => boundedLength(twips, TWIPS_PER_CM);
+// A drawing's `lineDashing` as the editor's strokes.
+const LINE_DASH: Record<number, string> = { 1: 'dash', 2: 'dot', 3: 'dashDot', 4: 'dashDot', 6: 'dash', 7: 'dash', 8: 'dashDot', 9: 'dashDot', 10: 'dashDot' };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const cm = (twips: number) => Math.round((bound(twips) / TWIPS_PER_CM) * 100) / 100;
 const pt = (twips: number) => Math.round((bound(twips) / 20) * 100) / 100;
@@ -1082,7 +1085,7 @@ class Reader {
     attrs.fillColor = prop('fFilled') === 0 || (!known && prop('fFilled') == null) ? null : color('fillColor', '#FFFFFF');
     attrs.strokeColor = prop('fLine') === 0 ? null : color('lineColor', '#000000');
     if (attrs.strokeColor) attrs.strokeWidthPt = Math.min(100, Math.max(0, Math.round((prop('lineWidth') ?? 9525) / 127) / 100));
-    const dash = ({ 1: 'dash', 2: 'dot', 3: 'dashDot', 4: 'dashDot', 6: 'dash', 7: 'dash', 8: 'dashDot', 9: 'dashDot', 10: 'dashDot' } as Record<number, string>)[prop('lineDashing') ?? 0];
+    const dash = LINE_DASH[prop('lineDashing') ?? 0];
     if (dash) attrs.strokeDash = dash;
     const opacity = prop('fillOpacity');
     if (opacity != null && opacity >= 0 && opacity < 65536) attrs.fillOpacity = Math.round((opacity / 65536) * 100) / 100;
@@ -1242,11 +1245,15 @@ class Reader {
     if (this.g.dest === 'pict') this.pictBinary = binary;
   }
 
-  // A picture's turn, flips and alternative text, in its shape's properties or its own (`\\picprop`).
+  // A picture's turn, flips, outline and alternative text, in its shape's properties or its own (`\\picprop`).
   private turnOf(props: string): Json['attrs'] {
     const turn = ((Math.round((shapeProp(props, 'rotation') ?? 0) / 65536) % 360) + 360) % 360;
     const alt = this.plainText(shapeText(props, 'wzDescription') ?? '').trim();
-    return { ...(turn ? { rotation: turn } : {}), ...(alt ? { alt } : {}),
+    // A picture has an outline only where it says so.
+    const c = shapeProp(props, 'lineColor') ?? 0;
+    const border = shapeProp(props, 'fLine') ? asPictureBorder({ widthPt: (shapeProp(props, 'lineWidth') ?? 9525) / 12700,
+      color: `#${[c, c >> 8, c >> 16].map((v) => (v & 255).toString(16).padStart(2, '0')).join('').toUpperCase()}`, dash: LINE_DASH[shapeProp(props, 'lineDashing') ?? 0] ?? null }) : null;
+    return { ...(border ? { border } : {}), ...(turn ? { rotation: turn } : {}), ...(alt ? { alt } : {}),
       ...(shapeProp(props, 'fFlipH') ? { flipH: true } : {}), ...(shapeProp(props, 'fFlipV') ? { flipV: true } : {}) };
   }
 

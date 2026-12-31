@@ -25,6 +25,7 @@ import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, listBase, MAX_OUTLI
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { styleLevelMarker, withOwnMarker, type MarkerFormat } from '../editor/extensions/listMarker';
+import { asPictureBorder } from '../utils/pictureLook';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
@@ -192,11 +193,17 @@ const twips = (cm: number) => round(cm * TWIPS_PER_CM);
 const fs = (pt: number) => `\\rtlch\\afs${round(pt * 2)}\\ltrch\\fs${round(pt * 2)}`;
 const sp = (name: string, v: string | number) => `{\\sp{\\sn ${name}}{\\sv ${v}}}`;
 
-/** A picture's turn, flips and alternative text, as a drawing's properties. */
+const bgr = (hex: string) => { const c = hexColor(hex) ?? '000000'; return parseInt(c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2), 16); };
+const DASHES: Record<string, number> = { dot: 2, dash: 1, dashDot: 3 };
+const dashProp = (dash: unknown) => (DASHES[String(dash)] ? sp('lineDashing', DASHES[String(dash)]) : '');
+
+/** A picture's turn, flips, outline and alternative text, as a drawing's properties. */
 function turnProps(a: Record<string, unknown>): string {
+  const line = asPictureBorder(a.border);
   const turn = Number(a.rotation) || 0;
   return (a.flipH === true ? sp('fFlipH', 1) : '') + (a.flipV === true ? sp('fFlipV', 1) : '')
-    + (turn ? sp('rotation', round(turn * 65536)) : '') + (typeof a.alt === 'string' && a.alt ? sp('wzDescription', rtfText(a.alt)) : '');
+    + (turn ? sp('rotation', round(turn * 65536)) : '') + (typeof a.alt === 'string' && a.alt ? sp('wzDescription', rtfText(a.alt)) : '')
+    + (line ? sp('fLine', 1) + sp('lineColor', bgr(line.color)) + sp('lineWidth', round(line.widthPt * 12700)) + dashProp(line.dash) : '');
 }
 
 /** A `\\pict`'s size, `w`×`h` twips as shown: its goal is the whole picture's, `\\piccrop…` cut off it. */
@@ -612,7 +619,6 @@ class RtfWriter {
     const rotation = typeof a.rotation === 'number' ? a.rotation : 0;
     const warp = asTextWarp(a.textWarp);
     const path = typeof a.shapePath === 'string' && a.shapePath ? a.shapePath : null;
-    const bgr = (hex: string) => { const c = hexColor(hex) ?? '000000'; return parseInt(c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2), 16); };
     let props = '';
     if (warp) {
       // WordArt: the text is the shape, filled in its first run's colour.
@@ -661,8 +667,7 @@ class RtfWriter {
       if (typeof a.fillOpacity === 'number' && a.fillOpacity < 1) props += sp('fillOpacity', round(Math.max(0, a.fillOpacity) * 65536));
       if (typeof a.strokeColor === 'string' && a.strokeColor) {
         props += sp('lineColor', bgr(a.strokeColor)) + sp('lineWidth', round((typeof a.strokeWidthPt === 'number' ? a.strokeWidthPt : 1) * 12700));
-        const dash = ({ dot: 2, dash: 1, dashDot: 3 } as Record<string, number>)[String(a.strokeDash)];
-        if (dash) props += sp('lineDashing', dash);
+        props += dashProp(a.strokeDash);
         const heads = boxHeads(kind, a.arrowHeads as PathHeads | null, path);
         if (heads.start) props += sp('lineStartArrowhead', 1);
         if (heads.end) props += sp('lineEndArrowhead', 1);
