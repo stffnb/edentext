@@ -7,6 +7,7 @@ import type { Mapping, StepMap } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { coordsAt, stickyCover } from './overlay';
 import { drawnZoom } from '../../utils/zoom';
+import { redraws } from '../yjsPlaces';
 
 // The reader's place (extensions/CLAUDE.md): the first line shown whole
 // and its height in the scroller, taken when the reader or a command scrolls. A change of
@@ -16,7 +17,7 @@ import { drawnZoom } from '../../utils/zoom';
 // `pos` null: the top of the paper, while it is in view (a header growing pushes the text
 // down from there, and holding a line instead would take the top of the page out of view).
 type Anchor = { pos: number | null; top: number; doc: PmNode; scale: number };
-type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean; settle: number };
+type Tracker = { view: EditorView; anchor: Anchor | null; dirty: boolean; expectTop: number; due: boolean; settle: number; seen: number | null; theirs: boolean };
 
 // The pause after a scroll before the place is taken: taking it costs 2 ms on a long
 // document (docs/architecture/perf.md), once a frame while the reader scrolls.
@@ -106,12 +107,29 @@ function correct(t: Tracker): void {
   t.expectTop = sc.scrollTop;
 }
 
+// How far each scroller was moved by edits and layout: to hold the reader's place, to show the
+// caret, or by the text ending sooner. `seen` is its offset at the last scroll event; an own
+// edit that moves no text above needs no count (it would force a layout for each letter).
+const moved = new WeakMap<Element, number>();
+function countMoved(t: Tracker): void {
+  const sc = scrollerOf(t.view);
+  if (!sc) return;
+  moved.set(sc, (moved.get(sc) ?? 0) + sc.scrollTop - (t.seen ?? sc.scrollTop));
+  t.seen = sc.scrollTop;
+}
+
+/** How far the reader has scrolled what `el` lies in: a drag adds it to the pointer's travel. */
+export function readerScroll(el: Element): { x: number; y: number } {
+  const sc = el.closest('.editor');
+  return { x: sc?.scrollLeft ?? 0, y: sc ? sc.scrollTop - (moved.get(sc) ?? 0) : 0 };
+}
+
 // After the transactions of this task and the scroll a command makes to the caret.
 function schedule(t: Tracker): void {
   t.dirty = true;
   if (t.due) return;
   t.due = true;
-  queueMicrotask(() => correct(t));
+  queueMicrotask(() => { correct(t); countMoved(t); });
 }
 
 // A block replaced around the anchor (another client's edit arrives as whole blocks) keeps
@@ -168,6 +186,7 @@ export const ScrollAnchor = Extension.create({
         appendTransaction(trs) {
           for (const t of live) {
             for (const tr of trs) {
+              t.theirs ||= redraws(tr);
               const a = t.anchor;
               if (!a || a.doc !== tr.before) continue;
               if (!tr.docChanged) { if (!tr.selectionSet) t.dirty = true; continue; }
@@ -187,14 +206,16 @@ export const ScrollAnchor = Extension.create({
           return null;
         },
         view(view) {
-          const t: Tracker = { view, anchor: null, dirty: false, expectTop: 0, due: false, settle: 0 };
+          const t: Tracker = { view, anchor: null, dirty: false, expectTop: 0, due: false, settle: 0, seen: null, theirs: false };
           trackers.set(view, t);
           live.add(t);
           // ProseMirror holds the scroll itself where an engine lacks overflow-anchor; this does.
           (view.dom as HTMLElement).style.overflowAnchor = 'none';
           const onScroll = (e: Event) => {
             const sc = scrollerOf(view);
-            if (!sc || e.target !== sc || sc.scrollTop === t.expectTop || clamped(sc, t)) return;
+            if (!sc || e.target !== sc) return;
+            t.seen = sc.scrollTop;
+            if (sc.scrollTop === t.expectTop || clamped(sc, t)) return;
             // A change landing before then finds the scroller moved and takes the place anew.
             clearTimeout(t.settle);
             t.settle = window.setTimeout(() => { if (!view.isDestroyed) record(t); }, SETTLE_MS);
@@ -203,7 +224,11 @@ export const ScrollAnchor = Extension.create({
           doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
           const first = requestAnimationFrame(() => record(t));
           return {
-            update() { if (t.dirty) schedule(t); },
+            update() {
+              if (t.dirty) schedule(t);
+              else if (t.theirs) queueMicrotask(() => countMoved(t));
+              t.theirs = false;
+            },
             destroy() {
               cancelAnimationFrame(first);
               clearTimeout(t.settle);

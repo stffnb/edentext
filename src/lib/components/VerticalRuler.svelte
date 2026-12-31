@@ -5,6 +5,7 @@
   import { t } from '../i18n/i18n.svelte';
   import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
   import { formatLength, lengthUnit } from '../i18n/lengthUnit.svelte';
+  import { readerScroll } from '../editor/extensions/scrollAnchor';
 
   type Band = { top: number; height: number } | null;
   // Vertical ruler: the measured page's height beside it, top and bottom margin shaded and
@@ -66,14 +67,14 @@
     strip!.setPointerCapture(event.pointerId);
     setMargin?.();
     setMargin = onMargin();
-    // Moved by the pointer's own travel: a grab off the handle's centre does not nudge it, nor
+    // Moved by the pointer's travel and the reader's scroll: a grab off the handle's centre does not nudge it, nor
     // does the ruler moving to another page under it by others' edits.
-    drag = { edge, cm: page.margins[edge], from: page.margins[edge], grab: event.clientY };
+    drag = { edge, cm: page.margins[edge], from: page.margins[edge], grab: event.clientY + readerScroll(strip!).y };
   }
 
   function move(event: PointerEvent) {
     if (!drag) return;
-    const travel = (event.clientY - drag.grab) / scale / PX_PER_CM;
+    const travel = (event.clientY + readerScroll(strip!).y - drag.grab) / scale / PX_PER_CM;
     drag = { ...drag, cm: clamp(drag.edge, drag.from + (drag.edge === 'top' ? travel : -travel)) };
   }
 

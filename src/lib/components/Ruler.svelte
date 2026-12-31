@@ -9,6 +9,7 @@
   import { t, uiRtl } from '../i18n/i18n.svelte';
   import { scaleMarks, snapCm, snapStepCm } from './rulerScale';
   import { formatLength, lengthUnit } from '../i18n/lengthUnit.svelte';
+  import { readerScroll } from '../editor/extensions/scrollAnchor';
 
   // Horizontal ruler: the tab stops and indents of the block the cursor is in.
   // Positions are cm from the text margin the block starts at, the attr's own origin:
@@ -207,12 +208,12 @@
     setMargin?.();
     setMargin = onMargin();
     const from = page.margins[edge];
-    marginDrag = { edge, cm: from, from, grab: event.clientX };
+    marginDrag = { edge, cm: from, from, grab: event.clientX + readerScroll(strip).x };
   }
 
   function moveMargin(event: PointerEvent): boolean {
     if (!marginDrag) return false;
-    const travel = (event.clientX - marginDrag.grab) / scale / PX_PER_CM;
+    const travel = (event.clientX + readerScroll(strip).x - marginDrag.grab) / scale / PX_PER_CM;
     const { edge, from } = marginDrag;
     marginDrag = { ...marginDrag, cm: clampMargin(edge, from + (edge === 'left' ? travel : -travel)) };
     return true;
