@@ -1221,6 +1221,10 @@ class TextBoxView {
     // WebKit has no sideways-lr: upward text reads top-down there (vertical-rl).
     this.contentDOM.style.writingMode = a.textVertical === 'up' && SIDEWAYS_LR ? 'sideways-lr'
       : a.textVertical ? 'vertical-rl' : '';
+    // Said again for editor.css: a rule on [style*=…] with text under it restyles the whole
+    // document at every inline style written above it.
+    this.contentDOM.toggleAttribute('data-turned', !!a.textVertical);
+    this.contentDOM.toggleAttribute('data-turned-up', a.textVertical === 'up' && SIDEWAYS_LR);
     this.contentDOM.style.boxSizing = a.textVertical ? 'border-box' : '';
     // Vertical anchor: the handles are absolute, so the rotor can flex its one child.
     this.rotor.style.display = a.textVAlign === 'top' && !a.textVertical ? '' : 'flex';

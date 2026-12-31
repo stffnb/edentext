@@ -648,7 +648,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     // page against the same one pageBreaks placed against: its page corner, which for a
     // page narrower than the sheet is not the sheet's edge, and its own content band.
     const clamp = (i: number, len: number) => Math.min(i, len - 1);
-    s.setProperty('--pb-page-runs', [
+    // An attribute, not a property: a pass changes it, and a property on the root is inherited
+    // by every element, so each is styled anew.
+    document.documentElement.dataset.pbPageRuns = [
       { page: 1, section: 0 },
       // One opening mid-page governs from the next page on, without a first page of its own.
       ...sectionStartPages.map((page, i) => (sharedStarts.includes(i + 1)
@@ -658,7 +660,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       const own = sectionReaches[clamp(section, sectionReaches.length)];
       const reach = shared ? [own[1], own[1], own[3], own[3]] : own;
       return [page, paper.h, Math.round((paperWidth - paper.w) / 2), ...reach].join('|');
-    }).join(','));
+    }).join(',');
     s.setProperty('--pb-content-top-rest', `${effTopRest}px`);
     s.setProperty('--pb-content-top-first', `${effTopFirst}px`);
     if (firstMargins.top < pageMargins.top) s.setProperty('--user-margin-top-first', `${cmToPx(firstMargins.top)}px`);

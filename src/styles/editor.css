@@ -1859,11 +1859,11 @@ html:is(.shape-drawing, .table-drawing) .editor {
   top: calc((1 - max(1, var(--line-factor))) * var(--natural-line) * 0.5em);
 }
 /* Turned text (a cell's or a text box's) moves across its own lines, not along them. */
-.paper .tiptap :is(:is(td, th)[data-text-flow], :where(.textbox-content[style*='writing-mode'])) :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:where([data-text-flow] .textbox-node *)) {
+.paper .tiptap :is(:is(td, th)[data-text-flow], :where(.textbox-content[data-turned])) :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:where([data-text-flow] .textbox-node *)) {
   top: 0 !important;
   left: calc(-1 * var(--line-shift));
 }
-.paper .tiptap :is(:is(td, th)[data-text-flow='btLr'], :where(.textbox-content[style*='sideways-lr'])) :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:where([data-text-flow] .textbox-node *)) {
+.paper .tiptap :is(:is(td, th)[data-text-flow='btLr'], :where(.textbox-content[data-turned-up])) :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(:where([data-text-flow] .textbox-node *)) {
   left: var(--line-shift);
 }
 

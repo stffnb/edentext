@@ -263,10 +263,13 @@
       ` --hf-frame-gap-${header ? 'b' : 't'}: ${cmToPx(f.dynamic ? 0 : f.gap) - over(f.border.top) - over(f.border.bottom)}px;` +
       (bandPx == null ? '' : ` --hf-frame-min: ${Math.max(0, bandPx - cmToPx(f.gap))}px;`);
   }
+  function pageFrameOf(zone: HfZone, page: number): HfFrame | null {
+    const index = Math.min(sectionOf(page), setSig.length - 1);
+    return frameOf(index, zoneKey(zone, variantFor(page, index)), page === sectionFirstPage(index));
+  }
   // A page's zone frame, filling the page's band.
   function pageFrameVars(zone: HfZone, page: number): string {
-    const index = Math.min(sectionOf(page), setSig.length - 1);
-    const f = frameOf(index, zoneKey(zone, variantFor(page, index)), page === sectionFirstPage(index));
+    const f = pageFrameOf(zone, page);
     const m = marginsOf(page);
     const d = distancesOf(page);
     return frameVars(f, zone === 'header', zone === 'header' ? cmToPx(m.top) - d.header : cmToPx(m.bottom) - d.footer);
@@ -1186,7 +1189,7 @@
 <div class="hf-measure" aria-hidden="true" bind:this={measureRoot}>
   {#each sets as set, i}
     {#each HF_ZONE_KEYS as key}
-      <div class="hf-zone hf-measure-box" data-zone="{i}:{key}" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
+      <div class="hf-zone hf-measure-box" class:hf-framed={!!frameOf(i, key)} data-zone="{i}:{key}" use:pageDir={pageRtl} style="width: {contentWidthOf(zoneFirstPage(i))}px;{frameVars(frameOf(i, key), key.startsWith('header'))}{measureVar(i, key)}">
         {#if setSig[i]?.[key]}
           <div data-zone-source use:staticZone={[`${i}:${key}`, set[key]]}></div>
         {/if}
@@ -1197,6 +1200,7 @@
     {@const sig = setSig[f.index]?.[f.zoneKey] ?? ''}
     <div
       class="hf-zone hf-measure-box"
+      class:hf-framed={!!frameOf(f.index, f.zoneKey)}
       data-filled={f.key}
       use:pageDir={pageRtl}
       style="width: {contentWidthOf(f.page)}px;{frameVars(frameOf(f.index, f.zoneKey), f.zone === 'header')}{measureVar(f.index, f.zoneKey)}"
@@ -1217,6 +1221,7 @@
         <div
           class="hf-zone hf-zone-bg hf-{zone}"
           class:hf-clipped={clipOf(zone, p) !== null}
+          class:hf-framed={!!pageFrameOf(zone, p)}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p)}
           use:pageDir={pageRtl}
           use:fillZone={[p, sig.includes('"pageCount"') ? numPages : 0, sources[id], sig.includes('"chapterField"') ? chapterStarts : null, zone, pageKey(p), sourceVersion, fontVersion]}
@@ -1241,6 +1246,7 @@
           class:hf-empty={!sig}
           class:hf-has-bg={bg}
           class:hf-clipped={clipOf(zone, p) !== null}
+          class:hf-framed={!!pageFrameOf(zone, p)}
           data-zone={id}
           data-hf-label={zone === 'header' ? t().hf.addHeaderHint : t().hf.addFooterHint}
           style={boxStyle(zb) + pageVar(zb, p) + pageFrameVars(zone, p) + (interactive ? hitVars(zone, p, zb) : '')}
@@ -1269,7 +1275,7 @@
     {@const box = activeZoneBox(hfActive, editingPage)}
     {@const index = sectionOf(editingPage)}
     {@const variant = variantFor(editingPage, index)}
-    <div class="hf-zone hf-{hfActive} hf-active" class:hf-clipped={clipOf(hfActive, editingPage) !== null} style={boxStyle(box) + pageVar(box, editingPage) + pageFrameVars(hfActive, editingPage) + ` --hf-tb-offset: ${-activeTrailingPx}px;`} use:pageDir={pageRtl} bind:this={liveMount}></div>
+    <div class="hf-zone hf-{hfActive} hf-active" class:hf-clipped={clipOf(hfActive, editingPage) !== null} class:hf-framed={!!pageFrameOf(hfActive, editingPage)} style={boxStyle(box) + pageVar(box, editingPage) + pageFrameVars(hfActive, editingPage) + ` --hf-tb-offset: ${-activeTrailingPx}px;`} use:pageDir={pageRtl} bind:this={liveMount}></div>
     <div class="hf-tag ui-dir" style="top: {box.top}px; left: {box.left}px;">
       {hfActive === 'header'
         ? (variant === 'first' ? t().hf.firstPageHeader : variant === 'even' ? t().hf.evenPageHeader : t().hf.headerLabel)
@@ -1376,7 +1382,7 @@
   /* The space above a footer's first block carries the zone's own gap to the body
      (import/odt.ts), so it is measured (.hf-measure) but not drawn: drawn, it would
      push the text off the page. */
-  .hf-footer:not([style*='--hf-frame-pad']) :global(.tiptap > :first-child) {
+  .hf-footer:not(.hf-framed) :global(.tiptap > :first-child) {
     --space-before: 0 !important;
   }
 
@@ -1525,7 +1531,7 @@
     border-left: var(--hf-frame-bl, none);
     box-sizing: border-box;
   }
-  .hf-zone[style*='--hf-frame-pad'] :global(.tiptap) {
+  .hf-zone.hf-framed :global(.tiptap) {
     padding: var(--hf-frame-pad);
     background: var(--hf-frame-bg, none) !important;
     min-height: var(--hf-frame-min, 0px);

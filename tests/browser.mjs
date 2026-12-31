@@ -205,7 +205,7 @@ export function extractLayout() {
   // makes the pages differ in height, so one cycle would put every page after a landscape
   // one on the wrong sheet, and a page narrower than the sheet is centred in it, so a word
   // is that much right of the sheet edge without being right of the page's.
-  const runs = cs.getPropertyValue('--pb-page-runs').split(',')
+  const runs = (document.documentElement.dataset.pbPageRuns ?? '').split(',')
     .map((r) => r.split('|').map(Number))
     .filter(([from, h]) => Number.isFinite(from) && from >= 1 && h > 0)
     .sort((a, b) => a[0] - b[0]);

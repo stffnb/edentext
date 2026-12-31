@@ -302,7 +302,7 @@ export function readVerticalMargins(dom: HTMLElement): VMargins {
     contentHeight: pageHeight - mt - mb,
     pageHeight,
     cycle: pageHeight + PAGE_GAP,
-    grid: gridFromRuns(cs.getPropertyValue('--pb-page-runs'), pageHeight, base, cs.getPropertyValue('--pb-page-reach')),
+    grid: gridFromRuns(dom.ownerDocument.documentElement.dataset.pbPageRuns ?? '', pageHeight, base, cs.getPropertyValue('--pb-page-reach')),
   };
 }
 

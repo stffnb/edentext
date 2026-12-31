@@ -91,7 +91,7 @@ cannot express — so the page grid is a **`PageGrid`** of height runs ("every p
 here on is this tall") instead of one cycle, and the sheets are one box per page
 (`PageSheetLayer`). `placeLeaves` builds its own grid as each section's first page
 becomes known, so a pass never measures its own last answer; it reports the runs, and
-`Editor.svelte` publishes them as `--pb-page-runs` for every other consumer (the TOC, a
+`Editor.svelte` publishes them as `data-pb-page-runs` on the root for every other consumer (the TOC, a
 cross-reference, a page-anchored frame) plus `--pb-section-page` (and `-w`) for the next pass. A section on other paper than the one before **begins a page** however its break was made (its leaves get `forceBreakBefore`): no page holds two sizes, and both word processors break there.
 `.paper` reserves the **widest** section's paper (`--pb-paper-width`) or a landscape page
 would be cut at the sheet edge, and a narrower section splits the difference between its

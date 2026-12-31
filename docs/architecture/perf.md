@@ -138,13 +138,17 @@ page answers nothing. The replaced words: 6 388 in the long document, 2 304 in t
   place looked up from the first block on. Both are kept (`styleIn`, `placeIn`). Can-indent
   prepared the change of every paragraph to say yes; it now stops at the first.
 
-Others, one run at 211 pages, all (longest): open 4.7 s (0.9), narrow margins 2.9 (0.8), save as DOCX
+Others, one run at 211 pages, all (longest): open 4.7 s (0.9), save as DOCX
 1.9 (1.07) and ODT 1.3 (0.9), a style's size 1.5 (0.7), print view from web view 1.8 (0.7) and
 back 1.4 (0.5), accepting 201 changes 0.9 (0.3), a row added to 200 rows 0.4 (0.1), a key in it
 98 ms with the page pass after it, a zoom step 0.2, a picture dragged 0.1 a move, scrolling 17 ms a wheel step.
 Still open: Replace All's longest task (TipTap's `getChangedRanges` compares all ranges with
-each other, ~0.4 s, and the spelling of all changed blocks, ~0.25), and on a margin change the ribbon's and the zoom's own measuring, which has
-the browser lay out twice more (~0.8 and ~0.7 s).
+each other, ~0.4 s, and the spelling of all changed blocks, ~0.25).
+Later, medians over 5–6 runs, all (longest): narrow margins 2 473 → 1 066 ms (677 → 373), page size
+2 268 → 1 626 (827 → 507), a style's size 3 529 → 1 874 (709 → 452). Each pass styled all 31 000 elements twice:
+- A rule on `[style*=…]` that draws an element under it restyles everything below any inline style
+  written: use a class or attribute (`tests/unit/style-attribute-rules.test.ts`).
+- A custom property on the root is inherited by all: what a pass changes is an attribute (`data-pb-page-runs`).
 
 ## Saving
 
@@ -185,8 +189,6 @@ A 112-page DOCX with 67 tables, production build, headless Chromium, medians.
 | DOCX export, 7 MB document | 2.7 → 1.2 s |
 | DOCX export, 50 MB document | 13.9 → 5.1 s |
 | ODT export, 50 MB document | 8.3 → 3.7 s |
-| Autosave write | 70 → 36 ms |
-| Open, to first paint | 5.9 s (unchanged) |
 
 The exports gained from repacking only the zip parts a pass changed (`export/zipParts.ts`).
 Per-block node decorations (`editor/blockDecorations.ts`) and the bisecting decoration lookup
