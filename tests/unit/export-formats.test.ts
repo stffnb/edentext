@@ -302,10 +302,12 @@ describe('what a document holds at the formats\' edges', () => {
     const doc = schema.nodeFromJSON({ type: 'doc', content: [
       { type: 'paragraph', attrs: { styleName: 'Wide' }, content: [t('wide')] },
       { type: 'paragraph', content: [{ type: 'text', text: 'mark', marks: [{ type: 'charStyle', attrs: { name: 'Mark' } }] }] }] });
-    const [wide, mark] = (importRtf(utf8(rtfDocument(doc, page, { title: 'T' }, sheet))).content.content as N[])
+    const back = importRtf(utf8(rtfDocument(doc, page, { title: 'T' }, sheet)));
+    const [wide, mark] = (back.content.content as N[])
       .map((p) => Object.fromEntries(p.content[0].marks.map((m: N) => [m.type, m.attrs ?? true])));
     expect(wide).toMatchObject({ underline: { lineStyle: 'double' }, textStyle: { letterSpacing: 2, textScale: 80, outline: true } });
-    expect(mark).toMatchObject({ highlight: { color: '#FFFF00' }, superscript: true, textStyle: { relief: 'embossed', shadow: true } });
+    expect(mark).toEqual({ charStyle: { name: 'Mark' } });
+    expect(back.styles!.character.Mark.text).toEqual(sheet.character.Mark.text);
   });
 
   it('reads back what it writes: an RTF\'s last paragraph, an HTML right-to-left indent, Markdown\'s inline HTML', () => {
@@ -439,11 +441,12 @@ describe('a document as its page shows it', () => {
     const rtf = rtfDocument(doc, page, { title: 'T' }, sheet);
     expect(rtf).toMatch(/\\stylesheet\{\\s0[^;]*\\f\d+\\rtlch\\afs22\\ltrch\\fs22 Normal;\}/);
     expect(rtf).toMatch(/\{\\s10\\sbasedon0\\snext0\\qc[^;]*\\rtlch\\afs52\\ltrch\\fs52\\cf\d+ Banner;\}/);
-    const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);
+    const read = importRtf(utf8(rtf)), back = schema.nodeFromJSON(read.content);
     const runs: Record<string, N> = {};
-    back.descendants((n) => { if (n.isText) runs[n.text!] = { ...n.marks.find((m) => m.type.name === 'textStyle')?.attrs, bold: n.marks.some((m) => m.type.name === 'bold') }; return true; });
+    back.descendants((n) => { if (n.isText) runs[n.text!] = { ...n.marks.find((m) => m.type.name === 'textStyle')?.attrs, style: n.marks.find((m) => m.type.name === 'charStyle')?.attrs.name }; return true; });
     expect(back.firstChild!.attrs.textAlign).toBe('center');
-    expect(runs['1 '].bold).toBe(true);
+    expect(runs['1 '].style).toBe('Verse');
+    expect(read.styles!.character.Verse.text.bold).toBe(true);
     expect(runs['secret text'].hidden).toBe(true);
     // A cell's paragraphs drop the default style's spacing, as the ODT and DOCX exports write it; their own stays.
     const cell = (attrs: N, text: string): N => ({ type: 'tableCell', content: [p(attrs, t(text))] });

@@ -7,6 +7,7 @@
 import { insideStroke } from '../editor/extensions/textBox';
 import { isAllowedUri } from '@tiptap/extension-link';
 import en from '../i18n/locales/en';
+import { isProductStyle } from '../styles/productStyles';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
@@ -167,6 +168,9 @@ const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: true, rtl: false,
   cbpat: 0, intbl: false, bd: {}, between: null, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
 });
+
+// Run formatting a character style states under the same name.
+const LOOK_KEYS = ['color', 'caps', 'hidden', 'outline', 'shadow', 'relief', 'textPosition', 'textScale'] as const;
 
 type Dest = 'body' | 'skip' | 'mark' | 'fonttbl' | 'stylesheet' | 'listtable' | 'leveltext' | 'listoverride'
   | 'pict' | 'fldinst' | 'info' | 'collect';
@@ -758,7 +762,7 @@ class Reader {
   private fontCharset = 0;
   private styleId = 0;
   private styleBase: number | null = null;
-  private charStyles = new Map<number, string>();
+  private charStyles = new Map<number, { name: string; text: TextProps }>();
   private overrideList = 0;
   private levelText: number[] | null = null;
   private level: ListLevel | null = null;
@@ -1016,7 +1020,7 @@ class Reader {
     g.collect = { text: '' };
     g.close = () => {
       const name = (this.g.collect?.text ?? '').replace(/;.*$/s, '').trim();
-      if (name && chars) this.charStyles.set(this.styleId, name);
+      if (name && chars) this.charStyles.set(this.styleId, { name, text: this.ownText(this.g.chars) });
       else if (name) this.styles.set(this.styleId, { name, chars: { ...this.g.chars }, para: { ...this.g.para }, basedOn: this.styleBase });
     };
   }
@@ -1418,6 +1422,49 @@ class Reader {
     else sink.inline.push(node);
   }
 
+  /** A character style's formatting: what differs from plain text. */
+  private ownText(c: Chars): TextProps {
+    const t: TextProps = {}, font = c.f !== this.deff && this.fonts.get(c.f)?.name;
+    if (font) t.fontFamily = font;
+    if (c.fs !== 24) t.fontSizePt = c.fs / 2;
+    if (c.b) t.bold = true;
+    if (c.i) t.italic = true;
+    const color = c.ulc ? this.colors[c.ulc] : null;
+    if (c.ul) { const line: StyleLine = { ...c.ul, ...(color ? { color } : {}) }; t.underline = Object.keys(line).length ? line : true; }
+    if (c.strike) t.strike = c.strike === 2 ? { style: 'double' } : true;
+    if (c.vert) t.vertAlign = c.vert === 'super' ? 'superscript' : 'subscript';
+    if (c.hl && this.colors[c.hl]) t.highlight = this.colors[c.hl]!;
+    if (c.cf && this.colors[c.cf]) t.color = this.colors[c.cf]!;
+    if (c.caps) t.caps = c.caps;
+    if (c.v) t.hidden = true;
+    if (c.outl) t.outline = true;
+    if (c.shad) t.shadow = true;
+    if (c.relief) t.relief = c.relief;
+    if (c.up) t.textPosition = c.up;
+    if (c.scale !== 100) t.textScale = c.scale;
+    if (c.expnd) t.letterSpacingPt = Math.round(c.expnd * 100) / 100;
+    return t;
+  }
+
+  /** The style a run's `\cs` names: one the editor has, or the author's own where the run shows all
+   *  of it (`\cs` alone formats nothing in RTF). Another program's own styles stay a look. */
+  private charStyleOf(c: Chars): string | null {
+    const style = this.charStyles.get(c.cs);
+    if (!style) return null;
+    const known = Object.keys(this.sheet.character).find((k) => k.toLowerCase() === style.name.toLowerCase());
+    if (known && !this.ownStyles.has(known)) return known;
+    if (isProductStyle('character', style.name)) return null;
+    const run = this.ownText(c);
+    for (const k of Object.keys(style.text) as (keyof TextProps)[]) {
+      if (!/^(bold|italic|fontFamily|fontSizePt)$/.test(k) && JSON.stringify(run[k]) !== JSON.stringify(style.text[k])) return null;
+    }
+    if (known) return known;
+    this.ownStyles.add(style.name);
+    this.sheet.character[style.name] = { name: style.name, parent: null, next: null, para: {}, text: style.text };
+    return style.name;
+  }
+  private ownStyles = new Set<string>();
+
   // The run's formatting as marks, measured against what its block's style renders.
   private marks(withChars: boolean): Json[] {
     const g = this.g;
@@ -1428,23 +1475,23 @@ class Reader {
     // the text round it, and one underlined in the text's own colour keeps that line.
     const linkBlue = /^#(0563c1|0000ff)$/i.test(this.colors[c.cf] ?? ''), plainLink = !!link && !linkBlue && (!c.ul || !c.cf);
     if (withChars) {
-      const styled = this.charStyles.get(c.cs)?.toLowerCase(), named = styled && Object.keys(this.sheet.character).find((k) => k.toLowerCase() === styled);
-      const base = { ...this.styleText(g.para), ...(named ? resolveStyle(this.sheet, named, 'character').text : {}) };
+      const named = this.charStyleOf(c);
+      const base: TextProps = { ...this.styleText(g.para), ...(named ? resolveStyle(this.sheet, named, 'character').text : {}) };
       if (named) out.push({ type: 'charStyle', attrs: { name: named } });
       const ts: Record<string, unknown> = {};
       if (c.b && !base.bold) out.push({ type: 'bold' });
       else if (!c.b && base.bold) ts.fontWeight = 'normal';
       if (c.i && !base.italic) out.push({ type: 'italic' });
       else if (!c.i && base.italic) ts.fontStyle = 'normal';
-      if (c.ul && (!link || plainLink)) {
+      if (c.ul && (!link || plainLink) && !(named && base.underline)) {
         const color = c.ulc ? this.colors[c.ulc] : null;
         const attrs = lineMarkAttrs({ ...c.ul, ...(color ? { color } : {}) }, 'underline');
         out.push(attrs ? { type: 'underline', attrs } : { type: 'underline' });
       }
-      if (c.strike) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
-      if (c.vert) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
+      if (c.strike && !(named && base.strike)) out.push(c.strike === 2 ? { type: 'strike', attrs: { lineStyle: 'double' } } : { type: 'strike' });
+      if (c.vert && !(named && base.vertAlign)) out.push({ type: c.vert === 'super' ? 'superscript' : 'subscript' });
       const hl = c.hl ? this.colors[c.hl] : null;
-      if (hl) out.push({ type: 'highlight', attrs: { color: hl } });
+      if (hl && !(named && base.highlight)) out.push({ type: 'highlight', attrs: { color: hl } });
       const font = this.fonts.get(c.f)?.name;
       if (font && !sameFont(font, base.fontFamily)) ts.fontFamily = font;
       const size = c.fs / 2;
@@ -1475,6 +1522,8 @@ class Reader {
         ts.textBorder = borderValue(((c.box.w || 10) / 20) * (c.box.line === 'double' ? 3 : 1), this.colors[c.box.cf] ?? '#000000', c.box.line);
         if (c.box.sp) ts.textBorderPadding = pt(c.box.sp);
       }
+      if (named && ts.letterSpacing === base.letterSpacingPt) delete ts.letterSpacing;
+      if (named) for (const k of LOOK_KEYS) if (ts[k] !== undefined && ts[k] === base[k]) delete ts[k];
       if (Object.keys(ts).length) out.push({ type: 'textStyle', attrs: ts });
     }
     if (link) out.push({ type: 'link', attrs: { href: link, ...(g.linkTip ? { title: g.linkTip } : {}), ...(plainLink ? { plain: true } : {}) } });
