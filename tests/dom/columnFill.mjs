@@ -124,6 +124,34 @@ export async function checkSpanAcrossPages({ page: tab, check }) {
   }
 }
 
+// A table of three columns, its cell in column `col` spanning the first `rows` rows with `own` as its text,
+// beside one line in each row; `lead` lines above it, twelve rows and six lines below.
+const tallSpan = ({ rows, col, own, lead }) => {
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i)), p = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const cell = (attrs, ...content) => ({ type: 'tableCell', attrs, content }), row = (cells) => ({ type: 'tableRow', content: cells.filter(Boolean) });
+  return { type: 'doc', content: [...list(lead, (i) => p(`Lead ${i}`)),
+    { type: 'table', content: [...list(rows, (r) => row(list(3, (c) => (c !== col ? cell({}, p(`r${r}`)) : r ? null : cell({ rowspan: rows }, ...own.map(p)))))), ...list(12, (r) => row(list(3, () => cell({}, p(`below ${r}`)))))] },
+    ...list(6, (i) => p(`After ${i}`))] };
+};
+
+// A cell keeps the rows it spans once no page cuts them any more, in the page and in the undo of what closed the cut.
+export async function checkSpanKept({ page: tab, check }) {
+  await tab.evaluate((doc) => document.querySelector('.tiptap').editor.commands.setContent(doc), tallSpan({ rows: 60, col: 1, own: ['S'], lead: 5 }));
+  await settle(tab, true, 60_000, 1000);
+  const spans = () => tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap')].map((root) => {
+    const at = (text) => [...root.querySelectorAll('td')].find((td) => td.textContent === text).getBoundingClientRect(), below = at('below 0').left;
+    return [root.querySelector('td[rowspan], td[data-rowspan]')?.rowSpan ?? 1, Math.round(at('r59').left - below)];
+  }));
+  const cut = await spans();
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.chain().selectAll().setFontSize('6pt').run());
+  await settle(tab, true, 60_000, 1000);
+  const whole = await spans();
+  await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.undo());
+  await settle(tab, true, 60_000, 1000);
+  const undone = await spans();
+  check(cut[0][0] === 61 && whole[0][0] === 60 && undone[0][0] === 61 && [cut, whole, undone].every((g) => g[0][1] === 0), `a cell spans its own rows again once no page cuts them (${JSON.stringify({ cut, whole, undone })})`);
+}
+
 // Rows that move as one count their footnotes: a span, a table kept whole and a row that may not break
 // fit a page only with the notes anchored in them, and the rows beside a spanning cell end above its notes.
 export async function checkNotesBelowRows({ page: tab, check }) {

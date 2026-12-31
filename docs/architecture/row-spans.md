@@ -50,6 +50,10 @@ down, the 20 lines within 1px of LibreOffice's place (WebKit fits a row more, it
 taller), the 80 aligned in the room below their 36th line. Chromium draws a 0.5pt line 1px
 wide, so its one-line rows are 0.3px taller than LibreOffice's and that room is 15px, not 4.
 
+A cell takes the spacer rows in by a decoration that sets its `rowspan`. Taken off again (the rows fit
+a page once more), ProseMirror removes the attribute, the model's own with it, and the table fell apart:
+`restoreSpans` gives it back in each view, after a composition where one is open (`checkSpanKept`).
+
 ## Footnotes
 
 A page holds its notes at the foot, so what moves as one fits a page only with the notes anchored

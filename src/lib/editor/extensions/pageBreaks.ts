@@ -459,6 +459,25 @@ export function spacersInSpans(doc: PMNode, rowPositions: Iterable<number>): Map
   return found;
 }
 
+// A decoration taken off a cell takes the attributes it set with it, the model's own `rowspan` too:
+// each view's cells that a break lengthened, given theirs back once it is gone.
+const cutSpans = new WeakMap<EditorView, Set<HTMLElement>>();
+function restoreSpans(view: EditorView, cut: boolean) {
+  if (view.composing) return; // The composition's end updates the view once more.
+  const lost = [...cutSpans.get(view) ?? []].filter((cell) => cell.isConnected && !cell.dataset.rowspan);
+  if (lost.length) {
+    const { domObserver } = view as unknown as { domObserver: { stop(): void; start(): void } };
+    domObserver.stop();
+    for (const cell of lost) {
+      const span = Number((cell as HTMLElement & { pmViewDesc?: { node?: PMNode } }).pmViewDesc?.node?.attrs.rowspan) || 1;
+      if (span > 1) cell.setAttribute('rowspan', String(span));
+    }
+    domObserver.start();
+  }
+  if (cut) cutSpans.set(view, new Set(view.dom.querySelectorAll<HTMLElement>('[data-rowspan]')));
+  else cutSpans.delete(view);
+}
+
 // "fromPage|height|left|topFirst|topRest|bottomFirst|bottomRest,…" — the runs the last
 // pass reported (Editor.svelte publishes them). `left` is where the page sits in the
 // sheet .paper reserves, which is the widest section's: a narrower page is centred in
@@ -1869,6 +1888,8 @@ export const PageBreaks = Extension.create({
     // stops, the layout it reached stands and the busy state clears.
     let passesSinceInput = 0;
     const MAX_PASSES_PER_INPUT = 64;
+    // Whether the decorations standing lengthen a cell's row span by a break in it.
+    let spansCut = false;
 
     const plugin = new Plugin<PageBreakState>({
       key: pageBreakKey,
@@ -1944,6 +1965,7 @@ export const PageBreaks = Extension.create({
           panes.add(editorView);
           return {
             update: (view, prev) => {
+              restoreSpans(view, spansCut);
               // Its own edited blocks' frames, before paint: the pass copies the rest later.
               placeEditedFrames(view, prev.doc);
               const f = framesOf;
@@ -5221,6 +5243,7 @@ export const PageBreaks = Extension.create({
             lastPlacementsKey = placementsKey;
             lastPages = pagesFound;
             const decoArray = fresh;
+            spansCut = decoArray.some((d) => d.spec.block?.rowspan !== undefined);
             decorations = decoArray.length > 0 ? DecorationSet.create(editorView.state.doc, decoArray) : DecorationSet.empty;
             const tr = editorView.state.tr.setMeta('addToHistory', false).setMeta(pageBreakKey, true);
             if (draft) {
@@ -5418,6 +5441,7 @@ export const PageBreaks = Extension.create({
 
         return {
           update(_view, prevState) {
+            restoreSpans(editorView, spansCut);
             const before = pageBreakKey.getState(prevState);
             const after = pageBreakKey.getState(editorView.state);
             const forced = before?.recalc !== after?.recalc;
