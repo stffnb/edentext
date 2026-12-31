@@ -76,7 +76,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   picture shape's wrap and place (`shapeWrap`: `\shpwr`, `\shpwrk`, `posh`, else its offset) kept. A shape with text (`\shptxt`; a Word 6 `\do` box's `\dptxbxtext`; `gtextUNICODE`, where LibreOffice keeps a drawn shape's text and WordArt its own) is a text box: kind, frame, fill, line, insets, turn, a group's boxes each at their place (`drawing`, `boxAttrs`), and its `\shprslt` skipped, which repeats the text; one inside another box is its paragraphs there. Our drawn shape and the plain box after it are one again (`ownBox`). A shape without text shows its result, else a warning.
 - **Fields**: `HYPERLINK` (with `\l`) a link on its result, `PAGE`/`NUMPAGES` the fields,
   any other its result. A formula is its `\mmath` (`math/rtfMath.ts`: OMML as control words, back through `parseOmml`). Bookmarks, footnotes and endnotes (`\ftnalt`; a mark of its own is
-  the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), `\info`'s title,
+  the text right before the group that the note repeats first, `{\super *{\footnote *…}}`), a note paragraph's own settings (`noteParagraph.ts`; one naming no style is written in `footnote text`/`endnote text` with the drawn hang, since LibreOffice drops the settings of a note's last paragraph and keeps its style, probed), `\info`'s title,
   subject, author and keywords, the paper, margins and orientation, the first section's
   headers and footers (`\titlepg` first page, `\facingp` left pages).
 - **Warnings** (`importWarn`): comments removed, drawings whose `\shprslt` holds no picture or text (a drawn line), nested tables

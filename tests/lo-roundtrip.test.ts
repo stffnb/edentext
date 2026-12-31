@@ -1299,6 +1299,7 @@ describe.skipIf(!SOFFICE)('LibreOffice round-trip (needs soffice on PATH)', () =
     check('LO RTF: the heading stays a level-1 heading', blocks[0]?.type === 'heading' && blocks[0]?.attrs?.level === 1, blocks[0]);
     check('LO RTF: bold, colour, font, size and link survive', /"bold"/.test(json) && /#ff0000/i.test(json) && /Courier New/.test(json) && /16pt/.test(json) && /example\.org/.test(json));
     check('LO RTF: the bookmark and the link to it survive', /text:bookmark(-start)? text:name="oben"/.test(xml) && /xlink:href="#oben"/.test(xml));
+    check('LO RTF: a note hangs from its number', /<style:style style:name="Footnote"[^>]*>\s*<style:paragraph-properties[^>]*fo:margin-left="0\.6cm"[^>]*fo:text-indent="-0\.6cm"/.test(strFromU8(files['styles.xml'])), strFromU8(files['styles.xml']).match(/style:name="Footnote"[^]{0,300}/)?.[0]);
     check('LO RTF: the lists nest', /<text:list [^>]*>[\s\S]*<text:list>[\s\S]*innen/.test(xml));
     check('LO RTF: the table keeps its merged cell and shading', /table:number-rows-spanned="2"/.test(xml) && /#00ff00/i.test(strFromU8(files['content.xml'])));
     check('LO RTF: a cell keeps its own rule', /fo:border-bottom="[^"]*dashed[^"]*#0000ff"/i.test(xml), xml.match(/<style:table-cell-properties[^>]*>/g));

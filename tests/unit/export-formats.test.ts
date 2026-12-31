@@ -341,7 +341,7 @@ describe('what a document holds at the formats\' edges', () => {
 
   it('writes RTF that LibreOffice reads a note mark of its own from, and no half surrogate', () => {
     const rtf = rtfDocument(doc, page, { title: 'T' });
-    expect(rtf).toMatch(/\{\\super \*\{\\footnote \*\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 starred\}\}/);
+    expect(rtf).toMatch(/\{\\super \*\{\\footnote \*\\pard\\plain\\s1000\\rtlch\\afs20\\ltrch\\fs20\\li340\\fi-340 \\tab starred\}\}/);
     expect(rtf).toMatch(/half\\u-3\?pair emoji\\u-10179\?\\u-8704\?ok/);
     // Read back (as LibreOffice and Word write it, too): the mark is the note's label, not text.
     const back = schema.nodeFromJSON(importRtf(utf8(rtf)).content);

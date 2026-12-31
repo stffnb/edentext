@@ -42,6 +42,7 @@ import { TEXT_ANIMATIONS, type TextCombine } from '../utils/eastAsianLayout';
 import { tagOfLcid } from '../utils/lcid';
 import { codeForTag, NO_LANGUAGE } from '../storage/documentLanguage';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat } from '../storage/noteSettings';
+import { NOTE_HANG_CM, noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 
 // A `\\ftnn…`/`\\aftnn…` word's tail as a note format.
 const NOTE_FORMAT_OF: Record<string, NoteFormat> = { ar: '1', alc: 'aa', auc: 'AA', rlc: 'i', ruc: 'I', chi: '*' };
@@ -1303,7 +1304,7 @@ class Reader {
       const font = this.fonts.get(c.f)?.name;
       if (font && !sameFont(font, base.fontFamily)) ts.fontFamily = font;
       const size = c.fs / 2;
-      if (Math.abs(size - (g.sink.note ? 10 : base.fontSizePt ?? 12)) > 0.05) ts.fontSize = `${size}pt`;
+      if (Math.abs(size - (g.sink.note && !this.inNamedStyle(g.para) ? 10 : base.fontSizePt ?? 12)) > 0.05) ts.fontSize = `${size}pt`;
       const color = c.cf ? this.colors[c.cf] : null;
       if (color && color !== base.color?.toUpperCase() && !(link && /^#(0563c1|0000ff)$/i.test(color))) ts.color = color;
       if (c.caps) ts.caps = c.caps;
@@ -1351,7 +1352,8 @@ class Reader {
     const lower = style.name.toLowerCase();
     if (lower === 'normal' || lower === DEFAULT_STYLE.toLowerCase()) return { level: 0, name: null };
     const match = Object.keys(this.sheet.paragraph).find((k) => k.toLowerCase() === lower && k !== 'Heading');
-    return { level: 0, name: match ?? null };
+    // In a list the list places the text, so a style that indents is taken apart there.
+    return { level: 0, name: match && !((p.ls || p.pn) && this.sheet.paragraph[match].para.indent) ? match : null };
   }
 
   // A heading style by name, by its outline level, or by the style it is based on.
@@ -1362,6 +1364,11 @@ class Reader {
     const level = named ? +named[1] : style.para.ol >= 0 && style.para.ol < 9 ? style.para.ol + 1 : 0;
     if (level) return level <= MAX_HEADING_LEVEL ? level : 0;
     return style.basedOn != null && style.basedOn !== id ? this.headingLevel(style.basedOn, depth + 1) : 0;
+  }
+
+  private inNamedStyle(p: Para): boolean {
+    const { level, name } = this.styleOf(p);
+    return level > 0 || name != null;
   }
 
   private styleText(p: Para): TextProps {
@@ -1421,7 +1428,7 @@ class Reader {
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
     if (heading) { attrs.level = level; this.headings.push({ attrs, level, list: numbered ?? null }); }
-    if (name && !inCell && !list) attrs.styleName = name;
+    if (name) attrs.styleName = name;
     // The sides are absolute; the one the text starts at is no formatting.
     const start = p.rtl ? 'right' : 'left';
     if ((p.align ?? start) !== (base.textAlign ?? start)) attrs.textAlign = p.align ?? start;
@@ -1828,13 +1835,18 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
       content: r.notes.flatMap((n, i) => {
         const paras = groupLists(n.sink.entries, new Map()).flatMap(flatParagraphs);
         return (paras.length ? paras : [{ type: 'paragraph' }]).map((p, k) => {
-          let content = k ? p.content : trimStart(p.content);
+          const attrs = noteAttrs(p.attrs ?? {}, r.sheet);
+          // The tab to the mark's hang is the editor's to draw; without a hang it is the text's.
+          const hangs = noteMarkHangs(attrs), space = hangs ? /^\s+/ : /^ +/;
+          const opens = p.content?.[0]?.text?.trimStart() ?? '', afterMark = n.label && opens.startsWith(n.label) ? opens.slice(n.label.length) : p.content?.[0]?.text ?? '';
+          if (!k && hangs && (attrs.styleName || ownNoteIndent(attrs)) && !/^\s*\t/.test(afterMark)) attrs.markerTab = false;
+          let content = k ? p.content : trimStart(p.content, space);
           // The note's text repeats its own mark first.
           const head = content?.[0];
           if (!k && n.label && head?.type === 'text' && head.text!.startsWith(n.label)) {
-            content = trimStart([{ ...head, text: head.text!.slice(n.label.length) }, ...content!.slice(1)].filter((c) => c.type !== 'text' || c.text));
+            content = trimStart([{ ...head, text: head.text!.slice(n.label.length) }, ...content!.slice(1)].filter((c) => c.type !== 'text' || c.text), space);
           }
-          return { type: 'note', attrs: { id: n.id, kind: n.kind, label: n.label, text: k ? '' : n.label ?? String(i + 1) }, ...(content?.length ? { content } : {}) };
+          return { type: 'note', attrs: { ...attrs, id: n.id, kind: n.kind, label: n.label, text: k ? '' : n.label ?? String(i + 1) }, ...(content?.length ? { content } : {}) };
         });
       }),
     });
@@ -1897,13 +1909,23 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
 
 // A note holds inline content only: its lists and tables as their paragraphs.
 function flatParagraphs(node: Json): Json[] {
-  if (node.type === 'paragraph' || node.type === 'heading') return [{ type: 'paragraph', ...(node.content ? { content: node.content } : {}) }];
+  if (node.type === 'paragraph' || node.type === 'heading') return [{ ...node, type: 'paragraph', attrs: { ...node.attrs, ...(node.type === 'heading' ? { styleName: `Heading ${node.attrs?.level}` } : {}) } }];
   return (node.content ?? []).flatMap(flatParagraphs);
 }
 
-function trimStart(content: Json[] | undefined): Json[] | undefined {
+// A note paragraph's style and own settings, the hang the editor draws by itself left out.
+function noteAttrs(a: Record<string, unknown>, sheet: StyleSheet): Record<string, unknown> {
+  const { indent: _i, indentFirst: _f, ...own } = noteParaAttrs(a);
+  const { para } = resolveStyle(sheet, a.styleName as string | undefined ?? null);
+  const style = { left: para.indent ?? 0, first: para.indentFirst ?? 0 };
+  const pair = { left: Number(a.indent ?? style.left), first: Number(a.indentFirst ?? style.first) };
+  const stock = !style.left && !style.first && Math.abs(pair.left - NOTE_HANG_CM) < 0.02 && Math.abs(pair.first + NOTE_HANG_CM) < 0.02;
+  return { ...own, ...(a.styleName ? { styleName: a.styleName } : {}), ...(stock ? {} : noteIndentPair(pair, style)) };
+}
+
+function trimStart(content: Json[] | undefined, space = /^\s+/): Json[] | undefined {
   const first = content?.[0];
   if (first?.type !== 'text') return content;
-  const text = first.text!.replace(/^\s+/, '');
+  const text = first.text!.replace(space, '');
   return text ? [{ ...first, text }, ...content!.slice(1)] : content!.slice(1);
 }

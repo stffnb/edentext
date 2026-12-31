@@ -6,6 +6,8 @@ import { DOMParser as PMDOMParser, Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
 import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
+import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
+import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import en from '../../src/lib/i18n/locales/en';
 import { docNameOfFile } from '../../src/lib/storage/documentName';
 
@@ -248,6 +250,59 @@ describe('reading RTF', () => {
     expect(imgs[0].attrs).toMatchObject({ src: `data:image/png;base64,${png}`, width: 40, height: 20 });
     expect(imgs[1].attrs.src).toMatch(/^data:image\/svg\+xml/);
     expect(result.warnings).toContain(en.importWarn.imagesPlaceholder);
+  });
+
+  // A note's paragraphs: text, style, own settings (`noteParagraph.ts`) and the runs' sizes.
+  const notesOf = (doc: PMNode) => {
+    const out: Record<string, unknown>[] = [];
+    doc.descendants((n) => {
+      if (n.type.name !== 'note') return;
+      const sizes = n.children.map((c) => c.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize).filter(Boolean);
+      const { styleName, markerTab } = n.attrs;
+      out.push({ text: n.textContent, kind: n.attrs.kind, ...noteParaAttrs(n.attrs), ...(styleName ? { styleName } : {}), ...(markerTab === false ? { markerTab } : {}), ...(sizes.length ? { sizes } : {}) });
+    });
+    return out;
+  };
+  it('reads the paragraph settings of notes', () => {
+    const mark = '{\\super\\chftn}';
+    const { doc } = read(`\\pard\\qc a${mark}{\\footnote \\pard\\plain\\li340\\fi-340\\fs20 ${mark}\\tab stock}`
+      + `${mark}{\\footnote\\ftnalt \\pard\\plain\\qj\\li567\\fi-284\\ri284\\sb60\\sa120\\sl360\\slmult1\\nowidctlpar\\fs16 ${mark}\\tab one\\par\\pard\\plain\\rtlpar\\qr\\fs20 two}`
+      + `${mark}{\\footnote \\pard\\plain\\fs20 ${mark} margin}{\\super *{\\footnote *\\pard\\plain\\li340\\fi-340\\qr\\fs20 \\tab own mark}}\\par`);
+    expect(notesOf(doc)).toEqual([
+      { text: 'stock', kind: 'footnote' },
+      { text: 'one', kind: 'endnote', textAlign: 'justify', indent: 1, indentFirst: -0.5, indentRight: 0.5, spaceBefore: 3, spaceAfter: 6, lineHeight: '1.5', widowControl: false, sizes: ['8pt'] },
+      { text: 'two', kind: 'endnote', dir: 'rtl', indent: 0, indentFirst: 0 },
+      { text: 'margin', kind: 'footnote', indent: 0, indentFirst: 0 },
+      { text: 'own mark', kind: 'footnote', textAlign: 'right' },
+    ]);
+  });
+
+  it('keeps notes with their style and settings through our own file', () => {
+    const t = (text: string, fontSize?: string) => ({ type: 'text', text, ...(fontSize ? { marks: [{ type: 'textStyle', attrs: { fontSize } }] } : {}) });
+    const note = (id: string, kind: string, attrs: object, ...content: object[]) => ({ type: 'note', attrs: { id, kind, ...attrs }, content });
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [
+      { type: 'paragraph', content: [t('x'), ...[['a', 'footnote'], ['b', 'endnote'], ['c', 'footnote'], ['d', 'footnote']].map(([id, kind]) => ({ type: 'noteRef', attrs: { id, kind, ...(id === 'd' ? { text: '*' } : {}) } }))] },
+      { type: 'paragraph', attrs: { styleName: 'Quotations', indent: 0 }, content: [t('at the margin')] },
+      { type: 'noteSection', content: [
+        note('a', 'footnote', {}, t('plain')),
+        note('b', 'endnote', { textAlign: 'center', spaceBefore: 6, spaceAfter: 3, lineHeight: '14pt', widowControl: false, indent: 2, indentFirst: 0.5 }, t('first '), t('small', '7pt')),
+        note('b', 'endnote', { textAlign: 'center', indent: 0, indentFirst: 0, dir: 'rtl' }, t('second')),
+        note('c', 'footnote', { styleName: 'Caption', markerTab: false }, t('styled')),
+        note('d', 'footnote', { label: '*', text: '*', keepNext: true }, t('marked')),
+      ] },
+    ] });
+    const rtf = rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, builtinStyleSheet());
+    const back = schema.nodeFromJSON(importRtf(new TextEncoder().encode(rtf)).content);
+    expect(notesOf(back)).toEqual(notesOf(doc));
+    expect(back.child(1).attrs).toMatchObject({ styleName: 'Quotations', indent: 0 });
+  });
+
+  it('keeps what a paragraph style gives in a cell and a list', () => {
+    const sheet = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s9\\i\\fs20 caption;}{\\s8\\li567 Quotations;}}`;
+    const { doc } = read('\\trowd\\cellx3000\\pard\\intbl\\plain\\s9\\i\\fs20 a\\cell\\row\\pard\\plain\\s9\\i\\fs20 {\\*\\pn\\pnlvlblt{\\pntxtb -}}b\\par\\pard\\plain\\s8\\li567 {\\*\\pn\\pnlvlblt{\\pntxtb -}}c\\par\\pard\\plain d\\par', sheet);
+    const styles: unknown[] = [];
+    doc.descendants((n) => { if (n.isTextblock) styles.push([n.textContent, n.attrs.styleName]); });
+    expect(styles).toEqual([['a', 'Caption'], ['b', 'Caption'], ['c', null], ['d', null]]);
   });
 
   it('reads links, page fields, bookmarks and notes', () => {

@@ -28,6 +28,7 @@ import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
 import { withDroppedSpace } from '../editor/extensions/paragraphStyle';
+import { drawnNoteHang, NOTE_HANG_CM, noteMarkHangs, noteParaAttrs } from '../utils/noteParagraph';
 import { DEFAULT_STYLE, lineMarkAttrs, resolveStyle, styleLine, type ParaProps, type ResolvedStyle, type StyleSheet, type TextProps } from '../styles/styleSheet';
 import { parseLatex } from '../math/latex';
 import { asFillGradient, asShapeShadow, asTextArea, boxHeads, foldAngle, SHAPES, holdsNoText, isLineKind, isShapeKind, shapeWidthPx, parseSvgPath, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -703,14 +704,41 @@ class RtfWriter {
     if (label) {
       // A mark of its own goes as LibreOffice writes it (probed): the mark, then in the same
       // group the note opening with it; a mark ahead of the group reads as text and a number.
-      const paras = blocks.map((b) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${this.inline(b)}`);
+      const paras = blocks.map((b, i) => this.notePara(b, i ? null : ''));
       return `{\\super ${mark}{\\footnote${kind} ${mark}${paras.join('\\par\n')}}}`;
     }
     // The number in the note's own text takes the settings' text before and after it.
     const own = this.noteSettings[endnote ? 'endnote' : 'footnote'];
     const lead = `{\\super ${rtfText(own.prefix)}${mark}${rtfText(own.suffix)}}`;
-    const paras = blocks.map((b, i) => `\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${i ? '' : lead}${this.inline(b)}`);
+    const paras = blocks.map((b, i) => this.notePara(b, i ? null : lead));
     return `{\\super ${mark}}{\\footnote${kind} ${(paras.length ? paras : [`\\pard\\plain\\rtlch\\afs20\\ltrch\\fs20 ${lead}`]).join('\\par\n')}}`;
+  }
+
+  // One paragraph of a note in its style and its own settings; `mark`: the first one's number,
+  // with the tab to its hang. No `\\par` ends the last: LibreOffice would add an empty one (probed).
+  private notePara(b: PMNode, mark: string | null): string {
+    const a = b.attrs, named = typeof a.styleName === 'string' && this.sheet?.paragraph[a.styleName] ? a.styleName : null;
+    const above = named ? resolveStyle(this.sheet!, named).para : {};
+    const own = { ...noteParaAttrs(a), ...drawnNoteHang(a, above) };
+    const look = named ? `${this.styleNo(named)}${this.styleProps(named)}` : `${this.stockNote(a.kind === 'endnote' ? 'endnote' : 'footnote')}\\rtlch\\afs20\\ltrch\\fs20`;
+    const tab = mark != null && a.markerTab !== false && noteMarkHangs(a) ? '\\tab ' : '';
+    return `\\pard\\plain${look}${this.blockProps(own, above)}${this.direction(b, named)} ${mark ?? ''}${tab}${this.inline(b)}`;
+  }
+
+  // A note naming no style is in the word processors' own, which holds the hang: LibreOffice
+  // drops the settings of a note's last paragraph and keeps its style (probed).
+  private stockNotes = new Map<string, number>();
+  private stockNote(kind: 'footnote' | 'endnote'): string {
+    const name = `${kind} text`, no = kind === 'endnote' ? 1001 : 1000;
+    if (Object.keys(this.sheet?.paragraph ?? {}).some((k) => k.toLowerCase() === name)) return '';
+    this.stockNotes.set(name, no);
+    return `\\s${no}`;
+  }
+
+  private styleNo(name: string): string {
+    if (name === DEFAULT_STYLE) return '\\s0';
+    if (!this.styles.has(name)) this.styles.set(name, 10 + this.styles.size);
+    return `\\s${this.styles.get(name)}`;
   }
 
   inlineLeaf(n: PMNode): string {
@@ -844,9 +872,9 @@ class RtfWriter {
     let out = '';
     const align = ({ left: '\\ql', start: '\\ql', center: '\\qc', right: '\\qr', end: '\\qr', justify: '\\qj' } as Record<string, string>)[a.textAlign as string];
     if (align) out += align;
-    if (typeof a.indent === 'number' && a.indent) out += `\\li${twips(a.indent)}`;
-    if (typeof a.indentRight === 'number' && a.indentRight) out += `\\ri${twips(a.indentRight)}`;
-    if (typeof a.indentFirst === 'number' && a.indentFirst) out += `\\fi${twips(a.indentFirst)}`;
+    if (typeof a.indent === 'number' && (a.indent || above.indent)) out += `\\li${twips(a.indent)}`;
+    if (typeof a.indentRight === 'number' && (a.indentRight || above.indentRight)) out += `\\ri${twips(a.indentRight)}`;
+    if (typeof a.indentFirst === 'number' && (a.indentFirst || above.indentFirst)) out += `\\fi${twips(a.indentFirst)}`;
     const before = this.breakDropsSpace && a.breakBefore === 'page' && !a.sectionBreak ? 0 : points(a.spaceBefore), after = points(a.spaceAfter);
     if (before != null) out += `\\sb${round(before * 20)}`;
     if (after != null) out += `\\sa${round(after * 20)}`;
@@ -975,8 +1003,7 @@ class RtfWriter {
         lead = `{\\listtext\\pard\\plain ${rtfText(label)}${this.chapters!.levels[counts - 1].tabCm == null ? '' : '\\tab'}}${lead}`;
       } else if (this.chapters && !extra.includes('\\ls')) style += '\\ls0';
     } else if (named && named !== DEFAULT_STYLE) {
-      if (!this.styles.has(named)) this.styles.set(named, 10 + this.styles.size);
-      style = `\\s${this.styles.get(named)}${this.styleProps(named)}`;
+      style = `${this.styleNo(named)}${this.styleProps(named)}`;
     }
     // LibreOffice takes a fill away only where the style's own is not repeated before it.
     if (n.attrs.backgroundColor === 'transparent') style = style.replace(/\\cbpat\d+/g, '');
@@ -1019,7 +1046,9 @@ class RtfWriter {
       `{\\s${i + 1}\\outlinelevel${i}\\sbasedon0\\snext0${this.headingProps(i + 1, this.headingStyle(i + 1))}${this.chapters ? this.chapterProps(i + 1) : ''} heading ${i + 1};}`);
     const normal = this.sheet ? this.styleProps(DEFAULT_STYLE) : '\\f0\\fs24';
     const named = [...this.styles].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext0${this.styleProps(name)} ${rtfText(name)};}`);
-    return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}}`;
+    const hang = this.blockProps({ indent: NOTE_HANG_CM, indentFirst: -NOTE_HANG_CM });
+    const notes = [...this.stockNotes].map(([name, no]) => `{\\s${no}\\sbasedon0\\snext${no}${hang}\\rtlch\\afs20\\ltrch\\fs20 ${name};}`);
+    return `{\\stylesheet{\\s0${normal} Normal;}${heads.join('')}${named.join('')}${notes.join('')}}`;
   }
 
   // ---- lists ---------------------------------------------------------------
