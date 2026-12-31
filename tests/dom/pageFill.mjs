@@ -774,11 +774,24 @@ export async function keptWithNotes(browser, port, check, pageErrors) {
       const start = p('start', { breakBefore: 'page' });
       content.push(...(within ? [start, cols([...plain(n), ...make(n, a), ...plain(12)])] : [start, ...plain(n - 1), ...make(n, a), p('tail')]));
     }
+    return ended(content, ids);
+  };
+  const ended = (content, ids) => {
     if (ids.length) content.push({ type: 'noteSection', content: ids.map((id) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: [t('a footnote')] })) });
     return content;
   };
+  // The same by a fraction of a point: a row whose text fits and its space below does not
+  // moves whole, and one a hair past the page end too.
+  const spaced = (text) => cell(p(text, { spaceAfter: 6 }));
+  const byPoints = {
+    'a heading and a table row with space below its text': (n) => [h(n), table([[spaced(`P${n}.`), spaced('b')], [spaced('c'), spaced('d')]])],
+    'a heading and a table row of plain lines': (n) => [h(n), table([[cell(p(`P${n}.`)), cell(p('b'))], [cell(p('c')), cell(p('d'))]])],
+    'a heading and a table row of two lines': (n) => [h(n), table([[cell(p(`P${n}.`), p('b')), spaced('c')], [spaced('d'), spaced('e')]])],
+  };
+  const slide = (make) => Array.from({ length: 150 }, (_, i) => [p('start', { breakBefore: 'page', spaceAfter: i * 0.3 }), ...plain(45), ...make(i), p('tail')]).flat();
   for (const [name, content] of [
     ...Object.entries(cases).map(([name, make]) => [name, build(make, 40, 52)]),
+    ...Object.entries(byPoints).map(([name, make]) => [name, slide(make)]),
     ...Object.entries(inColumns).map(([name, make]) => [name, build(make, 88, 102, true)]),
   ]) {
     const { page, close } = await opened(browser, port, pageErrors, name, content);
@@ -805,7 +818,7 @@ export async function keptWithNotes(browser, port, check, pageErrors) {
       const apart = name === 'a heading before a page break';
       check(apart ? got.slice(0, -2).every((g) => g === '01')
         : got[0][0] === '0' && got.at(-1)[0] === '1' && got.every((g) => new Set(g).size === 1),
-        `${name}: ${apart ? 'the heading stays' : 'they stay together'} at the page foot (${got.join(' ')})`);
+        `${name}: ${apart ? 'the heading stays' : 'they stay together'} at the page foot (${got.join(' ').replace(/(\d+)(?: \1\b)+/g, (all, g) => `${all.split(' ').length}x${g}`)})`);
     } finally {
       await close();
     }

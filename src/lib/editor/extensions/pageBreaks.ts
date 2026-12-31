@@ -3804,6 +3804,10 @@ export const PageBreaks = Extension.create({
             // What a leaf needs at least: one line of a block that splits, else all of it.
             const leastOf = (c: Leaf) => (c.kind === 'atomic' ? c.naturalHeight
               : firstLinesHeight(c.el, scale, 1, c.naturalHeight, textHeight(sectionIndex)).h + (parseFloat(getComputedStyle(c.el).paddingTop) || 0));
+            // The same of a row that may break, by its cells' blocks: a first line of every cell.
+            const leastOfRow = (row: Leaf, flow: Leaf[]) => Math.max(0, ...flow.map((c) => (c.cellStart ? c.naturalTop - row.naturalTop + leastOf(c) : 0)));
+            // It breaks in `room` only where a block is left to cross; space below a text is none.
+            const crosses = (row: Leaf, flow: Leaf[], room: number) => flow.some((c) => c.naturalTop - row.naturalTop + c.naturalHeight - (c.hang ?? 0) > room);
             const leastNoted = (c: Leaf) => { const h = leastOf(c); return h + notesOf(c, h); };
             // The most any block of leaf `i`'s broken row (or spanning cell) needs below a header.
             const cellNeed = (i: number, header: number, room: number): number => {
@@ -4055,8 +4059,8 @@ export const PageBreaks = Extension.create({
                 const room = contentEnd - effectiveTop;
                 const flow = leaf.cells();
                 const within = (c: Leaf) => c.naturalTop - leaf.naturalTop;
-                const least = Math.max(0, ...flow.map((c) => (c.cellStart ? within(c) + leastOf(c) : 0)));
-                if (least <= room && flow.some((c) => within(c) + c.naturalHeight - (c.hang ?? 0) > room)) {
+                const least = leastOfRow(leaf, flow);
+                if (least <= room && crosses(leaf, flow, room)) {
                   leaves.splice(i, 1, ...flow);
                   i--;
                   continue;
@@ -4446,25 +4450,31 @@ export const PageBreaks = Extension.create({
                 const own = bottom - top + (leaf.spaceAfter ?? 0), ownNotes = notesIn(leaf);
                 const fresh = roomOf(page + 1) + LINE_FIT_SLACK_PX;
                 const fitsFresh = (body: number, notes: number) => own + body + (notes + ownNotes && notes + ownNotes + sepSpace) <= fresh;
-                const lacks = (body: number, notes: number) => bottom + (leaf.spaceAfter ?? 0) + body
-                  + (notes && notes + (claimed.get(page) || ownNotes ? 0 : sepSpace)) > end + LINE_FIT_SLACK_PX;
+                const noted = (notes: number) => notes && notes + (claimed.get(page) || ownNotes ? 0 : sepSpace);
+                // Only lines may pass the page end by a hair, as in the fit test: a row that does moves on.
+                const lacks = (body: number, notes: number, next: Leaf) => bottom + (leaf.spaceAfter ?? 0) + body + noted(notes)
+                  > end + (next.kind === 'splittable' ? LINE_FIT_SLACK_PX : 0);
                 let last = i + 1;
                 if (!leaves[i - 1]?.keepNext) {
                   while (last + 1 < leaves.length && leaves[last].keepNext && !leaves[last + 1].forceBreakBefore) last++;
                 }
                 let [body, notes] = needs(last);
-                const row = leaves[last];
+                let next = leaves[last];
                 const between = leaves.slice(i + 1, last).reduce((n, l) => n + notesIn(l), 0);
-                // A row that may break stands where the first lines of its cells do.
-                if (row.cells && lacks(body, notes + between)) {
-                  const least = Math.max(0, ...row.cells().map((c) => (c.cellStart ? c.naturalTop - row.naturalTop + leastOf(c) : 0)));
-                  [body, notes] = [run(last) + least, notesIn(row, least)];
+                // A row that breaks here stands where the first lines of its cells do.
+                if (next.cells && lacks(body, notes + between, next)) {
+                  const flow = next.cells(), least = leastOfRow(next, flow), rowNotes = notesIn(next, least);
+                  const room = end - bottom - (leaf.spaceAfter ?? 0) - run(last) - noted(rowNotes + between);
+                  if (crosses(next, flow, room)) [body, notes] = [run(last) + least, rowNotes];
                 }
                 notes += between;
-                if (last > i + 1 && !fitsFresh(body, notes)) [body, notes] = needs(i + 1);
+                if (last > i + 1 && !fitsFresh(body, notes)) {
+                  next = leaves[i + 1];
+                  [body, notes] = needs(i + 1);
+                }
                 // Notes that no page has room for beside this block hold nothing together.
                 if (notes && !fitsFresh(body, notes)) notes = 0;
-                return lacks(body, notes);
+                return lacks(body, notes, next);
               };
               if (breaks.length === 0 && effectiveTop > contentStart + 0.5 && strands(effectiveTop, effectiveBottom, contentEnd)) {
                 const target = pageContentStart(page + 1, topAt(page + 1), grid);
