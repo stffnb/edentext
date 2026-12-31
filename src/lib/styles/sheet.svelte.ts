@@ -103,8 +103,8 @@ export function setOutline(outline: OutlineNumbering | null): void {
   setStyleSheet({ ...current, outline });
 }
 
-// The other family's styles with a DOCX link to `from` (docxStyleFlags.ts) naming `to`.
-const relinked = (styles: Record<string, Style>, from: string, to: string): Record<string, Style> =>
+// The other family's styles with a DOCX link to `from` (docxStyleFlags.ts) naming `to`, or none.
+const relinked = (styles: Record<string, Style>, from: string, to?: string): Record<string, Style> =>
   Object.fromEntries(Object.entries(styles).map(([name, s]) => [name, s.docx?.link === from ? { ...s, docx: { ...s.docx, link: to } } : s]));
 
 // Rename a style and re-point everything that referenced it (children, next-styles).
@@ -162,7 +162,7 @@ export function deleteCharacterStyle(name: string): void {
   if (current.character[name]?.builtin) return;
   const character = { ...current.character };
   delete character[name];
-  setStyleSheet({ ...current, character });
+  setStyleSheet({ ...current, character, paragraph: relinked(current.paragraph, name) });
 }
 
 function renameCharacterStyle(from: string, to: string): void {

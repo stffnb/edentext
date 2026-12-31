@@ -115,8 +115,8 @@ Import maps standard Word names to registry names while retaining the file's res
 template's are there to be picked; the built-ins take the file's look. Left out are the ones the word
 processors define unasked (`productStyles.ts`): in a DOCX `w:customStyle` marks an author's own, which
 only Word writes, so without the mark (LibreOffice, generators) and in an ODT the name decides, English
-in both formats whatever the program's language. The character half of a `w:link` pair goes too. The
-export marks own styles the same way. An unused style its author hid (`w:semiHidden`, ODF `loext:hidden`)
+in both formats whatever the program's language. The character half of a `w:link` pair goes too, and a DOCX save writes it again from its
+paragraph style (`withLinkedHalves`), or Word would no longer set that style on words. The export marks own styles the same way. An unused style its author hid (`w:semiHidden`, ODF `loext:hidden`)
 is `Style.hidden`: "show all styles" and the manager list it. **Limit:** an ODT's unused table styles are lost.
 
 **An opened DOCX's table styles** are carried with its settings (`utils/docxTableStyles.ts`). The last

@@ -19,14 +19,17 @@ const FILE = docxOf('<w:p><w:pPr><w:pStyle w:val="Pair"/></w:pPr><w:r><w:t>a</w:
 const styleOf = (bytes: Uint8Array, name: string) => (strFromU8(unzipSync(bytes)['word/styles.xml']).match(/<w:style [\s\S]*?<\/w:style>/g) ?? []).find((s) => s.includes(`<w:name w:val="${name}"/>`)) ?? '';
 
 describe('DOCX style flags', () => {
-  it('come back in the schema\'s order, a link only with its other half', async () => {
+  it('come back in the schema\'s order, a link with a half no text uses', async () => {
     const first = await openAndSave(FILE), second = await openAndSave(first.bytes);
     for (const { bytes } of [first, second]) {
       expect(styleOf(bytes, 'Pair')).toMatch(/<w:aliases w:val="A &amp; B,C"\/><w:basedOn[^>]*><w:next[^>]*><w:link w:val="PairChar"\/><w:autoRedefine\/>.*<w:locked\/>/);
       expect(styleOf(bytes, 'PairChar')).toMatch(/<w:link w:val="Pair"\/>.*<w:locked\/>/);
-      // Its character half is used nowhere and not kept.
-      expect(styleOf(bytes, 'HalfChar')).toBe('');
-      expect(styleOf(bytes, 'Half')).not.toMatch(/<w:link|autoRedefine/);
+      // Its character half is used nowhere: the save writes it with the paragraph style's look.
+      expect(styleOf(bytes, 'HalfChar')).toMatch(/^<w:style w:type="character"[\s\S]*<w:link w:val="Half"\/>[\s\S]*<w:b\/>/);
+      expect(styleOf(bytes, 'Half')).toContain('<w:link w:val="HalfChar"/>');
+      expect(styleOf(bytes, 'Half')).not.toMatch(/autoRedefine/);
+      const { styles } = importDocx(bytes);
+      expect([styles.paragraph.Half.docx, styles.character.HalfChar]).toEqual([{ link: 'HalfChar' }, undefined]);
     }
     if (hasXmllint) expect(validateDocx(unzipSync(first.bytes)).join('\n')).toBe('');
   });
@@ -48,7 +51,7 @@ describe('DOCX style flags', () => {
 
   it('take nothing but plain values', async () => {
     const { styles } = importDocx(FILE);
-    styles.paragraph['Pair'].docx = { aliases: 'x"/><w:evil/>', link: 'Nowhere', autoRedefine: 'yes', locked: 1, evil: 'y' } as never;
+    styles.paragraph['Pair'].docx = { aliases: 'x"/><w:evil/>', link: 'x\u0001', autoRedefine: 'yes', locked: 1, evil: 'y' } as never;
     const xml = styleOf(await buildDocx({ type: 'doc', content: [{ type: 'paragraph' }] } as never, undefined, undefined, undefined, undefined, undefined, styles), 'Pair');
     expect(xml).toContain('<w:aliases w:val="x&quot;/&gt;&lt;w:evil/&gt;"/>');
     expect(xml).not.toMatch(/<w:evil|<w:link|autoRedefine|locked/);

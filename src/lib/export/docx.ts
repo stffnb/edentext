@@ -69,7 +69,7 @@ import { formatTabStops, parseTabStops, type TabAlign } from '../editor/extensio
 import { dropCapChars, dropCapSize, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { moveRuledIndents } from '../styles/ruledIndents';
-import { placeStyleFlags } from '../styles/docxStyleFlags';
+import { placeStyleFlags, withLinkedHalves } from '../styles/docxStyleFlags';
 import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
 import { boxesAfterTables } from './docxBoxFallback';
@@ -6860,7 +6860,7 @@ async function writeDocx(
   decor = withDocumentMarks(decor, await rasterizeMarks(documentMarks(decor)));
   if (hf?.sections?.some((s) => s.marks)) hf = { ...hf, sections: await Promise.all(hf.sections.map(async (s) => (s.marks ? { ...s, marks: await rasterizeMarks(s.marks) } : s))) };
   if (hf) hf = await rasterizeZoneImages(hf);
-  exportSheet = styles;
+  exportSheet = styles = withLinkedHalves(styles);
   boxTurn = 0;
   exportTocLevels = new Map();
   exportIndexDirs = indexStyleDirs([docJson]);

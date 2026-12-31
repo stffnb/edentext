@@ -4,6 +4,8 @@
 // save on a paragraph or character style: its other names, its half of the other family
 // (w:link), whether it follows direct formatting and whether it is locked.
 
+import { resolveStyle, type Style, type StyleSheet } from './styleSheet';
+
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** `link` names a style of the other family, by its name in the sheet. */
 export type DocxStyleFlags = { aliases?: string; link?: string; autoRedefine?: true; locked?: true };
@@ -28,6 +30,17 @@ export function readStyleFlags(style: Element, linked: (id: string) => string | 
   const on = (name: string) => !!el(name) && !/^(0|false|off)$/.test(val(name) ?? '');
   const link = val('link');
   return normalizeStyleFlags({ aliases: val('aliases'), link: link && linked(link), autoRedefine: on('autoRedefine'), locked: on('locked') });
+}
+
+/** The sheet with the character half of every linked paragraph style, as the import leaves out
+ *  one no text uses: it looks as its paragraph style, and the link lets that style go on words. */
+export function withLinkedHalves(sheet: StyleSheet): StyleSheet {
+  const halves: Record<string, Style> = {};
+  for (const { name, docx } of Object.values(sheet.paragraph)) {
+    const link = normalizeStyleFlags(docx)?.link;
+    if (link && !sheet.character?.[link] && !halves[link]) halves[link] = { name: link, parent: null, next: null, para: {}, text: resolveStyle(sheet, name).text, docx: { link: name } };
+  }
+  return Object.keys(halves).length ? { ...sheet, character: { ...sheet.character, ...halves } } : sheet;
 }
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
