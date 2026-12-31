@@ -879,6 +879,7 @@ try {
   const withNote = (n) => P(`word${n}`, { type: 'noteRef', attrs: { id: `n${n}`, kind: 'footnote' } });
   const notes = { type: 'noteSection', content: [0, 1, 2].map((n) => ({ type: 'note', attrs: { id: `n${n}`, kind: 'footnote' }, content: [{ type: 'text', text: `note${n}` }] })) };
   const PICTURES = '/src/lib/components/pictureFile.ts', NUMBERS = '/src/lib/editor/numberingValue.ts';
+  const MERGE = '/src/lib/components/mailMerge.ts', INFO = '/src/lib/components/toolbar/docInfoLabel.ts';
   const prompt = (url, name) => () => on(c, async (ed, [url, name]) => { void (await import(url))[name](ed); }, [url, name]);
   const inRibbon = (cmd) => async () => { await c.click('.ribbon-tab:has-text("Layout")'); return `.ribbon [data-cmd="${cmd}"] input`; };
   const entry = (label) => async () => {
@@ -895,6 +896,8 @@ try {
     'a note mark': [withNote, entry(/^Custom/), 'NEW', 'NEW,NEW; 0,NEW,NEW; 0,NEW open line'],
     'a picture by its address': [word, prompt(PICTURES, 'insertPictureFromUrl'), `${URL0}hs.png`, open],
     'a picture in place of one': [picture(), prompt(PICTURES, 'insertPictureFromUrl'), `${URL0}hs.png`, open],
+    'a merge field': [word, prompt(MERGE, 'askMergeField'), 'City', open],
+    'a placeholder': [word, prompt(INFO, 'insertPlaceholder'), 'City', open],
     'the indent field': [word, inRibbon('indentLeft'), '1', done],
     'the spacing field': [word, inRibbon('spaceBefore'), '9', done],
   };

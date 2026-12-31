@@ -3,6 +3,7 @@
 import type { Editor } from '@tiptap/core';
 import { t } from '../i18n/i18n.svelte';
 import { askText } from './PromptDialog.svelte';
+import { holdSelection } from '../editor/held';
 import { mailMerge, setMergeSource } from '../storage/mailMerge.svelte';
 import { readMergeSource, mergeDocument } from '../utils/mailMerge';
 import { loadDocProperties } from '../storage/docProperties';
@@ -33,8 +34,9 @@ export function pickMergeSource(editor: Editor | null): void {
 }
 
 export async function askMergeField(editor: Editor | null): Promise<void> {
-  const name = await askText(t().mailMerge.fieldPrompt);
-  if (name?.trim()) editor?.chain().focus().insertMergeField(name).run();
+  if (!editor) return;
+  const name = await askText(t().mailMerge.fieldPrompt, '', '', holdSelection(editor));
+  if (name?.trim()) editor.chain().focus().insertMergeField(name).run();
 }
 
 let merging = false;

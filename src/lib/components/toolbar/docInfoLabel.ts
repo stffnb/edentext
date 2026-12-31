@@ -2,6 +2,7 @@
 
 import type { Messages } from '../../i18n/locales/en';
 import { t } from '../../i18n/i18n.svelte';
+import { holdSelection } from '../../editor/held';
 import { DOC_INFO_EMPTY_EVENT, docInfoMissing, type DocInfoKind } from '../../editor/extensions/docInfoField';
 import type { Editor } from '@tiptap/core';
 import { askText } from '../PromptDialog.svelte';
@@ -16,8 +17,8 @@ export const docInfoLabel = (kind: DocInfoKind): string => docInfoName(t(), kind
 /** Field ▸ Placeholder…: asks for its text, then puts the field at the cursor. */
 export async function insertPlaceholder(editor: Editor | null | undefined): Promise<void> {
   if (!editor) return;
-  const text = (await askText(t().fields.placeholderPrompt))?.trim();
-  if (text && !editor.isDestroyed) editor.chain().focus().insertPlaceholderField(text).run();
+  const text = (await askText(t().fields.placeholderPrompt, '', '', holdSelection(editor)))?.trim();
+  if (text) editor.chain().focus().insertPlaceholderField(text).run();
 }
 
 /** Field ▸ <property>: the field goes in either way; an empty property gets a notice. */
