@@ -23,7 +23,8 @@ type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 type RowSpot = { row: HTMLTableRowElement; cells: Map<El, Spot>; between?: boolean; heights?: [number, number] };
 // A page's end in the editor: what stands there, the one it ends, where the next goes on and what else stands there in a row.
 type PageEnd = { spacer: El; page: number; open: number; beside: El[]; heights?: [number, number] };
-type Item = { copy: El; height: number; page: number };
+// `late`: it stands on a page after its anchor's. `on`: it goes on from the page before.
+type Item = { copy: El; height: number; page: number; late?: boolean; on?: boolean };
 
 const SPACER = 'data-page-break-spacer';
 // Measured places differ in the last digits from one layout of a page to the next; never above the room.
@@ -47,6 +48,26 @@ export function numberNotes(host: El): void {
   }
 }
 
+// The copy of a note parted where the page parts it (noteParts.ts), or whole where their texts differ.
+function partedCopy(note: El, copy: El, gaps: El[]): El[] {
+  if (!gaps.length || note.textContent !== copy.textContent) return [copy];
+  const range = document.createRange(), out = [copy];
+  const at = gaps.map((gap) => { range.setStart(note, 0); range.setEndBefore(gap); return range.toString().length; });
+  for (const end of at.reverse()) {
+    let left = end;
+    const node = textNodes(copy).find((t) => { if (left < t.length) return true; left -= t.length; return false; });
+    if (!node) continue;
+    const rest = copy.cloneNode(false) as El;
+    range.setStart(node, left);
+    range.setEnd(copy, copy.childNodes.length);
+    rest.append(range.extractContents());
+    copy.after(rest);
+    partBox(copy, rest);
+    out.splice(1, 0, rest);
+  }
+  return out;
+}
+
 // Each footnote with the room it takes down to the next one, and the separator's.
 function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } {
   const notes = Array.from(live.querySelectorAll<El>('.note-section .note'));
@@ -55,12 +76,24 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
   const items: Item[] = [];
   const below = new Map<number, number>();
   let line = 0;
+  // Only beside a note that goes on over pages does one stand below its anchor's page.
+  const parted = !!live.querySelector('[data-note-gap]');
+  const anchorPage = (note: El) => {
+    const anchor = live.querySelector<El>(`.note-ref[data-note-ref="${CSS.escape(note.dataset.noteId ?? '')}"]`);
+    return anchor ? grid.pageAt((anchor.getBoundingClientRect().bottom - base.top) / k) : Infinity;
+  };
   for (let i = notes.length - 1; i >= 0; i--) {
     if (getComputedStyle(notes[i]).position !== 'absolute') continue;
     // Its copy is moved within its lines (editor.css --line-shift) as it is.
     const shift = px(getComputedStyle(notes[i]).translate.split(' ')[1]);
     const top = (notes[i].getBoundingClientRect().top - base.top) / k - shift, page = grid.pageAt(top);
-    items.unshift({ height: (below.get(page) ?? grid.contentBottomOf(page)) - top, copy: copies[i], page });
+    const gaps = Array.from(notes[i].querySelectorAll<El>('[data-note-gap]')), parts = partedCopy(notes[i], copies[i], gaps);
+    for (let j = gaps.length; j > 0 && parts.length > gaps.length; j--) {
+      const y = (gaps[j - 1].getBoundingClientRect().bottom - base.top) / k - shift, on = grid.pageAt(y);
+      items.unshift({ height: (below.get(on) ?? grid.contentBottomOf(on)) - y, copy: parts[j], page: on, late: true, on: true });
+      below.set(on, y);
+    }
+    items.unshift({ height: (below.get(page) ?? grid.contentBottomOf(page)) - top, copy: copies[i], page, ...(parted && page > anchorPage(notes[i]) ? { late: true, on: notes[i].dataset.noteGoesOn !== undefined } : {}) });
     below.set(page, top);
     if (notes[i].dataset.notePageFirst) line = -px(getComputedStyle(notes[i], '::after').top) - shift;
   }
@@ -676,6 +709,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     };
     const anchors = new Map(Array.from(paper.querySelectorAll<El>('[data-note-ref]'), (a) => [a.dataset.noteRef, a]));
     let left = items, owed = carried;
+    const further: El[] = [];
     // The section a page begins in, where one begun mid-page has none of its own pages yet.
     const carry = ({ before }: Spot): number | undefined => {
       const top = children.indexOf(topChild(before)), opens = forced.has(before) && !!sectionOpenerEl(before);
@@ -690,7 +724,10 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       else range.setStartBefore(before);
       // A row's cells run side by side, so a later note may stand above.
       let above = true;
-      return left.filter(({ copy }) => {
+      const own = pages.findIndex((p) => p.spot?.before === before && p.spot.text?.node === text?.node && p.spot.text?.at === text?.at);
+      const page = before === section ? ends[ends.length - 1] : ends[own] ?? ends[0] + placed.length;
+      return left.filter(({ copy, late, page: ownPage }) => {
+        if (late) return ownPage <= page;
         const a = anchors.get(copy.dataset.noteId);
         if (a) above = range.comparePoint(a, 0) < 0;
         return above;
@@ -813,10 +850,27 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         foot.prepend(copy.cloneNode(true));
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
+      if (notes[0]?.on) (foot.firstElementChild as El).dataset.noteGoesOn = '';
       const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0, rule: ruleAt(spot) };
       placed.push(put);
       left = left.filter((n) => !notes.includes(n));
-      if (spot.before === section) break;
+      if (spot.before === section) {
+        // The rest of a note below the text's end has pages of its own.
+        for (const page of new Set(left.filter((n) => n.late).map((n) => n.page))) {
+          const more = foot.cloneNode(false) as El, own = left.filter((n) => n.late && n.page === page), high = sheets[sheet].height - 6;
+          let y = high;
+          for (const { copy, height: tall } of [...own].reverse()) {
+            copy.style.cssText += `;margin-block:0;top:${cut2(y -= tall)}px;left:0;width:${sheets[sheet].width}px`;
+            more.prepend(copy.cloneNode(true));
+          }
+          Object.assign((more.firstElementChild as El).dataset, { notePageFirst: 'true', ...(own[0].on ? { noteGoesOn: '' } : {}) });
+          more.style.height = `${cut2(high)}px`;
+          (further.at(-1) ?? foot).classList.add('print-foot-breaks');
+          further.push(more);
+          left = left.filter((n) => !own.includes(n));
+        }
+        break;
+      }
       begin = at(spot).start;
       opened = spot;
       lead = leadOf(spot) + (put.rule ? band : 0);
@@ -838,6 +892,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     for (const { foot, spot, forced: opens, carry, repeats, gap, rule } of placed.reverse()) {
       putFoot(foot, spot, opens, repeats, gap);
       if (rule) foot.after(rule);
+      if (spot.before === section) foot.after(...further);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();

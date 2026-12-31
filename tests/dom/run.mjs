@@ -57,6 +57,7 @@ import { draftDialogs } from './draftDialogs.mjs';
 import { indexUpdate } from './indexUpdate.mjs';
 import { printedPages } from './printedPages.mjs';
 import { endnotes } from './endnotes.mjs';
+import { checkLongNotes } from './longNotes.mjs';
 import { pageCopies } from './pageCopies.mjs';
 import { emptyMark } from './emptyMark.mjs';
 import { hostilePaste } from './hostilePaste.mjs';
@@ -4771,6 +4772,14 @@ try {
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
     // Endnotes below the text and on pages of their own, on the page and in the vector PDF (endnotes.mjs).
     await endnotes(browser, PORT, check, pageErrors).catch((err) => check(false, `endnotes threw: ${err.message ?? err}`));
+    // A footnote longer than its page goes on at the next ones' feet (longNotes.mjs).
+    {
+      const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+      collectErrors(page, pageErrors, 'long notes');
+      await page.goto(`http://localhost:${PORT}/`);
+      await checkLongNotes({ page, check }).catch((err) => check(false, `long notes threw: ${err.message ?? err}`));
+      await page.close();
+    }
     // The preview, the thumbnails and the raster pages show each page's own words, notes and pictures (pageCopies.mjs).
     await pageCopies(browser, PORT, check, pageErrors).catch((err) => check(false, `page copies threw: ${err.message ?? err}`));
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).

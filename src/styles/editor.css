@@ -815,6 +815,25 @@
   margin-block: 1em 0.4em;
   border-top: 1px solid var(--color-page-text);
 }
+/* A note longer than its page goes on at the next one's foot (noteParts.ts): the way there, a
+   line over the whole width at its end. */
+.paper .tiptap [data-note-gap] {
+  position: relative;
+  line-height: 0;
+  pointer-events: none;
+  user-select: none;
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: calc(-1 * (var(--ind, 0px) + var(--box-hang))) calc(-1 * (var(--ind-r, 0px) + var(--box-end, 0px)));
+    bottom: calc(var(--note-sep-below) + var(--line-shift, 0px));
+    height: max(1px, var(--note-sep-weight));
+    background: var(--note-sep-color, var(--color-page-text));
+  }
+}
+.paper .tiptap .note[data-note-goes-on] { --note-sep-rel-width: 100%; }
+.paper:is([data-pageless], [data-view='draft']) .tiptap-host [data-note-gap] { display: none; }
+.paper:is([data-pageless], [data-view='draft']) .tiptap-host .note { clip-path: none !important; }
 /* The separator hangs above the first note of a page, inside the band pageBreaks.ts
    already reserved for it — so it costs the note's own box no height, which is what
    keeps that height out of the reservation that produced it. A gradient, not a

@@ -111,11 +111,11 @@ break the file's own rule that a pass must not read its own last answer:
 
 Each paragraph of a note is a box of its own under the note's id: the anchor claims their summed height, and they stack in order like notes of their own.
 
-**Deliberate ceilings:** a note is never split across pages — a page whose notes outgrow its
-content area keeps one line of body text and lets them overflow, and splitting the note as
-LibreOffice does is the upgrade path. Collected notes take **one** page in anchor order;
+**A note longer than a page goes on** at the foot of the next ones (`noteParts.ts`; LibreOffice's rule, measured): its anchor's line stays where two lines of the note fit below it, the body ends there, and the rest opens the next pages' notes, up to 80 % of the page (95 % in a DOCX; unproven for Word), under a line over the full width. `noteHeights` holds such a note at its first lines alone; `partOut` claims the rest ahead on pages whose leaves are still to come, so one run settles it. Another note without room there waits for the rest. The paragraph stays one box: `[data-note-gap]` in it spans the way to the next foot, `clip-path` keeps the box off the text there; `partedCopy` in `printNotes.ts` cuts the copy at the gap.
+
+**Deliberate ceilings:** a note that fits a page moves on whole with its anchor's line, where LibreOffice splits it too; notes that only together outgrow a page overflow. Collected notes take **one** page in anchor order;
 LibreOffice gives each class a page of its own, which needs a section order that is not the
-anchor order the exports read. Both carry a `ponytail:` comment at the cap.
+anchor order the exports read.
 
 ## LibreOffice's defaults, as probed
 
@@ -190,7 +190,7 @@ Limitation: a comment inside a note is written as Word writes it (the range and 
 the whole file ("source file could not be loaded", probed). The markup stays Word's: a
 LibreOffice bug is not copied.
 
-A separator entry left empty draws no rule, its line stays: `bareSeparator`, `bareContinuation` (a footnote's own: `relWidthPercent` 0), as in Word; LibreOffice draws them all the same, and an ODT cannot say it. A footnote never goes on here, so its continuation is carried only.
+A separator entry left empty draws no rule, its line stays: `bareSeparator`, `bareContinuation` (a footnote's own: `relWidthPercent` 0), as in Word; LibreOffice draws them all the same, and an ODT cannot say it. A footnote's empty continuation is carried only: the line is drawn where one goes on.
 The numbering settings ride `<w:footnotePr>`/`<w:endnotePr>` in `word/settings.xml` — a
 post-pack pass beside `applyMirrorMarginsDocx`, as the package exposes neither. Word's
 `eachSect` is ODF's `chapter`; Word draws a fixed separator, so it keeps the editor's look but
