@@ -2293,11 +2293,17 @@ export const PageBreaks = Extension.create({
           return Math.max(0, declared - painted / 2);
         }
 
+        // How many leading rows a table repeats, in a row running on alone the copies the columns gave it.
+        function repeatedRows(tableEl: HTMLElement | null | undefined): number {
+          const own = headerRowCount(tableEl?.dataset.repeatHeader);
+          return own || !tableEl?.closest('[data-col-lone]') ? own : tableEl.querySelectorAll(':scope > tbody > tr[data-col-header]').length;
+        }
+
         // The rows a table repeats, as markup plus their rendered height. The copy
         // carries the table's own <colgroup>, so the columns line up.
         function repeatedHeader(wrapperEl: HTMLElement): { html: string; height: number } | null {
           const tableEl = wrapperEl.querySelector('table') as HTMLElement | null;
-          const count = headerRowCount(tableEl?.dataset.repeatHeader);
+          const count = repeatedRows(tableEl);
           if (!tableEl || !count) return null;
           const rows = (Array.from(tableEl.children).find((c) => c.tagName === 'TBODY')?.children ?? []) as HTMLCollectionOf<HTMLElement>;
           const head = Array.from(rows).filter((r) => r.tagName === 'TR' && !r.dataset?.pageBreakSpacer).slice(0, count);
@@ -2985,14 +2991,16 @@ export const PageBreaks = Extension.create({
                 .map((c) => Number(c.dataset.rowspan) || (c as HTMLTableCellElement).rowSpan || 1),
               top: naturalTopOf(r),
               height: r.offsetHeight,
-            })), contentHeight, headerRowCount(tableEl?.dataset.repeatHeader), (i, j) => noteRoom(realRows.slice(i, j + 1)));
+            })), contentHeight, repeatedRows(tableEl), (i, j) => noteRoom(realRows.slice(i, j + 1)));
             // A kept table taller than a page starts on a fresh one and then breaks between rows, in a
             // Word document only (LibreOffice's TableRowKeep; ODF splits it); so does, in Word, a
             // header too tall for a page, alone or with a next row that may not break.
-            const heads = wordRows ? headerRowCount(tableEl?.dataset.repeatHeader) : 0, below = realRows[heads];
+            const heads = wordRows ? repeatedRows(tableEl) : 0, below = realRows[heads];
             const tallHead = heads > 0 && (realRows.slice(0, heads).some((r) => r.offsetHeight > contentHeight)
               || (below?.dataset.cantSplit === 'true' && leaderIdx[heads] !== 0));
-            const freshPage = wordRows && (keepNext || tallHead);
+            // A row that runs on alone though it may not break takes its header copies along to its page.
+            const taken: boolean = !!wrapperEl.closest('[data-col-lone]') && repeatedRows(tableEl) > 0 && realRows[repeatedRows(tableEl)]?.dataset.cantSplit === 'true';
+            const freshPage = taken || (wordRows && (keepNext || tallHead));
             const groupLeader = new Map<HTMLElement, HTMLElement>();
             leaderIdx.forEach((li, i) => {
               if (li === i) return;
@@ -3008,7 +3016,7 @@ export const PageBreaks = Extension.create({
                 const last = Math.min(realRows.length, i + span) - 1;
                 // Turned text is no flow of lines down the page: it takes one part (turnedParts.ts).
                 if (cell.matches(TURNED_CELL)) {
-                  turnedCells.push({ cell, rows: realRows.slice(i, last + 1), wrapperEl, top: 0, room: contentHeight, repeats: i >= headerRowCount(tableEl?.dataset.repeatHeader) });
+                  turnedCells.push({ cell, rows: realRows.slice(i, last + 1), wrapperEl, top: 0, room: contentHeight, repeats: i >= repeatedRows(tableEl) });
                   continue;
                 }
                 if (last <= i || leaderIdx[last] === leaderIdx[i]) continue;
@@ -3023,7 +3031,7 @@ export const PageBreaks = Extension.create({
             let seenRealRow = false;
             // Real rows met so far: the repeated header rows are the first `headerRows`.
             let realRow = 0;
-            const headerRows = inTableCell ? 0 : headerRowCount(tableEl?.dataset.repeatHeader);
+            const headerRows = inTableCell ? 0 : repeatedRows(tableEl);
             let openGroup: Leaf | null = null;
             for (const tr of rowEls) {
               if (tr.dataset?.pageBreakSpacer) {
@@ -3091,7 +3099,7 @@ export const PageBreaks = Extension.create({
                 }
                 leaves.push(rowLeaf);
                 if (leader === tr) openGroup = rowLeaf;
-              } else if (tr.dataset.cantSplit === 'true' || ((freshPage || opens) && !seenRealRow)) {
+              } else if ((tr.dataset.cantSplit === 'true' && !taken) || ((freshPage || opens) && !seenRealRow)) {
                 // A row that may not break starts on a fresh page before it breaks there
                 // anyway (LibreOffice): a zero-height leaf forcing the row's own spacer.
                 leaves.splice(start, 0, {

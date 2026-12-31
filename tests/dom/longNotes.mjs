@@ -119,6 +119,8 @@ export const DOCS = {
   'from a table in three low columns that repeats its header': () => columned(celled(text(90, 10, 20, 1300), 6, 80, { repeatHeader: 1 }), 2, 14, 3),
   'above a table in two columns that repeats its header': () => columned(celled(text(150, 4, 4, 1300), 6, 140, { repeatHeader: 1 }), 2, 14, 2),
   'above a row higher than its page\'s two columns': () => columned(celled(longer(text(20, 20, 1, 1300), 4, 80), 4, 12), 2, 7, 2),
+  'above a row higher than its page\'s two columns, under a repeated header': () => columned(celled(longer(text(20, 20, 1, 1300), 4, 300), 4, 12, { repeatHeader: 1 }), 2, 7, 2),
+  'above a whole row higher than its page\'s two columns, under a repeated header': () => columned(celled(longer(text(20, 20, 1, 1300), 4, 300), 4, 12, { repeatHeader: 1 }, { cantSplit: true }), 4, 5, 2),
   'above a table in three columns that opens with a row higher than them': () => columned(celled(longer(text(20, 20, 1, 1300), 2, 60), 2, 12), 2, 5, 3),
   'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
@@ -148,6 +150,17 @@ export const state = (page) => page.evaluate((host) => {
     room: [...new Set(long)].map((p) => Math.round((pages[p - 1].note - pages[p - 1].body) / k)), feet: [...new Set(long)].map((p) => Math.round(pages[p - 1].foot)), ids: pages.map((p) => p.ids),
     ruled: gaps.length > 0 && gaps.every((g) => { const r = g.getBoundingClientRect(), text = mixed ? g.closest('.note').getBoundingClientRect() : first, w = parseFloat(getComputedStyle(g, '::after').width) * k; return Math.abs(r.left - text.left) < 2 && Math.abs(w - text.width) < 2; }),
   };
+}, HOST);
+
+// How many header cells stand on each page, and the pages of the row that runs on in one column.
+const headed = (page) => page.evaluate((host) => {
+  const root = document.querySelector(host), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+  const pageOf = (y) => sheets.findIndex((s) => y >= s.top && y < s.bottom), heads = sheets.map(() => 0), row = root.querySelector('[data-col-lone]')?.getBoundingClientRect();
+  for (const cell of root.querySelectorAll('td, th')) {
+    const { top, bottom } = cell.getBoundingClientRect();
+    if (cell.textContent === 'Head' && bottom > top) heads[pageOf((top + bottom) / 2)]++;
+  }
+  return { heads, row: row ? sheets.flatMap((s, i) => (i >= pageOf(row.top + 1) && i <= pageOf(row.bottom - 1) ? [i] : [])) : [] };
 }, HOST);
 
 // Clicks the word and says whether the caret came to stand in it.
@@ -271,6 +284,10 @@ export async function checkLongNotes({ page, check, only = '' }) {
       pages.forEach(({ text }, i) => { for (const m of text.matchAll(/k(\d+)k/g)) pdf[m[1]] = pdf[m[1]] ? 'twice' : i + 1; });
       const wrong = Object.keys(at).filter((w) => pdf[w] !== at[w]);
       check(pages.length === s.sheets && !wrong.length, `the vector PDF parts the note as the page does: ${name} (${JSON.stringify({ pages: [s.sheets, pages.length], wrong: wrong.length, first: wrong.slice(0, 3).map((w) => [w, at[w], pdf[w]]) })})`);
+      if (name.includes('higher than') && name.includes('repeated header')) {
+        const { heads, row } = await headed(page), printed = pages.map(({ text }) => (text.match(/Head/g) ?? []).length);
+        check(row.length > 2 && row.every((p) => heads[p]) && JSON.stringify(printed) === JSON.stringify(heads), `the header stands on every page of the row, in the PDF too: ${name} (${JSON.stringify({ row, heads, printed })})`);
+      }
     }
     if (name.startsWith('a formula')) {
       // The note's hang drew it over the word before.

@@ -61,7 +61,9 @@ A part the flow cut off at a page (`joinPrev`, opening its section) repeats the 
 header rows the same way (`continuationHeads`, copies before its first row; its own
 `repeatHeader` is not drawn, `headerRowsOf` reads the copies). They go in a pass of their own
 before the plan, which measures them as the first slice's lead: put in with the plan, the
-grown fragment read as a spilled one and was left to the engine.
+grown fragment read as a spilled one and was left to the engine. A row running on alone takes
+them if a line fits below, and `pageBreaks.ts` repeats them on each further page of it
+(`repeatedRows`); one that may not break starts its page with them.
 
 Without columns, a header that a page cannot hold with its next row, that row being one that may
 not break, or that is itself higher than a page, starts the table on a fresh page in a DOCX

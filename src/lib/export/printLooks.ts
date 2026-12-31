@@ -9,6 +9,7 @@ import { eastAsianLayoutKey } from '../editor/extensions/eastAsianLayout';
 import { fitTextKey } from '../editor/extensions/fitText';
 import { justifyShrinkKey } from '../editor/extensions/justifyShrink';
 import { runBoxes } from '../editor/extensions/runBox';
+import { headerRowCount } from '../utils/headerRows';
 import { inkClass } from '../utils/color';
 import { columnSetup } from '../editor/extensions/columns';
 import { pairBlocks, spotIn, textNodes, textOf } from './printNumbers';
@@ -140,11 +141,16 @@ export function takePartHeads(host: HTMLElement): void {
   let head: HTMLTableSectionElement | null = null;
   tables.forEach((table, i) => {
     if (!table.parentElement!.matches('.columns-node > *')) return;
-    if (copies[i].tHead) head = copies[i].tHead;
+    // A first part of nothing but these rows has no head of its own.
+    const own = headerRowCount(copies[i].dataset.repeatHeader);
+    if (own) {
+      head = copies[i].tHead ?? document.createElement('thead');
+      if (!copies[i].tHead) head.append(...Array.from(copies[i].rows).slice(0, own).map((r) => r.cloneNode(true)));
+    }
     else if (head && table.rows[0]?.dataset.colHeader) {
       // The engine would repeat them in columns the page leaves without, too low for them and a row.
       const spacers = Array.from(table.rows).filter((r) => r.dataset.colSpacer !== undefined), body = copies[i].tBodies[0];
-      const each = spacers.length > 0 && spacers.every((r) => (r.nextElementSibling as HTMLElement | null)?.dataset.colHeader), rows = head.cloneNode(true) as HTMLElement;
+      const each = !!table.closest('[data-col-lone]') || spacers.length > 0 && spacers.every((r) => (r.nextElementSibling as HTMLElement | null)?.dataset.colHeader), rows = head.cloneNode(true) as HTMLElement;
       if (each) body.before(rows);
       else body.prepend(...Array.from(rows.children));
     }

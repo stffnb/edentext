@@ -1220,7 +1220,9 @@ export const ColumnsFlow = Extension.create({
         function headsFit(tablePos: number, count: number, partPos: number): boolean {
           const [table, part] = [tablePos, partPos].map((p) => (editorView.nodeDOM(p) as HTMLElement | null)?.querySelector(':scope > table'));
           if (!table || !part) return true;
-          const heights = rowHeights([...headerRowsOf(table).slice(0, count), ...tableRowEls(part).slice(0, 1)], getScale());
+          const rows = tableRowEls(part).slice(0, 1), heights = rowHeights([...headerRowsOf(table).slice(0, count), ...rows], getScale());
+          // One running on over the pages needs a line below them.
+          if (isLone(part.closest('.columns-node'))) heights.splice(-1, 1, rowLinePx(rows, getScale()));
           return heights.reduce((s, h) => s + h, ROW_LEAD_PX) <= readVerticalMargins(editorView.dom).contentHeight;
         }
         // A table part a page cut off (joinPrev, opening its section) repeats the header rows
