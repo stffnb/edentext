@@ -4330,6 +4330,17 @@ type OdfRevision = { kind: 'insertion' | 'deletion' | 'formatChange'; author: st
 const revisionAttrs = (id: string, { author, date, moveId, comment }: OdfRevision) =>
   ({ id, author, date, ...(moveId ? { moveId } : {}), ...(comment ? { comment } : {}) });
 
+// A box recorded whole carries its change on the text in it too, as the editor records it.
+function markRecorded(node: Node, marks: Mark[]): void {
+  node.marks = [...(node.marks ?? []), ...marks];
+  if (node.type !== 'textBox') return;
+  const into = (n: Node): void => n.content?.forEach((child) => {
+    if (n.type !== 'paragraph' && n.type !== 'heading') into(child);
+    else if (!child.marks?.some((m) => marks.some((o) => o.type === m.type))) markRecorded(child, marks);
+  });
+  into(node);
+}
+
 // The <text:tracked-changes> registry: one entry per change id. A deletion carries the
 // text it removed (the body has only a point marker), an insertion only who and when.
 function odfRevisions(body: Element): Map<string, OdfRevision> {
@@ -4777,7 +4788,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         if (settled.has(n)) continue;
         settled.add(n);
         if (insertion && !n.marks?.some((m) => m.type === 'insertion')) {
-          n.marks = [...(n.marks ?? []), { type: 'insertion', attrs: insertion }];
+          markRecorded(n, [{ type: 'insertion', attrs: insertion }]);
         }
         if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
         if (commented.length) n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
@@ -4955,7 +4966,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               rev.paras.forEach((p, i) => {
                 if (i) out.push({ type: REV_BREAK, attrs: { rev: { deletion: del[0].attrs, ...(rev.under ? { insertion: del[1].attrs } : {}) }, before: rev.paras[i - 1], after: p } });
                 for (const n of convertInline(p, ctx, props, defaults)) {
-                  n.marks = [...(n.marks ?? []), ...del];
+                  markRecorded(n, del);
                   out.push(n);
                 }
               });

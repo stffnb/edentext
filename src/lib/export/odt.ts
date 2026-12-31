@@ -1896,6 +1896,17 @@ function startRelativeFrames(node: TiptapNode, textCm: number, cols: ColumnsExpo
   return { ...node, content };
 }
 
+// A box recorded whole is one change, so its text does not name it again: LibreOffice loses the
+// text of a struck box whose text is struck in it too (probed). Another change in it stays.
+function recordedWhole(node: TiptapNode, whole: string[] = []): TiptapNode {
+  const key = (m: { type: string; attrs?: Record<string, unknown> }) => `${m.type} ${m.attrs?.id}`;
+  const isRevision = (m: { type: string }) => m.type === 'insertion' || m.type === 'deletion';
+  const marks = whole.length ? node.marks?.filter((m) => !isRevision(m) || !whole.includes(key(m))) : node.marks;
+  const inside = node.type === 'textBox' ? [...whole, ...(marks ?? []).filter(isRevision).map(key)] : whole;
+  if (!node.content && marks === node.marks) return node;
+  return { ...node, marks: marks?.length ? marks : undefined, content: node.content?.map((n) => recordedWhole(n, inside)) };
+}
+
 // A group (frameGroup.ts) goes out as its members, each placed in the group's space, between
 // GRP marks and before a clear picture placed as the group: applyGroups makes that picture's
 // frame the draw:g round them, as ODF has no group transform and LibreOffice reads each
@@ -8242,7 +8253,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const linkedJson = replaceLinkedSections(linkIndexRows(docJson, styles), linkHrefs);
   const flowedJson = replaceFlowSections(linkedJson, flows);
   const withZones: TiptapNode = stampAtomLeads(stampMarkRuns(splitNestedLists(statedChains(fileListSpacing(clampListLevels({ ...flowedJson, content: [...bodyTables(flowedJson.content ?? [], looks), ...zoneBlocks] }, MAX_LIST_LEVELS), styles, odfStyleOf)))));
-  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(stampBookmarkEdges(stampSeqNames(withZones))), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
+  const sentinels = replaceRuby(replaceBibEntries(replaceIndexEntries(replaceRevisions(replaceSequenceFields(replaceComments(replaceBookmarks(replaceFormulas(replaceContentControls(replacePlaceholderFields(replaceDateTimeFields(replaceImages(replaceTabs(replaceHardBreaks(replaceSectionBreaks(replaceNotes(replaceColumns(replaceTextBoxes(replaceNestedTables(replacePageBreaks(replaceTableOfContents(replacePageFields(startRelativeFrames(replaceGroups(recordedWhole(stampBookmarkEdges(stampSeqNames(withZones)))), contentWidthCm), hf?.pageCount ?? 1), tocs, sectionTextCm)), contentWidthCm), textBoxes), columns, sectionTextCm), notes)))), images), dateFields), placeholderLabels, foreignFields), controls), formulas), crossRefs), commentList), seqFields, seqAnchors), revisionList), indexMarks), bibMarks), rubies);
   const unmerged = markTextEffects(bakeListCharStyles(sentinels, styles), DEFAULT_FONT_SIZE_PT, styles);
   const raw = markOdfLinks(mergeListItemBlocks(unmerged));
   // Section 1's zones, as the Standard master page carries them. With a variant on, page 1
@@ -8876,11 +8887,14 @@ function cutZones(odtBytes: Uint8Array, count: number): { bytes: Uint8Array; xml
     const blocks = content.slice(open.end, close.start);
     content = content.slice(0, open.start) + content.slice(close.end);
     // A zone's changes are registered in the zone, as first child of its header or footer.
-    const regions = [...new Set([...blocks.matchAll(/<text:change(?:-start)? text:change-id="([^"]*)"/g)].map((m) => m[1]))].flatMap((id) => {
+    // A struck box holds the changes in it, so a region may name further ones.
+    const named = (x: string) => [...new Set([...x.matchAll(/<text:change(?:-start)? text:change-id="([^"]*)"/g)].map((m) => m[1]))];
+    const take = (id: string): string[] => {
       const region = new RegExp(`<text:changed-region\\b[^>]*\\btext:id="${id}"[\\s\\S]*?</text:changed-region>`).exec(content)?.[0];
       if (region) content = content.replace(region, () => '');
-      return region ? [region] : [];
-    }).join('');
+      return region ? [region, ...named(region).flatMap(take)] : [];
+    };
+    const regions = named(blocks).flatMap(take).join('');
     xml.push((regions ? `<text:tracked-changes>${regions}</text:tracked-changes>` : '') + blocks.replace(/\s(?:xml:id|text:continue-list)="[^"]*"/g, ''));
   }
   content = content.split(HFZ).join('');

@@ -12,7 +12,7 @@ import { importDocx } from '../../src/lib/import/docx';
 import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { recordChanges, setRecordChanges, setRecordLock } from '../../src/lib/storage/trackChanges.svelte';
 import { recordKey, recordKeyMatches } from '../../src/lib/crypto/protect';
-import { open } from '../trackChangesCases';
+import { FREE_FRAME_CASES, edit, open } from '../trackChangesCases';
 
 type N = any;
 
@@ -99,5 +99,28 @@ describe('recording revisions survives both round trips', () => {
     const files = unzipSync(await buildOdt(doc, ...args(true)));
     files['content.xml'] = strToU8(strFromU8(files['content.xml']).replace(' text:track-changes="true"', ''));
     expect(importOdt(zipSync(files)).recordChanges).toBe(true);
+  });
+});
+
+describe('a recorded text box in ODT', () => {
+  // A file names a side box at the start of its paragraph's text, so its text counts apart.
+  const text = (n: N): string => {
+    const boxed: string[] = [];
+    const own = (c: N): string => (c.type === 'textBox' ? (boxed.push((c.content ?? []).map(own).join('')), '') : c.text ?? (c.content ?? []).map(own).join(''));
+    return `${own(n)}|${boxed}`;
+  };
+
+  it('keeps a change of its own inside a struck text box of a header', async () => {
+    const zone = (await import('../../src/lib/editor/extensions')).zoneExtensions, { Editor } = await import('@tiptap/core');
+    const [, html, steps] = FREE_FRAME_CASES.find(([name]) => name === 'a free text box deleted')!;
+    const e = new Editor({ element: document.body.appendChild(document.createElement('div')), extensions: zone('', true), content: JSON.parse(html) });
+    setRecordChanges(true);
+    let at = -1;
+    e.state.doc.descendants((n, pos) => { if (n.text === 'boxed') at = pos; });
+    e.commands.deleteRange({ from: at, to: at + 2 });
+    await edit(e, steps);
+    setRecordChanges(false);
+    const back = importOdt(await buildOdt(doc, m, 'portrait', { header: e.getJSON(), footer: null, pageCount: 1 } as N)).header as N;
+    expect(text(back)).toBe(text(e.getJSON()));
   });
 });

@@ -289,9 +289,11 @@ const FRAME_MOVES = (['image', 'textBox'] as const).flatMap((type) => ([['in the
     [`a ${type} ${how} dragged twice`, framed(type, attrs), [dragFrame(type, 'three', put), dragFrame(type, 'four', put)]],
   ]));
 // The other frames that stand free of the line, and a deletion and an insertion of each.
+const BOXED_TEXT = [{ type: 'paragraph', content: [{ type: 'text', text: 'boxed' }] }];
 const FREE = { width: 80, height: 40, wrap: 'left' };
 const inGroup = (wrapOffset: number) => ({ type: 'image', attrs: { src: GIF, width: 30, height: 30, wrap: 'through', wrapOffset, wrapOffsetY: 0 } });
 const FREE_FRAMES: [string, { type: string; attrs: object; content?: object[] }][] = [
+  ['text box', { type: 'textBox', attrs: FREE, content: BOXED_TEXT }],
   ['shape', { type: 'textBox', attrs: { ...FREE, shapeKind: 'ellipse' }, content: [{ type: 'paragraph' }] }],
   ['group', { type: 'frameGroup', attrs: FREE, content: [inGroup(0), inGroup(1.2)] }],
 ];
