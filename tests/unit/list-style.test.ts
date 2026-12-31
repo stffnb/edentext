@@ -444,6 +444,45 @@ describe('a marker picked in the sub-list of a named list style', () => {
   });
 });
 
+describe('a named list style applied over direct label formatting', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const li = (...content: object[]) => ({ type: 'listItem', content });
+  const sheet = builtinStyleSheet();
+  const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const marker = { color: '#ff0000' };
+  const bullet = { type: 'bulletList', attrs: { bulletImage: { src, width: 0.3, height: 0.3 }, markerFormat: marker } };
+  const chain = { type: 'orderedList', attrs: { listStyleType: 'multilevel', chainTop: 'upper-roman', chainFormat: 'lower-alpha', markerFormat: marker } };
+  type Json = { type: string; attrs?: Record<string, unknown>; content?: Json[] };
+  const lists = (n: Json): Json[] => [...(/List$/.test(n.type) ? [n] : []), ...(n.content ?? []).flatMap(lists)];
+  it.each([
+    ['Diamond Bullets', bullet, false], ['Outline I.A.1', bullet, false], ['Outline I.A.1', chain, false],
+    ['Diamond Bullets', bullet, true], ['Outline I.A.1', chain, true],
+  ] as const)('%s, recording %#', async (name, own, recording) => {
+    const styled = { ...own, attrs: { ...own.attrs, listStyleName: name } };
+    const ed = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content: [
+      { ...styled, content: [li(p('a'), { ...own, content: [li(p('b'))] })] }, p('end')] } });
+    try {
+      setRecordChanges(recording);
+      const before = ed.getJSON();
+      ed.commands.setTextSelection(3);
+      ed.commands.setListStyle(name);
+      const after = ed.getJSON() as Json;
+      expect(lists(after).some(listStyleOverridden)).toBe(false);
+      expect(lists(after)).toHaveLength(2);
+      if (recording) ed.commands.rejectRevisions(true);
+      else {
+        for (const [write, read] of [[buildOdt, importOdt], [buildDocx, importDocx]] as const) {
+          const back = lists(read(await write(after as never, undefined, undefined, undefined, null, undefined, sheet)).content as Json);
+          expect(back[0].attrs?.listStyleName).toBe(name);
+          expect(back.some(listStyleOverridden)).toBe(false);
+        }
+        ed.commands.undo();
+      }
+      expect(ed.getJSON()).toEqual(before);
+    } finally { setRecordChanges(false); ed.destroy(); }
+  });
+});
+
 describe('list-style memory', () => {
   let editor: Editor;
   afterEach(() => editor?.destroy());
