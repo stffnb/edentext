@@ -14,9 +14,12 @@ export const pageSetup = $state<{
   apply: (patch: SetupPatch, span?: [number, number]) => void;
   // The first section's first page's own margins alone.
   firstMargins: (margins: PageMargins) => void;
+  // What changed from the document's margins, in every section and first page (mirroring).
+  spreadMargins: (next: PageMargins) => void;
 }>({
   scope: 'document', section: 0, count: 1,
   shown: { margins: DEFAULT_MARGINS, distances: DEFAULT_HF_DISTANCES, differentFirstPage: false, differentOddEven: false },
   apply: () => {},
   firstMargins: () => {},
+  spreadMargins: () => {},
 });

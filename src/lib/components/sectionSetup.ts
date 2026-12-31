@@ -12,7 +12,7 @@ import { keepLook, lookOf, type Look } from '../storage/sectionLook';
 import { splitSect, withSectType } from '../storage/docxSection';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
-import type { PageMargins } from '../storage/pageMargins';
+import { gutterPatch, type PageMargins } from '../storage/pageMargins';
 import type { PageNumbering } from '../storage/pageNumbering';
 import type { PageNumFormat } from '../storage/pageNumbering';
 import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners } from '../utils/sectionOpener';
@@ -182,7 +182,8 @@ export function shownSet(sections: HfSet[], section: number): HfSet | null {
 
 /** The page setup the first section holds outside the sets, as far as a scope can split it. */
 export type DocSetup = { margins: PageMargins; distances: HfDistances; differentFirstPage: boolean; differentOddEven: boolean } & Pick<HfSet, 'marginsFirst' | 'distancesFirst'>;
-export type SetupPatch = { margins?: Partial<PageMargins>; distances?: Partial<HfDistances>; differentFirstPage?: boolean; differentOddEven?: boolean };
+/** `gutter`: moves the text edge of every pair of margins by its own difference (`gutterPatch`). */
+export type SetupPatch = { margins?: Partial<PageMargins>; gutter?: number; distances?: Partial<HfDistances>; differentFirstPage?: boolean; differentOddEven?: boolean };
 
 /** What section `section` shows of the scoped page setup. */
 export function setupOf(sections: HfSet[], section: number, doc: DocSetup): DocSetup {
@@ -203,11 +204,14 @@ function everySection(sections: HfSet[], count: number, doc: DocSetup): HfSet[] 
   return withSection(out, count - 1);
 }
 
+const patchMargins = (m: PageMargins, p: SetupPatch): PageMargins =>
+  ({ ...m, ...p.margins, ...(p.gutter != null ? gutterPatch(m, p.gutter) : {}) });
+
 const patchSet = (s: HfSet, doc: DocSetup, p: SetupPatch, own: boolean): HfSet => {
   const out = { ...s };
-  if (p.margins) {
-    if (own || s.margins) out.margins = { ...(s.margins ?? doc.margins), ...p.margins };
-    if (s.marginsFirst) out.marginsFirst = { ...s.marginsFirst, ...p.margins };
+  if (p.margins || p.gutter != null) {
+    if (own || s.margins) out.margins = patchMargins(s.margins ?? doc.margins, p);
+    if (s.marginsFirst) out.marginsFirst = patchMargins(s.marginsFirst, p);
   }
   if (p.distances) {
     if (own || s.distances) out.distances = { ...(s.distances ?? doc.distances), ...p.distances };
@@ -223,11 +227,11 @@ const patchSet = (s: HfSet, doc: DocSetup, p: SetupPatch, own: boolean): HfSet =
  *  first section changes, it gets that value as its own. */
 export function applySetup(sections: HfSet[], doc: DocSetup, section: number, count: number, scope: SetupScope, patch: SetupPatch): { sections: HfSet[]; doc: DocSetup } {
   const nextDoc: DocSetup = {
-    margins: patch.margins ? { ...doc.margins, ...patch.margins } : doc.margins,
+    margins: patch.margins || patch.gutter != null ? patchMargins(doc.margins, patch) : doc.margins,
     distances: patch.distances ? { ...doc.distances, ...patch.distances } : doc.distances,
     differentFirstPage: patch.differentFirstPage ?? doc.differentFirstPage,
     differentOddEven: patch.differentOddEven ?? doc.differentOddEven,
-    marginsFirst: doc.marginsFirst && { ...doc.marginsFirst, ...patch.margins },
+    marginsFirst: doc.marginsFirst && patchMargins(doc.marginsFirst, patch),
     distancesFirst: doc.distancesFirst && { ...doc.distancesFirst, ...patch.distances },
   };
   if (scope === 'document' || count < 2) {
@@ -239,16 +243,20 @@ export function applySetup(sections: HfSet[], doc: DocSetup, section: number, co
     all[i] = patchSet(all[i], doc, patch, true);
     return { sections: all, doc };
   }
-  const keep: SetupPatch = { ...(patch.margins ? { margins: {} } : {}), ...(patch.distances ? { distances: {} } : {}) };
+  const keep: SetupPatch = { ...(patch.margins || patch.gutter != null ? { margins: {} } : {}), ...(patch.distances ? { distances: {} } : {}) };
   return { sections: all.map((s) => patchSet(s, doc, keep, true)), doc: nextDoc };
 }
 
 /** Applies a page setup change to sections `from` to `to` alone, whatever the scope: a
- *  ruler drag changes the sections the selection spans, never the rest. */
+ *  ruler drag changes the sections the selection spans, never the rest. A first page with
+ *  margins of its own keeps them: the ruler sets those on that page. */
 export function applySetupSpan(sections: HfSet[], doc: DocSetup, from: number, to: number, count: number, patch: SetupPatch): { sections: HfSet[]; doc: DocSetup } {
   let out = { sections, doc };
   for (let i = from; i <= to; i++) out = applySetup(out.sections, out.doc, i, count, 'section', patch);
-  return out;
+  return {
+    sections: out.sections.map((s, i) => (s.marginsFirst ? { ...s, marginsFirst: (sections[i] ?? s).marginsFirst } : s)),
+    doc: { ...out.doc, marginsFirst: doc.marginsFirst },
+  };
 }
 
 /** How a section begins: on the same page, the next one, or the next right or left one. */

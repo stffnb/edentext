@@ -71,6 +71,19 @@ describe('page setup scope', () => {
     expect([single.sections, single.doc.margins.left]).toEqual([[], 4]);
   });
 
+  it('a first page with its own margins: page setup changes it too, a ruler drag on the next page does not', () => {
+    const rest = { top: 3, bottom: 3, left: 3, right: 3 }, marginsFirst = { top: 2, bottom: 2, left: 5, right: 1 };
+    const doc = { ...base, margins: rest, marginsFirst }, sets = [{ ...EMPTY_HF_SET, margins: rest, marginsFirst }];
+    const lefts = ({ sections: [s], doc: d }: ReturnType<typeof applySetup>) => [d.marginsFirst?.left, d.margins.left, s.marginsFirst?.left, s.margins?.left];
+    expect(lefts(applySetupSpan(sets, doc, 0, 0, 2, { margins: { left: 4 } }))).toEqual([5, 4, 5, 3]);
+    expect(lefts(applySetupSpan(sets, doc, 1, 1, 2, { margins: { left: 4 } }))).toEqual([5, 3, 5, 4]);
+    expect(lefts(applySetup(sets, doc, 0, 2, 'document', { margins: { left: 4 } }))).toEqual([4, 4, 4, 4]);
+    // The gutter adds to each page's own margin, and goes again from it.
+    const bound = applySetup(sets, doc, 0, 2, 'document', { gutter: 1 });
+    expect(lefts(bound)).toEqual([6, 4, 6, 4]);
+    expect(lefts(applySetup(bound.sections, bound.doc, 0, 2, 'document', { gutter: 0 }))).toEqual([5, 3, 5, 3]);
+  });
+
   it('a section created by the change shows the first-page setting the document had', () => {
     const doc = { ...base, differentFirstPage: true };
     const out = applySetup([], doc, 1, 2, 'section', { margins: { left: 3 } });

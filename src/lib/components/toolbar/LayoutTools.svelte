@@ -14,9 +14,9 @@
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../sectionSetup';
   import { shownIndent, shownPara } from '../../utils/selectionFormat';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../storage/pageFormat';
-  import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
+  import { DEFAULT_MARGINS, gutterEdge, gutterOf, marginAxisLabel, marginPatch, shownMargin, withMirrored, type PageMargins } from '../../storage/pageMargins';
   import type { Orientation } from '../../storage/pageOrientation';
-  import { spreadMargins, type HfSet, type HfZone } from '../../storage/headerFooter';
+  import type { HfSet, HfZone } from '../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, pageFormatsFor, clampPageStart, type PageNumbering } from '../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../storage/lineNumbering';
@@ -131,10 +131,6 @@
   // Mirrored, the left/right fields are the inner/outer pair and say so.
   const mLabel = (edge: (typeof EDGES)[number]) => t().toolbarExpanded.margins[marginAxisLabel(edge, shownMargins)];
 
-  function setMargins(next: PageMargins) {
-    extraHfSections = spreadMargins(extraHfSections, pageMargins, next);
-    pageMargins = next;
-  }
 
   function setMargin(edge: (typeof EDGES)[number], raw: string) {
     const v = parseLength(raw);
@@ -142,7 +138,7 @@
   }
   function setGutter(raw: string) {
     const v = parseLength(raw);
-    if (!isNaN(v)) pageSetup.apply({ margins: gutterPatch(shownMargins, v) });
+    if (!isNaN(v)) pageSetup.apply({ gutter: v });
   }
 
   // A typed width or height: the page takes the box, its orientation following the sides.
@@ -214,7 +210,7 @@
       </label>
     </div>
     <label class="im-row" title={t().toolbarExpanded.mirrorMarginsHint}>
-      <input type="checkbox" checked={pageMargins.mirrored === true} onchange={(e) => setMargins(withMirrored(pageMargins, e.currentTarget.checked))} />
+      <input type="checkbox" checked={pageMargins.mirrored === true} onchange={(e) => pageSetup.spreadMargins(withMirrored(pageMargins, e.currentTarget.checked))} />
       {t().toolbarExpanded.mirrorMargins}
     </label>
     <hr />

@@ -652,11 +652,16 @@
     if (marginsFirst || distancesFirst) layout.hfFrames = { ...layout.hfFrames, marginsFirst, distancesFirst };
   };
   pageSetup.firstMargins = (marginsFirst) => { layout.hfFrames = { ...layout.hfFrames, marginsFirst }; };
+  pageSetup.spreadMargins = (next) => {
+    extraHfSections = spreadMargins(extraHfSections, layout.pageMargins, next);
+    if (layout.hfFrames.marginsFirst) layout.hfFrames = spreadMargins([{ ...EMPTY_HF_SET, ...layout.hfFrames }], layout.pageMargins, next).map(pickHfFrames)[0];
+    layout.pageMargins = next;
+  };
   pageSetup.apply = (patch, span) => {
     const out = span ? applySetupSpan(extraHfSections, docSetup, span[0], span[1], pageSetup.count, patch)
       : applySetup(extraHfSections, docSetup, pageSetup.section, pageSetup.count, pageSetup.scope, patch);
     extraHfSections = out.sections;
-    if (patch.margins) layout.pageMargins = out.doc.margins;
+    if (patch.margins || patch.gutter != null) layout.pageMargins = out.doc.margins;
     if (patch.distances) layout.hfDistances = out.doc.distances;
     keepFirstPage(out.doc);
     layout.differentFirstPage = out.doc.differentFirstPage;
@@ -773,9 +778,7 @@
       if (margins) {
         const dims = pageDimsCm(layout.pageFormat, layout.pageOrientation);
         const next = fitMargins({ ...layout.pageMargins, ...margins }, dims.w, dims.h);
-        extraHfSections = spreadMargins(extraHfSections, layout.pageMargins, next);
-        if (layout.hfFrames.marginsFirst) layout.hfFrames = spreadMargins([{ ...EMPTY_HF_SET, ...layout.hfFrames }], layout.pageMargins, next).map(pickHfFrames)[0];
-        layout.pageMargins = next;
+        pageSetup.spreadMargins(next);
       }
       if (start != null) layout.pageNumbering = { ...layout.pageNumbering, start };
       if (numberFormat) layout.pageNumbering = { ...layout.pageNumbering, format: numberFormat };

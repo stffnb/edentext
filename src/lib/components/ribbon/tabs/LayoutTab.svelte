@@ -11,9 +11,9 @@
   import { shownIndent, shownPara } from '../../../utils/selectionFormat';
   import { MARGIN_PRESETS, SECTION_STARTS, MAX_COLUMN_COUNT, columnState, insertSectionBreak, sectionAt, sectionBreakHere, sectionStartLabel, sectionStartOf, sectionValue, setSectionStart, shownSet, withSection, withSectionProps, pinForFirst, type SectionStart } from '../../sectionSetup';
   import { PAGE_FORMAT_CM, formatDimsCm, isNamedFormat, pageDimsCm, sizeSetup, type NamedPageFormat, type PageFormat } from '../../../storage/pageFormat';
-  import { DEFAULT_MARGINS, gutterEdge, gutterOf, gutterPatch, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored, type PageMargins } from '../../../storage/pageMargins';
+  import { DEFAULT_MARGINS, gutterEdge, gutterOf, marginAxisLabel, marginPatch, shownMargin, withGutterTop, withMirrored, type PageMargins } from '../../../storage/pageMargins';
   import type { Orientation } from '../../../storage/pageOrientation';
-  import { spreadMargins, type HfSet, type HfZone } from '../../../storage/headerFooter';
+  import type { HfSet, HfZone } from '../../../storage/headerFooter';
   import { DEFAULT_PAGE_NUMBERING, pageFormatsFor, clampPageStart, type PageNumbering } from '../../../storage/pageNumbering';
   import { EMPTY_PAGE_DECOR, type PageDecor } from '../../../storage/pageDecor';
   import { DEFAULT_LINE_NUMBERING, type LineNumbering } from '../../../storage/lineNumbering';
@@ -150,7 +150,7 @@
   }
   function setGutter(raw: string) {
     const v = parseLength(raw);
-    if (!isNaN(v)) pageSetup.apply({ margins: gutterPatch(shownMargins, v) });
+    if (!isNaN(v)) pageSetup.apply({ gutter: v });
   }
   // A typed width or height: the page takes the box, its orientation following the sides.
   function setPageSize(side: 'w' | 'h', input: HTMLInputElement) {
@@ -160,10 +160,6 @@
     if (!next) { input.value = fmtCm(cur[side]); return; }
     pageFormat = next.format;
     pageOrientation = next.orientation;
-  }
-  function setMargins(next: PageMargins) {
-    extraHfSections = spreadMargins(extraHfSections, pageMargins, next);
-    pageMargins = next;
   }
 
   let colState = $derived(tick >= 0 && editor ? columnState(editor.state) : columnState(null));
@@ -241,7 +237,7 @@
           <label class="margin-field" title={pageMargins.mirrored ? t().toolbarExpanded.gutterPositionMirrored : t().toolbarExpanded.gutterPositionHint}>
             <span>{t().toolbarExpanded.gutterPosition}</span>
             <select data-cmd="gutterPosition" disabled={pageMargins.mirrored === true} value={gutterEdge(pageMargins)}
-              onchange={(e) => setMargins(withGutterTop(pageMargins, e.currentTarget.value === 'top'))}>
+              onchange={(e) => pageSetup.spreadMargins(withGutterTop(pageMargins, e.currentTarget.value === 'top'))}>
               <option value="left">{t().toolbarExpanded.margins.left}</option>
               <option value="top">{t().toolbarExpanded.margins.top}</option>
             </select>
@@ -251,7 +247,7 @@
           <input
             type="checkbox"
             checked={pageMargins.mirrored === true}
-            onchange={(e) => setMargins(withMirrored(pageMargins, e.currentTarget.checked))}
+            onchange={(e) => pageSetup.spreadMargins(withMirrored(pageMargins, e.currentTarget.checked))}
           />
           {t().toolbarExpanded.mirrorMargins}
         </label>
