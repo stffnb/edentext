@@ -8,6 +8,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import { MultiRangeSelection } from '../multiSelection';
+import { ySync } from '../yjsPlaces';
 
 // Block (column) selection, Alt+drag (Option+drag on a Mac) as in both word processors: the
 // rectangle dragged takes, on every rendered line it crosses, the text between its two
@@ -126,14 +127,8 @@ function caretsHere(state: EditorState, from: number, to: number): number[] | nu
 // In a shared session y-tiptap rebuilds the blocks another client changed and keeps only a
 // selection's two ends, as its undo does: the slices and carets are kept as Yjs relative
 // positions, taken before each remote change (and with each undo step), and put back after.
-type YState = { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<unknown, unknown> } };
 type Kept = { spans: [Y.RelativePosition, Y.RelativePosition][]; carets: Y.RelativePosition[] | null; lead: number };
 const keptKey = new PluginKey<Kept | null>('blockKept');
-
-function ySync(state: EditorState): YState | null {
-  const y = ySyncPluginKey.getState(state) as YState | undefined;
-  return y?.binding && y.type && y.doc ? y : null;
-}
 
 function keep(state: EditorState): Kept | null {
   const y = ySync(state), sel = state.selection, carets = caretsKey.getState(state);

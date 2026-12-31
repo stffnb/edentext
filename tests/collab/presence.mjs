@@ -3,7 +3,7 @@
 // Who is in a session and where: a name asked once on starting or joining (none makes a
 // guest, numbered alike everywhere), colours that differ and hold, the circles in the status
 // bar, going to and following someone's caret or zone, lines on who came or went, the caret
-// in a part someone else deletes, and `@Name` in a comment reaching the one named. Real relay
+// in a part someone else deletes, a comment's box there, and `@Name` in a comment reaching the one named. Real relay
 // and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
@@ -411,6 +411,60 @@ try {
     check(at === want && typed === goes && line === (goes ? 0 : 1) && resumed && (back || /at once/.test(what)),
       `${what} deleted under the caret: it stands at ${at}, letters ${typed ? 'go in' : 'stop'}, ${line} line, an arrow goes on (${resumed}), an undo brings it back as typed (${back})`);
   }
+
+  // The same for a comment's box: it goes with the comment or its text, no letter reaches the
+  // document, a line says so and an undo brings what was written back. It stays over an edit
+  // beside its text, and over a resolve that hides handled comments.
+  const boxText = () => c.evaluate(() => document.querySelector('.balloon textarea')?.value ?? null);
+  const setHandled = (on) => mod(c, '/src/lib/storage/markup.svelte.ts', (m, x) => m.setShowResolved(x), on);
+  const markAt = (ed) => { let at; ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('MARK')) at = pos + n.text.indexOf('MARK'); }); return at; };
+  const select = (page) => on(page, `(ed) => { const at = (${markAt})(ed); ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection({ from: at, to: at + 4 }); }`);
+  const doA = (body) => on(a, `(ed) => { const at = (${markAt})(ed); let id; ed.state.doc.descendants((n) => { id = n.marks.find((m) => m.type.name === 'comment')?.attrs.id ?? id; }); ${body} }`);
+  const dropText = 'ed.commands.deleteRange({ from: at, to: at + 4 });';
+  const BOXES = {
+    'a reply, its comment removed': ['reply', 'ed.commands.removeComment(id);', false],
+    'a reply, its text deleted': ['reply', dropText, false],
+    'a reply, its comment resolved': ['reply', 'ed.commands.updateComment(id, { resolved: true });', true],
+    'a new comment, its text deleted': ['new', dropText, false],
+    'a new comment, its paragraph deleted': ['new', 'const $at = ed.state.doc.resolve(at); ed.commands.deleteRange({ from: $at.before(), to: $at.after() });', false],
+    'a new comment, a letter put in before its text': ['new', "ed.commands.insertContentAt(at - 2, 'Q');", true],
+  };
+  await setHandled(false);
+  for (const [what, [kind, act, stays]] of Object.entries(BOXES)) {
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [P('Alpha'), P('Beta MARK two'), P('Gamma')]);
+    await alike();
+    // The new document may take the part of the case before: its line comes half a second on.
+    await c.waitForTimeout(700);
+    await until(async () => !(await goneLine()), 12_000);
+    await c.bringToFront();
+    if (kind === 'reply') {
+      await select(a);
+      await on(a, (ed) => { ed.commands.addComment({ author: 'Ann', text: 'hello' }); });
+      await alike();
+      await c.locator('.balloon button', { hasText: 'Reply' }).first().click();
+    } else {
+      await select(c);
+      await c.keyboard.press('Control+Alt+m');
+    }
+    await c.waitForSelector('.balloon textarea:focus', { timeout: 5000 });
+    await c.keyboard.type('ab');
+    await a.waitForTimeout(700);
+    await doA(act);
+    await alike();
+    await c.waitForTimeout(150);
+    const before = await json(c);
+    await c.keyboard.type('XY');
+    await c.waitForTimeout(700);
+    const clean = await json(c) === before, line = await goneLine(), box = await boxText();
+    await on(a, (ed) => { ed.commands.undo(); });
+    await alike();
+    await until(async () => await boxText() !== null, 3000);
+    const back = await boxText();
+    check(clean && line === (stays ? 0 : 1) && box === (stays ? 'abXY' : null) && back === (stays ? 'abXY' : 'ab'),
+      `${what}: the box ${box === null ? 'goes' : `holds ${box}`}, the document stays (${clean}), ${line} line, after an undo the box holds ${back}`);
+    await c.locator('.balloon textarea').first().press('Escape').catch(() => {});
+  }
+  await setHandled(true);
 
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.

@@ -8,6 +8,8 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
 import { highlightPlugin } from './highlights';
 import { wordRangeAt } from './spellCheck';
+import { MultiRangeSelection } from '../multiSelection';
+import { beforeRedraw, findSpan, keepSpan, redraws, ySync, type Span } from '../yjsPlaces';
 
 // A comment: an annotation on a range of text. A mark, like `bookmark` — both formats
 // store a range (ODF office:annotation + office:annotation-end, DOCX
@@ -47,12 +49,46 @@ export function newCommentId(): string {
 
 // A comment still being written: only where it will go, so it is outside the document
 // and its history until Add. A bookmark, as a cell selection comments several ranges.
-const draftKey = new PluginKey<SelectionBookmark | null>('commentDraft');
+// `gone`: another client deleted that text; it is found again once an undo brings it back.
+type DraftState = { sel: SelectionBookmark | null; gone: Span[] | null };
+const NO_DRAFT: DraftState = { sel: null, gone: null };
+const draftKey = new PluginKey<DraftState>('commentDraft');
+
+function draftPlugin(): Plugin<DraftState> {
+  let before: Span[] | null = null;
+  return new Plugin<DraftState>({
+    key: draftKey,
+    state: {
+      init: () => NO_DRAFT,
+      apply(tr, draft, old) {
+        const set = tr.getMeta(draftKey) as SelectionBookmark | null | undefined;
+        if (set !== undefined) return set ? { sel: set, gone: null } : NO_DRAFT;
+        if (!tr.docChanged || !(draft.sel || draft.gone)) return draft;
+        const y = redraws(tr) ? ySync(old) : null, spans = draft.gone ?? before;
+        if (y && spans) {
+          const found = MultiRangeSelection.of(tr.doc, spans.flatMap((s) => { const at = findSpan(y, tr.doc, s); return at ? [at] : []; }));
+          return found ? { sel: found.getBookmark(), gone: null } : { sel: null, gone: spans };
+        }
+        // The draft goes with its text: nothing is left to comment on.
+        const next = draft.sel?.map(tr.mapping);
+        return !next ? draft : next.resolve(tr.doc).empty ? NO_DRAFT : { sel: next, gone: null };
+      },
+    },
+    view: (view) => beforeRedraw(view, () => {
+      const y = ySync(view.state), sel = draftKey.getState(view.state)?.sel?.resolve(view.state.doc);
+      const spans = y && sel ? sel.ranges.map((r) => keepSpan(y, view.state.doc, r.$from.pos, r.$to.pos)) : [];
+      before = spans.length && spans.every((s) => s) ? spans as Span[] : null;
+    }),
+  });
+}
+
+/** Whether another client deleted the text the comment being written is for. */
+export const draftGone = (state: EditorState): boolean => !!draftKey.getState(state)?.gone;
 
 export type CommentDraft = { from: number; to: number; quote: string };
 
 export function commentDraft(state: EditorState): CommentDraft | null {
-  const sel = draftKey.getState(state)?.resolve(state.doc);
+  const sel = draftKey.getState(state)?.sel?.resolve(state.doc);
   return sel ? { from: sel.from, to: sel.to, quote: state.doc.textBetween(sel.from, sel.to, ' ', ' ') } : null;
 }
 
@@ -417,7 +453,7 @@ export const Comment = Mark.create({
       submitCommentDraft:
         (opts) =>
         ({ tr, state, commands, dispatch }) => {
-          const draft = draftKey.getState(state);
+          const draft = draftKey.getState(state)?.sel;
           if (!draft) return false;
           if (dispatch) tr.setSelection(draft.resolve(tr.doc)).setMeta(draftKey, null);
           return commands.addComment(opts);
@@ -436,23 +472,10 @@ export const Comment = Mark.create({
           return mergeCommentVersions(tr) ? tr : null;
         },
       }),
-      new Plugin<SelectionBookmark | null>({
-        key: draftKey,
-        state: {
-          init: () => null,
-          // The draft goes with its text: nothing is left to comment on.
-          apply(tr, draft) {
-            const set = tr.getMeta(draftKey) as SelectionBookmark | null | undefined;
-            if (set !== undefined) return set;
-            if (!draft || !tr.docChanged) return draft;
-            const next = draft.map(tr.mapping);
-            return next.resolve(tr.doc).empty ? null : next;
-          },
-        },
-      }),
+      draftPlugin(),
       // Tinted while the caret is away in the box the comment is written in.
       highlightPlugin('comment-draft', (state) => {
-        const sel = draftKey.getState(state)?.resolve(state.doc);
+        const sel = draftKey.getState(state)?.sel?.resolve(state.doc);
         return sel ? DecorationSet.create(state.doc, sel.ranges.map((r) =>
           Decoration.inline(r.$from.pos, r.$to.pos, { class: 'pm-comment-tint pm-comment-active' }))) : null;
       }),

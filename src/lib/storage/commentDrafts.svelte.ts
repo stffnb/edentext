@@ -40,6 +40,9 @@ function save(): void {
 
 export const commentText = (key: string): string | undefined => drafts.texts[key];
 
+/** Whether a box is open in a comment's card. */
+export const writesIn = (id: string): boolean => Object.keys(drafts.texts).some((key) => key.startsWith(`${id}/`));
+
 /** Null: posted or given up. */
 export function setCommentText(key: string, text: string | null): void {
   if (text === null) delete drafts.texts[key];

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { writesIn } from '../storage/commentDrafts.svelte';
 import { momentOf } from '../utils/changeTime';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
@@ -24,7 +25,7 @@ import { coordsAt, focusInPlace } from '../editor/extensions/overlay';
 export function visibleComments(doc: PMNode, activeId: string | null = null): CommentRange[] {
   if (!markupView().comments) return [];
   const all = comments(doc);
-  return showResolved() ? all : all.filter((c) => !c.resolved || c.id === activeId);
+  return showResolved() ? all : all.filter((c) => !c.resolved || c.id === activeId || writesIn(c.id));
 }
 
 /** What the comments pane's filter asks for; null asks for nothing. */
@@ -33,7 +34,7 @@ export type CommentFilter = { author: string | null; state: 'open' | 'resolved' 
 /** The comments the pane lists: a filter naming a state shows resolved ones whatever the view's switch says. */
 export function filterComments(doc: PMNode, { author, state }: CommentFilter, activeId: string | null = null): CommentRange[] {
   if (!markupView().comments) return [];
-  const list = state == null ? visibleComments(doc, activeId) : comments(doc).filter((c) => c.resolved === (state === 'resolved'));
+  const list = state == null ? visibleComments(doc, activeId) : comments(doc).filter((c) => c.resolved === (state === 'resolved') || writesIn(c.id));
   return author == null ? list : list.filter((c) => c.author === author);
 }
 

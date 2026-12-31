@@ -167,7 +167,7 @@ export function settleCaret(tr: Transaction, binding: Binding, gone: Gone): void
 
 /** Ends the typing where a part of its own went, and takes it up again if that is back at once. */
 export function stopTyping(editor: Editor, told: () => void) {
-  let left: Gone | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+  let left: Gone | null = null, timer: ReturnType<typeof setTimeout> | undefined, fields: typeof timer;
   const page = editor.view.dom.ownerDocument;
   const idle = () => !page.activeElement || page.activeElement === page.body;
   const found = (gone: Gone) => {
@@ -189,9 +189,17 @@ export function stopTyping(editor: Editor, told: () => void) {
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at + gone.offset)));
     return true;
   };
+  // A comment's box goes with its comment or text; what was typed in it is kept for an undo.
+  const watchField = () => {
+    const field = page.activeElement;
+    if (!field?.matches('textarea, input')) return;
+    clearTimeout(fields);
+    fields = setTimeout(() => { if (!field.isConnected && idle()) told(); }, MOMENT);
+  };
   return {
-    /** After each update of another client; `gone`: it took the caret's part. */
+    /** Before each redraw for another client; `gone`: it took the caret's part. */
     heard(gone: Gone | null) {
+      watchField();
       if (!gone && !left) return;
       queueMicrotask(() => {
         if (editor.isDestroyed) return;
@@ -211,6 +219,6 @@ export function stopTyping(editor: Editor, told: () => void) {
         }
       });
     },
-    detach() { clearTimeout(timer); left = null; listen(false); },
+    detach() { clearTimeout(timer); clearTimeout(fields); left = null; listen(false); },
   };
 }

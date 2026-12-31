@@ -167,7 +167,7 @@
   import { bindDictation, dictationAvailable, stopDictation, toggleDictation } from './lib/dictation/session.svelte';
   import DictationConsent from './lib/components/DictationConsent.svelte';
   import { abortAll as abortAiRequests, answerComment, startRequest, endRequest, type AiHost } from './lib/ai/tools';
-  import { commentDraft, commentIdAt, comments, findDraftPlace, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
+  import { commentDraft, draftGone, commentIdAt, comments, findDraftPlace, OPEN_COMMENT_EVENT } from './lib/editor/extensions/comment';
   import AutoCorrectDialog from './lib/components/AutoCorrectDialog.svelte';
   import BackupDialog from './lib/components/BackupDialog.svelte';
   import AutoTextDialog from './lib/components/AutoTextDialog.svelte';
@@ -2237,7 +2237,8 @@
         const at = place && showComments() ? findDraftPlace(ed.state.doc, place) : null;
         if (at) ed.commands.startCommentDraft(at);
       }
-      setDraftPlace(commentDraft(ed.state));
+      // Its text deleted by someone else, what was written waits for an undo.
+      if (!draftGone(ed.state)) setDraftPlace(commentDraft(ed.state));
     });
   });
 
