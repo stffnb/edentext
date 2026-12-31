@@ -1292,6 +1292,40 @@ function keepSpacesAcross(content: string, element: string): string {
   return content.replace(new RegExp(`(?<= |<text:[ph]\\b[^>]*>)((?:${span})*(?:<${element} [^>]*\\/>(?:${span})*)+) `, 'g'), '$1<text:s/>');
 }
 
+// A frame free of the line is no character to LibreOffice: it drops an insertion holding only
+// one, and the frame of a deletion. It reads both with a U+200B on either side, which it sets
+// itself reading a DOCX (probed); the import takes them out (dropFrameMarks).
+function markRecordedFrames(odtBytes: Uint8Array, recorded: boolean): Uint8Array {
+  if (!recorded) return odtBytes;
+  const files = unzipSync(odtBytes), content = files['content.xml'] ? strFromU8(files['content.xml']) : '';
+  const insertions = new Set(Array.from(content.matchAll(/<text:changed-region xml:id="([^"]*)"[^>]*><text:insertion>/g), (m) => m[1]));
+  // What a frame holds is outside the change around it, so each starts anew.
+  type Level = { open: Set<string>; deleted: boolean; marked: boolean };
+  const level = (marked = false): Level => ({ open: new Set(), deleted: false, marked });
+  const levels = [level()];
+  const free = /<draw:[\w-]+[^>]* text:anchor-type="char"/y;
+  const out = content.replace(/<(\/?)((?:draw|text):[\w-]+)([^>]*?)(\/?)>/g, (tag, close: string, name: string, attrs: string, self: string, at: number) => {
+    const here = levels[levels.length - 1];
+    if (name === 'text:deletion') here.deleted = !close;
+    else if (name === 'text:change-start' || name === 'text:change-end') {
+      const id = / text:change-id="([^"]*)"/.exec(attrs)?.[1] ?? '';
+      if (name === 'text:change-end') here.open.delete(id);
+      else if (insertions.has(id)) here.open.add(id);
+    }
+    if (!name.startsWith('draw:')) return tag;
+    if (close) return levels.pop()!.marked ? `${tag}\u200b` : tag;
+    // A linked frame's marks go around its draw:a, which the frame follows at once.
+    const link = name === 'draw:a';
+    free.lastIndex = link ? at + tag.length : at;
+    const marked = (here.deleted || here.open.size > 0) && free.test(content);
+    if (!self) levels.push(level(marked));
+    return marked ? `\u200b${tag}${self ? '\u200b' : ''}` : tag;
+  });
+  if (out === content) return odtBytes;
+  files['content.xml'] = strToU8(out);
+  return rezipOdt(files);
+}
+
 // Resolve the revision sentinels and prepend the registry the body points into. The
 // registry also carries whether the document goes on recording — LibreOffice writes it
 // with no changes in it for exactly that (probed).
@@ -8474,7 +8508,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withSequences = applyRuby(applyBibEntries(applyIndexEntries(applyRevisions(applyForeignFields(applySequenceFields(withPlaceholders, seqFields), foreignFields), revisionList, recordChanges), indexMarks), bibMarks), rubies);
   const withFormulas = applyFormulas(withSequences, formulas);
   const withTextBoxes = applyOpeningStarts(applyTextBoxes(withFormulas, textBoxes));
-  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyFrameOrder(applyGroups(applyLinkDetails(withTextBoxes))), columns), flows), linkHrefs);
+  const withColumns = applyLinkedSections(applyFlowSections(applyColumns(applyFrameOrder(markRecordedFrames(applyGroups(applyLinkDetails(withTextBoxes)), revisionList.size > 0)), columns), flows), linkHrefs);
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.

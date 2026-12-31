@@ -1,5 +1,19 @@
 ' SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+' The text of the paragraph each frame and shape is anchored in.
+Function Frames(d)
+  Dim i, c, r
+  r = ""
+  For i = 0 To d.DrawPage.Count - 1
+    c = d.DrawPage.getByIndex(i).Anchor
+    c = c.Text.createTextCursorByRange(c.Start)
+    c.gotoStartOfParagraph(False)
+    c.gotoEndOfParagraph(True)
+    r = r & "|" & Join(Split(c.String, Chr(10)), "")
+  Next
+  Frames = r
+End Function
+
 ' Accepts and rejects all changes of each c<i>.odt / c<i>.docx in $LO_REV_DIR and writes the
 ' paragraphs LibreOffice is left with to out.txt. Basic, as pyuno is not everywhere.
 Dim Out As Integer
@@ -24,6 +38,7 @@ Sub Run1(name, cmd)
   Loop
   ' LibreOffice keeps the U+200D it puts into a new empty cell; Print encodes by the locale.
   Print #Out, name & " " & cmd & " " & Join(Split(s, Chr(8205)), "")
+  Print #Out, name & " " & cmd & "#frames " & Frames(d)
   ps = d.StyleFamilies.getByName("PageStyles").getByName(d.Text.getStart().PageStyleName)
   If ps.HeaderIsOn Then Print #Out, name & " " & cmd & "#header |" & Join(Split(Join(Split(ps.HeaderText.getString(), Chr(13)), ""), Chr(10)), "|")
   d.close(True)

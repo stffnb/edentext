@@ -4341,11 +4341,49 @@ function markRecorded(node: Node, marks: Mark[]): void {
   into(node);
 }
 
+// The U+200B on either side of a recorded frame free of the line (markRecordedFrames in the
+// export, and LibreOffice reading a DOCX) is no text: one goes on each side, within the change.
+const unmarkedFrames = new WeakSet<Element>();
+function dropFrameMarks(root: Element, registry: Element): void {
+  const isText = (el: Element | null, name: string) => el?.namespaceURI === NS.text && el.localName === name;
+  const insertions = new Set(Array.from(registry.children).filter((r) => isText(r.firstElementChild, 'insertion'))
+    .map((r) => r.getAttributeNS(NS.text, 'id') ?? r.getAttribute('xml:id')));
+  // The text next to a frame, past the ends of spans alone.
+  const beside = (from: Element, to: 'previousSibling' | 'nextSibling'): Text | null => {
+    let at: Element | null = from;
+    while (at && !at[to]) at = isText(at.parentElement, 'span') ? at.parentElement : null;
+    let n = at?.[to] ?? null;
+    while (n?.nodeType === 1 && isText(n as Element, 'span')) n = to === 'nextSibling' ? n.firstChild : n.lastChild;
+    return n?.nodeType === 3 ? n as Text : null;
+  };
+  const walk = (el: Element, open: Set<string>, deleted: boolean) => {
+    for (const child of Array.from(el.children)) {
+      const id = child.getAttributeNS(NS.text, 'change-id');
+      if (id && isText(child, 'change-start') && insertions.has(id)) open.add(id);
+      else if (id && isText(child, 'change-end')) open.delete(id);
+      const frame = child.namespaceURI === NS.draw && child.localName === 'a' ? child.firstElementChild : child;
+      if ((deleted || open.size) && frame?.getAttributeNS(NS.text, 'anchor-type') === 'char' && !unmarkedFrames.has(frame)) {
+        unmarkedFrames.add(frame);
+        const before = beside(child, 'previousSibling'), after = beside(child, 'nextSibling');
+        if (before?.data.endsWith('\u200b') && after?.data.startsWith('\u200b')) {
+          before.data = before.data.slice(0, -1);
+          after.data = after.data.slice(1);
+        }
+      }
+      // A frame's text is outside the change around the frame.
+      const drawn = child.namespaceURI === NS.draw;
+      walk(child, drawn ? new Set() : open, !drawn && (deleted || isText(child, 'deletion')));
+    }
+  };
+  walk(root, new Set(), false);
+}
+
 // The <text:tracked-changes> registry: one entry per change id. A deletion carries the
 // text it removed (the body has only a point marker), an insertion only who and when.
 function odfRevisions(body: Element): Map<string, OdfRevision> {
   const out = new Map<string, OdfRevision>();
   const registry = body.getElementsByTagNameNS(NS.text, 'tracked-changes')[0];
+  if (registry && body.textContent?.includes('\u200b')) dropFrameMarks(body, registry);
   for (const region of Array.from(registry?.children ?? [])) {
     const id = region.getAttributeNS(NS.text, 'id') ?? region.getAttribute('xml:id');
     const kindEl = Array.from(region.children).find((c) => c.localName === 'insertion' || c.localName === 'deletion' || c.localName === 'format-change');

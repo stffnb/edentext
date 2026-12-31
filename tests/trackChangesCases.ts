@@ -293,8 +293,10 @@ const BOXED_TEXT = [{ type: 'paragraph', content: [{ type: 'text', text: 'boxed'
 const FREE = { width: 80, height: 40, wrap: 'left' };
 const inGroup = (wrapOffset: number) => ({ type: 'image', attrs: { src: GIF, width: 30, height: 30, wrap: 'through', wrapOffset, wrapOffsetY: 0 } });
 const FREE_FRAMES: [string, { type: string; attrs: object; content?: object[] }][] = [
+  ['picture', { type: 'image', attrs: { ...FREE, src: GIF } }],
   ['text box', { type: 'textBox', attrs: FREE, content: BOXED_TEXT }],
   ['shape', { type: 'textBox', attrs: { ...FREE, shapeKind: 'ellipse' }, content: [{ type: 'paragraph' }] }],
+  ['chart', { type: 'image', attrs: { ...FREE, src: PIC, chart: JSON.stringify(sampleChart({ category: 'C', series: 'S' })) } }],
   ['group', { type: 'frameGroup', attrs: FREE, content: [inGroup(0), inGroup(1.2)] }],
 ];
 const said = (...content: (object | string)[]) => ({ type: 'paragraph', content: content.map((n) => (typeof n === 'string' ? { type: 'text', text: n } : n)) });
@@ -318,7 +320,7 @@ export const MOVE_CASES: [string, string, Act[]][] = [
   ['the last chapter moved up', CHAPTERS, [(e) => e.commands.moveChapter(14, -1)]],
   ['words dropped elsewhere', THREE, [drop(2, 4, 9)]],
   ['words dropped into another paragraph, across a mark', THREE, [drop(4, 9, 14)]],
-  ...FRAME_MOVES,
+  ...FRAME_MOVES, ...FREE_FRAME_MOVES,
   ['a table dropped further down', MOVABLE, [dropNode(6, 41)]],
   ['a table dropped above the text before it', MOVABLE, [dropNode(6, 0)]],
 ];

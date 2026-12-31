@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Editor } from '@tiptap/core';
-import { BLOCK_FORMAT_CASES, CASES, FORMAT_CASES, MOVE_CASES, TABLE_CASES, edit, open } from './trackChangesCases';
+import { BLOCK_FORMAT_CASES, CASES, FORMAT_CASES, FREE_FRAME_CASES, FREE_FRAME_MOVES, MOVE_CASES, TABLE_CASES, edit, open } from './trackChangesCases';
 import { revisions } from '../src/lib/editor/extensions/trackChanges';
 import { setRecordChanges } from '../src/lib/storage/trackChanges.svelte';
 import { buildOdt } from '../src/lib/export/odt';
@@ -43,6 +43,19 @@ const paragraphs = (e: Editor) => {
   return out;
 };
 
+// The text of the paragraph each frame free of the line stands in.
+const frames = (e: Editor) => {
+  const out: string[] = [];
+  e.state.doc.descendants((n, _pos, parent) => {
+    if (!/^(image|textBox|frameGroup)$/.test(n.type.name)) return true;
+    let text = '';
+    parent!.forEach((c) => { text += c.text ?? ''; });
+    out.push(text);
+    return false;
+  });
+  return out.sort();
+};
+
 const NOTE = 'a reviewer wrote this';
 
 afterEach(() => setRecordChanges(false));
@@ -52,6 +65,7 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
     rmSync(DIR, { recursive: true, force: true });
     mkdirSync(DIR, { recursive: true });
     const want = new Map<string, string[]>();
+    const free = new Set([...FREE_FRAME_CASES, ...FREE_FRAME_MOVES].map(([name]) => name));
     // Fields and a cover's frames list as text in LibreOffice's paragraphs but not in ours.
     const listable = CASES.filter(([name]) => !/cover page|merge field/.test(name));
     const cases = [...listable, ...TABLE_CASES, ...FORMAT_CASES, ...BLOCK_FORMAT_CASES, ...MOVE_CASES];
@@ -70,15 +84,18 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
         // Our notes are blocks at the end, LibreOffice's text shows the anchor's number.
         if (!name.includes('note')) want.set(`c${i}.${ext} .uno:AcceptAllTrackedChanges`, paragraphs(plain));
         want.set(`c${i}.${ext} .uno:RejectAllTrackedChanges`, paragraphs(open(html)));
+        if (!free.has(name)) continue;
+        want.set(`c${i}.${ext} .uno:AcceptAllTrackedChanges#frames`, frames(plain));
+        want.set(`c${i}.${ext} .uno:RejectAllTrackedChanges#frames`, frames(open(html)));
       }
     }
 
     // The same edits in a header, every other one shared by the running and the even pages.
     const body = open('<p>body</p>').getJSON() as any;
     const zone = (content: string, live = false) =>
-      new Zone({ element: document.body.appendChild(document.createElement('div')), extensions: zoneExtensions('', live), content });
-    const headerCases = [...listable, ...FORMAT_CASES].filter(([, html]) => html.startsWith('<p>'));
-    for (const [j, [, html, steps]] of headerCases.entries()) {
+      new Zone({ element: document.body.appendChild(document.createElement('div')), extensions: zoneExtensions('', live), content: content.startsWith('{') ? JSON.parse(content) : content });
+    const headerCases = [...listable, ...FORMAT_CASES].filter(([name, html]) => html.startsWith('<p>') || (free.has(name) && !name.includes('cell')));
+    for (const [j, [name, html, steps]] of headerCases.entries()) {
       const plain = zone(html);
       await edit(plain, steps);
       setRecordChanges(true);
@@ -92,6 +109,9 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
       for (const ext of ['odt', 'docx']) {
         want.set(`c${i}.${ext} .uno:AcceptAllTrackedChanges#header`, paragraphs(plain));
         want.set(`c${i}.${ext} .uno:RejectAllTrackedChanges#header`, paragraphs(zone(html)));
+        if (!free.has(name)) continue;
+        want.set(`c${i}.${ext} .uno:AcceptAllTrackedChanges#frames`, frames(plain));
+        want.set(`c${i}.${ext} .uno:RejectAllTrackedChanges#frames`, frames(zone(html)));
       }
     }
     cases.push(...headerCases);
@@ -108,8 +128,11 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
 
     const got = new Map(readFileSync(`${DIR}/out.txt`, 'utf8').trim().split('\n').map((line) => {
       const [name, cmd, ...rest] = line.split(' ');
-      // It sets a U+200B of its own on either side of a frame a DOCX inserts beside the text.
-      return [`${name} ${cmd}`, rest.join(' ').replace(/\u200b/g, '').split('|').slice(1)] as const;
+      // A recorded frame beside the text has a U+200B on either side: ours in ODT, its own from DOCX.
+      const texts = rest.join(' ').replace(/\u200b/g, '').split('|').slice(1);
+      // It lists the frames of the even pages' header too, but not each kind.
+      const zoned = +name.match(/\d+/)![0] >= cases.length - headerCases.length;
+      return [`${name} ${cmd}`, !cmd.endsWith('#frames') ? texts : zoned ? [...new Set(texts)] : texts.sort()] as const;
     }));
     // A column through a merged cell is text to LibreOffice, whose reject would take the whole
     // table (review.md): it leaves the column, empty, and so a row in which a merged cell starts.
@@ -130,10 +153,9 @@ describe.skipIf(!SOFFICE)('recorded changes in LibreOffice (needs soffice)', () 
       return kinds.length && kinds.every((k) => k === 'ParagraphFormat') ? [] : [`${name}: ${kinds}`];
     });
     expect(blocks).toEqual([]);
-    // LibreOffice read a move as one: saved again, its two halves name one number. Not a picture's:
-    // it unpairs one in the line of a DOCX, and an ODT's insertion of a free one covers no
-    // character to it, so it drops the record.
-    const unpaired = MOVE_CASES.flatMap(([name], i) => (name.startsWith('a image') ? [] : ['odt', 'docx']).flatMap((ext) => {
+    // LibreOffice read a move as one: saved again, its two halves name one number. It unpairs a
+    // picture in the line of a DOCX.
+    const unpaired = MOVE_CASES.flatMap(([name], i) => (name.startsWith('a image') ? ['odt'] : ['odt', 'docx']).flatMap((ext) => {
       const saved = unzipSync(readFileSync(`${DIR}/c${bodyCases - MOVE_CASES.length + i}.${ext}.resaved.odt`));
       const ids = [...strFromU8(saved['content.xml']).matchAll(/<loext:move-id>(\d+)</g)].map((m) => m[1]);
       return ids.length >= 2 && ids.every((id) => ids.filter((o) => o === id).length >= 2) ? [] : [`${name}, ${ext}: ${ids}`];

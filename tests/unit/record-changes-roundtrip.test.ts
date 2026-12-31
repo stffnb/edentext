@@ -102,13 +102,52 @@ describe('recording revisions survives both round trips', () => {
   });
 });
 
-describe('a recorded text box in ODT', () => {
+describe('a recorded frame free of the line in ODT', () => {
+  const Z = '\u200b';
+  const zws = (bytes: Uint8Array) => { const f = unzipSync(bytes); return `${strFromU8(f['content.xml'])}${strFromU8(f['styles.xml'])}`.split(Z).length - 1; };
   // A file names a side box at the start of its paragraph's text, so its text counts apart.
   const text = (n: N): string => {
     const boxed: string[] = [];
     const own = (c: N): string => (c.type === 'textBox' ? (boxed.push((c.content ?? []).map(own).join('')), '') : c.text ?? (c.content ?? []).map(own).join(''));
     return `${own(n)}|${boxed}`;
   };
+  const start = (html: string, how: string): N => {
+    if (how === 'plain') return JSON.parse(html);
+    const near = (n: N): N => ({ ...n, content: n.content?.map((c: N) => (c.type === 'text' ? { ...c, text: `${Z}${c.text}${Z}` } : near(c))) });
+    return near(JSON.parse(html));
+  };
+
+  it.each(FREE_FRAME_CASES.flatMap(([name, html, steps]) => ['plain', 'typed'].map((how) => [name, how, html, steps] as const)))('%s, U+200B %s: saving again adds none', async (_name, how, html, steps) => {
+    const e = open(start(html, how));
+    setRecordChanges(true);
+    await edit(e, steps);
+    setRecordChanges(false);
+    let json: N = e.getJSON();
+    const said = text(json), counts: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const odt = await buildOdt(json, m);
+      counts.push(zws(odt));
+      json = importOdt(odt).content;
+      expect(text(json)).toBe(said);
+    }
+    const typed = said.split(Z).length - 1;
+    expect(counts).toEqual([typed + 2, typed + 2, typed + 2]);
+  });
+
+  it('U+200B typed on either side of the frame, within its own change, stays', async () => {
+    const e = open('<p>one two</p>');
+    setRecordChanges(true);
+    const [, , steps] = FREE_FRAME_CASES.find(([name]) => name === 'a free picture inserted')!;
+    await edit(e, steps);
+    let at = -1;
+    e.state.doc.descendants((n, pos) => { if (n.type.name === 'image') at = pos; });
+    e.commands.insertContentAt(at + 1, Z);
+    e.commands.insertContentAt(at, Z);
+    setRecordChanges(false);
+    const said = text(e.getJSON());
+    expect(said.split(Z).length).toBe(3);
+    expect(text(importOdt(await buildOdt(importOdt(await buildOdt(e.getJSON(), m)).content as N, m)).content)).toBe(said);
+  });
 
   it('keeps a change of its own inside a struck text box of a header', async () => {
     const zone = (await import('../../src/lib/editor/extensions')).zoneExtensions, { Editor } = await import('@tiptap/core');
