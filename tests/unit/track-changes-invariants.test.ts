@@ -8,7 +8,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { deleteCellSelection } from '@tiptap/pm/tables';
 import { zoneExtensions } from '../../src/lib/editor/extensions';
-import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
+import { BLOCK_FORMAT_CASES, dragFrame, framed, CASES, FOLLOWING_CASES, LIST_FIT_CASES, HANDED_CASES, FORMAT_CASES, LIST_CASES, MOVE_CASES, OWN_BLOCK_CASES, REBUILD_CASES, CELL_CASES, REPLACE_CASES, TABLE_CASES, THREE, cells, del, edit, enter, open, select, type } from '../trackChangesCases';
 import { closeEditors } from '../openEditors';
 import { FRAME_PLACED, paintOrder } from '../../src/lib/editor/frameOrder';
 import { closeGroup } from '../../src/lib/editor/undo';
@@ -215,6 +215,31 @@ describe('recording keeps its promise', () => {
     }
     e.commands.acceptRevisions(true);
     expect(e.getJSON()).toEqual(plain.getJSON());
+  });
+
+  it.each(FOLLOWING_CASES)('%s', async (_name, html, steps) => {
+    const plain = open(html), start = open(html).getJSON();
+    await edit(plain, steps);
+    setRecordChanges(true);
+    const e = open(html);
+    await edit(e, steps);
+    const recorded = e.getJSON();
+    const settled = (act: Act) => { const o = open(recorded); act(o); return o.getJSON(); };
+    const each = (o: Editor, accept: boolean, last: boolean) => {
+      for (let list; (list = revisions(o.state.doc)).length;) o.commands[accept ? 'acceptRevision' : 'rejectRevision'](list.at(last ? -1 : 0)!.id);
+    };
+    expect(settled((o) => o.commands.rejectRevisions(true)), 'all rejected').toEqual(start);
+    expect(settledDoc(e.state.doc, false).toJSON(), 'rejected without an editor').toEqual(start);
+    expect(settled((o) => o.commands.acceptRevisions(true)), 'all accepted').toEqual(plain.getJSON());
+    for (const last of [false, true]) {
+      expect(settled((o) => each(o, false, last)), `each rejected, last first: ${last}`).toEqual(start);
+      expect(settled((o) => each(o, true, last)), `each accepted, last first: ${last}`).toEqual(plain.getJSON());
+    }
+    e.commands.rejectRevisions(true);
+    e.commands.undo();
+    expect(e.getJSON(), 'undone').toEqual(recorded);
+    e.commands.redo();
+    expect(e.getJSON(), 'redone').toEqual(start);
   });
 
   it.each(BLOCK_FORMAT_CASES)('%s', async (_name, html, steps) => {

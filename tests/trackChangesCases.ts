@@ -215,6 +215,31 @@ export const FORMAT_CASES: [string, string, Act[]][] = [
   ['two formats, one after the other', STYLED, [...ranged(2, 4, (e) => e.commands.setItalic()), (e) => e.commands.setUnderline()]],
 ];
 
+const X = type('x'), LARGE: Act = (e) => e.commands.setFontSize('18pt');
+const lent = '<p data-block-font-size="18pt">a<span style="font-size:18pt">b</span></p><p>tail</p>';
+const own = '<p data-block-font-size="18pt"><span style="font-size:18pt">ab</span></p><p>tail</p>';
+const typedThen = (to: number, act: Act): Act[] => [(e) => select(e, to - 1), X, ...ranged(1, to, act)];
+
+/** Edits whose text takes the marks of its block along: its size, its font, its own marks. */
+export const FOLLOWING_CASES: [string, string, Act[]][] = [
+  ['a size, then typing', THREE, [...ranged(1, 5, LARGE), (e) => select(e, 5), X]],
+  ['typing, then a size', THREE, typedThen(6, LARGE)],
+  ['typing, then a small size', THREE, typedThen(6, (e) => e.commands.setFontSize('8pt'))],
+  ['typing, then a font', THREE, typedThen(6, (e) => e.commands.setFontFamily('Arial'))],
+  ['typing, then a size in a heading', '<h1>aaaa</h1><p>tail</p>', typedThen(6, LARGE)],
+  ['typing, then a size in a list', '<ul><li><p>aa</p></li></ul><p>tail</p>', [(e) => select(e, 5), X, ...ranged(3, 6, LARGE)]],
+  ['typing, then a size over cells', grid(['a', 'b'], ['c', 'd']), [(e) => select(e, 5), X, cells(0, 2), LARGE]],
+  ['a size over text and an empty cell', grid(['a', '']), [(e) => select(e, 5), X, cells(0, 1), LARGE]],
+  ['a size at the caret of an empty paragraph', '<p></p><p>tail</p>', [(e) => select(e, 1), LARGE, X]],
+  ['bold and a font at the caret of an empty paragraph', '<p></p><p>tail</p>', [(e) => select(e, 1), (e) => e.chain().toggleBold().setFontFamily('Arial').run(), X, X]],
+  ['a size over text its block lends the size', lent, ranged(1, 3, LARGE)],
+  ['typing, then the size taken off', own, typedThen(4, (e) => e.commands.unsetFontSize())],
+  ['typing, then the format cleared', own, typedThen(4, (e) => e.commands.clearDirectFormatting())],
+  ['a size, then the lines of the block', THREE, [...typedThen(6, LARGE), (e) => e.commands.updateAttributes('paragraph', { lineHeight: '2' })]],
+  ['a size, then the size of the block', THREE, [...typedThen(6, LARGE), (e) => e.commands.setBlockFontSize('18pt')]],
+  ['a size, then a cut', THREE, [...ranged(1, 5, LARGE), (e) => select(e, 3), X, (e) => e.commands.splitBlock()]],
+];
+
 /** Edits of a block's own format. */
 export const BLOCK_FORMAT_CASES: [string, string, Act[]][] = [
   ['alignment set', THREE, ranged(2, 2, (e) => e.commands.setTextAlign('center'))],

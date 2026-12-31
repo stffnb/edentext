@@ -409,6 +409,7 @@ const SCHEMA: Record<string, Entry> = {
   'tableRow.rowHeight': check(table('css', { value: 'height: 1cm' }), (d) => !!first(d, 'tableRow')!.attrs.rowHeight, TABLE),
   'tableRow.cantSplit': check(table('css', { value: 'break-inside: avoid' }), attr('tableRow', 'cantSplit', true), TABLE),
   'tableRow.fixedHeight': check(table('css', { value: 'height: 1cm; overflow: hidden' }), attr('tableRow', 'fixedHeight', true), TABLE),
+  'paragraph.revFont': same('paragraph.revFormat'),
   'table.revFormat': same('paragraph.revFormat'),
   'tableRow.revFormat': same('paragraph.revFormat'),
   'tableCell.revFormat': same('paragraph.revFormat'),

@@ -15,6 +15,7 @@ import { authorColor, authorColors } from '../authorColors';
 import { inlineObject, markObject, type RevisionObject } from '../revisionObject';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
+import { settleFonts } from './blockFontSize';
 import { floats } from './listMarker';
 import { headingStyleName } from '../../styles/styleSheet';
 import { redrawDoubles } from './softKeyboard';
@@ -219,7 +220,7 @@ export const UNFORMATTED_MARKS = new Set(['link', 'bookmark', 'comment', 'insert
 const formatOf = (marks: readonly PMMark[]) => marks.filter((m) => !UNFORMATTED_MARKS.has(m.type.name));
 
 /** Block attrs that say nothing about how a paragraph looks. */
-export const UNFORMATTED_ATTRS = new Set(['revMark', 'revFormat', 'joinPrev', 'sectionBreak']);
+export const UNFORMATTED_ATTRS = new Set(['revMark', 'revFormat', 'revFont', 'joinPrev', 'sectionBreak']);
 export function blockFormat(type: string, attrs: Record<string, unknown>): BlockFormat {
   return { type, attrs: Object.fromEntries(Object.entries(attrs).filter(([k, v]) => !UNFORMATTED_ATTRS.has(k) && v != null)) };
 }
@@ -592,6 +593,7 @@ function apply(tr: Transaction, list: Revision[], accept: boolean): void {
   // From the start: a block going back into a list joins the lists before it.
   const formats = list.flatMap((r) => (r.kind === 'formatChange' ? r.marks : []));
   for (const pos of formats.sort((a, b) => a - b)) settleBlockFormat(tr, moved().mapResult(pos, 1), accept);
+  settleFonts(tr, doc, (pos) => moved().map(pos), accept);
   tr.doc.descendants((node, pos) => {
     if (node.isTextblock && node.attrs.revFormat && guardsOnly(tr.doc, pos) && !staysAbove(tr.doc, pos, node, true)) tr.setNodeAttribute(pos, 'revFormat', null);
     return true;
@@ -781,7 +783,7 @@ function settleParagraphMark(tr: Transaction, pos: number, drop: MarkedKind): vo
 const ABOVE_CUT = /^(breakBefore|sectionBreak|joinPrev|backgroundColor|border.*|dropCap|hiddenMark|markRun)$/;
 function splitFrom(first: PMNode, second: PMNode): boolean {
   return first.type === second.type && Object.keys(first.attrs).every((k) =>
-    k === 'revMark' || k === 'revFormat' || (second.attrs[k] == null && ABOVE_CUT.test(k)) || second.attrs[k] === first.attrs[k]);
+    k === 'revMark' || k === 'revFormat' || k === 'revFont' || (second.attrs[k] == null && ABOVE_CUT.test(k)) || second.attrs[k] === first.attrs[k]);
 }
 
 // Whether the mark of the block at `pos` taken back leaves that block, with the text behind it.
