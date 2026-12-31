@@ -25,7 +25,7 @@ import { libraryFoldersUi } from './libraryFoldersUi.mjs';
 import { textLibraryUi } from './textLibraryUi.mjs';
 import { sweepValues } from './values.mjs';
 import { checkLineEnds, checkRasterPdf, checkRasterSelection, checkRasterTurned, checkRtfFormulaPicture, checkTextBothSides, checkTurnedAcrossPages, checkTurnedCells, checkVectorBreaks, checkVectorDecor, checkVectorFill, checkVectorFrames, checkVectorIndex, checkVectorNotes, checkVectorNumbers, checkVectorPage, checkVectorRows, checkVectorSpans, checkVectorWidth, checkVectorZones } from './rasterPdf.mjs';
-import { checkColumnBands, checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkCellWidths, checkColumnTables, checkNotesBelowRows, checkRowLook, checkSpanAcrossPages, checkSpanLines, checkTallRow } from './columnFill.mjs';
+import { checkColumnBands, checkColumnFill, checkColumnLists, checkColumnNotes, checkColumnPageBreak, checkColumnPictures, checkColumnPrint, checkCellWidths, checkColumnTables, checkNotesBelowRows, checkRowLook, checkSpanAcrossPages, checkSpanLines, checkTallRow } from './columnFill.mjs';
 import { checkCaretReveal, checkScrollAnchor } from './caretReveal.mjs';
 import { fontFeaturesUi } from './fontFeaturesUi.mjs';
 import { boxHeadings } from './boxHeadings.mjs';
@@ -4622,6 +4622,7 @@ try {
     await checkColumnPictures({ page, check });
     await checkColumnBands({ page, check });
     await checkColumnNotes({ page, check });
+    await checkColumnPrint({ page, check });
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'load' });

@@ -10,6 +10,8 @@ import { fitTextKey } from '../editor/extensions/fitText';
 import { justifyShrinkKey } from '../editor/extensions/justifyShrink';
 import { runBoxes } from '../editor/extensions/runBox';
 import { inkClass } from '../utils/color';
+import { columnSetup } from '../editor/extensions/columns';
+import { pairBlocks, spotIn, textNodes, textOf } from './printNumbers';
 import { livePage } from './printPlaces';
 
 type Attrs = Record<string, string>;
@@ -131,20 +133,64 @@ export function takeLoneRows(host: HTMLElement): void {
   });
 }
 
-/** The blocks a section beside frames opens its columns with, as the page's plan has them
- *  (columnFill.ts): the engine balancing them itself tears a frame (WebKit) too early. */
+/** The columns of a section as the page's plan breaks them (columnFill.ts): the engine balancing
+ *  them itself sets a line more in one, or tears a frame (WebKit). A part the section goes on
+ *  after fills its columns in turn. Firefox knows no such break, so there nothing is forced. */
 export function takeColumnCuts(host: HTMLElement): void {
-  const live = Array.from(livePage()?.querySelectorAll<HTMLElement>(':scope > .columns-node') ?? []), copies = host.querySelectorAll<HTMLElement>(':scope > .columns-node');
-  if (live.length !== copies.length) return;
+  const page = livePage(), live = Array.from(page?.querySelectorAll<HTMLElement>(':scope > .columns-node') ?? []), copies = host.querySelectorAll<HTMLElement>(':scope > .columns-node');
+  if (!page || !live.length || live.length !== copies.length || CSS.supports('-moz-appearance', 'none')) return;
+  const pair = pairBlocks(page, host), after = (el: Element | null): HTMLElement | null => {
+    let next = el?.nextElementSibling ?? null;
+    while (next?.matches('.ProseMirror-widget, [data-col-spacer], [data-page-break-spacer]')) next = next.nextElementSibling;
+    return next as HTMLElement | null;
+  };
   live.forEach((el, i) => {
-    if (!el.querySelector(':scope > p :is([data-wrap="left"], [data-wrap="right"])')) return;
-    const spacers = Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-col-spacer]'));
-    const blocks = Array.from(el.children).filter((c) => !(c instanceof HTMLElement && (c.dataset.colSpacer || c.dataset.pageBreakSpacer)));
-    if (blocks.length !== copies[i].children.length) return;
-    for (const spacer of spacers) {
-      const at = blocks.indexOf(spacer.nextElementSibling!);
-      if (at > 0) (copies[i].children[at] as HTMLElement).style.breakBefore = 'column';
+    if (el.dataset.colLone !== undefined) return;
+    const next = after(el), goesOn = !!next?.matches('.columns-node') && columnSetup(next) === columnSetup(el);
+    if (goesOn) copies[i].style.columnFill = 'auto';
+    const blocks = Array.from(el.children).filter((c) => !c.matches('.ProseMirror-widget, [data-col-spacer], [data-page-break-spacer]'));
+    if (el.dataset.colPlan === undefined || blocks.length !== copies[i].children.length) return;
+    const spacers = Array.from(el.querySelectorAll<HTMLElement>('[data-col-spacer]')), breaks: (() => void)[] = [];
+    // A table's rows are the engine's to share out.
+    if (!goesOn && spacers.some((s) => s.matches('tr'))) return;
+    // The space above goes at a column's top, which a forced break would keep.
+    const opens = (copy: HTMLElement) => breaks.push(() => {
+      copy.style.breakBefore = 'column';
+      if (copy.dataset.pageBreakBefore === 'column') return;
+      for (let at: Element | null = copy; at instanceof HTMLElement; at = at.matches('ul, ol, li') ? at.firstElementChild : null) at.style.marginTop = '0';
+    });
+    for (let k = 1; k < blocks.length; k++) {
+      const above = blocks[k - 1].getClientRects(), own = blocks[k].getClientRects();
+      if (above.length && own.length && own[0].top < above[above.length - 1].bottom - 1) opens(copies[i].children[k] as HTMLElement);
     }
+    for (const spacer of spacers) {
+      if (spacer.parentElement === el || spacer.matches('tr')) continue;
+      const block = spacer.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
+      if (block) {
+        const copy = pair.get(block), nodes = textNodes(block), above = nodes.filter((n) => spacer.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
+        const text = textOf(nodes), at = textOf(above).length, spot = copy && spotIn(copy, text, at);
+        // In a hyphenated word the engine's own break draws the hyphen.
+        if (!spot || /^\p{L}{2}$/u.test(text.slice(at - 1, at + 1))) return;
+        breaks.push(() => {
+          const line = document.createElement('span');
+          line.style.cssText = 'display: block; break-before: column;';
+          spot.node.splitText(spot.at).before(line);
+        });
+      } else {
+        // A list's item or its later paragraph, whose label moves on with it.
+        const moved = after(spacer), first = moved?.matches('p') ? moved : moved?.querySelector<HTMLElement>('p');
+        let copy = first && pair.get(first);
+        for (let at = first; copy && at && at !== moved; at = at.parentElement) copy = copy.parentElement;
+        if (!copy) return;
+        opens(copy);
+      }
+    }
+    // No widow control of the engine's moves a line on besides. An end with fewer breaks than
+    // columns takes the page's height too, or the engine would spread its lines over them all.
+    copies[i].dataset.colPlan = '';
+    if (!goesOn && breaks.length < Number(el.dataset.columns) - 1) copies[i].style.cssText += `;height:${el.offsetHeight}px;column-fill:auto`;
+    // The last first: each parts the text node those above it stand in.
+    breaks.reverse().forEach((put) => put());
   });
 }
 

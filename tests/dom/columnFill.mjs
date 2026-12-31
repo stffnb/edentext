@@ -6,6 +6,8 @@
 // Chromium applied CSS orphans/widows in columns, and Firefox ignored the column break.
 import { zipSync, strToU8 } from 'fflate';
 import { settle } from '../browser.mjs';
+import { pdfPages } from '../smoke/pdfPages.mjs';
+import { vectorHtml } from './rasterPdf.mjs';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. ';
@@ -852,5 +854,94 @@ export async function checkColumnLists({ page: tab, check }) {
       return { json: JSON.stringify(editor.getJSON()), lists: editor.state.doc.content.content.filter((n) => /List$/.test(n.type.name)).length, text: editor.state.doc.textContent };
     });
     check(!single.json.includes('"joinPrev":true') && single.lists === 1 && single.text === whole, `columns: list, ${name}: one column again is one list (${single.lists})`);
+  }
+}
+
+// The vector PDF's columns start with the words the page's do. Each word is numbered.
+const numbered = () => {
+  let n = 0;
+  const words = (count) => Array.from({ length: count }, () => `k${++n}k${'aeimlowt'.slice(0, (n * 7) % 9)}`).join(' ');
+  const text = (t, bold) => ({ type: 'text', text: t, ...(bold && { marks: [{ type: 'bold' }] }) });
+  const p = (count, attrs = {}) => ({ type: 'paragraph', attrs, content: [text(words(count))] });
+  const heading = () => ({ type: 'heading', attrs: { level: 2 }, content: [text(words(3))] });
+  const formulas = () => ({ type: 'paragraph', content: Array.from({ length: 40 }, (_, i) => [text(`${words(3)} `), text(words(2), true), text(' '), ...(i % 2 ? [{ type: 'formula', attrs: { latex: 'x^{2}' } }] : []), text(' ')]).flat() });
+  const row = () => ({ type: 'tableRow', content: [0, 1].map(() => ({ type: 'tableCell', content: [p(5)] })) });
+  const list = () => ({ type: 'orderedList', content: Array.from({ length: 9 }, () => ({ type: 'listItem', content: [p(45)] })) });
+  return { p, heading, formulas, list, table: (rows) => ({ type: 'table', content: Array.from({ length: rows }, row) }), columns: (count, ...content) => ({ type: 'columns', attrs: { count }, content }) };
+};
+const many = (count, make) => Array.from({ length: count }, make);
+const PRINTED = {
+  'two lines left for the last page': ({ p, columns }) => [...many(5, () => p(150)), columns(2, ...many(3, () => p(150)))],
+  'three columns': ({ p, columns }) => [p(60), columns(3, ...[37, 91, 14, 122, 55, 68].map((c) => p(c))), p(20)],
+  'one paragraph over all': ({ p, columns }) => [p(30), columns(3, p(170)), p(20)],
+  'a part before a page break': ({ p, columns }) => [p(60), columns(2, p(150), p(100, { breakBefore: 'page' }), p(90)), p(20)],
+  'headings with space above': ({ p, heading, columns }) => [p(60), columns(2, ...[50, 44, 70, 30].flatMap((c) => [heading(), p(c)])), p(20)],
+  'a column break set by hand': ({ p, columns }) => [p(60), columns(2, p(120), p(60, { breakBefore: 'column', spaceBefore: '14pt' })), p(20)],
+  'formulas and bold text at the cut': ({ p, formulas, columns }) => [p(60), columns(3, ...many(5, formulas)), p(20)],
+  'a list': ({ p, list, columns }) => [p(100), columns(2, list()), p(20)],
+  'a table whose rows part': ({ p, table, columns }) => [p(60), columns(2, p(40), table(14), p(130)), p(20)],
+  'a table over several pages': ({ p, table, columns }) => [p(60), columns(2, p(300), table(50), p(200)), p(20)],
+};
+// Sections whose lines the engine shares out itself, as on the page: on a screen, with no page to end them, otherwise.
+// WebKit balances a part there that fills its columns in turn.
+const SHARED = new Set(['formulas and bold text at the cut', 'a table whose rows part']);
+// The words that stand above the one before them, those of a table's cells aside: on the page, or
+// on the print page `html`.
+const columnStarts = async (html) => {
+  const frame = html && document.body.appendChild(document.createElement('iframe')), doc = frame ? frame.contentDocument : document;
+  if (frame) {
+    frame.style.cssText = 'position: fixed; left: 0; top: 0; width: 1000px; height: 1200px;';
+    doc.open(); doc.write(html); doc.close();
+    await doc.fonts.ready;
+  }
+  const range = doc.createRange(), out = [];
+  let bottom = -Infinity;
+  for (let t, w = doc.createTreeWalker(doc.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
+    if (t.parentElement.closest('table')) continue;
+    for (const m of t.data.matchAll(/k(\d+)k/g)) {
+      range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
+      const r = range.getBoundingClientRect();
+      if (r.bottom < bottom - 9) out.push(m[1]);
+      bottom = r.bottom;
+    }
+  }
+  frame?.remove();
+  return out;
+};
+export async function checkColumnPrint({ page: tab, check }) {
+  const engine = tab.context().browser().browserType().name();
+  for (const [name, make] of Object.entries(PRINTED)) {
+    await tab.evaluate((content) => document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content }), make(numbered()));
+    // The cursor out of the section, whose end is balanced only then.
+    await tab.evaluate(() => document.querySelector('.tiptap').editor.commands.setTextSelection(1));
+    await settle(tab, true, 60_000, 2200);
+    const live = await tab.evaluate(columnStarts, null), sheets = await tab.locator('.page-sheet').count(), html = await vectorHtml(tab);
+    if (engine === 'firefox') {
+      check(!html.includes('break-before: column;"></span>'), `the print page forces no column break Firefox would leave as a line's end: ${name}`);
+      continue;
+    }
+    const printed = SHARED.has(name) || (engine === 'webkit' && name === 'a part before a page break') ? live : await tab.evaluate(columnStarts, html);
+    check(JSON.stringify(printed) === JSON.stringify(live), `the print page's columns start as the page's do: ${name} (${JSON.stringify({ live, printed })})`);
+    if (engine !== 'chromium') continue;
+    const sheet = await tab.context().browser().newPage({ locale: 'en-US', serviceWorkers: 'block' });
+    await sheet.route('**/print-page', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    await sheet.goto(new URL('/print-page', tab.url()).href, { waitUntil: 'load' });
+    await sheet.evaluate(() => document.fonts.ready);
+    const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true })), inTable = await tab.evaluate(() => [...document.querySelectorAll('.tiptap table')].flatMap((t) => [...t.textContent.matchAll(/k(\d+)k/g)].map((m) => m[1])));
+    await sheet.close();
+    const pdf = [], ofTable = new Set(inTable);
+    let last = -Infinity;
+    pages.forEach(({ runs }, i) => {
+      let all = '';
+      const at = [];
+      for (const r of runs) { all += r.text; for (let c = 0; c < r.text.length; c++) at.push(r.y); }
+      for (const m of all.matchAll(/k(\d+)k/g)) {
+        if (ofTable.has(m[1])) continue;
+        const y = i * 1e4 + at[m.index];
+        if (y < last - 7) pdf.push(m[1]);
+        last = y;
+      }
+    });
+    check(pages.length === sheets && JSON.stringify(pdf) === JSON.stringify(live), `the vector PDF's columns start as the page's do: ${name} (${JSON.stringify({ pages: [sheets, pages.length], live, pdf })})`);
   }
 }
