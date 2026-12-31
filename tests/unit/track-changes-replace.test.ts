@@ -78,6 +78,22 @@ describe('trackedReplace', () => {
   });
 });
 
+it('unsetAllMarks takes the formats off and leaves the changes recorded', async () => {
+  setRecordChanges(true);
+  const editor = new Editor({ element: document.createElement('div'), extensions, content: '<p>one <strong>two</strong></p>' });
+  const before = editor.getJSON();
+  editor.commands.insertContentAt(1, 'new ');
+  editor.commands.deleteRange({ from: 5, to: 8 });
+  editor.commands.selectAll();
+  editor.commands.unsetAllMarks();
+  await Promise.resolve();
+  expect(revisions(editor.state.doc).map((r) => [r.kind, r.text])).toEqual([['insertion', 'new '], ['deletion', 'one'], ['formatChange', 'two']]);
+  setRecordChanges(false);
+  editor.commands.rejectRevisions(true);
+  expect(editor.getJSON()).toEqual(before);
+  editor.destroy();
+});
+
 // TipTap's paste rules read all that a paste changed, the struck selection with it.
 describe('a paste recorded over text that looks like markdown or an address', () => {
   (globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event { clipboardData = null; };

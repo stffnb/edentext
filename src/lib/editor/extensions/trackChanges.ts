@@ -120,6 +120,8 @@ function revisionMark(name: RevisionKind, attr: string) {
     // The range is fixed: typing at either end is its own change, as in Word.
     inclusive: false,
     excludes: '',
+    // A record, no format: unsetAllMarks leaves it.
+    clearable: false,
 
     addAttributes() {
       return {
