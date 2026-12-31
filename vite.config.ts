@@ -115,6 +115,7 @@ function offlineFiles(): Plugin {
           byName.get(name)?.imports.forEach(add);
         };
         chunks.filter((c) => /\/src\/lib\/(export|import|storage)\/([a-zA-Z]+\/)?(odt|docx|macros|odf|ooxml|legacy|template|document|rtf|lcid)\.ts$/.test(c.facadeModuleId ?? '')).forEach((c) => add(c.fileName));
+        Object.keys(bundle ?? {}).filter((n) => /\/zipWorker-[^/]*\.js$/.test(n)).forEach((n) => wanted.add(n));
         if (wanted.size < 4) throw new Error('index.html: the chunks that open and save files were not found');
         return html.replace('</head>', `  <script type="application/json" id="offline-files">${JSON.stringify([...wanted].map((n) => `./${n}`))}</script>\n  </head>`);
       },

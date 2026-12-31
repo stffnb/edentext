@@ -10,7 +10,7 @@ import { headerRowCount } from '../utils/headerRows';
 import { linkedRuns, odfLinkHref } from '../utils/linkedSections';
 import { flowSections, type FlowSection } from './flowSections';
 import { FLOW_SECTION_NAME } from '../utils/sectionOpener';
-import { unzipSync, zipSync } from './zipParts';
+import { unzipSync, passOn, zip, breathe } from './zipParts';
 import { DEFAULT_MARGINS, gutterOf, type PageMargins } from '../storage/pageMargins';
 import type { Orientation } from '../storage/pageOrientation';
 import type { RecordLock } from '../storage/trackChanges.svelte';
@@ -3146,7 +3146,7 @@ function applyListItemBlocks(odtBytes: Uint8Array, extras: ListItemExtra[][] = [
   for (const e of edits) { out += content.slice(from, e.from) + e.text; from = e.to; }
   out += content.slice(from);
   files['content.xml'] = strToU8(minted.length ? injectAutomaticStyles(out, minted.join('')) : out);
-  return zipSync(files, { level: 6 });
+  return rezipOdt(files);
 }
 
 function applyListItemStyles(odtBytes: Uint8Array, styles: ParaStyle[]): Uint8Array {
@@ -5263,14 +5263,8 @@ function applyPictureBulletsOdf(odtBytes: Uint8Array): Uint8Array {
   return rezipOdt(files);
 }
 
-// Re-zip an unpacked ODF, preserving the mimetype-first uncompressed requirement.
-// Intermediate archive between two passes: stored, the next unzipSync is the only
-// reader — deflating every entry (images included) once per pass dominated buildOdt.
-function rezipOdt(files: Record<string, Uint8Array>): Uint8Array {
-  const out: Record<string, [Uint8Array, { level: 0 }]> = {};
-  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 0 }];
-  return zipSync(out);
-}
+// The archive between two passes; zipFinal packs it.
+const rezipOdt = (files: Record<string, Uint8Array>): Uint8Array => passOn(files);
 
 // A character property has a western, an asian and a complex-script slot, and text is set
 // from the slot of its own script. The editor keeps one value, so every text-properties
@@ -5332,7 +5326,7 @@ function applyLineAtLeast(odtBytes: Uint8Array): Uint8Array {
 
 // The returned .odt: mimetype first and stored (ODF requirement), already-compressed
 // picture formats stored (svg/bmp still deflate well), everything else deflated once.
-function zipFinal(odtBytes: Uint8Array): Uint8Array {
+function zipFinal(odtBytes: Uint8Array): Promise<Uint8Array> {
   const files = unzipSync(odtBytes);
   const out: Record<string, [Uint8Array, { level: 0 | 6 }]> = {};
   const mimetype = files['mimetype'];
@@ -5342,7 +5336,7 @@ function zipFinal(odtBytes: Uint8Array): Uint8Array {
     const stored = /^Pictures\/.*\.(png|jpg|gif|webp)$/.test(path);
     out[path] = [data, { level: stored ? 0 : 6 }];
   }
-  return zipSync(out);
+  return zip(out);
 }
 
 // Rewrite styles.xml to match the editor's preview: default font Liberation Serif →
@@ -8221,8 +8215,15 @@ function textLooks(node: TiptapNode): TiptapNode {
   return { ...node, ...(marks ? { marks } : {}), ...(node.content ? { content: node.content.map(textLooks) } : {}) };
 }
 
-// The full document → .odt pipeline, DOM-free; returns the .odt bytes.
-export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart: SpacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = [], _docxProtection: string | null = null, restriction: EditRestriction | null = null, rulesOutside = false): Promise<Uint8Array> {
+/** The document as .odt bytes, DOM-free; one file at a time, as `buildDocx`. */
+export function buildOdt(...args: Parameters<typeof writeOdt>): Promise<Uint8Array> {
+  const file = lastFile.then(() => writeOdt(...args));
+  lastFile = file.catch(() => {});
+  return file;
+}
+let lastFile: Promise<unknown> = Promise.resolve();
+
+async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARGINS, orientation: Orientation = 'portrait', hf?: HfExport, language?: ExportLanguage | null, pageFormat: PageFormat = 'A4', styles: StyleSheet = builtinStyleSheet(), tabIntervalCm: number = DEFAULT_TAB_INTERVAL_CM, spacingModel: SpacingModel = 'add', rtl = false, notesSettings: NoteSettings = DEFAULT_NOTE_SETTINGS, props: DocProperties = EMPTY_DOC_PROPERTIES, hyphenate = false, pageNumbering: PageNumbering = DEFAULT_PAGE_NUMBERING, decor: PageDecor = EMPTY_PAGE_DECOR, lineNumbering: LineNumbering = DEFAULT_LINE_NUMBERING, recordChanges = false, foldMarks = false, spacingAtPageStart: SpacingAtPageStart = true, fonts: EmbeddedFont[] = [], lineGrid: LineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, recordLock: RecordLock | null = null, justifyShrink = false, justifyBeforeBreak = true, _docxCompat: readonly string[] = [], _docxProtection: string | null = null, restriction: EditRestriction | null = null, rulesOutside = false): Promise<Uint8Array> {
   // Images become IMG sentinels before serialization; applyImages resolves them and writes
   // the Pictures/ + manifest entries. Text boxes and columns hoist after replacePageBreaks
   // (so PGB misses their blocks) and before the inline passes (which then cover them).
@@ -8450,6 +8451,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
     },
   });
 
+  await breathe();
   // Where a named style's level is of the other species than its L# clone's element
   // (a <ul> the style numbers), switch those level elements first, so the format/char
   // passes below patch elements of the right kind.
@@ -8531,6 +8533,7 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   const withBookmarks = applyComments(applyBookmarks(withColumns, crossRefs, seqAnchors, seqFields, notes), commentList);
   // After every other content.xml pass: the note's own runs are hoisted into the body,
   // so they must be fully resolved before they are cut out and moved into <text:note>.
+  await breathe();
   const withNotes = applyNotes(withBookmarks, notes);
   const withToc = applyToc(withNotes, tocs, contentWidthCm, [...new Set(bibMarks.map(m => m.type))], styles);
   const withPageBreaks = applyPageBreaks(withToc);

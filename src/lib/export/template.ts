@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+import { strFromU8, strToU8 } from 'fflate';
+import { unzipSync, zipSync } from './zipParts';
 
 // A template is the document it was built from with one label changed: ODF swaps the
 // package's media type (in `mimetype` and in the manifest), OOXML the content type of
@@ -21,18 +22,13 @@ export function odtToOtt(bytes: Uint8Array): Uint8Array {
       new RegExp(`manifest:media-type="${ODT_MIME}"`, 'g'), `manifest:media-type="${OTT_MIME}"`));
   }
   // The mimetype entry stays first and uncompressed, as in every ODF package.
-  const out: Record<string, [Uint8Array, { level: 0 | 6 }]> = { mimetype: [files['mimetype'], { level: 0 }] };
-  for (const [path, data] of Object.entries(files)) {
-    if (path !== 'mimetype') out[path] = [data, { level: 6 }];
-  }
-  return zipSync(out);
+  const { mimetype, ...rest } = files;
+  return zipSync({ mimetype: [mimetype, { level: 0 }], ...rest });
 }
 
 export function docxToDotx(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   const ct = files['[Content_Types].xml'];
   if (ct) files['[Content_Types].xml'] = strToU8(strFromU8(ct).replace(DOCX_MAIN, DOTX_MAIN));
-  const out: Record<string, [Uint8Array, { level: 6 }]> = {};
-  for (const [path, data] of Object.entries(files)) out[path] = [data, { level: 6 }];
-  return zipSync(out);
+  return zipSync(files);
 }

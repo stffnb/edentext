@@ -134,9 +134,25 @@ Others, one run at 211 pages, all (longest): open 4.7 s (0.9), narrow margins 2.
 back 1.4 (0.5), accepting 201 changes 0.9 (0.3), a row added to 200 rows 0.4 (0.1), a key in it
 98 ms, a zoom step 0.2, a picture dragged 0.1 a move, scrolling 17 ms a wheel step.
 Still open: Replace All's longest task (TipTap's `getChangedRanges` compares all ranges with
-each other, ~0.4 s, and the spelling of all changed blocks, ~0.25), the DOCX's compression in
-one task (~0.6 s), and on a margin change the ribbon's and the zoom's own measuring, which has
+each other, ~0.4 s, and the spelling of all changed blocks, ~0.25), and on a margin change the ribbon's and the zoom's own measuring, which has
 the browser lay out twice more (~0.8 and ~0.7 s).
+
+## Saving
+
+Each pass over a DOCX deflated the part it changed, and the library packed what the first pass
+unpacked. Between passes an archive now only names its parts (`passOn`); the last step (`zip`)
+deflates in a worker, or on the main thread where none starts, and the writers give way between
+their steps (`breathe`). The arguments are copies and a format writes one file at a time, so an
+export holds the document as it was asked for (`tests/unit/export-in-turn.test.ts`).
+Production build, headless Chromium, medians of five saves, two runs, builds alternating.
+
+| Longest task while saving | Before | After |
+|---|---|---|
+| 250 pages of text, notes, tables, DOCX | 200 ms | 54 ms |
+| 50 pages, 7 MB of pictures, DOCX | 490–517 ms | 86–91 ms |
+| 7 pages, 11 MB of pictures, DOCX | 325–327 ms | 133–142 ms |
+
+Left: a picture's hash in the library, and encrypting a file with a password, both on the main thread.
 
 ## Dropping highlight ranges in WebKit
 

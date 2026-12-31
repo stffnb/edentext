@@ -26,7 +26,7 @@ import type {
   ITableFloatOptions,
 } from 'docx';
 import { strFromU8, strToU8 } from 'fflate';
-import { unzipSync, zipSync } from './zipParts';
+import { unzipSync, passOn as zipSync, zip, breathe } from './zipParts';
 import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
 import { isPlaceholderImage, isSvgDataUrl, keptPictureFor, pictureTypeOf, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { linkedPicture } from '../utils/linkedPicture';
@@ -6998,7 +6998,9 @@ async function writeDocx(
     const sets = hf?.sections ?? [];
     return (i > 0 ? sets[Math.min(i, sets.length - 1)]?.rtl : null) ?? rtl;
   };
+  await breathe();
   const groups = bodyGroups(body, num, sectionWidthCm, sectionRtl);
+  await breathe();
   // Whether each section's first block breaks the page: the section then begins one.
   const opensPage: boolean[] = [false];
   for (const node of body) {
@@ -7265,9 +7267,10 @@ async function writeDocx(
 
   for (const { reference, instance } of docZoneLists) doc.Numbering.createConcreteNumberingInstance(reference, instance);
   docZoneLists = null;
-  const blob = await Packer.toBlob(doc);
+  const written = await packageOf(doc);
+  await breathe();
   const ownStyles = new Set([...docStyles.paragraphStyles, ...docStyles.characterStyles].map((s) => s.id));
-  const styled = applyRawStylesDocx(new Uint8Array(await blob.arrayBuffer()), [
+  const styled = applyRawStylesDocx(written, [
     ...usedTableStyles(withZones, styles).map(tableStyleXml),
     ...num.styleLinks().map((l) => numberingStyleXml(l.name)),
     ...indexLevelStylesXml(withZones, ownStyles),
@@ -7314,8 +7317,19 @@ async function writeDocx(
   })), notesSettings);
   const marked = applyControlsDocx(applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction), docxCompat, textParts, (name) => docxCharStyleId(name, styles));
   const marks = looks.map((l, i) => (kind: MarkKind) => markOf(l.marks, kind, setAt(groups[i].section)));
-  if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return patchPackedXml(orderDocxSettings(marked), docxCompat);
+  if (isEmptyPageDecor(decor) && !borders.some(Boolean) && !looks.some((l) => hasMark(l.marks))) return zip(unzipSync(patchPackedXml(orderDocxSettings(marked), docxCompat)));
   const pt = (cm: number) => (cm / 2.54) * 72;
-  return patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders, marks,
-    pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))), docxCompat);
+  return zip(unzipSync(patchPackedXml(orderDocxSettings(applyPageDecorDocx(marked, decor, borders, marks,
+    pt(dims.w - margins.left - margins.right), pt(dims.h - margins.top - margins.bottom))), docxCompat)));
+}
+
+// The package's parts as the library writes them. Its packer would deflate them all for the
+// passes to inflate again; the compiler before it is private, so it stays the fallback.
+async function packageOf(doc: Document): Promise<Uint8Array> {
+  const { compiler } = Packer as unknown as { compiler?: { compile?(file: Document): Map<string, string | Uint8Array> } };
+  const parts = compiler?.compile?.(doc);
+  if (parts instanceof Map && [...parts.values()].every((v) => typeof v === 'string' || v instanceof Uint8Array)) {
+    return zipSync(Object.fromEntries([...parts].map(([path, v]) => [path, typeof v === 'string' ? strToU8(v) : v])));
+  }
+  return new Uint8Array(await (await Packer.toBlob(doc)).arrayBuffer());
 }

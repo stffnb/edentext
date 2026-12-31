@@ -2509,8 +2509,10 @@
   function exportLanguage() {
     return exportLanguageOf(documentLanguage, documentLanguageOther, documentLanguageTag);
   }
+  // Copies, as an export lets the window answer: what is changed meanwhile is not in the file.
   function exportArgs(fonts = embeddedFonts()) {
-    return [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction(), layout.rulesOutside] as const;
+    const args = [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction(), layout.rulesOutside] as const;
+    return $state.snapshot(args) as typeof args;
   }
 
   // In a session the document names its pictures by key; a file gets the pictures, never a

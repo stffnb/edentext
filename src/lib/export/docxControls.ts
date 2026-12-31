@@ -4,7 +4,8 @@
 // element in what a control holds; neighbours naming the same control are wrapped in one
 // w:sdt, and the data parts their bindings point at follow the text.
 
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8 } from 'fflate';
+import { unzipSync, passOn as zipSync } from './zipParts';
 import { carriedXml, type Carried } from '../utils/docxCarry';
 import { parseSdt, parseSdtPr, sdtSigns, docsWithin, formValue, isPasted, signOf, signWas, type SdtEntry } from '../utils/docxSdt';
 import {
