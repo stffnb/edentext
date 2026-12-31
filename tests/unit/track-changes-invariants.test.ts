@@ -889,4 +889,15 @@ describe('around a recorded edit', () => {
     e.commands.undo();
     expect(e.getJSON()).toEqual(recorded);
   });
+
+  it('a selected object given another size is no change', () => {
+    const e = open('<p>a <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="80" height="40"> b</p>');
+    setRecordChanges(true);
+    let at = 0;
+    e.state.doc.descendants((n, pos) => { if (n.type.name === 'image') at = pos; });
+    e.commands.setNodeSelection(at);
+    e.view.dispatch(e.state.tr.setNodeMarkup(at, undefined, { ...e.state.doc.nodeAt(at)!.attrs, width: 160 }));
+    expect(revisions(e.state.doc)).toEqual([]);
+    expect(e.state.doc.nodeAt(at)?.attrs.width).toBe(160);
+  });
 });

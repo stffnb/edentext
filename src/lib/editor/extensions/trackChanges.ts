@@ -2109,7 +2109,7 @@ function replaceSelection(tr: Transaction, state: EditorState, author: string): 
   const first = tr.steps[0] as Step & { from?: number; to?: number };
   // Only an edit that removes the selected content: a mark or a block attribute set over
   // the selection starts there too, and an object put in front of it leaves it standing.
-  if (sel.empty || first.from !== sel.from || first.to === first.from || isPureDelete(tr, state) || !tr.mapping.mapResult(sel.from, 1).deletedAfter) return null;
+  if (sel.empty || first.from !== sel.from || first.to === first.from || isPureDelete(tr, state) || !removes(tr) || !tr.mapping.mapResult(sel.from, 1).deletedAfter) return null;
   const slice = editedContent(tr.doc, tr.mapping.map(sel.from, -1), tr.mapping.map(sel.to, 1));
   const marked = state.tr;
   trackedReplace(marked, sel.from, sel.to, slice, author);
