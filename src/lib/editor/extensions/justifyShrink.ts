@@ -4,7 +4,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
+import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, hideLineSpacers, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
 // line may take the next words by shrinking its spaces to 75%, when that deviates less than
@@ -33,8 +33,8 @@ export function holding(test: (node: PmNode) => boolean): (node: PmNode) => bool
 }
 const holdsFrame = holding((n) => (n.type.name === 'textBox' || n.type.name === 'image' || n.type.name === 'frameGroup') && n.attrs.wrap !== 'inline');
 
-/** The text drawn without these two extensions' spans while wrapBothSides.ts measures it: a
- *  word's width is off by a hair where one splits the text, so it would hang on the last layout. */
+/** The text drawn without these two extensions' spans while one of them measures it: a span
+ *  splits words' widths and changes the hyphenation, so the result would hang on the last layout. */
 let bare: { from: number; to: number } | null = null;
 const spansIn = (set: DecorationSet, { from, to }: { from: number; to: number }) => set.find(from, to, (spec) => !spec.node);
 export const undrawn = (set: DecorationSet | undefined): DecorationSet | undefined => (bare && set ? set.remove(spansIn(set, bare)) : set);
@@ -44,6 +44,8 @@ export function drawBare(view: EditorView, range: { from: number; to: number } |
   bare = range;
   view.updateState(view.state);
 }
+/** As drawBare(view, null) where a transaction that draws the text again follows at once. */
+const endBare = (): void => { bare = null; };
 
 // The lines' choice, in px: `words` natural widths, `spaces[i]` what follows word i (0 after a
 // hyphen a line may break at), `blanks[i]` its count of spaces, `widths[k]` what line k holds.
@@ -97,8 +99,10 @@ export function spaceWidth(el: Element): number {
 export const forgetSpaces = (): void => spaceCache.clear();
 
 // A run of a line and the word-spacing it takes, in px: less to shrink, more to spread.
-// `end` marks the spaces after a line, which take no width in Firefox (editor.css).
-type Span = [from: number, to: number, px: number, end?: boolean];
+// `end` marks the spaces after a line, which take no width in Firefox (editor.css). 'whole' is
+// the block itself, its automatic hyphenation off: Chromium parts a shrunk line's last word
+// though it fits, and the model has no parted word in the lines after it either.
+type Span = [from: number, to: number, px: number, end?: boolean | 'whole'];
 type Word = { from: number; to: number; blanks: number };
 
 // The words of a block (runs between plain spaces or after a hyphen between letters, an
@@ -185,14 +189,11 @@ function followsModel(m: Measured, avail: number[]): boolean {
 
 // One block's shrunk lines as spans relative to the block, or [] where the block's own
 // layout does not follow the greedy model (a float beside it, a list label in the line).
-function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number, hasOwn: boolean): Span[] {
+function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number): Span[] {
   const words = wordsOf(node, pos);
   if (!words || words.length < 2) return [];
   const m = measureWords(view, words, el, scale);
-  if (!m) return [];
-  if (!hasOwn) {
-    if (!followsModel(m, m.avail)) return [];
-  }
+  if (!m || !followsModel(m, m.avail)) return [];
   const lines = shrinkBreaks(m.widths, m.spaces, m.blanks, m.avail);
   const out: Span[] = [];
   lines.forEach((l, k) => {
@@ -204,6 +205,7 @@ function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLEleme
       out.push([to, to + m.blanks[end], -Math.round((m.spaces[end] / m.blanks[end]) * 100) / 100, true]);
     }
   });
+  if (out.length && getComputedStyle(el).hyphens === 'auto') out.unshift([0, node.nodeSize, 0, 'whole']);
   return out;
 }
 
@@ -218,8 +220,7 @@ function floatsOf(root: HTMLElement, scale: number): Float[] {
 const beside = (floats: Float[], r: { top: number; bottom: number }): Float[] => floats.filter((f) => f.top < r.bottom - 1 && f.bottom > r.top + 1);
 
 // The line before each manual break, spread to the full width as Word and LibreOffice do
-// unless the document says not to: its spaces (a no-break one too) take the line's slack,
-// worked out from the line's natural width, so a line already spread measures the same.
+// unless the document says not to: its spaces (a no-break one too) take the line's slack.
 function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number, floats: Float[]): Span[] {
   const segs = segmentsOf(node, pos);
   if (!segs || segs.length < 2) return [];
@@ -237,12 +238,9 @@ function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTML
     const nbsp = node.textBetween(words[k].from - pos - 1, words[e].to - pos - 1).split('\u00a0').length - 1;
     const n = m.blanks.slice(k, e).reduce((a, b) => a + b, 0) + nbsp;
     if (!n) continue;
-    // The line as drawn less the spacing it already takes: the browser's own advances, which
-    // the summed word rects and canvas spaces miss by up to a pixel (WebKit).
-    const at = view.domAtPos(words[k].to, 1);
-    const host = at.node.nodeType === 3 ? at.node.parentElement : (at.node as Element);
-    const spread = host ? parseFloat(getComputedStyle(host).wordSpacing) || 0 : 0;
-    const natural = m.rights[e] - m.lefts[k] - spread * n;
+    // The line as drawn: the browser's own advances, which the summed word rects and canvas
+    // spaces miss by up to a pixel (WebKit).
+    const natural = m.rights[e] - m.lefts[k];
     // Beside a frame the line has the room up to it, or between two: read off the frames, since
     // WebKit gives a line just drawn anew where it stands without them.
     const near = beside(floats, rectOf(view, words[k].from, words[k].to)[0]), box = el.getBoundingClientRect(), cs = getComputedStyle(el);
@@ -269,7 +267,8 @@ export const JustifyShrink = Extension.create({
     // A block's spans hold while the block and its width do: pagination insets a section's
     // blocks after they were measured (mirrored or section margins), so the width is checked,
     // and the frames beside it, set to their places later too.
-    let cache = new WeakMap<PmNode, { spans: Span[]; size: string | null }>();
+    type Measure = { spans: Span[]; size: string | null };
+    let cache = new WeakMap<PmNode, Measure>();
     let placed = 0;
     let seenPlaced = 0;
     // A frame is set to its place after it is drawn, which no transaction tells: one more look.
@@ -291,7 +290,7 @@ export const JustifyShrink = Extension.create({
             // A line has one of the two spacings: a block drawn with gaps loses these at once.
             if (!gaps || mapped === DecorationSet.empty) return mapped;
             return mapped.remove(mapped.find().filter((d) => {
-              const $at = tr.doc.resolve(d.from);
+              const $at = tr.doc.resolve(d.from + 1);
               return gaps.find($at.start(), $at.end()).some((g) => (g.spec as { attrs?: object }).attrs);
             }));
           },
@@ -303,6 +302,9 @@ export const JustifyShrink = Extension.create({
           if (isSplitPane(view) || isZoneSource(view)) return {};
           const calculate = () => {
             rafId = null;
+            if (view.isDestroyed) return;
+            // Measuring draws a block anew, which would break into the word being composed.
+            if (view.composing) { clearTimeout(later); later = setTimeout(schedule, 200); return; }
             const paper = view.dom.closest('.paper');
             const on = !!paper?.hasAttribute('data-justify-shrink');
             const breaks = !!paper?.hasAttribute('data-justify-breaks');
@@ -324,9 +326,9 @@ export const JustifyShrink = Extension.create({
               const r = el.getBoundingClientRect();
               return [r.width / scale * 100, ...beside(floats, r).flatMap((f) => [f.left - r.left, f.right - r.left, f.top - r.top, f.bottom - r.top])].map(Math.round).join();
             };
-            // A block measured under its own stale spacing (set for another width, its lines
-            // wrapped by it) reads again once that spacing is gone, in the next frame.
-            let retry = false;
+            const blocks: { node: PmNode; pos: number; hit?: Measure }[] = [];
+            const own = { from: Infinity, to: 0 };
+            let restore = () => {};
             try {
               view.state.doc.descendants((node, pos) => {
                 if (!node.isTextblock) return true;
@@ -336,41 +338,60 @@ export const JustifyShrink = Extension.create({
                 let hit = cache.get(node);
                 const el = hit?.size == null ? null : view.nodeDOM(pos);
                 if (hit && hit.size !== (el instanceof HTMLElement ? sizeOf(el) : null)) hit = undefined;
+                blocks.push({ node, pos, hit });
+                if (!hit && live.find(pos + 1, pos + node.nodeSize - 1).length) {
+                  own.from = Math.min(own.from, pos);
+                  own.to = Math.max(own.to, pos + node.nodeSize);
+                }
+                return false;
+              });
+              if (own.to) drawBare(view, own);
+              // A page break inside a block, and what it moves to its page's sides, stand
+              // where the last layout had them. Only in what is measured: the page moves with them.
+              const parted = blocks.flatMap((b) => {
+                const el = b.hit ? null : view.nodeDOM(b.pos);
+                return el instanceof HTMLElement && el.querySelector('[data-page-break-spacer], .pb-shift') ? [el] : [];
+              });
+              if (parted.length) {
+                const shown = parted.map(hideLineSpacers);
+                dom.toggleAttribute('data-lines-measuring', true);
+                restore = () => { shown.forEach((show) => show()); dom.removeAttribute('data-lines-measuring'); };
+              }
+              for (let { node, pos, hit } of blocks) {
                 if (!hit) {
                   const el = view.nodeDOM(pos);
-                  if (!(el instanceof HTMLElement)) return false;
+                  if (!(el instanceof HTMLElement)) continue;
                   const cs = getComputedStyle(el);
                   if (cs.textAlign !== 'justify' || cs.direction === 'rtl') {
                     cache.set(node, { spans: [], size: null });
-                    return false;
+                    continue;
                   }
                   let broken = false;
                   node.forEach((c) => { if (c.type.name === 'hardBreak') broken = true; });
-                  const own = live.find(pos, pos + node.nodeSize).length > 0;
                   const spans = broken ? (breaks ? measureBreakLines(view, node, pos, el, scale, floats) : [])
-                    : on ? measureBlock(view, node, pos, el, scale, own) : [];
+                    : on ? measureBlock(view, node, pos, el, scale) : [];
                   hit = { spans, size: sizeOf(el) };
-                  if (broken && own && !spans.length) retry = true;
-                  else cache.set(node, hit);
+                  cache.set(node, hit);
                 }
-                for (const [f, t, px, end] of hit.spans) decos.push(Decoration.inline(pos + f, pos + t, end ? { 'data-line-end': '', style: `--line-space:${px}px` } : { style: `word-spacing:${px}px` }, { px }));
-                return false;
-              });
-            } catch { return; }
-            const was = live.find();
+                for (const [f, t, px, end] of hit.spans) decos.push(end === 'whole' ? Decoration.node(pos + f, pos + t, { style: 'hyphens:manual' }, { px }) : Decoration.inline(pos + f, pos + t, end ? { 'data-line-end': '', style: `--line-space:${px}px` } : { style: `word-spacing:${px}px` }, { px }));
+              }
+            } catch { restore(); drawBare(view, null); return; }
+            restore();
+            // In the text's order: a set lists what lies on a block before what lies in one.
+            const was = live.find().sort((a, b) => a.from - b.from || b.to - a.to);
             // Only what changed: building the whole set anew takes longer than all the measuring.
             const same = (a?: Decoration, b?: Decoration) => !!a && !!b && a.from === b.from && a.to === b.to && a.spec.px === b.spec.px;
             let head = 0, tail = 0;
             while (same(was[head], decos[head])) head++;
             while (tail < Math.min(was.length, decos.length) - head && same(was[was.length - 1 - tail], decos[decos.length - 1 - tail])) tail++;
             const gone = was.slice(head, was.length - tail), added = decos.slice(head, decos.length - tail);
-            if (!gone.length && !added.length) return;
+            if (!gone.length && !added.length) { drawBare(view, null); return; }
+            endBare();
             view.dispatch(view.state.tr
               .setMeta(justifyShrinkKey, live.remove(gone).add(view.state.doc, added))
               .setMeta(FORCE_PAGE_RECALC, true)
               .setMeta(LAYOUT_ANSWER, true)
               .setMeta('addToHistory', false));
-            if (retry) schedule();
           };
           const schedule = () => {
             if (rafId !== null) cancelAnimationFrame(rafId);

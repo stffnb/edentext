@@ -46,12 +46,9 @@ justified space). Probed: a 29-space Carlito line took the next word at 5.3pt ov
 at 5.8pt; a left-aligned or compatibilityMode-14 paragraph never shrinks. A last line pulled
 in this way is set at its natural spacing there, over the margin.
 
-The document flag is `justifyShrink` (`storage/justifyShrink.ts`, ODT both ways, DOCX read
-from the compatibility mode the export always writes). `extensions/justifyShrink.ts` measures
-each justified block's words after layout, re-runs the break rule (`shrinkBreaks`) and gives
-each shrinking line a negative `word-spacing`, which CSS justification then fills out. A block
-whose greedy breaks do not match the browser's (a float beside it, a tab, a line break, a word
-split around an inline atom) is left alone; the editor's own pulled last line stays shrunk.
+The document flag is `justifyShrink` (`storage/justifyShrink.ts`, ODT both ways, DOCX read from the compatibility mode the export always writes). `extensions/justifyShrink.ts` measures each justified block's words after layout, re-runs the break rule (`shrinkBreaks`) and gives each shrinking line a negative `word-spacing`, which CSS justification then fills out. A block whose greedy breaks do not match the browser's (a float beside it, a tab, a line break, a word split around an inline atom) is left alone.
+
+The result must not hang on the layout before, or a document opens differently with its fonts cached: a block is measured without its spans (`drawBare`), its page breaks (`hideLineSpacers`) and the shift of a part to its page's sides (`data-lines-measuring`), in one frame. A block with a shrunk line has its automatic hyphenation off: Chromium parts that line's last word though it fits, as the space after it does not, and the model knows no parted word. Redrawing costs about 50 ms a key in a shrunk paragraph at 211 pages.
 
 ## Justified lines before a manual break
 
@@ -63,8 +60,7 @@ line. The flag is `justifyBeforeBreak` (`storage/justifyBeforeBreak.ts`, on by d
 formats both ways); the same pass in `extensions/justifyShrink.ts` gives the last line of each
 stretch before a break (`measureBreakLines`) a positive `word-spacing`: the slack between its
 words' natural widths and the line width, less half a pixel, over its spaces (no-break ones
-too). Worked out from natural widths, so a line already spread measures the same and the pass
-settles; a stretch whose greedy breaks do not match the browser's is left ragged. Probed in
+too). A stretch whose greedy breaks do not match the browser's is left ragged. Probed in
 Chromium (within 1px) and WebKit (within 2.5px, a nearly full line left alone). The other
 `w:compat` switches, the `w:compatSetting` entries and a few `w:val` settings the editor does not
 draw ride along as `docxCompat` (`storage/docxCompat.ts`) to the next DOCX save; ODT has no place for them. `compatibilityMode` rides along too where it is not 15, as Word keeps a file's mode on saving (probed: a 14 stays 14); a file without one, an older one to Word, is saved without one. A new or ODT-born document gets 15. The file's theme part is one more entry there, and `utils/docxTheme.ts` keeps each colour's and font's link to it: a note in the raw run (its w14 effects included), paragraph and table properties and a list level's (`themeLink`), and one entry for the page background and borders, which the DOCX export turns into `w:themeColor`/`w:asciiTheme` where the value is still the noted one and the theme says the same.

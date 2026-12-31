@@ -1071,6 +1071,28 @@ export async function layoutConsistency(browser, port, check, pageErrors) {
       }
       check(off.length === 0, `after each change of layout without an edit the pages paint as afresh (${TRIGGERS.length} triggers${off.length ? `: ${off.join(' | ')}` : ''})`);
     }
+    // Lines that shrink their spaces are measured from the text alone: a face arriving late or
+    // the layout before (its spans, page breaks, parts moved to a page's sides) changes none.
+    if (want('shrunk')) {
+      const rnd = random(1), words = 'a of the solid little table golden garden nothing between different remember however suddenly wonder passage is and to in she was it that all key door under upon first other round'.split(' ');
+      const doc = { type: 'doc', content: Array.from({ length: 240 }, () => ({ type: 'paragraph', attrs: { textAlign: 'justify', indentFirst: 0.6 },
+        content: [{ type: 'text', text: Array.from({ length: 90 }, () => words[Math.floor(rnd() * words.length)]).join(' ') }] })) };
+      await open(tab, doc, { 'edentext-hyphenation': 'true', 'edentext-doc-language': 'en-GB', 'edentext-justify-shrink': 'true',
+        'edentext-page-margins': JSON.stringify({ top: 2, bottom: 2, left: 2, right: 3.1, mirrored: true }) }, 100);
+      const lines = () => tab.evaluate((sel) => {
+        const spans = [...document.querySelectorAll(`${sel} [style*="word-spacing: -"]`)];
+        const parted = spans.filter((s) => { const tops = [...s.getClientRects()].map((r) => r.top); return Math.max(...tops) - Math.min(...tops) > 5; });
+        return { shrunk: spans.length, parted: parted.length, shifted: document.querySelectorAll(`${sel} .pb-shift`).length,
+          at: spans.map((s) => s.textContent.slice(0, 20)).join('|') };
+      }, ED);
+      const first = await lines(), before = await tab.evaluate(painted);
+      await tab.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+      await settle(tab, true, 30_000, 800);
+      const second = await lines(), diff = differences(before, await tab.evaluate(painted));
+      // WebKit's whole-pixel widths keep it from shrinking lines.
+      check((process.env.BROWSER === 'webkit' || first.shrunk > 60) && !first.parted && !second.parted && first.at === second.at && !diff,
+        `lines with shrunk spaces hold their words and stay when measured again (${first.shrunk} then ${second.shrunk} lines, ${first.parted} and ${second.parted} parted, ${first.shifted} moved parts${diff ? `: ${diff}` : ''})`);
+    }
   } finally {
     await ctxA.close();
     await ctxB.close();
