@@ -918,6 +918,8 @@
    Word, and MathML already carries the right baseline for its own box. */
 .paper .tiptap span.formula {
   display: inline-block;
+  /* A box of its own: the first line's indent, a note's hang, is not the formula's. */
+  text-indent: 0;
   cursor: pointer;
 }
 /* A display formula owns its line at its paragraph's alignment, as in LibreOffice. The
@@ -925,6 +927,7 @@
    and WebKit lack `inline math` and take the plain `inline` before it. */
 .paper .tiptap span.formula[data-display='true'] {
   display: block;
+  text-indent: inherit;
 }
 .paper .tiptap span.formula[data-display='true'] math {
   display: inline;

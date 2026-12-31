@@ -41,15 +41,16 @@ export function pdfPages(bytes) {
     const map = new Map();
     const tu = ref(objs.get(+fontId)?.dict ?? '', 'ToUnicode');
     const text = tu ? data(objs.get(+tu)) : '';
-    const hex = (h) => String.fromCodePoint(...(h.match(/.{4}/g) ?? []).map((c) => parseInt(c, 16)));
+    const hex = (h) => String.fromCharCode(...(h.match(/.{4}/g) ?? []).map((c) => parseInt(c, 16)));
     for (const [, block] of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
       for (const [, src, dst] of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(src.toUpperCase(), hex(dst));
     }
     for (const [, block] of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
       for (const [, a, b, dst] of block.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
-        const from = parseInt(a, 16), base = parseInt(dst, 16);
+        // The last unit counts up; a letter past U+FFFF, as a formula's are, has two.
+        const from = parseInt(a, 16), lead = dst.slice(0, -4), base = parseInt(dst.slice(-4), 16);
         for (let c = from; c <= parseInt(b, 16); c++) {
-          map.set(c.toString(16).toUpperCase().padStart(a.length, '0'), String.fromCodePoint(base + c - from));
+          map.set(c.toString(16).toUpperCase().padStart(a.length, '0'), hex(lead + (base + c - from).toString(16).padStart(4, '0')));
         }
       }
     }

@@ -48,24 +48,22 @@ export function numberNotes(host: El): void {
   }
 }
 
-// The copy of a note parted where the page parts it (noteParts.ts), or whole where their texts differ.
-function partedCopy(note: El, copy: El, gaps: El[]): El[] {
-  if (!gaps.length || note.textContent !== copy.textContent) return [copy];
-  const range = document.createRange(), out = [copy];
-  const at = gaps.map((gap) => { range.setStart(note, 0); range.setEndBefore(gap); return range.toString().length; });
-  for (const end of at.reverse()) {
-    let left = end;
-    const node = textNodes(copy).find((t) => { if (left < t.length) return true; left -= t.length; return false; });
-    if (!node) continue;
+// Parts the copy of a note where the page parts it (noteParts.ts): what stands behind each gap, null
+// where the copy has nothing there.
+function partedCopy(note: El, copy: El, gaps: El[]): (El | null)[] {
+  const nodes = textNodes(note).filter((n) => n.parentElement!.checkVisibility()), text = textOf(nodes), range = document.createRange();
+  const spots = gaps.map((gap) => beforeFrame(gap, note, copy)
+    ?? spotIn(copy, text, textOf(nodes.filter((n) => gap.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING)).length));
+  return spots.reverse().map((spot) => {
+    if (!spot) return null;
     const rest = copy.cloneNode(false) as El;
-    range.setStart(node, left);
+    range.setStart(spot.node, spot.at);
     range.setEnd(copy, copy.childNodes.length);
     rest.append(range.extractContents());
     copy.after(rest);
     partBox(copy, rest);
-    out.splice(1, 0, rest);
-  }
-  return out;
+    return rest;
+  }).reverse();
 }
 
 // Each footnote with the room it takes down to the next one, and the separator's.
@@ -88,9 +86,9 @@ function measuredNotes(live: El, copies: El[]): { items: Item[]; line: number } 
     const shift = px(getComputedStyle(notes[i]).translate.split(' ')[1]);
     const top = (notes[i].getBoundingClientRect().top - base.top) / k - shift, page = grid.pageAt(top);
     const gaps = Array.from(notes[i].querySelectorAll<El>('[data-note-gap]')), parts = partedCopy(notes[i], copies[i], gaps);
-    for (let j = gaps.length; j > 0 && parts.length > gaps.length; j--) {
-      const y = (gaps[j - 1].getBoundingClientRect().bottom - base.top) / k - shift, on = grid.pageAt(y);
-      items.unshift({ height: (below.get(on) ?? grid.contentBottomOf(on)) - y, copy: parts[j], page: on, late: true, on: true });
+    for (let j = gaps.length - 1; j >= 0; j--) {
+      const y = (gaps[j].getBoundingClientRect().bottom - base.top) / k - shift, on = grid.pageAt(y), copy = parts[j];
+      if (copy) items.unshift({ height: (below.get(on) ?? grid.contentBottomOf(on)) - y, copy, page: on, late: true, on: true });
       below.set(on, y);
     }
     items.unshift({ height: (below.get(page) ?? grid.contentBottomOf(page)) - top, copy: copies[i], page, ...(parted && page > anchorPage(notes[i]) ? { late: true, on: notes[i].dataset.noteGoesOn !== undefined } : {}) });

@@ -17,7 +17,21 @@ function text(count, length, at, long, more = []) {
   note.content[0].text = Array.from({ length: long }, (_, i) => `k${50_000 + i}k${'aeimlowt'.slice(0, (i * 7) % 9)}`).join(' ');
   return out;
 }
-const DOCS = {
+// The long note's text in pieces of `every` words, between them what prints unlike the page has it.
+function mixed(body, every = 9, kinds = 5) {
+  const note = body.content.at(-1).content.find((n) => n.content[0].text.length > 5000), words = note.content[0].text.split(' ');
+  const between = [
+    { type: 'formula', attrs: { latex: '\\frac{a+b}{c}' } },
+    { type: 'dateTimeField', attrs: { value: '2026-12-31T10:00:00', fixed: true } },
+    { type: 'text', text: 'a link', marks: [{ type: 'link', attrs: { href: 'https://example.org/' } }] },
+    { type: 'text', text: 'added words', marks: [{ type: 'insertion', attrs: { author: 'A', date: '2026-12-31T10:00:00Z' } }] },
+    { type: 'text', text: 'deleted words', marks: [{ type: 'deletion', attrs: { author: 'A', date: '2026-12-31T10:00:00Z' } }] },
+  ];
+  note.content = [];
+  for (let i = 0; i < words.length; i += every) note.content.push({ type: 'text', text: `${words.slice(i, i + every).join(' ')} ` }, between[(i / every) % kinds]);
+  return body;
+}
+export const DOCS = {
   'over three pages': () => text(16, 60, 3, 1300),
   'before the notes of the next pages': () => text(16, 60, 3, 1300, [6, 7, 8, 9, 10, 11, 12]),
   'from a page\'s first line': () => text(60, 12, 0, 1300),
@@ -28,6 +42,9 @@ const DOCS = {
     second.text = second.text.split(' ').concat(Array.from({ length: 700 }, (_, i) => `k${40_000 + i}kw`)).join(' ');
     return d;
   },
+  'holding formulas, fields, links and changes': () => mixed(text(16, 60, 3, 900)),
+  'its deletions hidden': () => mixed(text(16, 60, 3, 900)),
+  'a formula after every word': () => mixed(text(16, 60, 3, 500), 1, 1),
   'past the end of the text': () => text(5, 60, 4, 1500),
 };
 
@@ -82,12 +99,13 @@ const clicked = async (page, word) => {
   }, [HOST, word]);
 };
 
-async function open(page, body) {
-  await page.evaluate(([notes, body]) => {
+export async function open(page, body, markup = 'all') {
+  await page.evaluate(([notes, body, markup]) => {
     localStorage.clear();
+    localStorage.setItem('edentext-markup-mode', markup);
     localStorage.setItem('edentext-notes', JSON.stringify(notes));
     localStorage.setItem('edentext-doc', JSON.stringify(body));
-  }, [settings(false), body]);
+  }, [settings(false), body, markup]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector(`${HOST} p`, { state: 'attached' });
   await settle(page, true);
@@ -95,7 +113,7 @@ async function open(page, body) {
 
 export async function checkLongNotes({ page, check, only = '' }) {
   for (const [name, make] of Object.entries(DOCS).filter(([n]) => n.includes(only))) {
-    await open(page, make());
+    await open(page, make(), name === 'its deletions hidden' ? 'none' : 'all');
     const s = await state(page), { at, ...told } = s;
     check(!s.off && !s.over && s.ordered && s.parts.length > 1 && s.parts.every((p, i) => p === s.parts[0] + i), `a long footnote goes on over the pages, clear of their text: ${name} (${JSON.stringify(told)})`);
     check(s.ruled && Math.max(...s.feet) - Math.min(...s.feet) < 20 && s.ids.every((ids) => new Set(ids).size === ids.length), `each part stands at its page's foot below a line: ${name} (${s.feet})`);
@@ -106,9 +124,14 @@ export async function checkLongNotes({ page, check, only = '' }) {
       await sheet.evaluate(() => document.fonts.ready);
       const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
       await sheet.close();
-      pages.forEach(({ text }, i) => { for (const m of text.matchAll(/k(\d+)k/g)) pdf[m[1]] ??= i + 1; });
+      pages.forEach(({ text }, i) => { for (const m of text.matchAll(/k(\d+)k/g)) pdf[m[1]] = pdf[m[1]] ? 'twice' : i + 1; });
       const wrong = Object.keys(at).filter((w) => pdf[w] !== at[w]);
       check(pages.length === s.sheets && !wrong.length, `the vector PDF parts the note as the page does: ${name} (${JSON.stringify({ pages: [s.sheets, pages.length], wrong: wrong.length, first: wrong.slice(0, 3).map((w) => [w, at[w], pdf[w]]) })})`);
+    }
+    if (name.startsWith('a formula')) {
+      // The note's hang drew it over the word before.
+      const least = await page.evaluate((host) => Math.min(...[...document.querySelectorAll(`${host} .note .formula`)].map((f) => f.querySelector('math').getBoundingClientRect().left - f.getBoundingClientRect().left)), HOST);
+      check(least > -1, `a formula in a note stands in its own box (${least})`);
     }
     if (name !== 'over three pages') continue;
     const second = Object.keys(at).filter((w) => at[w] === s.parts[1]), body = second.filter((w) => +w < 50_000), rest = second.filter((w) => +w >= 50_000);
