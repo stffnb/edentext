@@ -174,7 +174,13 @@ export async function draftDialogs(browser, port, check, pageErrors) {
       await quiet();
       await page.evaluate(() => { const ed = document.querySelector('.tiptap-host .tiptap').editor; ed.commands.setContent({ type: 'doc', content: [{ type: 'paragraph' }] }); });
       await quiet();
+      const emptied = await json();
       if (await dialog.isVisible()) await press('OK');
+      // What it was opened on is gone: it stays with what was typed and writes nothing.
+      if (await dialog.isVisible()) {
+        same('OK with its text gone', await json() === emptied, true);
+        await press('Cancel');
+      }
       await gone();
       report(`the ${name} dialog writes on OK, Enter and Apply alone, one undo step each`);
     }
@@ -434,8 +440,12 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     await tab('Table');
     await put(0, 0, '10');
     await page.evaluate(() => document.querySelector('.tiptap-host .tiptap').editor.chain().deleteTable().run());
+    await quiet();
+    const without = await json();
+    await press('OK');
+    same('a table deleted beneath it', `${await dialog.isVisible()}, ${await json() === without}`, 'true, true');
+    await press('Cancel');
     await gone();
-    same('a table deleted beneath it', await attrs('table', 'marginRight'), '');
     report('the Table Properties dialog goes by its draft and leaves what the rows, columns and cells differ in');
   }
 
