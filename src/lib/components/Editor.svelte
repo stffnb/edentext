@@ -78,6 +78,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { sectionAt, sectionCount, withSectionProps } from './sectionSetup';
   import { ySyncPluginKey } from '@tiptap/y-tiptap';
   import { isUndoRedo } from '../editor/undo';
+  import { idleKeys } from '../editor/yjsGone';
   import { pageSetup } from './pageSetupScope.svelte';
   import { editsHeld } from '../collab/reading.svelte';
   import { readableDocument } from '../import/newerContent';
@@ -561,11 +562,18 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
   // Leaving a zone (Escape, its close button, the ribbon) hands the keys back to the body:
   // the caret where it was if that is on the zone's page, else at that page's start.
-  let hfWasOpen = false;
+  // Where another person's change closed it, nobody has them until an arrow or a click.
+  let hfWasOpen = false, zoneTaken = false;
   $effect(() => {
     if (hfActive) { hfWasOpen = true; return; }
     if (!hfWasOpen) return;
     hfWasOpen = false;
+    if (zoneTaken) {
+      zoneTaken = false;
+      const body = untrack(() => editor);
+      if (body) queueMicrotask(() => { const keys = idleKeys(body); if (keys.idle()) keys.begin(); });
+      return;
+    }
     const page = untrack(() => hfEditingPage);
     queueMicrotask(() => {
       const view = editor?.view;
@@ -2738,6 +2746,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
         {differentOddEven}
         bind:hfEditor
         bind:hfActive
+        onZoneTaken={() => { zoneTaken = true; }}
         bind:activePage={hfEditingPage}
         bind:hfTick
         bodyEditor={editor}

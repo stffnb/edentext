@@ -28,6 +28,8 @@ const UPDATED_SCROLL = 4;
 /** Meta of a body transaction carrying the side stores an undo put back (`StateStep`s); `'edit'`
  *  where that is an edit of the user's own (a reply's Undo), which a shared session passes on. */
 export const STATE_RESTORED = 'stateRestored';
+/** Beside it where another person made that change. */
+export const STATE_THEIRS = 'stateTheirs';
 
 export const pmUndo: UndoBackend = {
   run: (dir, state, dispatch, tr) => {

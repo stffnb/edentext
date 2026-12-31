@@ -176,24 +176,39 @@ export function settleCaret(tr: Transaction, binding: Binding, gone: Gone): void
   tr.setSelection(TextSelection.between(tr.doc.resolve(at(gone.anchor, anchor)), tr.doc.resolve(at(gone.head, head))));
 }
 
-/** Ends the typing where a part of its own went, and takes it up again if that is back at once. */
-export function stopTyping(editor: Editor, told: () => void) {
-  let left: Gone | null = null, timer: ReturnType<typeof setTimeout> | undefined, fields: typeof timer;
+/** Leaves the keys with nobody until an arrow takes the text up at its caret; a letter alone
+ *  goes nowhere. */
+export function idleKeys(editor: Editor) {
   const page = editor.view.dom.ownerDocument;
   const idle = () => !page.activeElement || page.activeElement === page.body;
-  const found = (gone: Gone) => {
-    const at: number[] = [];
-    if (gone.text) editor.state.doc.descendants((n, pos) => { if (n.type.name === gone.type && n.textContent === gone.text) at.push(pos + 1); });
-    return at.length === 1 ? at[0] : null;
-  };
-  // The caret keeps its place for the next arrow; a letter alone goes nowhere.
-  const resume = (e: KeyboardEvent) => { if (TRAVEL.has(e.key) && idle()) editor.view.focus(); };
+  const resume = (e: KeyboardEvent) => { if (TRAVEL.has(e.key) && idle() && !editor.isDestroyed) editor.view.focus(); };
   const listen = (on: boolean) => {
     page.removeEventListener('keydown', resume, true);
     page.removeEventListener('focusin', focused, true);
     if (on) { page.addEventListener('keydown', resume, true); page.addEventListener('focusin', focused, true); }
   };
   const focused = () => { listen(false); };
+  return {
+    idle,
+    begin() {
+      listen(true);
+      // WebKit goes on typing at the page's selection without the focus.
+      page.getSelection()?.removeAllRanges();
+    },
+    end() { listen(false); },
+  };
+}
+
+/** Ends the typing where a part of its own went, and takes it up again if that is back at once. */
+export function stopTyping(editor: Editor, told: () => void) {
+  let left: Gone | null = null, timer: ReturnType<typeof setTimeout> | undefined, fields: typeof timer;
+  const page = editor.view.dom.ownerDocument;
+  const keys = idleKeys(editor), { idle } = keys;
+  const found = (gone: Gone) => {
+    const at: number[] = [];
+    if (gone.text) editor.state.doc.descendants((n, pos) => { if (n.type.name === gone.type && n.textContent === gone.text) at.push(pos + 1); });
+    return at.length === 1 ? at[0] : null;
+  };
   const back = (gone: Gone): boolean => {
     const at = found(gone);
     if (at === null) return false;
@@ -218,10 +233,8 @@ export function stopTyping(editor: Editor, told: () => void) {
           if (back(gone)) return;
           clearTimeout(timer);
           left = gone;
-          listen(true);
           editor.view.dom.blur();
-          // WebKit goes on typing at the page's selection without the focus.
-          page.getSelection()?.removeAllRanges();
+          keys.begin();
           timer = setTimeout(() => { left = null; told(); }, MOMENT);
         } else if (left && idle() && back(left)) {
           clearTimeout(timer);
@@ -230,6 +243,6 @@ export function stopTyping(editor: Editor, told: () => void) {
         }
       });
     },
-    detach() { clearTimeout(timer); clearTimeout(fields); left = null; listen(false); },
+    detach() { clearTimeout(timer); clearTimeout(fields); left = null; keys.end(); },
   };
 }

@@ -11,7 +11,7 @@ import {
   absolutePositionToRelativePosition, relativePositionToAbsolutePosition,
 } from '@tiptap/y-tiptap';
 import { StateStep, commitState, flushPending, stateValues } from './extensions/stateHistory';
-import { pmUndo, setUndoBackend, STATE_RESTORED, type UndoBackend } from './undo';
+import { pmUndo, setUndoBackend, STATE_RESTORED, STATE_THEIRS, type UndoBackend } from './undo';
 import { changesText } from './shownChange';
 import { describeTransaction, resetHistoryLog, syncHistoryLog } from '../utils/historyLog.svelte';
 import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
@@ -680,8 +680,8 @@ export function attachYjsUndo(
 
   // What an undo or another author put back in the map reaches the stores as a body
   // transaction of `StateStep`s, a whole store each, which their own listeners apply.
-  const apply = (keys: Iterable<string>) => {
-    const tr = editor.state.tr.setMeta(STATE_RESTORED, true).setMeta('addToHistory', false);
+  const apply = (keys: Iterable<string>, theirs = false) => {
+    const tr = editor.state.tr.setMeta(STATE_RESTORED, true).setMeta(STATE_THEIRS, theirs).setMeta('addToHistory', false);
     const all = [...keys], ids = new Set(all.map(storeOf));
     for (const id of ids) if (!id.startsWith('hf:')) tr.step(new StateStep(id, null, codec.unpack(assemble(id, side))));
     // Sections put in, taken out or linked: the zones the app holds by index move with them.
@@ -695,16 +695,19 @@ export function attachYjsUndo(
     if (t.origin === STATE_ORIGIN || (t.local && t.origin !== um)) return;
     // One's own change still gathering goes into the map first, so both authors' entries
     // stay; its write is a transaction of its own, which Yjs runs after this observer.
-    if (!t.local) for (const id of new Set([...ev.keysChanged].map(storeOf))) commitState(id);
-    // So does a zone's open edit, before its section counts otherwise.
-    if (!t.local && [...ev.keysChanged].some((k) => k.startsWith(SECTIONS))) flushPending();
+    // So does a zone's open edit, before its section counts otherwise. The body is not drawn
+    // anew yet: the binding would write what the update deleted there back (its mutex).
+    if (!t.local) binding.mux(() => {
+      for (const id of new Set([...ev.keysChanged].map(storeOf))) commitState(id);
+      if ([...ev.keysChanged].some((k) => k.startsWith(SECTIONS))) flushPending();
+    });
     // The body's observer redraws the document after this one; dispatching earlier would make
     // the binding write the document as drawn before the update back over it.
     const keys = [...ev.keysChanged];
     const after = (done: Y.Transaction) => {
       if (done !== t) return;
       ydoc.off('afterTransaction', after);
-      apply(keys);
+      apply(keys, !t.local);
     };
     ydoc.on('afterTransaction', after);
   };

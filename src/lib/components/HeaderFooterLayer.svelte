@@ -15,7 +15,10 @@
   import { RECORDING } from '../editor/extensions/trackChanges';
   import { ZONE_SETTLED, connectZones } from '../editor/zoneReview';
   import { authorColors } from '../editor/authorColors';
-  import { isUndoRedo } from '../editor/undo';
+  import { isUndoRedo, STATE_THEIRS } from '../editor/undo';
+  import { redraws } from '../editor/yjsPlaces';
+  import { isPaginating } from '../editor/extensions/pageBreaks';
+  import { tellGone } from '../collab/gone.svelte';
   import { TextSelection, type Transaction } from '@tiptap/pm/state';
   import { pictureEvents } from './pictureFile';
   import { dropOrphanPictures, fillPastedPictures, localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
@@ -63,6 +66,7 @@
     hfFrames = NO_HF_FRAMES,
     hfEditor = $bindable(),
     hfActive = $bindable(),
+    onZoneTaken,
     activePage = $bindable(1),
     hfTick = $bindable(),
     extraHfSections = $bindable([]),
@@ -101,6 +105,8 @@
     hfFrames?: HfSetFrames;
     hfEditor: Editor | null;
     hfActive: HfZone | null;
+    /** Called before a zone closes for what another person did: the keys go to nobody. */
+    onZoneTaken?: () => void;
     /** The page whose zone is being edited, which the ruler measures. */
     activePage?: number;
     hfTick: number;
@@ -864,7 +870,7 @@
   let liveId = $state(''); // hf:section:zoneKey, as the body's history names it
   // The section of the page being edited and the one whose zone it is, with the page's place
   // in its section: another client's section break moves all three.
-  let live = { index: 0, uid: '', source: 0, sourceUid: '', variant: 'default' as HfVariant, offset: 0 };
+  let live = { index: 0, uid: '', source: 0, sourceUid: '', variant: 'default' as HfVariant, offset: 0, switches: '' };
   const uidAt = (index: number) => (index > 0 ? sets[index]?.uid ?? '' : '');
   // After the sections changed: the open zone goes on as the same one, or closes with its section.
   function followSections(): void {
@@ -872,9 +878,52 @@
     if (uidAt(index) === uid && uidAt(source) === sourceUid && index < sets.length) return;
     const at = (u: string) => (u ? sets.findIndex((s) => s.uid === u) : 0);
     live = { ...live, index: at(uid), source: at(sourceUid) };
-    if (live.index < 0 || live.source < 0) { hfActive = null; return; }
+    if (live.index < 0 || live.source < 0) { if (theirs) zoneTaken(true); else hfActive = null; return; }
     liveKey = `${live.index}:${live.variant}`;
     liveId = `hf:${live.source}:${liveId.split(':')[2]}`;
+  }
+
+  // Another person's change took the open zone's page or variant: it goes on where a page
+  // still shows it, else it closes. One's own switch opens what the page shows instead.
+  const TAKEN_MS = 500;
+  let theirs = false;
+  let takenTimer: ReturnType<typeof setTimeout> | undefined;
+  const switchesOf = (index: number) =>
+    [sets[index]?.differentFirstPage, sets[index]?.differentOddEven, pageNumbering.start, ...sets.map((s) => s.pageNumberStart)].join();
+  function zoneTaken(gone: boolean): void {
+    clearTimeout(takenTimer);
+    onZoneTaken?.();
+    hfActive = null;
+    if (gone) tellGone();
+  }
+  function shownOn(zone: HfZone, page: number): number | undefined {
+    const shows = (p: number) => p <= numPages && !blankPages.includes(p)
+      && zoneSource(sets, sectionOf(p), zone) === live.source && variantFor(p) === live.variant;
+    const own = (p: number) => sectionOf(p) === live.index && shows(p);
+    // The section's own pages are not laid out yet.
+    if (live.index > sectionStartPages.length) return undefined;
+    const pages = Array.from({ length: numPages }, (_, i) => i + 1);
+    return [page, sectionFirstPage(live.index) + live.offset, ...pages].find(own) ?? pages.find(shows);
+  }
+  function followZone(zone: HfZone, page: number): void {
+    const to = shownOn(zone, page);
+    if (to) {
+      clearTimeout(takenTimer);
+      takenTimer = undefined;
+      const index = sectionOf(to);
+      if (index !== live.index) live = { ...live, index, uid: uidAt(index), offset: to - sectionFirstPage(index) };
+      liveKey = `${index}:${live.variant}`;
+      if (to === page) return;
+      editingPage = to;
+      if (hfEditor) revealCaretAfterLayout(hfEditor.view, () => false);
+      return;
+    }
+    takenTimer ??= setTimeout(function look() {
+      const body = bodyEditor?.view;
+      if (body && isPaginating(body)) { takenTimer = setTimeout(look, TAKEN_MS); return; }
+      takenTimer = undefined;
+      if (hfActive === zone && hfEditor && !shownOn(zone, editingPage)) zoneTaken(true);
+    }, TAKEN_MS);
   }
 
   // Which HfSet field a zone + variant is.
@@ -954,6 +1003,7 @@
       // and swap to the variant that page now shows.
       const page = untrack(() => editingPage);
       const index = sectionOf(page);
+      if (theirs && live.switches === switchesOf(live.index)) { followZone(zone, page); return; }
       if (liveKey === `${index}:${variantFor(page, index)}`) return;
       // Its section moved, by a break or text put in ahead: the zone goes along once the
       // pages are laid out.
@@ -992,8 +1042,11 @@
     const sourceIndex = zoneSource(sets, editingIndex, zone);
     live = {
       index: editingIndex, uid: uidAt(editingIndex), source: sourceIndex, sourceUid: uidAt(sourceIndex),
-      variant: editingVariant, offset: editingPage - sectionFirstPage(editingIndex),
+      variant: editingVariant, offset: editingPage - sectionFirstPage(editingIndex), switches: switchesOf(editingIndex),
     };
+    theirs = false;
+    clearTimeout(takenTimer);
+    takenTimer = undefined;
     liveKey = `${editingIndex}:${editingVariant}`;
     liveId = `hf:${sourceIndex}:${zoneKey(zone, editingVariant)}`;
     // As in the body: other applications get resolved styles, built on the first copy.
@@ -1059,7 +1112,9 @@
     if (interactive) claimZone(hfEditor ? liveId : null, editingPage);
   });
   $effect(() => {
-    if (interactive && hfEditor && yieldsZone(liveId)) hfActive = null;
+    if (!interactive || !hfEditor || !yieldsZone(liveId)) return;
+    refuse(liveId);
+    zoneTaken(false);
   });
   let refused = $state('');
   let refusedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1075,8 +1130,13 @@
     const body = bodyEditor;
     if (!interactive || !body) return;
     const restore = ({ transaction }: { transaction: Transaction }) => {
+      const layout = transaction.steps.some((s) => s instanceof StateStep && s.id === 'layout');
+      if (transaction.getMeta(STATE_THEIRS) || redraws(transaction, true)) {
+        theirs = true;
+        if (layout) live.switches = switchesOf(live.index);
+      } else if (layout) theirs = false;
       if (!isUndoRedo(transaction) && !transaction.getMeta(ZONE_SETTLED)) return;
-      if (hfEditor && transaction.steps.some((s) => s instanceof StateStep && s.id === 'layout')) followSections();
+      if (hfEditor && layout) followSections();
       for (const step of transaction.steps) {
         if (!(step instanceof StateStep)) continue;
         const [kind, index, key] = step.id.split(':');

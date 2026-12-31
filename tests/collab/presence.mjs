@@ -3,11 +3,11 @@
 // Who is in a session and where: a name asked once on starting or joining (none makes a
 // guest, numbered alike everywhere), colours that differ and hold, the circles in the status
 // bar, going to and following someone's caret or zone, lines on who came or went, the caret
-// in a part someone else deletes, a comment's box and a dialog there, and `@Name` in a comment reaching the one named. Real relay
+// in a part someone else deletes, an open header, a comment's box and a dialog there, and `@Name` in a comment reaching the one named. Real relay
 // and dev server; any engine (BROWSER).
 import { readFile } from 'node:fs/promises';
 import { strFromU8, unzipSync } from 'fflate';
-import { checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
+import { MOD, checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 import { startRelay } from '../../relay/server.mjs';
 
 const PORT = +(process.env.PRESENCE_PORT ?? 4984);
@@ -411,6 +411,74 @@ try {
     check(at === want && typed === goes && line === (goes ? 0 : 1) && resumed && (back || /at once/.test(what)),
       `${what} deleted under the caret: it stands at ${at}, letters ${typed ? 'go in' : 'stop'}, ${line} line, an arrow goes on (${resumed}), an undo brings it back as typed (${back})`);
   }
+
+  // An open header follows its variant to a page that shows it and goes on where it was only
+  // emptied. With no page left it closes with a line, and the letters behind go nowhere.
+  const SETUP = '/src/lib/components/pageSetupScope.svelte.ts';
+  const pages = (page) => page.evaluate(() => [...document.querySelectorAll('.hf-zone.hf-header')].filter((z) => !z.closest('.hf-measure'))
+    .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((z) => (z.querySelector('.tiptap') ?? z).textContent.trim() + (z.matches('.hf-active') ? '*' : '')).join());
+  const openHead = async (page, n) => {
+    await page.locator('.hf-zone.hf-header:not(.hf-measure-box)').nth(n).dispatchEvent('dblclick');
+    await page.waitForSelector('.hf-active .tiptap', { timeout: 5000 });
+  };
+  const setUp = (page, patch) => mod(page, SETUP, (m, x) => m.pageSetup.apply(x), patch);
+  const dropPart = (ed) => { const at = ed.state.doc.child(0).nodeSize + ed.state.doc.child(1).nodeSize; ed.view.dispatch(ed.state.tr.delete(at, ed.state.doc.content.size)); };
+  // Each: the setup, the page Ben opens, what happens, the headers after his letters.
+  const HEADS = {
+    'its variant now on the next page': [{}, 0, () => setUp(a, { differentFirstPage: true }), 'F,H0abXY*,,H1', 0],
+    'no page with its variant': [{ differentFirstPage: true }, 0, () => setUp(a, { differentFirstPage: false }), 'H0,H0,H1,H1', 1],
+    'its section deleted': [{}, 2, () => on(a, dropPart), 'H0,H0', 1],
+    'the header emptied by an undo': [{}, 0, () => on(a, (ed) => ed.commands.undo()), 'XY*,XY,H1,H1', 0],
+    'its variant switched by Ben himself': [{ differentFirstPage: true }, 0, () => setUp(c, { differentFirstPage: false }), 'H0XY*,H0XY,H1,H1', 0],
+  };
+  for (const [what, [setup, n, act, want, line]] of Object.entries(HEADS)) {
+    await a.bringToFront();
+    await setUp(a, { differentFirstPage: false, differentOddEven: false });
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [P('Zero'), { ...P('zero b'), attrs: { breakBefore: 'page' } },
+      { ...P('One'), attrs: { sectionBreak: true, breakBefore: 'page' } }, { ...P('one b'), attrs: { breakBefore: 'page' } }]);
+    await until(async () => (await pages(a)).split(',').length === 4);
+    await a.waitForTimeout(700);
+    // The first section's last: an undo empties it.
+    for (const [page, text] of [[2, 'H1'], ...(/emptied/.test(what) ? [[0, '']] : []), [0, 'H0']]) {
+      await openHead(a, page);
+      const link = a.locator('.hf-bar [data-cmd="hfLinkPrevious"][aria-pressed="true"]');
+      if (await link.count()) { await link.click(); await a.waitForTimeout(300); await a.waitForSelector('.hf-active .tiptap'); }
+      await a.keyboard.press(`${MOD}+a`);
+      await a.keyboard.press('Delete');
+      if (text) await a.keyboard.type(text);
+      await a.keyboard.press('Escape');
+      await a.waitForTimeout(700);
+    }
+    if (!/emptied/.test(what)) {
+      await setUp(a, { differentFirstPage: true });
+      await a.waitForTimeout(300);
+      await openHead(a, 0);
+      await a.keyboard.press(`${MOD}+a`);
+      await a.keyboard.type('F');
+      await a.keyboard.press('Escape');
+      await a.waitForTimeout(700);
+      await setUp(a, { differentFirstPage: false, ...setup });
+    }
+    await a.waitForTimeout(700);
+    await until(async () => await pages(a) === await pages(c));
+    await until(async () => !(await goneLine()), 12_000);
+    await c.bringToFront();
+    await openHead(c, n);
+    await c.keyboard.type('ab');
+    await a.waitForTimeout(700);
+    const text = await json(c);
+    await act();
+    await c.waitForTimeout(1500);
+    const lines = await goneLine(), kept = await json(c);
+    await c.keyboard.type('XY');
+    await c.waitForTimeout(700);
+    const heads = await pages(c), body = await json(c) === kept && (/deleted/.test(what) || kept === text);
+    if (await c.locator('.hf-active').count()) await c.keyboard.press('Escape'); else await c.keyboard.press('ArrowRight');
+    await c.waitForTimeout(100);
+    const resumed = await on(c, (ed) => ed.view.hasFocus());
+    check(heads === want && lines === line && body && resumed, `a header open, ${what}: ${heads}, ${lines} line, the text stays (${body}) and takes the keys again (${resumed})`);
+  }
+  await setUp(a, { differentFirstPage: false });
 
   // The same for a comment's box: it goes with the comment or its text, no letter reaches the
   // document, a line says so and an undo brings what was written back. It stays over an edit
