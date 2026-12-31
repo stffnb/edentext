@@ -9262,7 +9262,9 @@ function applySectionMasterPages(odtBytes: Uint8Array, sets: (HfSet | null)[], z
   // The page layout odf-kit gave the Standard master, shared by a section whose page setup
   // and zones are the document's; any other gets a clone built as applyHfPostProcess builds
   // it: a side with a zone has the distance as page margin and a band up to the body margin.
-  const layout = /<style:master-page\b[^>]*style:page-layout-name="([^"]*)"/.exec(styles)?.[1] ?? 'pm1';
+  // Where the first page has a setup of its own, the document's is on the master after it.
+  const layout = (/<style:master-page style:name="Standard_20_Rest"[^>]*style:page-layout-name="([^"]*)"/.exec(styles)
+    ?? /<style:master-page\b[^>]*style:page-layout-name="([^"]*)"/.exec(styles))?.[1] ?? 'pm1';
   const layoutXml = new RegExp(`<style:page-layout\\b[^>]*style:name="${layout}"[\\s\\S]*?</style:page-layout>`).exec(styles)?.[0] ?? null;
   const layouts: string[] = [];
   const round3 = (v: number) => Math.round(v * 1000) / 1000;

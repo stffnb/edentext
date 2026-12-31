@@ -259,6 +259,10 @@ describe('per-section header/footer', () => {
     expect([led.hfSections[0].framesFirst?.header, led.hfSections[0].frames ?? null, zoneText(led.headerFirst), zoneText(led.header)])
       .toEqual([frame, null, 'Lead title', 'First header']);
     expect(led.hfSections.length).toBe(2);
+    // A later section in the document's page setup takes the one after the first page.
+    const wide = { ...sections[0], marginsFirst: { ...MARGINS, top: 5 } };
+    const plain = importOdt(await buildOdt(doc, MARGINS, 'portrait', { ...hf, sections: [wide, sections[1]] }));
+    expect([plain.hfSections[0].marginsFirst?.top, plain.hfSections[1].margins?.top]).toEqual([5, MARGINS.top]);
   });
   // A section with zones after one without: the distance it shares with the first page
   // layout is the document's, not the default the first section's missing zones leave.
