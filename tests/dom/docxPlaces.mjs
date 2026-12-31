@@ -430,6 +430,49 @@ async function bandsReopened(page, port, check) {
   }
 }
 
+// Space above the block a page break stands before, in a new document: gone, as Word 2013's
+// layout has it in the DOCX saved from it, but kept where a section starts and within a page.
+const breakDoc = () => {
+  const p = (text, attrs = {}) => ({ type: 'paragraph', attrs: { spaceBefore: 24, ...attrs }, content: [{ type: 'text', text }] });
+  const page = { breakBefore: 'page' };
+  return { type: 'doc', content: [p('Lorem'), p('Under'), p('Broken', page), p('Below'), { ...p('Heading', page), type: 'heading', attrs: { level: 1, ...page } },
+    { type: 'bulletList', content: ['Item', 'Paged'].map((t, i) => ({ type: 'listItem', content: [p(t, i ? page : {})] })) }, p('Section'), p('End')] };
+};
+const breakTops = () => {
+  const { editor } = document.querySelector('.tiptap-host .tiptap'), out = {}, head = parseFloat(getComputedStyle(editor.view.dom).paddingTop);
+  const sheets = [...document.querySelectorAll('.page-sheet')].map((e) => e.getBoundingClientRect());
+  editor.state.doc.descendants((n, pos) => {
+    if (!n.isText) return;
+    const range = document.createRange(), at = editor.view.domAtPos(pos, 1);
+    range.selectNodeContents(at.node);
+    const y = range.getBoundingClientRect().top, i = sheets.findIndex((s) => y >= s.top - 1 && y < s.bottom);
+    out[n.text] = [i + 1, Math.round((y - sheets[i].top - head) * 10) / 10];
+  });
+  return out;
+};
+async function breaksReopened(page, port, check) {
+  const { fresh, save, calm, open } = filing(page, port);
+  await fresh();
+  await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), breakDoc());
+  await page.evaluate(() => {
+    const { editor } = document.querySelector('.tiptap-host .tiptap');
+    editor.state.doc.descendants((n, pos) => { if (n.text === 'Section') editor.chain().focus().setTextSelection(pos).run(); });
+  });
+  await page.click('#ribbon-tab-layout');
+  await page.click('[data-cmd="breaks"]');
+  await page.click('[data-cmd="sectionBreak-nextPage"]');
+  await calm();
+  const was = await page.evaluate(breakTops), off = [];
+  for (const [word, dropped] of [['Broken', true], ['Heading', true], ['Paged', true], ['Section', false], ['Under', false]]) if (was[word][1] < 12 !== dropped) off.push(`${word} at ${was[word]}`);
+  const files = { docx: await save('docx'), odt: await save('odt') };
+  for (const format of ['docx', 'odt']) {
+    await open(format, files[format], 'Lorem');
+    const now = await page.evaluate(breakTops);
+    for (const word of Object.keys(was)) if (!now[word] || now[word][0] !== was[word][0] || Math.abs(now[word][1] - was[word][1]) > 1.1) off.push(`${format}: ${word} at ${now[word]} for ${was[word]}`);
+  }
+  check(!off.length, `the space above a block opening a page is the same before saving and after reopening (${off.join('; ') || JSON.stringify(was)})`);
+}
+
 // Frames another float pushes down, in the text, a cell, columns and a box: a save keeps the
 // offset they have, where one lowered by the text typed before it is written as it stands.
 const PUSHED_KINDS = {
@@ -594,6 +637,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
     await c.then?.(page, check);
   }
   if (!only || 'reopened'.includes(only)) await bandsReopened(page, port, check);
+  if (!only || 'breaks reopened'.includes(only)) await breaksReopened(page, port, check);
   if (!only || 'pushed reopened'.includes(only)) await pushedReopened(page, port, check);
   if (!only || 'above reopened'.includes(only)) await aboveReopened(page, port, check);
   if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);

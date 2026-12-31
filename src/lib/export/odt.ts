@@ -91,7 +91,7 @@ import { parseLatex } from '../math/latex';
 import { mathmlDocument } from '../math/mathml';
 import { formulaFonts, formulaSettingsXml, type FormulaFonts } from '../math/formulaFonts';
 import { astToStarMath } from '../math/starmath';
-import { mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
+import { firstBlockJson, mapFirstBlockJson, opensSectionJson } from '../utils/sectionOpener';
 export { normalizeColor } from '../utils/color';
 import { AUTO_COLOR, normalizeColor } from '../utils/color';
 import { joinFontName, normalizeFeatures, splitFontName } from '../utils/fontFeatures';
@@ -8551,7 +8551,14 @@ export async function buildOdt(docJson: TiptapNode, margins: PageMargins = DEFAU
   // Sections past the first get their own master page, which is where ODF keeps a
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
-  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), (hf?.sections ?? []).map((s, i) => (flows[i] ? null : withBlankZones(zonesInPlay(s), docLook))), zoneXmlOf, margins, pageFormat, orientation,
+  // A section on a new page without a set of its own takes the last one's: LibreOffice keeps
+  // the space above a page's first paragraph at a master page alone (probed).
+  const ownSets: (HfSet | null)[] = [...(hf?.sections ?? [])], lastSet = ownSets.at(-1);
+  if (lastSet && spacingAtPageStart === 'sections') {
+    (docJson.content ?? []).filter(opensSectionJson).slice(ownSets.length - 1)
+      .forEach((b) => ownSets.push(firstBlockJson(b)?.attrs?.breakBefore === 'page' ? { ...lastSet, pageNumberStart: null, startsOn: null } : null));
+  }
+  const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), ownSets.map((s, i) => (!s || (i < (hf?.sections?.length ?? 0) && flows[i]) ? null : withBlankZones(zonesInPlay(s), docLook))), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
   const withPages = applyPagesBorder(withSections, decor.border, margins.mirrored === true);
   const withWatermark = applyFoldMarksOdf(applyMarksOdf(hoistPageFramesOdf(withPages), looks, hf?.sections?.length ? hf.sections : [(hf ?? {}) as HfSet]), foldMarks);

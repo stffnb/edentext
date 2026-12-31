@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // Page breaks: which blocks carry one, how the editor splits at one, and how files write it.
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { getSchema, Editor } from '@tiptap/core';
 import { EditorState } from '@tiptap/pm/state';
 import Document from '@tiptap/extension-document';
@@ -15,14 +15,17 @@ import { PageBreak } from '../../src/lib/editor/extensions/pageBreak';
 import { extensions as fullExtensions } from '../../src/lib/editor/extensions';
 import { SectionMerge } from '../../src/lib/editor/extensions/sectionMerge';
 import { TableJoin } from '../../src/lib/editor/extensions/tableJoin';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzipSync, strFromU8, strToU8 } from 'fflate';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildOdt } from '../../src/lib/export/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { docxOf } from '../docxFixture';
 import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
-import { documentLook } from '../../src/lib/storage/pageLayout.svelte';
+import { documentLook, layout, resetLayout } from '../../src/lib/storage/pageLayout.svelte';
+import { loadSpacingAtPageStart, saveSpacingAtPageStart } from '../../src/lib/storage/spacingModel';
+import { importRtf } from '../../src/lib/import/rtf';
+import { rtfDocument } from '../../src/lib/export/rtf';
 
 // The break attr survives only where a file can hold it: a body block or a list item.
 type N = any;
@@ -201,6 +204,20 @@ const docx = (mode: string | null) => docxOf(body + sect, mode ? {
 } : {});
 const spaces = (r: any): unknown[] => [r.spacingAtPageStart, ...(r.content.content as any[]).filter((n) => n.attrs?.breakBefore).map((n) => n.attrs?.spaceBefore ?? 0)];
 
+describe('a stored document\'s space at a page start', () => {
+  afterEach(() => localStorage.clear());
+  it('is a new one\'s without a text, an earlier version\'s with one', async () => {
+    localStorage.clear();
+    expect(loadSpacingAtPageStart()).toBe('sections');
+    localStorage.setItem('edentext-doc', '{"type":"doc"}');
+    expect(loadSpacingAtPageStart()).toBe(true);
+    for (const mode of ['sections', true, false] as const) {
+      saveSpacingAtPageStart(mode);
+      expect(loadSpacingAtPageStart()).toBe(mode);
+    }
+  });
+});
+
 describe('the space above a block opening a page', () => {
   it('stays in the text while the file\'s layout says where a page start shows it', () => {
     expect(spaces(importDocx(docx('15')))).toEqual(['sections', 24, 0]);
@@ -215,6 +232,18 @@ describe('the space above a block opening a page', () => {
       expect(spaces(importOdt(await buildOdt(doc, ...at, mode)))).toEqual([mode, 24, 0]);
     }
     expect(spaces(importDocx(await buildDocx(doc, ...at, 'sections')))).toEqual(['sections', 24, 0]);
+    // LibreOffice keeps it at a master page only, so a section start names one.
+    const cut = { type: 'doc', content: ['one', 'two', 'three'].map((text, i) => ({ type: 'paragraph', attrs: i ? { breakBefore: 'page', sectionBreak: i === 2 } : {}, content: [{ type: 'text', text }] })) };
+    const kept = importOdt(await buildOdt(cut as any, undefined, 'portrait', { sections: [EMPTY_HF_SET] } as any, ...at.slice(3) as any, 'sections')).content as any;
+    expect(kept.content.map((n: any) => !!n.attrs?.sectionBreak)).toEqual([false, false, true]);
+    // As a new document has it, so its page starts look the same once saved and reopened.
+    resetLayout();
+    expect(layout.spacingAtPageStart).toBe('sections');
+    // RTF has no such switch: the value itself says it.
+    const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } };
+    const rtf = (mode: 'sections' | true) => rtfDocument(getSchema(fullExtensions).nodeFromJSON(doc), { ...page, spacingAtPageStart: mode }, { title: '' });
+    expect(spaces(importRtf(strToU8(rtf(true))))).toEqual([true, 24, 0]);
+    expect(spaces(importRtf(strToU8(rtf('sections'))))).toEqual([true, 0, 0]);
     // Without a page break the file says nothing of it, as LibreOffice's form reaches tabs too.
     const plain = await buildOdt({ type: 'doc', content: [{ type: 'paragraph' }] } as any, ...at, 'sections');
     expect(strFromU8(unzipSync(plain)['settings.xml'])).not.toContain('TabOverSpacing');

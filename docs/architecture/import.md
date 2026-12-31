@@ -127,7 +127,8 @@ Read: rect/oval/roundrect, line/polyline/curve, group, a v:shape's path or its v
 
 Resolve table borders, conditional table-style areas, cell margins and `w:vAlign` before baking them into cells, because
 the editor registry does not retain file table styles. Honor compatibility mode when interpreting
-table indentation and page-top spacing (probed): a `w:br` page break drops the next block's space
+table indentation and page-top spacing (probed, and measured in Word's own PDFs: 24pt gone after a `w:br` in modes 14 and 15 and
+under `pageBreakBefore` in 15, kept at a section start): a `w:br` page break drops the next block's space
 above; `pageBreakBefore` drops it from compatibility mode 15 on, but never for the document's first
 block or a section opener. A grid column without a width takes its cells' `w:tcW` (`gridWeights`). The first becomes an explicit 0, the second `spacingAtPageStart: 'sections'`. Grid columns a row leaves without a cell (`w:gridBefore`/`w:gridAfter`) become an empty borderless
 cell. A floating table becomes the text-box representation the schema supports.

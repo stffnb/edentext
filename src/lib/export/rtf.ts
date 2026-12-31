@@ -48,7 +48,7 @@ import { isTextAnimation, TEXT_ANIMATIONS, textCombineOf, textRotationOf, type T
 import { lcidOf } from '../utils/lcid';
 import type { LineNumbering } from '../storage/lineNumbering';
 import { DEFAULT_NOTE_SETTINGS, type NoteFormat, type NoteRestart, type NoteSettings } from '../storage/noteSettings';
-import { wordLayout } from '../storage/spacingModel';
+import { wordLayout, type SpacingAtPageStart } from '../storage/spacingModel';
 
 // The underline mark's control word: words only, a thick shape, else the shape.
 const RTF_SHAPE: Record<string, string> = { '': '\\ul', double: '\\uldb', dotted: '\\uld', dashed: '\\uldash', wavy: '\\ulwave' };
@@ -118,6 +118,8 @@ export interface RtfPage {
   spacingModel?: 'add' | 'max';
   /** Side rules stand outside the text's indent already (`storage/rulesOutside.ts`). */
   rulesOutside?: boolean;
+  /** 'sections': a page break drops its paragraph's space above, which RTF states as none. */
+  spacingAtPageStart?: SpacingAtPageStart;
   /** How footnotes and endnotes count and where footnotes sit. */
   notes?: NoteSettings;
   /** Each formula's picture for a reader without RTF math (`mathPictures`, `formulaKey`). */
@@ -845,7 +847,7 @@ class RtfWriter {
     if (typeof a.indent === 'number' && a.indent) out += `\\li${twips(a.indent)}`;
     if (typeof a.indentRight === 'number' && a.indentRight) out += `\\ri${twips(a.indentRight)}`;
     if (typeof a.indentFirst === 'number' && a.indentFirst) out += `\\fi${twips(a.indentFirst)}`;
-    const before = points(a.spaceBefore), after = points(a.spaceAfter);
+    const before = this.breakDropsSpace && a.breakBefore === 'page' && !a.sectionBreak ? 0 : points(a.spaceBefore), after = points(a.spaceAfter);
     if (before != null) out += `\\sb${round(before * 20)}`;
     if (after != null) out += `\\sa${round(after * 20)}`;
     if (typeof a.lineHeight === 'string' && a.lineHeight) {
@@ -992,6 +994,7 @@ class RtfWriter {
   // The page runs right to left, as do the tables and paragraphs that say nothing else.
   rtl = false;
   wordLayout = false;
+  breakDropsSpace = false;
   noteSettings: NoteSettings = DEFAULT_NOTE_SETTINGS;
 
   // Right to left, a paragraph's side is absolute: from its start is `\\qr`, said last to win.
@@ -1397,6 +1400,7 @@ export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; a
   w.numberChapters(doc);
   w.rtl = page.rtl === true;
   w.wordLayout = wordLayout(page.spacingModel ?? 'add', page.rulesOutside === true);
+  w.breakDropsSpace = page.spacingAtPageStart === 'sections';
   w.noteSettings = page.notes ?? DEFAULT_NOTE_SETTINGS;
   w.mathPictures = page.mathPictures;
   // A block opening a section ends the one before; a columns section is a continuous
