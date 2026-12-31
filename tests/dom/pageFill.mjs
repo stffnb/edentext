@@ -858,6 +858,59 @@ export async function emptyLinesAtPageEnd(browser, port, check, pageErrors) {
 
 // Lines of a fixed or least height, or set tighter than their font, fill the page to its last one, a
 // larger run in them or not: a paragraph splits after as many as fit, below a kept one too, and prints so.
+// A row that may break does so after any line of a cell. One that may not and is higher than a page
+// leaves a paragraph's first line alone at the page end, never its last one at the top (LibreOffice),
+// unless the paragraph has widow control off. Lines a page: 34 of 20pt.
+export async function cellLinesAtPageEnd(browser, port, check, pageErrors) {
+  const line = { lineHeight: '20pt' };
+  const block = (i, n, attrs) => ({ type: 'paragraph', attrs: { ...line, ...attrs }, content: Array.from({ length: n }, (_, k) =>
+    [...(k ? [{ type: 'hardBreak' }] : []), t(`c${i}${'abcde'[k]}.`)]).flat() });
+  // Lines above in the cell, lines a paragraph, the row and paragraph attrs, the lines around the page end.
+  const whole = { cantSplit: true }, off = { widowControl: false };
+  const cases = [
+    [1, 2, whole, {}, 'b|a'], [0, 2, whole, {}, 'b|a'], [2, 3, whole, {}, 'a|b'], [1, 3, whole, {}, 'c|a'], [0, 3, whole, {}, 'a|b'],
+    [2, 4, whole, {}, 'd|a'], [3, 4, whole, {}, 'b|c'], [4, 5, whole, {}, 'e|a'], [0, 5, whole, {}, 'c|d'],
+    [1, 2, whole, off, 'a|b'], [2, 3, whole, off, 'b|c'], [3, 4, whole, off, 'c|d'], [0, 2, {}, {}, 'a|b'], [1, 3, {}, {}, 'b|c'],
+  ];
+  const cell = ([o, n, attrs, own]) => ({ type: 'table', content: [{ type: 'tableRow', attrs, content: [{ type: 'tableCell', content: [
+    ...Array.from({ length: o }, () => p('lead', line)), ...Array.from({ length: Math.ceil(48 / n) }, (_, i) => block(i, n, own)),
+  ] }] }] });
+  const { page, close } = await opened(browser, port, pageErrors, 'cell lines at the page end',
+    cases.flatMap((c, i) => [p('start', { ...line, breakBefore: i ? 'page' : null }), cell(c)]),
+    { 'edentext-page-margins': '{"top":2.54,"bottom":2.54,"left":2,"right":2}' });
+  // The lines each page holds, a table at a time.
+  const ends = (pages) => pages.map((s) => s.match(/c\d+[a-e]/g) ?? []).filter((l) => l.length);
+  const parts = (pages) => {
+    const all = ends(pages);
+    return cases.map(() => { const [a, b] = all.splice(0, 2); return `${a?.at(-1)?.at(-1)}|${b?.[0]?.at(-1)}`; });
+  };
+  try {
+    const shown = parts(await page.evaluate(() => {
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect().top);
+      const walk = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+      const out = sheets.map(() => ''), range = document.createRange();
+      while (walk.nextNode()) {
+        if (!/^c\d+[a-e]\.$/.test(walk.currentNode.data)) continue;
+        range.selectNodeContents(walk.currentNode);
+        const r = range.getClientRects()[0];
+        out[sheets.filter((s) => (r.top + r.bottom) / 2 >= s).length - 1] += walk.currentNode.data;
+      }
+      return out;
+    }));
+    const printed = browser.browserType().name() === 'chromium' ? await (async () => {
+      await page.setContent(await vectorHtml(page), { waitUntil: 'load' });
+      return parts(pdfPages(await page.pdf({ preferCSSPageSize: true })).map(({ text }) => text));
+    })() : null;
+    cases.forEach(([o, n, attrs, own, want], i) => {
+      const name = `${n}-line paragraphs below ${o} in a row that may${attrs.cantSplit ? ' not' : ''} break${own.widowControl === false ? ', widow control off' : ''}`;
+      check(shown[i] === want, `${name}: the page ends ${shown[i]} (${want})`);
+      if (printed) check(printed[i] === want, `${name}: so does the vector PDF's (${printed[i]})`);
+    });
+  } finally {
+    await close();
+  }
+}
+
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
   const big = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
   for (const [lineHeight, fit, run] of [['12pt', 60], ['12pt', 60, big], ['10pt', 72], ['18.2pt', 40], ['min:18.2pt', 40], ['0.82', 64]]) {
@@ -914,6 +967,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await keptWithNotes(browser, port, check, pageErrors);
     await emptyLinesAtPageEnd(browser, port, check, pageErrors);
     await setLinesAtPageEnd(browser, port, check, pageErrors);
+    await cellLinesAtPageEnd(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

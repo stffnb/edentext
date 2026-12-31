@@ -2638,7 +2638,7 @@ export const PageBreaks = Extension.create({
         // `below`: the natural top of the split before, which this one has to lie under.
         // `opens`: the block opens a page, so its first line stays there, however tall.
         // `room`: a page's text height. A float over the page end takes its anchor's line along. 'fits'
-        // where all of the block has room but its spacing.
+        // where all of the block has room but its spacing. `minCarried`: the lines that go on at least.
         function findLineSplit(
           el: HTMLElement,
           overflowDistance: number,
@@ -2649,6 +2649,7 @@ export const PageBreaks = Extension.create({
           hang = 0,
           below = -Infinity,
           opens = false,
+          minCarried = minLines,
         ): { naturalLineTop: number; docPos: number; hyphen: boolean; rewraps: boolean; under: boolean } | 'fits' | null {
           const lines = getLineRects(el);
           if (lines.length === 0) return null;
@@ -2725,7 +2726,7 @@ export const PageBreaks = Extension.create({
           if (k < 0 && bands.length && below === -Infinity && !misses(0) && bands.every((b) => toNatural(b.top) > -1)) return 'fits';
           if (k < 0 || (k === 0 && !under)) return null;
           // Widow: too few lines would carry over, so take one more down with them.
-          if (lines.length - k < minLines && lines.length - minLines > floor) k = lines.length - minLines;
+          if (lines.length - k < minCarried && lines.length - minCarried > floor) k = lines.length - minCarried;
 
           // The first position on line k. Binary search runs in viewport space
           // (coordsAtPos returns scaled viewport coords just like getClientRects).
@@ -4248,13 +4249,15 @@ export const PageBreaks = Extension.create({
                 // Only a push onto a page: a lift or an alignment is in `effectiveTop` already.
                 const pushed = breaks.find((b) => b.bandOpenY !== null);
                 let shift = Math.round(pushed?.height ?? 0);
-                // A cell has no widow-orphan rule: its row breaks at any line (probed in LibreOffice).
-                const guarded = leaf.naturalHeight <= textHeight(sectionIndex) && !leaf.inTableCell
+                // A row breaks at any line of a cell; one that may not, but is higher than a page, leaves
+                // a first line alone at the end, never a last one at the top (probed in LibreOffice).
+                const guarded = leaf.naturalHeight <= textHeight(sectionIndex)
                   && leaf.el.getAttribute('data-widow-control') !== 'false';
                 // Taller than a page slot: the widow-orphan rule is unsatisfiable there,
                 // and splitting beats overflowing.
                 const kept = leaf.naturalHeight <= textHeight(sectionIndex) && leaf.el.matches('.note[data-keep-lines="true"]');
-                const minLines = kept ? Infinity : guarded ? MIN_KEPT_LINES : 1;
+                const minLines = kept ? Infinity : guarded && !leaf.inTableCell ? MIN_KEPT_LINES : 1;
+                const minCarried = guarded && leaf.inTableCell && leaf.el.closest('tr')?.dataset.cantSplit === 'true' ? MIN_KEPT_LINES : minLines;
                 const tall = leaf.naturalHeight > textHeight(sectionIndex);
                 const hang = leaf.hang ?? 0;
                 // Every split lies below the one before, or a line taller than a page would be
@@ -4287,8 +4290,8 @@ export const PageBreaks = Extension.create({
                   // splits stay correct.
                   const boundary = end - effectiveTop - shift;
                   if (boundary + hang + LINE_FIT_SLACK_PX >= height) break;
-                  let split = findLineSplit(leaf.el, boundary, scale, minLines, textHeight(sectionIndex), tall, hang, below, opens);
-                  if (!split && (opens || noteCut) && minLines > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
+                  let split = findLineSplit(leaf.el, boundary, scale, minLines, textHeight(sectionIndex), tall, hang, below, opens, minCarried);
+                  if (!split && (opens || noteCut) && minCarried > 1) split = findLineSplit(leaf.el, boundary, scale, 1, textHeight(sectionIndex), tall, hang, below, opens);
                   if (split === 'fits') break;
                   const next = pg + 1;
                   const target = pageContentStart(next, topAt(next), grid);
