@@ -5,6 +5,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, isPageless, isSplitPane, pageBreakKey, readVerticalMargins } from './pageBreaks';
+import { placesIn } from '../nodeElements';
 import { drawBare, forgetSpaces, holding, rectOf, spaceWidth, undrawn, wrapBothKey } from './justifyShrink';
 
 // Text on both sides of a frame (`wrapSide: 'both'`), which no CSS float does: the frame stays
@@ -128,8 +129,8 @@ const nodeDeco = (pos: number, node: PmNode, attr: string): Decoration => {
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-function elementAt(view: EditorView, pos: number, side: -1 | 1): Element {
-  const { node } = view.domAtPos(pos, side);
+function elementAt(places: ReturnType<typeof placesIn>, pos: number, side: -1 | 1): Element {
+  const { node } = places(pos, side);
   return node.nodeType === 3 ? node.parentElement! : (node as Element);
 }
 
@@ -165,21 +166,21 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
   const r = el.getBoundingClientRect();
   const before = prevBottom == null ? 0 : (r.top - prevBottom) / scale;
   if (!node.isTextblock) return { flow: { stop: true, before }, bottom: r.bottom };
-  const words = wordsOf(node, pos);
+  const words = wordsOf(node, pos), places = placesIn(view, el, node, pos);
   const cs = getComputedStyle(el);
   if (!words || !aligns.has(el) || cs.direction === 'rtl' || el.querySelector('.drop-cap')) return { flow: { stop: true, before }, bottom: r.bottom };
   const px = (k: keyof CSSStyleDeclaration) => parseFloat(cs[k] as string) || 0;
   const set: LineWords = { start: [], end: [], blanks: [], inner: [], ends: [], rise: [], drop: [] };
   let whole = 0, at = 0, last: DOMRect | null = null, first = 0;
   for (const [i, w] of words.entries()) {
-    const rects = rectOf(view, w.from, w.to);
+    const rects = rectOf(places, w.from, w.to);
     if (!rects.length) return { flow: { stop: true, before }, bottom: r.bottom };
     const a = rects[0], z = rects[rects.length - 1];
     // A word broken over two lines (hyphenated) counts its parts.
     const split = z.left < a.left && z.top > a.top;
     const width = (split ? rects.reduce((s, x) => s + x.width, 0) : Math.max(...rects.map((x) => x.right)) - a.left) / scale;
     if (last && a.left >= last.right - 1 && a.top < last.bottom) at += (a.left - last.left) / scale;
-    else if (last) at = set.end[i - 1] + (words[i - 1].blanks ? spaceWidth(elementAt(view, words[i - 1].to, 1)) * words[i - 1].blanks : 0);
+    else if (last) at = set.end[i - 1] + (words[i - 1].blanks ? spaceWidth(elementAt(places, words[i - 1].to, 1)) * words[i - 1].blanks : 0);
     else first = (a.left - r.left) / scale;
     set.start.push(at);
     set.end.push(at + width);
@@ -189,7 +190,7 @@ function flowOf(view: EditorView, node: PmNode, pos: number, aligns: Map<Node, s
     // Each part of a word in several sizes counts for its line's height.
     let rise = 0, drop = 0;
     node.nodesBetween(w.from - pos - 1, w.to - pos - 1, (part, o) => {
-      const [up, down] = reachOf(el, elementAt(view, Math.min(w.to, pos + 1 + o + part.nodeSize), -1));
+      const [up, down] = reachOf(el, elementAt(places, Math.min(w.to, pos + 1 + o + part.nodeSize), -1));
       rise = Math.max(rise, up);
       drop = Math.max(drop, down);
       return false;

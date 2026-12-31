@@ -5,7 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { blockOfAll, decorationChanges } from '../decorationChanges';
-import { nodeElements } from '../nodeElements';
+import { nodeElements, placesIn } from '../nodeElements';
 import { ANSWERED_BLOCK, FORCE_PAGE_RECALC, LAYOUT_ANSWER, decoMapping, hideLineSpacers, isSplitPane, isZoneSource, pageBreakKey } from './pageBreaks';
 
 // LibreOffice's JustifyLinesWithShrinking (on for a DOCX in compatibilityMode 15): a justified
@@ -143,10 +143,14 @@ function wordsOf(node: PmNode, pos: number): Word[] | null {
   return segs && segs.length === 1 ? segs[0] : null;
 }
 
-export function rectOf(view: EditorView, from: number, to: number): DOMRect[] {
-  const a = view.domAtPos(from, 1);
-  const b = view.domAtPos(to, -1);
-  const r = document.createRange();
+// One range for every word: the browser updates each live one at every change of the document,
+// and those of a long document's words are live until the garbage collector comes by.
+let wordRange: Range | null = null;
+type Places = ReturnType<typeof placesIn>;
+export function rectOf(places: Places, from: number, to: number): DOMRect[] {
+  const a = places(from, 1);
+  const b = places(to, -1);
+  const r = (wordRange ??= document.createRange());
   r.setStart(a.node, a.offset);
   r.setEnd(b.node, b.offset);
   return Array.from(r.getClientRects()).filter((x) => x.width > 0 || x.height > 0);
@@ -155,10 +159,10 @@ export function rectOf(view: EditorView, from: number, to: number): DOMRect[] {
 // The words' natural widths and the spaces after them in px, each word's line start, and the
 // line widths (the first line's less its indent), or null where a word cannot be measured.
 type Measured = { lefts: number[]; rights: number[]; widths: number[]; spaces: number[]; blanks: number[]; starts: number[]; avail: number[] };
-function measureWords(view: EditorView, words: Word[], el: HTMLElement, scale: number): Measured | null {
+function measureWords(places: Places, words: Word[], el: HTMLElement, scale: number): Measured | null {
   const rects: { left: number; right: number }[] = [];
   for (const w of words) {
-    const rs = rectOf(view, w.from, w.to);
+    const rs = rectOf(places, w.from, w.to);
     if (!rs.length) return null;
     // An inline atom brings its own box beside its text's; a word on two lines is out.
     if (rs.some((r, i) => i > 0 && r.right < rs[i - 1].left + 1 && r.top > rs[i - 1].top)) return null;
@@ -166,7 +170,7 @@ function measureWords(view: EditorView, words: Word[], el: HTMLElement, scale: n
   }
   const spaces = words.map((w) => {
     if (!w.blanks) return 0;
-    const d = view.domAtPos(w.to, 1);
+    const d = places(w.to, 1);
     const host = d.node.nodeType === 3 ? d.node.parentElement : (d.node as Element);
     return host ? spaceWidth(host) * w.blanks : 0;
   });
@@ -194,7 +198,8 @@ function followsModel(m: Measured, avail: number[]): boolean {
 function measureBlock(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number): Span[] {
   const words = wordsOf(node, pos);
   if (!words || words.length < 2) return [];
-  const m = measureWords(view, words, el, scale);
+  const places = placesIn(view, el, node, pos);
+  const m = measureWords(places, words, el, scale);
   if (!m || !followsModel(m, m.avail)) return [];
   const lines = shrinkBreaks(m.widths, m.spaces, m.blanks, m.avail);
   const out: Span[] = [];
@@ -226,11 +231,12 @@ const beside = (floats: Float[], r: { top: number; bottom: number }): Float[] =>
 function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTMLElement, scale: number, floats: Float[]): Span[] {
   const segs = segmentsOf(node, pos);
   if (!segs || segs.length < 2) return [];
+  const places = placesIn(view, el, node, pos);
   const out: Span[] = [];
   for (let s = 0; s < segs.length - 1; s++) {
     const words = segs[s];
     if (words.length < 2) continue;
-    const m = measureWords(view, words, el, scale);
+    const m = measureWords(places, words, el, scale);
     if (!m) return [];
     // A later stretch starts on a line of its own, at the full width.
     const avail = s === 0 ? m.avail : [m.avail[1]];
@@ -245,7 +251,7 @@ function measureBreakLines(view: EditorView, node: PmNode, pos: number, el: HTML
     const natural = m.rights[e] - m.lefts[k];
     // Beside a frame the line has the room up to it, or between two: read off the frames, since
     // WebKit gives a line just drawn anew where it stands without them.
-    const near = beside(floats, rectOf(view, words[k].from, words[k].to)[0]), box = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const near = beside(floats, rectOf(places, words[k].from, words[k].to)[0]), box = el.getBoundingClientRect(), cs = getComputedStyle(el);
     const pad = (key: 'paddingLeft' | 'paddingRight') => (parseFloat(cs[key]) || 0) * scale;
     const from = box.left + pad('paddingLeft'), to = box.right - pad('paddingRight');
     const taken = Math.max(0, ...near.filter((f) => f.side === 'left').map((f) => f.right - from))
