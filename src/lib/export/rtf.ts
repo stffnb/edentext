@@ -1494,7 +1494,8 @@ class RtfWriter {
     return `${b.skipHeader ? '' : '\\pgbrdrhead'}${b.skipFooter ? '' : '\\pgbrdrfoot'}${sides.join('')}\\pgbrdropt${opt}`;
   }
 
-  /** A watermark as the shape in a header Word knows it by, centred on the text area (pt) behind the text. */
+  /** A watermark as the shape in a header Word knows it by, centred between the margins and on the
+   *  page's height (LibreOffice measures the height between the margins wrong), behind the text. */
   private pageMark(mark: PageMark, areaW: number, areaH: number): string {
     const wm = mark.watermark, pic = mark.picture;
     const { w, h } = wm ? watermarkSize(wm, areaW) : pictureMarkSize(pic!, areaW, areaH);
@@ -1508,8 +1509,8 @@ class RtfWriter {
       if (!node) return '';
       look = sp('shapeType', 75) + sp('pib', node) + (pic!.washout ? sp('pictureContrast', 19661) + sp('pictureBrightness', 22938) : '') + sp('fLine', 0) + sp('wzName', 'WordPictureWatermark1');
     }
-    return `{\\shp{\\*\\shpinst\\shpleft${left}\\shptop${top}\\shpright${left + round(w * 20)}\\shpbottom${top + round(h * 20)}\\shpfhdr1\\shpbxmargin\\shpbymargin\\shpwr3\\shpwrk0\\shpfblwtxt1\\shpz0`
-      + `${look}${sp('posh', 2)}${sp('posrelh', 0)}${sp('posv', 2)}${sp('posrelv', 0)}${sp('fBehindDocument', 1)}}}`;
+    return `{\\shp{\\*\\shpinst\\shpleft${left}\\shptop${top}\\shpright${left + round(w * 20)}\\shpbottom${top + round(h * 20)}\\shpfhdr1\\shpbxmargin\\shpbypage\\shpwr3\\shpwrk0\\shpfblwtxt1\\shpz0`
+      + `${look}${sp('posh', 2)}${sp('posrelh', 0)}${sp('posv', 2)}${sp('posrelv', 1)}${sp('fBehindDocument', 1)}}}`;
   }
 
   /** The picture of a watermark, `w`×`h` pt: `\\pict` with PNG, JPEG or its kept metafile. */

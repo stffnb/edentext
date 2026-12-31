@@ -662,3 +662,11 @@ describe('sections in RTF', () => {
     expect(back({}, {}, { margins: { ...base, gutter: 1, gutterTop: true } }).margins).toMatchObject({ gutter: 1, gutterTop: true });
   });
 });
+
+it('reads a columns section that leaves the page number format out as part of its section', () => {
+  const body = (cols: string) => `\\sectd\\pgndec a\\par\\sect\\sectd\\sbkpage\\pgnlcrm b\\par\\sect\\sectd\\sbknone${cols}\\cols2 c\\par\\sect\\sectd\\sbknone\\pgnlcrm d\\par}`;
+  const read = (cols: string) => importRtf(bytes(HEAD + body(cols)));
+  expect(read('').hfSections!.map((s) => s.pageNumberFormat)).toEqual([null, 'i']);
+  expect(read('').content.content!.map((n: any) => n.type)).toEqual(['paragraph', 'paragraph', 'columns', 'paragraph']);
+  expect(read('\\pgndec').hfSections).toHaveLength(4);
+});

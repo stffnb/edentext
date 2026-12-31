@@ -246,7 +246,7 @@ type ZoneSinks = Partial<Record<HfZoneKey, Sink>>;
 // `from` the first entry of the body in it, `breaks` whether it opens a page.
 interface RtfSection {
   from: number; page: Record<string, number>; landscape: boolean; titlePage: boolean; mirrored: boolean; breaks: boolean;
-  opens: 'odd' | 'even' | null; vAlign: 'center' | 'bottom' | 'both' | null; format: PageNumFormat; restart: boolean; start: number;
+  opens: 'odd' | 'even' | null; vAlign: 'center' | 'bottom' | 'both' | null; format: PageNumFormat; formatStated?: true; restart: boolean; start: number;
   lines: LineNumbering; rtl: boolean | null; border: (Border | null)[]; borderOpt: number; around: { header: boolean; footer: boolean };
   cols: number; colGap: number; colLine: boolean; colAt: number; colWidths: number[]; colGaps: number[]; zones: ZoneSinks;
 }
@@ -538,7 +538,7 @@ class Reader {
       case 'pgnrestart': this.sect.restart = true; return;
       case 'pgnstart': this.sections[0].start = n; this.sections[0].restart = true; return;
       case 'pgnstarts': this.sect.start = n; return;
-      case 'pgndec': case 'pgnlcrm': case 'pgnucrm': case 'pgnlcltr': case 'pgnucltr': case 'pgnid': this.sect.format = PAGE_FORMAT[name]; return;
+      case 'pgndec': case 'pgnlcrm': case 'pgnucrm': case 'pgnlcltr': case 'pgnucltr': case 'pgnid': Object.assign(this.sect, { format: PAGE_FORMAT[name], formatStated: true }); return;
       case 'pgbrdrt': case 'pgbrdrr': case 'pgbrdrb': case 'pgbrdrl': this.border = this.sect.border['trbl'.indexOf(name[6])] = { line: null, w: 0, cf: 0 }; return;
       case 'pgbrdropt': this.sect.borderOpt = n; this.border = null; return;
       case 'pgbrdrhead': this.sect.around.header = true; return;
@@ -2050,6 +2050,9 @@ function readSections(r: Reader): { blocks: Json[]; sets: HfSet[]; looks: Look[]
   // A section without a block of its own is none: the end of the file closes the last one so.
   const said = r.sections.filter((s, i) => (r.sections[i + 1]?.from ?? r.body.entries.length) > s.from);
   const list = said.length ? said : r.sections.slice(0, 1);
+  // LibreOffice leaves the page number format out of a columns section: on the same page it is
+  // the section's before.
+  list.forEach((s, i) => { if (i && !s.breaks && !s.restart && !s.formatStated) s.format = list[i - 1].format; });
   const first = list[0], firstPage = { ...doc, ...first.page };
   const wide = (s: RtfSection, p: Record<string, number>) => s.landscape || (s === first && r.landscape) || p.paperw > p.paperh;
   const setup = (s: RtfSection) => {
