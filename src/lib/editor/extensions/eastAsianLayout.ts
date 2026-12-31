@@ -30,13 +30,13 @@ function resolved(layers: (EaLayer | undefined)[]): { combine: TextCombine | nul
   return { combine, rot: normalizeTextRotation(rotLayer?.textRotation), fit: !!rotLayer?.textRotationFit };
 }
 
-function runsOf(doc: PmNode): Run[] {
+function blockRuns(block: PmNode): Run[] {
   const out: Run[] = [];
   const paraText = new Map<PmNode, EaLayer>();
   const charText = new Map<string, EaLayer>();
   let open: Run | null = null;
   let openParent: PmNode | null = null;
-  doc.descendants((node, pos, parent) => {
+  block.descendants((node, pos, parent) => {
     if (!node.isText) {
       if (!node.isInline) open = null;
       return true;
@@ -156,10 +156,23 @@ const joiner = () => {
   return s;
 };
 
-function decorate(view: EditorView): { set: Decoration[]; key: string } {
+// The document's runs, each top-level block's kept by its node (offsets from its start) until
+// the block or the styles change: nearly every block of a long document has none.
+type RunCache = WeakMap<PmNode, Run[]>;
+function runsOf(doc: PmNode, cache: RunCache): Run[] {
+  const out: Run[] = [];
+  doc.forEach((block, pos) => {
+    let own = cache.get(block);
+    if (!own) cache.set(block, (own = blockRuns(block)));
+    for (const r of own) out.push({ ...r, pieces: r.pieces.map((p) => ({ ...p, from: p.from + pos + 1, to: p.to + pos + 1 })) });
+  });
+  return out;
+}
+
+function decorate(view: EditorView, cache: RunCache): { set: Decoration[]; key: string } {
   const set: Decoration[] = [];
   const keys: string[] = [];
-  for (const r of runsOf(view.state.doc)) {
+  for (const r of runsOf(view.state.doc, cache)) {
     if (r.combine) {
       const k = combineDecos(view, r, set);
       if (k) keys.push(k);
@@ -208,11 +221,12 @@ export const EastAsianLayout = Extension.create({
         },
         view(view) {
           if (isSplitPane(view)) return {};
+          let runs: RunCache = new WeakMap();
           const calculate = () => {
             rafId = null;
             watch();
             let out: { set: Decoration[]; key: string };
-            try { out = decorate(view); } catch { return; }
+            try { out = decorate(view, runs); } catch { return; }
             if (out.key === drawn) return;
             drawn = out.key;
             view.dispatch(view.state.tr
@@ -244,6 +258,7 @@ export const EastAsianLayout = Extension.create({
           return {
             update(_v, prev) {
               if (prev.doc === view.state.doc && forced === seenForced) return;
+              if (forced !== seenForced) runs = new WeakMap();
               seenForced = forced;
               schedule();
             },
