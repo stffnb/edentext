@@ -45,6 +45,9 @@ const PAPER = {
   'from landscape paper on to A4, of two paragraphs': ['landscape', PORTRAIT],
   'from A4 on past a blank page': ['portrait', { ...SMALL, startsOn: 'odd' }],
 };
+// Paragraphs `from` up to `to` in a section of `count` columns.
+const columned = (body, from, to, count) => { const inner = body.content.slice(from, to); body.content.splice(from, to - from, { type: 'columns', attrs: { count, gapCm: 1 }, content: inner }); return body; };
+const secondLong = (body) => { body.content.at(-1).content[1].content[0].text += Array.from({ length: 900 }, (_, i) => ` k${40_000 + i}kw`).join(''); return body; };
 export const DOCS = {
   'over three pages': () => text(16, 60, 3, 1300),
   'before the notes of the next pages': () => text(16, 60, 3, 1300, [6, 7, 8, 9, 10, 11, 12]),
@@ -70,6 +73,18 @@ export const DOCS = {
     d.content.at(-1).content = [words.slice(0, 700), words.slice(700)].map((part) => ({ ...note, content: [{ type: 'text', text: part.join(' ') }] }));
     return d;
   },
+  'in two columns, from the first': () => columned(text(30, 60, 1, 1300), 0, 30, 2),
+  'in two columns below text, from the first, a second one waiting': () => columned(secondLong(text(30, 60, 5, 1300, [6])), 4, 26, 2),
+  'in two columns below text, from the last, a second one waiting': () => columned(secondLong(text(30, 60, 7, 1300, [8])), 4, 26, 2),
+  'in two columns, short ones on its line and later pages': () => {
+    const d = text(30, 60, 5, 1300, [6, 7, 8, 9, 12, 15, 18]), notes = d.content.at(-1).content;
+    notes.push({ type: 'note', attrs: { id: 'beside', kind: 'footnote' }, content: [{ type: 'text', text: 'k39000k beside it' }] });
+    d.content[5].content.splice(2, 0, { type: 'noteRef', attrs: { id: 'beside', kind: 'footnote' } });
+    notes.splice(1, 0, notes.pop());
+    return columned(d, 0, 30, 2);
+  },
+  'in three columns, from the last': () => columned(text(30, 60, 8, 1300), 0, 30, 3),
+  'from the text above into three columns': () => columned(text(24, 60, 2, 1300), 4, 24, 3),
   'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
 
@@ -92,7 +107,7 @@ const state = (page) => page.evaluate((host) => {
   }
   const long = Object.keys(at).filter((w) => +w >= 50_000).map((w) => at[w]);
   const gaps = [...root.querySelectorAll('[data-note-gap]')], first = root.querySelector('p').getBoundingClientRect();
-  const mixed = new Set(sheets.map((s) => Math.round(s.width))).size > 1;
+  const mixed = new Set(sheets.map((s) => Math.round(s.width))).size > 1 || !!root.querySelector('.columns-node');
   return {
     off, sheets: sheets.length, at, over: pages.filter((p) => p.body > p.note + 1).length, parts: [...new Set(long)], ordered: long.every((p, i) => !i || p >= long[i - 1]),
     feet: [...new Set(long)].map((p) => Math.round(pages[p - 1].foot)), ids: pages.map((p) => p.ids),
@@ -228,6 +243,15 @@ export async function checkLongNotes({ page, check, only = '' }) {
     }
     if (name === 'shaded') await copied(page, check);
     if (['over three pages', 'from A4 on to A5'].includes(name)) await viewed(page, check, name, at);
+    if (name === 'in two columns, from the first') {
+      const early = Object.keys(at).filter((w) => at[w] === 1 && +w < 50_000);
+      check(await clicked(page, early[8]), 'a click in a column above the note lands there');
+      await page.keyboard.type('typed words that push the line of the note on '.repeat(6), { delay: 15 });
+      await settle(page, true);
+      const typed = await state(page), cuts = () => page.evaluate((host) => JSON.stringify([...document.querySelectorAll(`${host} > .columns-node`)].map((el) => [el.offsetTop, el.offsetHeight, el.textContent.length])), HOST), held = await cuts();
+      await page.waitForTimeout(1500);
+      check(!typed.off && !typed.over && typed.ordered && held === await cuts() && JSON.stringify((await state(page)).at) === JSON.stringify(typed.at), `typed in above, the columns part anew and rest (${JSON.stringify({ off: typed.off, over: typed.over, parts: typed.parts })})`);
+    }
     if (name === 'from A4 on to A5') {
       // Where it goes is told by its own section's width: taken short it widens, and back it is as before.
       const told = JSON.stringify(at), long = await page.evaluate((host) => document.querySelector(host).editor.getJSON(), HOST);
@@ -269,6 +293,10 @@ export async function checkLongNotes({ page, check, only = '' }) {
 
 // On A4 behind a section too low for it, a note that fits its page stays whole.
 async function checkWhole({ page, check }) {
+  // Lines that the columns' average had room for, but not their ends, were cut off beside the last one.
+  await open(page, columned(doc(18, 60, { foot: 2, long: 9 }), 0, 18, 3));
+  const short = await state(page);
+  check(!short.off && !short.over, `three columns above short footnotes show every word (${JSON.stringify({ off: short.off, over: short.over })})`);
   await open(page, section(text(18, 60, 6, 440), 4), 'all', ['landscape', PORTRAIT]);
   const s = await state(page), gaps = await page.evaluate((host) => document.querySelectorAll(`${host} [data-note-gap]`).length, HOST);
   check(!s.off && !s.over && s.parts.length === 1 && !gaps, `a footnote that fits its own section's page stays whole (${JSON.stringify({ off: s.off, parts: s.parts, gaps })})`);

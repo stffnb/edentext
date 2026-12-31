@@ -167,6 +167,13 @@ const noteAnchorPages = new WeakMap<EditorView, Map<string, number>>();
 export function anchorPagesOf(view: EditorView): Map<string, number> | undefined {
   return noteAnchorPages.get(view);
 }
+/** What the last pass gave the notes that go on: `heights` as their anchors claim them, a long
+ *  one's first lines alone, `share` the most of a page they take, `parts` in px by note and page. */
+export type NoteRests = { heights: Map<string, number>; long: Set<string>; share: number; parts: Map<string, { landed: number; pages: Map<number, number> }> };
+const noteRests = new WeakMap<EditorView, NoteRests>();
+export function noteRestsOf(view: EditorView): NoteRests | undefined {
+  return noteRests.get(view);
+}
 
 // One footnote waiting for a place at the foot of its anchor's page.
 // `lead` is the space above it below another note, part of `height`; `before` its own, which
@@ -3276,7 +3283,8 @@ export const PageBreaks = Extension.create({
                     firstBlockNeededPx: Math.max(firstPx, 16),
                     spaceAbovePx: breaks ? parseFloat(getComputedStyle(first!).getPropertyValue('--space-before')) || 0 : 0,
                   },
-                  refs: refsWithin(child),
+                  // The box stands on one page: Firefox and WebKit can place a mark in a later column below it.
+                  refs: refsWithin(child).map((a) => ({ ...a, dy: Math.min(a.dy, Math.max(0, boxHeight(child) - 1)) })),
                 });
                 continue;
               }
@@ -3583,7 +3591,7 @@ export const PageBreaks = Extension.create({
             const claimed = new Map<number, number>();
             // The pages of each note that goes on, and those a rest has claimed room on.
             const noteParts = new Map<string, { lines: NoteLines; parts: NotePart[]; landed: number }>();
-            const carried = new Set<number>();
+            const carried = new Set<number>(), full = new Set<number>();
             const claimPart = (lines: NoteLines, part: NotePart, landed: number) => {
               claimed.set(part.page, (claimed.get(part.page) ?? 0) + partHeight(lines, part));
               if (part.page > landed) carried.add(part.page);
@@ -3597,6 +3605,7 @@ export const PageBreaks = Extension.create({
                 ? Math.min(restRoom(pg), grid.contentBottomOf(pg) - textFoot - (claimed.get(pg) ?? 0) - sepSpace) : restRoom(pg)), unclaimed);
               noteParts.set(id, { lines, parts, landed });
               for (const part of parts) claimPart(lines, part, landed);
+              if (parts.at(-1)?.page !== landed) full.add(landed);
             };
             // A section's paper begins at `from`: the rests claimed ahead on the one before are parted anew there.
             const partAnew = (from: number) => {
@@ -4568,7 +4577,7 @@ export const PageBreaks = Extension.create({
                 else if (span) rowNotes.push({ id: anchor.id, rows: span.rows, cell: Infinity, page: landed });
                 const h = noteHeights.get(anchor.id);
                 if (h === undefined || noteParts.has(anchor.id)) continue;
-                if (longNotes.has(anchor.id) || carried.has(landed)) {
+                if (longNotes.has(anchor.id) || carried.has(landed) || full.has(landed)) {
                   const foot = leaf.naturalTop + shift + footIn(anchor), taken = claimed.get(landed) ?? 0;
                   if (longNotes.has(anchor.id) || foot + taken + sepSpace + h > grid.contentBottomOf(landed) + 2) {
                     partOut(anchor.id, landed, foot);
@@ -4803,6 +4812,10 @@ export const PageBreaks = Extension.create({
           placedLines = null;
           const reserved = reservationFor(placed);
           noteAnchorPages.set(editorView, placed.anchorPages);
+          noteRests.set(editorView, {
+            heights: noteHeights, long: new Set(longNotes.keys()), share: noteShare,
+            parts: new Map([...placed.noteParts].map(([id, { lines, parts, landed }]) => [id, { landed, pages: new Map(parts.map((p) => [p.page, partHeight(lines, p)])) }])),
+          });
           const {
             maxEffectiveBottom, sectionStartPages, sharedStarts, blankPages, placements, collapsedTrailing, pageStarts, allStarts, fragmentTops,
             pageTopBlocks, topCells, turnedParts, rowGaps, restHeads, sectionInsets, sectionTops, sideShifts, vShifts, tableBands, leavesDebug, placementsDebug,
