@@ -50,3 +50,11 @@ export function labelled<T extends Json>(label: string, content: T[] | undefined
   const attrs = { ...(fontSize ? { fontSize } : {}), ...(fontFamily ? { fontFamily } : {}) };
   return [{ type: 'text', text: label, ...(Object.keys(attrs).length ? { marks: [{ type: 'textStyle', attrs }] } : {}) } as T, ...(content ?? [])];
 }
+
+/** Reads a note as standing across the page, whatever cell or column its anchor stands in. */
+export function acrossPage<T>(ctx: { sectionCols?: unknown; cellWidthCm?: number }, read: () => T): T {
+  const { sectionCols, cellWidthCm } = ctx;
+  ctx.sectionCols = null;
+  ctx.cellWidthCm = undefined;
+  try { return read(); } finally { ctx.sectionCols = sectionCols; ctx.cellWidthCm = cellWidthCm; }
+}

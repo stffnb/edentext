@@ -740,17 +740,21 @@ describe('a frame in a section in columns', () => {
   });
 });
 
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // Words that say only what the frame's wrap says are no placement of the file's own.
-it('reads a frame without a place of its own back without one, in columns and in cells there', async () => {
+it('reads a frame without a place of its own back without one, in columns, cells and notes there', async () => {
   const T = (text: string) => ({ type: 'text', text }), P = (...content: N[]) => ({ type: 'paragraph', content });
   const cols = (...content: N[]) => ({ type: 'columns', attrs: { count: 2, gapCm: 0.5 }, content });
   const table = (box: N) => ({ type: 'table', content: [{ type: 'tableRow', content: [P(box, T('x')), P(T('y'))].map((p) => ({ type: 'tableCell', content: [p] })) }] });
-  const places: Record<string, (box: N) => N[]> = { body: (b) => [P(b, T('x'))], cell: (b) => [table(b), P()], column: (b) => [cols(P(b, T('x')), P(T('y'))), P()], 'cell in a column': (b) => [cols(table(b), P(T('y'))), P()] };
+  const ref = { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote' } };
+  const note = (b: N) => ({ type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote' }, content: [b, T('note')] }] });
+  const places: Record<string, (box: N) => N[]> = { body: (b) => [P(b, T('x'))], cell: (b) => [table(b), P()], column: (b) => [cols(P(b, T('x')), P(T('y'))), P()], 'cell in a column': (b) => [cols(table(b), P(T('y'))), P()],
+    'note in a column': (b) => [cols(P(T('x'), ref), P(T('y'))), note(b)], 'note in a cell': (b) => [table(ref), P(), note(b)] };
   for (const [place, around] of Object.entries(places)) for (const wrap of ['left', 'right', 'topBottom', 'through']) {
-    if (place === 'column' && wrap === 'through') continue; // its word is kept: it stands at its anchor otherwise
-    const doc = { type: 'doc', content: around({ type: 'textBox', attrs: { width: 100, height: 60, wrap }, content: [P(T('b'))] }) };
+    const type = place.startsWith('note') ? 'image' : 'textBox';
+    const doc = { type: 'doc', content: around(type === 'image' ? { type, attrs: { src: PIXEL, width: 100, height: 60, wrap } } : { type, attrs: { width: 100, height: 60, wrap }, content: [P(T('b'))] }) };
     for (const back of [importDocx(await buildDocx(doc)).content, importOdt(await buildOdt(doc)).content]) {
-      const { attrs } = collect(back, 'textBox')[0];
+      const { attrs } = collect(back, type)[0];
       expect([attrs.wrap, attrs.frameAlign ?? null], `${wrap} in ${place}`).toEqual([wrap, null]);
     }
   }

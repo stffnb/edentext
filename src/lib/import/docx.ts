@@ -46,7 +46,7 @@ import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphF
 import { hiddenRule, mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
 import { formatTabStops } from '../editor/extensions/tabStops';
 import { firstLineCm, leftCm, rightCm } from '../editor/extensions/indent';
-import { labelled, noteParagraphs, type NotePara } from './noteLists';
+import { acrossPage, labelled, noteParagraphs, type NotePara } from './noteLists';
 import { noteIndentPair, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { normalizeTextScale, type CapsMode, type Emphasis, type LineStyle, type Relief } from '../editor/extensions/textEffects';
 import type { TextAnimation, TextCombine } from '../utils/eastAsianLayout';
@@ -3516,7 +3516,10 @@ function stripPlaceholderGray(marks: Mark[]): Mark[] {
 // A w:footnoteReference → the anchor node, with the note's own paragraphs collected
 // into ctx for the section the document end gets. Word's numbering is implicit, so the
 // citation is counted here.
-function noteRefNode(wid: string | null, kind: NoteKind, ctx: Ctx, label: string | null = null): Node | null {
+function noteRefNode(...args: Parameters<typeof readNoteRef>): Node | null {
+  return acrossPage(args[2], () => readNoteRef(...args));
+}
+function readNoteRef(wid: string | null, kind: NoteKind, ctx: Ctx, label: string | null = null): Node | null {
   const note = wid == null ? null : ctx.noteParts[kind].get(wid);
   if (!note) return null;
   // A picture or a link in a note is related from the note's own part, not the document's.
@@ -5422,13 +5425,9 @@ function keepSheetX(attrs: Record<string, unknown>, anchor: Element, ctx: Ctx): 
 }
 // Outside of columns, in a zone and in a cell a frame's column is the text area.
 const severalColumns = (ctx: Ctx): boolean => (ctx.sectionCols?.count ?? 1) > 1 && !ctx.zone && ctx.cellWidthCm == null;
-// What a save counts a frame without words of its own from. Through the text of columns no
-// word stands for that: there the frame stays at its anchor, in a column at the column's edge.
-function textWidthOf(attrs: Record<string, unknown>, ctx: Ctx): string | null {
-  if ((ctx.sectionCols?.count ?? 1) <= 1 || ctx.zone) return 'margin';
-  if (attrs.wrap === 'through' && severalColumns(ctx)) return null;
-  return xInColumn(attrs) ? 'column' : 'margin';
-}
+// What a save counts a frame without words of its own from.
+const textWidthOf = (attrs: Record<string, unknown>, ctx: Ctx): string =>
+  ((ctx.sectionCols?.count ?? 1) > 1 && !ctx.zone && xInColumn(attrs) ? 'column' : 'margin');
 
 // Wrap mode and place are independent: the mode is what the file's wrap element says,
 // the place its position offsets. Only where neither names a side does the frame's own

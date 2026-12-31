@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { alignOf, dropHeight, keepAlign, keepColumnX, keepPageX, odfWord } from '../utils/frameAlign';
+import { alignOf, dropHeight, keepAlign, keepColumnX, keepPageX, odfWord, xInColumn } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -69,7 +69,7 @@ import { isWordAttrs } from '../storage/docxProtection';
 import { codeForTag, LANG_ATTRS, NO_LANGUAGE, type DocumentLanguage } from '../storage/documentLanguage';
 import { hfIsEmpty, wrapBlankZones, type HfDistances, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
-import { labelled, noteParagraphs, type NotePara } from './noteLists';
+import { acrossPage, labelled, noteParagraphs, type NotePara } from './noteLists';
 import { noteIndentPair, noteParaAttrs } from '../utils/noteParagraph';
 import { docInfoOfOdf } from '../editor/extensions/docInfoField';
 import { conditionOfOdf, joinConditionalTexts } from '../editor/extensions/userFields';
@@ -436,7 +436,7 @@ function applyInlineVAlign(el: Element, attrs: Record<string, unknown>, gp: Prop
 // The words the file aligns the frame by, for a save that leaves it there (frameAlign.ts).
 function keepWords(gp: PropMap, attrs: Record<string, unknown>, ctx: Ctx): void {
   if (!attrs.wrap || attrs.wrap === 'inline' || attrs.anchorPage || attrs.wrapFromCarrier || ctx.cellWidthCm != null) return;
-  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) }, 'left', severalColumns(ctx) ? null : 'margin');
+  keepAlign(attrs, { h: odfWord('h', gp['style:horizontal-pos'], gp['style:horizontal-rel']), v: odfWord('v', gp['style:vertical-pos'], gp['style:vertical-rel']) }, 'left', severalColumns(ctx) && xInColumn(attrs) ? 'column' : 'margin');
 }
 // Outside of columns, in a zone and in a cell a frame's column is the text area.
 const columnCm = (textCm: number, cols: OdfColumns): number => (textCm - cols.gapCm * (cols.count - 1)) / cols.count;
@@ -4743,6 +4743,9 @@ function noteLists(body: Element, flat: (el: Element) => Element[], ctx: Ctx): M
 // <text:note> → the anchor node, with the note's own text collected into ctx for the
 // section the document end gets, paragraph by paragraph.
 function convertNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
+  return acrossPage(ctx, () => readNote(e, ctx, defaults));
+}
+function readNote(e: Element, ctx: Ctx, defaults: BlockDefaults): Node | null {
   const kind: NoteKind = e.getAttributeNS(NS.text, 'note-class') === 'endnote' ? 'endnote' : 'footnote';
   const citation = e.getElementsByTagNameNS(NS.text, 'note-citation')[0] ?? null;
   const label = citation?.getAttributeNS(NS.text, 'label') || null;

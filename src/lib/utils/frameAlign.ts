@@ -28,8 +28,8 @@ function placeKey(axis: Axis, a: NonNullable<Attrs>): string {
 
 /** Notes the file's words on a frame whose place is read, but for what the place says itself:
  *  in the text's width its wrap or alignment, `plain` where it has neither. `textWidth` is
- *  what a save counts that from, null where it is not the frame's own width. */
-export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left', textWidth: string | null = 'margin'): void {
+ *  what a save counts that from. */
+export function keepAlign(attrs: Record<string, unknown>, words: { h?: AlignWord | null; v?: AlignWord | null }, plain = 'left', textWidth = 'margin'): void {
   const out: Partial<Record<Axis, Kept>> = {};
   const said = typeof attrs.wrapOffset === 'number' ? null : /^(left|right)$/.test(String(attrs.wrap)) ? attrs.wrap : attrs.wrapAlign ?? plain;
   for (const axis of ['h', 'v'] as const) {
