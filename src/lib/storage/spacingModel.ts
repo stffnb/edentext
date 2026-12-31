@@ -31,20 +31,16 @@ export function saveSpacingModel(m: SpacingModel): void {
 // on and at 20.0mm with it off. On is the default both products write.
 // 'sections' is Word 2013's layout (DOCX compatibilityMode 15, ODF TabOverSpacing without
 // TabOverMargin): of the breaks a document asks for, only a section start keeps the space.
-// A new document has it, since the DOCX saved from it is in that layout.
 export type SpacingAtPageStart = boolean | 'sections';
 
 const AT_START_KEY = docKey('edentext-spacing-at-page-start');
-const TEXT_KEY = docKey('edentext-doc');
-export const NEW_SPACING_AT_PAGE_START: SpacingAtPageStart = 'sections';
 
 export function loadSpacingAtPageStart(): SpacingAtPageStart {
   const kept = docStore.getItem(AT_START_KEY);
-  // A document stored without the key is an earlier version's, which left it out for `true`.
-  if (kept == null) return docStore.getItem(TEXT_KEY) == null ? NEW_SPACING_AT_PAGE_START : true;
   return kept === 'sections' ? kept : kept !== 'false';
 }
 
 export function saveSpacingAtPageStart(on: SpacingAtPageStart): void {
-  docStore.setItem(AT_START_KEY, String(on));
+  if (on === true) docStore.removeItem(AT_START_KEY);
+  else docStore.setItem(AT_START_KEY, String(on));
 }

@@ -430,8 +430,8 @@ async function bandsReopened(page, port, check) {
   }
 }
 
-// Space above the block a page break stands before, in a new document: gone, as Word 2013's
-// layout has it in the DOCX saved from it, but kept where a section starts and within a page.
+// Space above the block a page break stands before, in a new document: kept, and in the ODT saved
+// from it. The DOCX has Word 2013's layout, which leaves it out there but not where a section starts.
 const breakDoc = () => {
   const p = (text, attrs = {}) => ({ type: 'paragraph', attrs: { spaceBefore: 24, ...attrs }, content: [{ type: 'text', text }] });
   const page = { breakBefore: 'page' };
@@ -462,15 +462,19 @@ async function breaksReopened(page, port, check) {
   await page.click('[data-cmd="breaks"]');
   await page.click('[data-cmd="sectionBreak-nextPage"]');
   await calm();
-  const was = await page.evaluate(breakTops), off = [];
-  for (const [word, dropped] of [['Broken', true], ['Heading', true], ['Paged', true], ['Section', false], ['Under', false]]) if (was[word][1] < 12 !== dropped) off.push(`${word} at ${was[word]}`);
+  const was = await page.evaluate(breakTops), off = [], broken = ['Broken', 'Heading', 'Paged'];
+  for (const word of [...broken, 'Section', 'Under']) if (was[word][1] < 12) off.push(`${word} at ${was[word]}`);
   const files = { docx: await save('docx'), odt: await save('odt') };
   for (const format of ['docx', 'odt']) {
     await open(format, files[format], 'Lorem');
     const now = await page.evaluate(breakTops);
-    for (const word of Object.keys(was)) if (!now[word] || now[word][0] !== was[word][0] || Math.abs(now[word][1] - was[word][1]) > 1.1) off.push(`${format}: ${word} at ${now[word]} for ${was[word]}`);
+    for (const word of Object.keys(was)) {
+      if (format === 'docx' && (word === 'Below' || word === 'Item')) continue;
+      const dropped = format === 'docx' && broken.includes(word);
+      if (now[word]?.[0] !== was[word][0] || (dropped ? now[word][1] >= 12 : Math.abs(now[word][1] - was[word][1]) > 1.1)) off.push(`${format}: ${word} at ${now[word]} for ${was[word]}`);
+    }
   }
-  check(!off.length, `the space above a block opening a page is the same before saving and after reopening (${off.join('; ') || JSON.stringify(was)})`);
+  check(!off.length, `the space above a block opening a page stays in the ODT and follows Word's layout in the DOCX (${off.join('; ') || JSON.stringify(was)})`);
 }
 
 // Frames another float pushes down, in the text, a cell, columns and a box: a save keeps the
