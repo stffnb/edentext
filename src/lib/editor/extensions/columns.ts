@@ -52,18 +52,19 @@ export const COLUMNS_FIT_MARGIN_PX = 32;
 export const MIN_TAIL_LINES = 2;
 export const DEFAULT_LINE_PX = 19;
 
-// `up`: how far above the rect its line box starts, for emphasis marks over it.
-export type LineRect = { left: number; right: number; top: number; height: number; up?: number };
+// `up`: how far above the rect its line box starts, for emphasis marks over it. `column`:
+// the left of the column's box a rect stands in, where its block runs over several.
+export type LineRect = { left: number; right: number; top: number; height: number; up?: number; column?: number };
 
 // Each rendered line, in document order — column 1's lines before column 2's: the top
 // and height of its first rect, the left and right of all of them. A rect joins the line
 // it overlaps by half the taller of the two, so a raised run is no line of its own.
 export function groupLines(rects: LineRect[]): LineRect[] {
   const lines: LineRect[] = [];
-  let band: { top: number; bottom: number } | null = null;
+  let band: { top: number; bottom: number; column?: number } | null = null;
   for (const r of rects) {
     const bottom = r.top + r.height;
-    if (band) {
+    if (band && band.column === r.column) {
       const overlap = Math.min(band.bottom, bottom) - Math.max(band.top, r.top);
       if (overlap >= Math.max(band.bottom - band.top, r.height) / 2) {
         const line = lines[lines.length - 1];
@@ -76,7 +77,7 @@ export function groupLines(rects: LineRect[]): LineRect[] {
         continue;
       }
     }
-    band = { top: r.top, bottom };
+    band = { top: r.top, bottom, column: r.column };
     const up = r.up ?? 0;
     lines.push({ left: r.left, right: r.right, top: r.top - up, height: r.height + up });
   }
@@ -96,6 +97,12 @@ export function lineRects(el: Element, before?: Element): LineRect[] {
   const rects: LineRect[] = [];
   const memo = new Map<Element, number>();
   const zoom = drawnZoom(el);
+  // Two columns of one line each stand side by side as one line would.
+  const boxes = Array.from(el.getClientRects()).filter((b) => b.height > 0);
+  const columnOf = (r: DOMRect) => {
+    const x = (r.left + r.right) / 2, off = (b: DOMRect) => Math.max(b.left - x, x - b.right, 0);
+    return boxes.reduce((best, b) => (off(b) < off(best) ? b : best)).left;
+  };
   let textNode: globalThis.Node | null;
   while ((textNode = walker.nextNode())) {
     if (!textNode.textContent) continue;
@@ -105,7 +112,7 @@ export function lineRects(el: Element, before?: Element): LineRect[] {
     const up = emphasisReach(textNode, memo) * zoom;
     for (const r of Array.from(range.getClientRects())) {
       if (r.width > 0 && r.height > 0) {
-        rects.push({ left: r.left, right: r.right, top: r.top, height: r.height, ...(up > 0 && { up }) });
+        rects.push({ left: r.left, right: r.right, top: r.top, height: r.height, ...(up > 0 && { up }), ...(boxes.length > 1 && { column: columnOf(r) }) });
       }
     }
   }

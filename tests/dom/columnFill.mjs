@@ -945,3 +945,35 @@ export async function checkColumnPrint({ page: tab, check }) {
     check(pages.length === sheets && JSON.stringify(pdf) === JSON.stringify(live), `the vector PDF's columns start as the page's do: ${name} (${JSON.stringify({ pages: [sheets, pages.length], live, pdf })})`);
   }
 }
+
+// LibreOffice's lines per column at a section's balanced end: a paragraph no column need part
+// stays whole, a kept heading with the text after it; only one taller than a page's column parts.
+const BALANCED = [
+  [2, [[2]], '2'], [2, [[3]], '3'], [2, [[4]], '2|2'], [2, [[5]], '3|2'], [2, [[3], [1]], '3|1'],
+  [3, [[2]], '2'], [3, [[4]], '2|2'], [3, [[5]], '2|1|2'], [3, [[2], [3]], '2|3'],
+  [2, [[2, { widowControl: false }]], '1|1'], [3, [[3, { widowControl: false }]], '1|1|1'],
+  [2, [[1, { keepNext: true }], [2]], '3'], [2, [[1, { keepNext: true }], [3]], '4'], [2, [[1, { keepNext: true }], [4]], '3|2'], [3, [[1, { keepNext: true }], [3]], '4'],
+  [2, [[1, { keepNext: true }], [1, { keepNext: true }], [2]], '4'], [2, [[4, { keepLines: true }], [4, { keepLines: true }]], '4|4'], [2, [[1], [4, { keepLines: true }], [1]], '5|1'],
+];
+export async function checkColumnBalance({ page: tab, check }) {
+  const p = (lines, attrs = {}) => ({ type: 'paragraph', attrs, content: Array.from({ length: lines }, (_, i) => [...(i ? [{ type: 'hardBreak' }] : []), { type: 'text', text: `line ${i}` }]).flat() });
+  const read = async (content) => {
+    await tab.evaluate((c) => { const { editor } = document.querySelector('.tiptap'); editor.commands.setContent({ type: 'doc', content: c }); editor.commands.setTextSelection(1); }, content);
+    await settle(tab, true, 60_000, 1500);
+    return tab.evaluate(() => [...document.querySelectorAll('.tiptap-host .tiptap .columns-node')].map((sec) => {
+      const box = sec.getBoundingClientRect(), cols = [], range = document.createRange(), walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+        range.selectNodeContents(t);
+        const r = range.getBoundingClientRect(), col = Math.floor((r.left - box.left + 1) / (box.width / +sec.dataset.columns));
+        cols[col] = (cols[col] ?? 0) + 1;
+        if (r.bottom > box.bottom + 2) cols.over = (cols.over ?? 0) + 1;
+      }
+      return cols.join('|') + (cols.over ? ` over ${cols.over}` : '');
+    }));
+  };
+  const between = (n) => p(1, n && n % 6 === 0 ? { breakBefore: 'page' } : {});
+  const got = await read([between(0), ...BALANCED.flatMap(([count, ps], i) => [{ type: 'columns', attrs: { count }, content: ps.map((a) => p(...a)) }, between(i + 1)])]);
+  check(JSON.stringify(got) === JSON.stringify(BALANCED.map((b) => b[2])), `balanced columns keep the lines together LibreOffice keeps (${JSON.stringify(got.map((g, i) => (g === BALANCED[i][2] ? 'ok' : `${i}: ${g}, not ${BALANCED[i][2]}`)).filter((g) => g !== 'ok'))})`);
+  const tall = await read([p(1), { type: 'columns', attrs: { count: 2 }, content: [p(70, { keepLines: true })] }, p(1)]);
+  check(JSON.stringify(tall) === '["35|35"]', `a paragraph kept together but taller than a column still parts (${JSON.stringify(tall)})`);
+}

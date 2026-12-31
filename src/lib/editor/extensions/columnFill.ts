@@ -127,40 +127,66 @@ export function fillColumns(blocks: FillBlock[], height: number, count: number, 
       for (let u = 0; u < n; ) {
         let at = u === 0 && used > 0 ? used + B.marginTop : used;
         if (u === 0 && B.clears) at = Math.max(at, ...room.map((r) => r.end));
-        let k = u;
         const opening = u === 0 && used === 0;
         const sliceOf = (j: number) => B.units[j] + (j === 0 && opening ? B.atTop ?? 0 : 0);
         // At a column's top a rule that would leave it empty yields.
         const top = used <= (u > 0 ? lead : 0);
-        const ends: number[] = [];
-        const places: number[] = [];
+        // The slices from here on that a column of `limit` holds, and those of them the rules leave.
+        const place = (limit: number) => {
+          const ends: number[] = [];
+          const places: number[] = [];
+          const taken = [...room];
+          let y = at;
+          let k = u;
+          while (k < n) {
+            const sunk = sunkRoom(B, k, y, opening && k === 0, taken);
+            const from = clearOf([...taken, ...sunk], y, sliceOf(k));
+            if (from + sliceOf(k) > limit + eps) break;
+            const low = Math.max(0, ...sunk.map((f) => f.bottom), ...(B.frames ?? []).filter((f) => f.unit === k).map((f) => y + f.reach + (opening ? f.atTop ?? 0 : 0)));
+            if (low > limit + eps && !(top && k === u)) break;
+            ends.push(Math.min(Math.max(low, ...sunk.map((f) => f.end)), limit));
+            taken.push(...sunk);
+            y = from + sliceOf(k++);
+            places.push(y);
+          }
+          let keep = k;
+          if (k < n) {
+            if (B.keepLines || n === 1) keep = u;
+            else if (B.widow) {
+              if (n - keep === 1) keep--;
+              if (u === 0 && keep === 1) keep = 0;
+              keep = Math.max(keep, u);
+            }
+            while (keep > u && B.stay?.[keep]) keep--;
+          }
+          return { ends, places, taken, k, keep };
+        };
+        const { ends, places, taken, k, keep: ruled } = place(height);
+        let keep = ruled;
         const land = (m: number) => { lows[lows.length - 1] = Math.max(lows[lows.length - 1], ...ends.slice(0, m)); };
-        while (k < n) {
-          const sunk = sunkRoom(B, k, at, opening && k === 0, room);
-          const from = clearOf([...room, ...sunk], at, sliceOf(k));
-          if (from + sliceOf(k) > height + eps) break;
-          const low = Math.max(0, ...sunk.map((f) => f.bottom), ...(B.frames ?? []).filter((f) => f.unit === k).map((f) => at + f.reach + (opening ? f.atTop ?? 0 : 0)));
-          if (low > height + eps && !(top && k === u)) break;
-          ends.push(Math.min(Math.max(low, ...sunk.map((f) => f.end)), height));
-          room.push(...sunk);
-          at = from + sliceOf(k++);
-          places.push(at);
+        room = taken;
+        if (k === n) { used = places[places.length - 1]; land(n); break; }
+        // Below the full height a rule yields only where it would there too: a balanced
+        // column grows until it keeps the lines together.
+        const higher = () => height < full && place(full).keep > u;
+        if (keep === u && top) {
+          if (higher()) return null;
+          keep = k;
         }
-        if (k === n) { used = at; land(n); break; }
-        let keep = k;
-        if (B.keepLines || n === 1) keep = u;
-        else if (B.widow) {
-          if (n - keep === 1) keep--;
-          if (u === 0 && keep === 1) keep = 0;
-          keep = Math.max(keep, u);
-        }
-        while (keep > u && B.stay?.[keep]) keep--;
-        if (keep === u && top) keep = k;
         if (keep === u && top) return null; // one slice taller than the column
-        if (keep === u && u === 0 && b > 0 && blocks[b - 1].keepNext && whole[b - 1] && !opens[b - 1] && !pushed.has(b - 1)) {
-          pushed.add(b - 1);
-          retry = true;
-          break;
+        if (keep === u && u === 0) {
+          // The first of the blocks kept with the next that would stay behind.
+          let first = b;
+          while (first > 0 && blocks[first - 1].keepNext && whole[first - 1] && (first === b || !opens[first])) first--;
+          if (first < b && opens[first]) {
+            if (higher()) return null;
+            first = b - 1;
+          }
+          if (first < b && !opens[first] && !pushed.has(first)) {
+            pushed.add(first);
+            retry = true;
+            break;
+          }
         }
         if (keep > u) {
           used = places[keep - u - 1];

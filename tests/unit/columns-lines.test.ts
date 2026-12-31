@@ -34,6 +34,11 @@ function pageRects(lines: number, raisedEvery: number, breakAt = Infinity): Line
 }
 
 describe('groupLines', () => {
+  it('keeps the only lines of two columns side by side apart', () => {
+    const rect = (left: number, column?: number) => ({ left, right: left + 90, top: 180, height: HEIGHT, column });
+    expect(groupLines([rect(100, 100), rect(300, 300), rect(400, 300)])).toHaveLength(2);
+    expect(groupLines([rect(100), rect(300)])).toHaveLength(1);
+  });
   it('counts a raised run with its line, not as one of its own', () => {
     expect(groupLines(pageRects(40, 3)).length).toBe(40);
   });
