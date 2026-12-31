@@ -128,7 +128,7 @@ const TABLE_NS = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
 export function odsRows(bytes: Uint8Array): string[][] {
   const files = unzipWithinLimits(bytes, (name) => name === 'content.xml');
   if (!files['content.xml']) throw new Error('no content');
-  const table = byLocal(XML(strFromU8(files['content.xml'])), 'table').find((t) => t.namespaceURI === TABLE_NS);
+  const table = byLocal(parseImportXml(strFromU8(files['content.xml']), 'odt'), 'table').find((t) => t.namespaceURI === TABLE_NS);
   if (!table) throw new Error('no table');
   const rows: string[][] = [];
   const rowEls = byLocal(table, 'table-row').filter((r) => r.namespaceURI === TABLE_NS);

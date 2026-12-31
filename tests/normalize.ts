@@ -397,6 +397,26 @@ export function leftoverSentinels(bytes: Uint8Array): string[] {
   return out;
 }
 
+// Every XML part of a written package is well-formed, every prefix in it declared where it
+// stands: an element's or attribute's, one mc:Ignorable names, one that leads a formula.
+export function faultyParts(bytes: Uint8Array): string[] {
+  const out: string[] = [];
+  for (const [path, data] of Object.entries(unzipSync(bytes))) {
+    if (!/\.(xml|rels|rdf)$/.test(path)) continue;
+    const doc = new DOMParser().parseFromString(strFromU8(data), 'application/xml');
+    const error = doc.getElementsByTagName('parsererror')[0];
+    if (error) { out.push(`${path}: ${error.textContent?.slice(0, 160)}`); continue; }
+    for (const el of doc.getElementsByTagName('*')) {
+      for (const { localName, value } of el.attributes) {
+        const named = localName === 'Ignorable' || localName === 'Requires' ? value.split(/\s+/)
+          : /^(formula|condition)$/.test(localName) ? [/^([a-z]\w*):(?!:)/.exec(value)?.[1] ?? ''] : [];
+        for (const prefix of named) if (prefix && !el.lookupNamespaceURI(prefix)) out.push(`${path}: ${localName}="${value}"`);
+      }
+    }
+  }
+  return [...new Set(out)];
+}
+
 // Word has one letter format, which repeats the letter past z (aa, bb): every plain one (aa, ab)
 // comes back from DOCX and RTF as it, a list on the default cycle by name.
 export function wordLetters<T>(value: T, cycle: OrderedCycle = ROOT_ORDERED_CYCLE, key = '', chain = false): T {

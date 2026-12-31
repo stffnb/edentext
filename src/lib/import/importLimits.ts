@@ -2,6 +2,7 @@
 
 import { unzipSync, Inflate } from 'fflate';
 import en from '../i18n/locales/en';
+import { declareKnownPrefixes } from './xmlNamespaces';
 
 // Bounds reflect a large office document while keeping one browser tab responsive.
 export const IMPORT_LIMITS = {
@@ -120,7 +121,11 @@ export function parseImportXml(xml: string, format: 'odt' | 'docx'): Document {
     at = close;
   }
   if (depth !== 0) throw new Error(en.importError[`${format}Malformed` as const]);
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new Error(en.importError[`${format}Malformed` as const]);
+  const parse = (text: string) => new DOMParser().parseFromString(text, 'application/xml');
+  const broken = (parsed: Document) => parsed.getElementsByTagName('parsererror').length > 0;
+  let doc = parse(xml);
+  const declared = broken(doc) && declareKnownPrefixes(xml, format);
+  if (declared) doc = parse(declared);
+  if (broken(doc)) throw new Error(en.importError[`${format}Malformed` as const]);
   return doc;
 }

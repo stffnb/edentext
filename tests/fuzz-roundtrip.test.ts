@@ -9,7 +9,7 @@ import { buildOdt } from '../src/lib/export/odt';
 import { importOdt } from '../src/lib/import/odt';
 import { buildDocx } from '../src/lib/export/docx';
 import { importDocx } from '../src/lib/import/docx';
-import { normalize, leftoverSentinels, doubleDrawingIds, firstDiff, wordLetters, smallestStrut, stripFontHoist, stripBoxGrowth, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
+import { normalize, leftoverSentinels, faultyParts, doubleDrawingIds, firstDiff, wordLetters, smallestStrut, stripFontHoist, stripBoxGrowth, odtEffectFallback, effectRuns, stripPlainCellFormat, stripShapeGrowth } from './normalize';
 import { mulberry32 } from './fuzzDoc';
 import { genCase, exportArgs, expectedOptions, declaredEmpty, unhidden, importedOptions, diffLoose, omit, DOCX_LOSSY, docWideOddEven, ownSize,
   odtLinks, relink, odtOpeners, pageOpeners, docxOpenerStarts, openerStarts } from './fuzzOptions';
@@ -40,6 +40,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const doc = editorForm(raw);
       const odt = await buildOdt(doc, ...exportArgs(opts));
       expect.soft(leftoverSentinels(odt), `seed ${seed}: ODT sentinels`).toEqual([]);
+      expect.soft(faultyParts(odt), `seed ${seed}: ODT parts`).toEqual([]);
       const res = importOdt(odt);
       expect.soft(res.warnings, `seed ${seed}: warnings`).toEqual([]);
       const got = normalize(res.content);
@@ -71,6 +72,7 @@ describe('fuzz round-trip: editor → buildOdt → importOdt', () => {
       const viaOdt = importOdt(await buildOdt(doc, ...exportArgs(opts))).content;
       const docx = await buildDocx(doc, ...exportArgs(opts));
       expect.soft(leftoverSentinels(docx), `seed ${seed}: DOCX sentinels`).toEqual([]);
+      expect.soft(faultyParts(docx), `seed ${seed}: DOCX parts`).toEqual([]);
       expect.soft(doubleDrawingIds(docx), `seed ${seed}: DOCX drawing ids`).toEqual([]);
       const res = importDocx(docx);
       // where the two start a section's page is held against each format's own rule
