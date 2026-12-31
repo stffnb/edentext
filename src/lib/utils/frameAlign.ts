@@ -63,6 +63,15 @@ export function liftPx(attrs: Attrs, shown: number): number {
   return share && Math.abs(by) >= 1 ? by * share : 0;
 }
 
+/** For a frame aligned in the text area: the share of it above the frame, and the px its offset, worked
+ *  out from the page margins alone, takes off that; a header or footer may leave the page less. */
+export function bodyAlign(attrs: Attrs): [share: number, px: number] | null {
+  if (attrs?.wrapFromBody !== true || typeof attrs.wrapOffsetY !== 'number') return null;
+  const word = alignOf('v', attrs), share = word?.[1] === 'center' ? 0.5 : word?.[1] === 'bottom' ? 1 : 0;
+  const high = asFrameAlign(attrs.frameAlign)?.v?.size ?? Number(attrs.height);
+  return share && word![0] === 'margin' && high > 0 ? [share, -share * high - (attrs.wrapOffsetY * 96) / 2.54] : null;
+}
+
 /** The height the file gives a box its text decides: dropped, it stays noted for its alignment. */
 export function dropHeight(attrs: Record<string, unknown>, size = attrs.height): void {
   const v = alignOf('v', attrs) && asFrameAlign(attrs.frameAlign)!.v;

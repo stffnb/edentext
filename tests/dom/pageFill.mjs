@@ -945,6 +945,30 @@ export async function ownZoneHeights(browser, port, check, pageErrors) {
   }
 }
 
+// A picture aligned to the bottom of the text area ends above the footer its own page shows, or at the margin.
+export async function picturesAtTextFoot(browser, port, check, pageErrors) {
+  const line = { lineHeight: '15pt' }, y = 23.58, src = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#00c"/></svg>')}`;
+  const zone = JSON.stringify({ type: 'doc', content: Array.from({ length: 12 }, () => p('zone', { lineHeight: '16pt' })) });
+  for (const wrap of ['right', 'through']) {
+    const picture = { type: 'image', attrs: { src, width: 80, height: 80, wrap, wrapOffset: wrap === 'through' ? 10 : null, wrapOffsetY: y, wrapFromBody: true, frameAlign: { v: { from: 'margin', align: 'bottom', at: `${y}||true|||80` } } } };
+    const rows = Array.from({ length: 130 }, (_, i) => (i % 40 === 5 ? { ...p(`q${i}.`, line), content: [picture, { type: 'text', text: `q${i}.` }] } : p(`q${i}.`, line)));
+    const { page, close } = await opened(browser, port, pageErrors, `${wrap} pictures`, rows, { 'edentext-hf-odd-even': 'true', 'edentext-footer': zone });
+    try {
+      const feet = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+        return [...document.querySelectorAll('.tiptap-host .tiptap .image-node')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return Math.round(sheets.filter((s) => r.top >= s.top).at(-1).bottom - r.bottom);
+        });
+      });
+      const [right, left, next] = feet;
+      check(feet.length >= 3 && Math.abs(left - 76) <= 2 && right > 290 && Math.abs(next - right) <= 2, `${wrap} pictures at the text area's foot end above their own page's footer (${feet} px from the sheet's)`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 export async function setLinesAtPageEnd(browser, port, check, pageErrors) {
   const big = { type: 'text', text: 'big', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] };
   for (const [lineHeight, fit, run] of [['12pt', 60], ['12pt', 60, big], ['10pt', 72], ['18.2pt', 40], ['min:18.2pt', 40], ['0.82', 64]]) {
@@ -1003,6 +1027,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await setLinesAtPageEnd(browser, port, check, pageErrors);
     await cellLinesAtPageEnd(browser, port, check, pageErrors);
     await ownZoneHeights(browser, port, check, pageErrors);
+    await picturesAtTextFoot(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);
     await insertedPictures(browser, port, check, pageErrors);
     await captionedPictures(browser, port, check, pageErrors);

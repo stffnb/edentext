@@ -34,7 +34,7 @@ import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
 import { spaceRise } from './columns';
-import { alignOf, frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
+import { alignOf, bodyAlign, frameAlignAttr, fromSheet, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
@@ -377,6 +377,8 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.fromBody;
   delete el.dataset.pageFloat;
   delete el.dataset.pageShare;
+  delete el.dataset.bodyAlign;
+  delete el.dataset.bodyShift;
   delete el.dataset.bandY;
   delete el.dataset.bandLift;
   delete el.dataset.pageX;
@@ -594,7 +596,14 @@ export function arrangeFrames(view: EditorView | null, how: FrameAlign | FrameSp
 const shownX = (el: HTMLElement, x: number): number => (Number(el.dataset.xShift) ? Math.round((x + (Number(el.dataset.xShift) * 2.54) / 96) * 1000) / 1000 : x);
 
 // How far (cm) an aligned text box that has grown stands above its own offset (TextBoxView).
-export const liftCm = (el: HTMLElement): number => Number(el.dataset.lift) || 0;
+// less what the page's header and footer move one aligned in its text area by (bodyShift).
+export const liftCm = (el: HTMLElement): number => (Number(el.dataset.lift) || 0) - (Number(el.dataset.bodyShift) || 0);
+
+// Notes what bodyShift places a frame aligned in the text area by.
+export function noteBodyAlign(el: HTMLElement, attrs: Record<string, unknown>): void {
+  const at = bodyAlign(attrs);
+  if (at) el.dataset.bodyAlign = at.join('|');
+}
 
 const inZoneView = (view: EditorView): boolean => !!(view.dom as HTMLElement).closest('.hf-zone');
 
@@ -723,6 +732,9 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
     d.dataset.pageFloat = String(typeof y === 'number' ? cmToPx(y) - turnPx : 0);
     if (share != null) d.dataset.pageShare = String(share);
     if (!attrs.wrapFromPage) d.dataset.fromBody = '';
+    delete d.dataset.bodyShift;
+    delete d.dataset.bodyAlign;
+    noteBodyAlign(d, attrs);
     if (attrs.wrap !== 'topBottom') d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
     sinkFromPage(view, d);
     return;
@@ -1776,6 +1788,7 @@ export class ImageView {
     }
     if (wrap === 'through') {
       applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
+      noteBodyAlign(d, a);
       // Deferred like sinkToOffset: the frame has to be laid out before its own page
       // can be read off the grid. Its column only needs it in the document, so a frame
       // already there (a drag, an edit) lands at once instead of a frame late.

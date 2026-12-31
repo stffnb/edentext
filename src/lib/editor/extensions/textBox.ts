@@ -20,7 +20,7 @@ import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResi
 import { markHiddenText } from './boxOverflow';
 import { frameAlignAttr, liftPx } from '../../utils/frameAlign';
 import { posAtPoint } from './overlay';
-import { HANDLES, MIN_SIZE_PX, liftCm, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, stackZ, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
+import { HANDLES, MIN_SIZE_PX, liftCm, noteBodyAlign, markX, asWrapSide, type WrapSide, inlineMargin, clamp, frameReach, parsePx, parseSidePx, parseCm, frameMargins, parseWrapGap, wrapGapText, BOX_WRAP_GAP, type WrapGap, unstackFloat, pageContentHeightPx, sinkFrame, wrapGap, applyRunThrough, runInZone, setAcross, stackZ, clearPagePlace, startFreeMove, startGroupMove, freeMoveTr, dragCopies, droppedFrameAttrs, takeFocus, pickFrame, frameOffsets, withKeptPictures, type WrapMode } from './image';
 import { IDB_SRC, awaitImage, mapSrcs, shownSrc } from '../../storage/imageStore';
 import { FRAME_PLACED } from '../frameOrder';
 import { typingMoves } from '../typingMoves';
@@ -1535,6 +1535,7 @@ class TextBoxView {
       // — and under a picture behind the text too (-1), which is the order LibreOffice
       // paints a cover page in; a box the file puts in front of the text sits above both.
       applyRunThrough(d, this.offX(), this.offY(), a.inFront === true, a.wrapFromPage === true, a.wrapFromBody === true, a.zIndex, a.wrapFromCarrier === true);
+      noteBodyAlign(d, { ...a });
       setAcross(d, edge, this.offX(), this.wrapperWidth());
       // Deferred: the frame has to be laid out before its own page can be read. Its
       // column only needs it in the document, so one already there lands at once.

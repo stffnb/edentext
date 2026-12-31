@@ -771,7 +771,7 @@ function pagePlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElement,
   // One set against the body text counts from where that page's body begins.
   const page = g.pageAt(top);
   const from = el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page);
-  const y = Number(el.dataset.pageY) || 0, flat = isPageless(view);
+  const y = (Number(el.dataset.pageY) || 0) + bodyShift(el, g, page), flat = isPageless(view);
   if (flat && !el.getClientRects().length) return;
   // Without pages a frame keeps the way from its line that the pages gave it. One they never
   // placed stands by the grid on the first page, though never above its line, further down at it.
@@ -997,12 +997,22 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const was = parseFloat(el.style.marginTop) || 0;
   const top = topInEditor(view, el) - was;
   const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
-  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page);
+  const y = pageFloatOrigin(el, g, page) + Number(el.dataset.pageFloat) + shareTop(el, g, page) + bodyShift(el, g, page);
   const at = Math.max(g.topOf(page), Math.min(y, g.bottomOf(page) - el.offsetHeight));
   const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
   el.style.shapeOutside = gap > 0 ? `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box` : '';
   return Math.abs(gap - was) >= 1;
+}
+
+// How far a frame aligned in the text area stands off its offset, where this page's header or footer
+// leaves less than its margins do (`data-body-align`, frameAlign.ts); noted for a drag (`liftCm`).
+function bodyShift(el: HTMLElement, g: PageGrid, page: number): number {
+  const [share, px] = (el.dataset.bodyAlign ?? '').split('|').map(Number);
+  const by = share ? share * (g.contentBottomOf(page) - g.contentTopOf(page)) + px! : 0;
+  if (Math.abs(by) < 1) { delete el.dataset.bodyShift; return 0; }
+  el.dataset.bodyShift = String(Math.round((by * 2540) / 96) / 1000);
+  return by;
 }
 const pageFloatOrigin = (el: HTMLElement, g: PageGrid, page: number) => (el.dataset.fromBody != null ? g.contentTopOf(page) : g.topOf(page));
 
