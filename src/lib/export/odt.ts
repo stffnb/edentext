@@ -58,7 +58,7 @@ import { BORDER_SIDES, borderPads, padOn, parseBorderAttr, RULE_SIDES, type Rule
 import { columnThroughMerged, type RevFormat } from '../editor/extensions/trackChanges';
 import { parseCellPadding, DEFAULT_CELL_PADDING, type CellPadding } from '../editor/extensions/tableCellPadding';
 import { cellTextFlow } from '../editor/extensions/tableCellAlign';
-import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { bandStrokeCm, boxTextWidthCm, edgeInsets, type TextVAlign } from '../editor/extensions/textBox';
 import { asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
@@ -1736,9 +1736,7 @@ type TextBoxExport = {
   words: OdfWords;
   inFront: boolean;
   zIndex: number;
-  paddingCm: number;
-  paddingTopCm: number | null;
-  paddingBottomCm: number | null;
+  inset: ReturnType<typeof edgeInsets>;
   shapeKind: ShapeKind;
   shapePath: string | null;
   shapeTextArea: TextArea | null;
@@ -1815,9 +1813,8 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrapFromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',
     inFront: a.inFront === true,
     zIndex: frameRank(a.zIndex),
-    paddingCm: typeof a.paddingCm === 'number' ? round3(a.paddingCm) : TEXTBOX_PADDING_CM,
-    paddingTopCm: typeof a.paddingTopCm === 'number' ? round3(a.paddingTopCm) : null,
-    paddingBottomCm: typeof a.paddingBottomCm === 'number' ? round3(a.paddingBottomCm) : null,
+    // A frame's border lies inside its box, before the padding; a shape's padding counts from its edge.
+    inset: edgeInsets(isFrame ? { ...a, strokeColor: null } : a),
     shapeKind: isShapeKind(a.shapeKind) ? a.shapeKind : 'textbox',
     shapePath: typeof a.shapePath === 'string' && a.shapePath ? a.shapePath : null,
     shapeTextArea: asTextArea(a.shapeTextArea),
@@ -7394,8 +7391,8 @@ function boxGraphicStyle(box: TextBoxExport, index: number): string {
   return (
     `<style:style style:name="TbxFr${index + 1}" style:family="graphic"${parent}>` +
     `<style:graphic-properties ${fill} ${stroke}${shadow}${glow}${arrows}` +
-    ` fo:padding-top="${box.paddingTopCm ?? box.paddingCm}cm" fo:padding-bottom="${box.paddingBottomCm ?? box.paddingCm}cm"` +
-    ` fo:padding-left="${box.paddingCm}cm" fo:padding-right="${box.paddingCm}cm"` +
+    ` fo:padding-top="${box.inset.top}cm" fo:padding-bottom="${box.inset.bottom}cm"` +
+    ` fo:padding-left="${box.inset.side}cm" fo:padding-right="${box.inset.side}cm"` +
     `${grow} draw:textarea-vertical-align="${box.textVAlign}"${vertMode}${wrap}/>${vertical}` +
     `</style:style>`
   );
@@ -7405,7 +7402,7 @@ const growingRect = (box: TextBoxExport) => box.shapeKind === 'textbox' && !box.
 // A shape's fo:min-height is its text area's, inside the top and bottom padding, as
 // LibreOffice writes it (probed); kept above 0, which reads as a fixed height.
 const shapeMinHeightCm = (box: TextBoxExport) =>
-  Math.max(1, Math.round((box.heightCm - (box.paddingTopCm ?? box.paddingCm) - (box.paddingBottomCm ?? box.paddingCm)) * 1000)) / 1000;
+  Math.max(1, Math.round((box.heightCm - box.inset.top - box.inset.bottom) * 1000)) / 1000;
 
 // WordArt as LibreOffice's fontwork: the type and its modifiers, from which it draws the
 // warp itself, plus the path where it needs one (FONTWORK_PATHS).

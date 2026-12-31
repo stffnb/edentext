@@ -4,6 +4,7 @@
 // lists, tables, pictures, links, notes, headers and footers and the page. DOM-free, one pass
 // over the control words (docs/architecture/text-formats.md, Opening RTF).
 
+import { insideStroke } from '../editor/extensions/textBox';
 import { isAllowedUri } from '@tiptap/extension-link';
 import en from '../i18n/locales/en';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
@@ -1065,8 +1066,9 @@ class Reader {
     if (dash) attrs.strokeDash = dash;
     const opacity = prop('fillOpacity');
     if (opacity != null && opacity >= 0 && opacity < 65536) attrs.fillOpacity = Math.round((opacity / 65536) * 100) / 100;
-    attrs.paddingCm = emu('dxTextLeft', 91440);
-    const top = emu('dyTextTop', 45720), bottom = emu('dyTextBottom', 45720);
+    const inset = (n: string, d: number) => Math.round(insideStroke(attrs, emu(n, d)) * 100) / 100;
+    attrs.paddingCm = inset('dxTextLeft', 91440);
+    const top = inset('dyTextTop', 45720), bottom = inset('dyTextBottom', 45720);
     if (top !== attrs.paddingCm) attrs.paddingTopCm = top;
     if (bottom !== attrs.paddingCm) attrs.paddingBottomCm = bottom;
     const anchor = prop('anchorText') ?? 0, flow = prop('txflTextFlow') ?? 0;

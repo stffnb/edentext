@@ -30,7 +30,7 @@ import { unzipSync, zipSync } from './zipParts';
 import { tocStylesMark, type TocLevelStyle } from '../import/docxTocStyles';
 import { isPlaceholderImage, isSvgDataUrl, keptPictureFor, pictureTypeOf, svgToPngDataUrl, SPACER_IMAGE } from '../import/imageFormats';
 import { linkedPicture } from '../utils/linkedPicture';
-import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, type TextVAlign } from '../editor/extensions/textBox';
+import { bandStrokeCm, boxTextWidthCm, edgeInsets, type TextVAlign } from '../editor/extensions/textBox';
 import { pictureLookOf, asLevel, asPictureBorder, asPictureOpacity } from '../utils/pictureLook';
 import { DrawingWriter, relateDrawingParts, type DrawingPart } from '../utils/docxDrawing';
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
@@ -2075,9 +2075,7 @@ type TextBoxDocx = {
   gradient: FillGradient | null;
   shadow: ShapeShadow | null;
   fillOpacity: number | null;
-  paddingCm: number;
-  paddingTopCm: number | null;
-  paddingBottomCm: number | null;
+  inset: ReturnType<typeof edgeInsets>;
   content: TiptapNode[];
   // A group's members (frameGroup.ts), at EMU offsets from its corner: a box or a picture.
   group?: { x: number; y: number; box?: TextBoxDocx; pic?: TiptapNode }[];
@@ -2138,9 +2136,9 @@ function contentHeightPx(blocks: TiptapNode[] | undefined, widthPx: number): num
 
 function growingBoxHeightPx(node: TiptapNode, widthPx: number): number {
   const a = node.attrs ?? {};
-  const px = (cm: unknown, or: number) => (typeof cm === 'number' && cm >= 0 ? (cm * 96) / 2.54 : or);
-  const all = px(a.paddingCm, (TEXTBOX_PADDING_CM * 96) / 2.54);
-  return Math.ceil(contentHeightPx(node.content, widthPx - 2 * all) + px(a.paddingTopCm, all) + px(a.paddingBottomCm, all));
+  const px = (cm: number) => (cm * 96) / 2.54;
+  const inset = edgeInsets(node.attrs);
+  return Math.ceil(contentHeightPx(node.content, widthPx - 2 * px(inset.side)) + px(inset.top) + px(inset.bottom));
 }
 
 function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
@@ -2197,10 +2195,7 @@ function textBoxDocxDescriptor(node: TiptapNode): TextBoxDocx {
     gradient: asFillGradient(a.fillGradient),
     shadow: asShapeShadow(a.shadow),
     fillOpacity: asOpacity(a.fillOpacity),
-    // The attr is only set where the box disagrees with the editor's own ring.
-    paddingCm: typeof a.paddingCm === 'number' && a.paddingCm >= 0 ? a.paddingCm : TEXTBOX_PADDING_CM,
-    paddingTopCm: typeof a.paddingTopCm === 'number' && a.paddingTopCm >= 0 ? a.paddingTopCm : null,
-    paddingBottomCm: typeof a.paddingBottomCm === 'number' && a.paddingBottomCm >= 0 ? a.paddingBottomCm : null,
+    inset: edgeInsets(a),
     content: (node.content ?? []).map((c) => c.type !== 'table' ? nestedBoxes(c)
       : { type: 'boxTable', attrs: { index: docBoxTables.push({ node: c, widthCm: boxTextWidthCm(a) }) - 1 } }),
   };
@@ -2813,9 +2808,9 @@ function wspXml(box: TextBoxDocx, parts: TxbxParts, x = 0, y = 0): string {
   // The shadow's offset as a distance and a direction, clockwise from the x axis.
   const { kept } = box;
   const effects = kept?.effects(effectsXml(box.shadow)) ?? effectsXml(box.shadow);
-  const inset = Math.round(box.paddingCm * EMU_PER_CM);
-  const insetT = Math.round((box.paddingTopCm ?? box.paddingCm) * EMU_PER_CM);
-  const insetB = Math.round((box.paddingBottomCm ?? box.paddingCm) * EMU_PER_CM);
+  const inset = Math.round(box.inset.side * EMU_PER_CM);
+  const insetT = Math.round(box.inset.top * EMU_PER_CM);
+  const insetB = Math.round(box.inset.bottom * EMU_PER_CM);
   // A freeform is its own outline: custGeom over the same 0…100 box, in the shape's
   // own EMU extent so the path needs no second scale. A preset is only its name.
   const preset = box.shapePreset;

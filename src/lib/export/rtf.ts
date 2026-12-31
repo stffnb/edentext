@@ -35,7 +35,7 @@ import { asTextWarp, FONTWORK_MODIFIERS, type TextWarp } from '../utils/textWarp
 import { indexPageText } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
 import { leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
-import { TEXTBOX_PADDING_CM } from '../editor/extensions/textBox';
+import { edgeInsets } from '../editor/extensions/textBox';
 import { wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
 import { opensSection, sectionOpenerIn } from '../utils/sectionOpener';
@@ -643,10 +643,8 @@ class RtfWriter {
       }
       if (a.flipH === true) props += sp('fFlipH', 1);
       if (a.flipV === true) props += sp('fFlipV', 1);
-      const pad = (v: unknown, d: number) => round((typeof v === 'number' && v >= 0 ? v : d) * 360000);
-      const side = pad(a.paddingCm, TEXTBOX_PADDING_CM);
-      props += sp('dxTextLeft', side) + sp('dxTextRight', side) + sp('dyTextTop', pad(a.paddingTopCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM))
-        + sp('dyTextBottom', pad(a.paddingBottomCm, typeof a.paddingCm === 'number' ? a.paddingCm : TEXTBOX_PADDING_CM));
+      const inset = edgeInsets(a), emus = (cm: number) => round(cm * 360000);
+      props += sp('dxTextLeft', emus(inset.side)) + sp('dxTextRight', emus(inset.side)) + sp('dyTextTop', emus(inset.top)) + sp('dyTextBottom', emus(inset.bottom));
       props += sp('anchorText', a.textVAlign === 'middle' ? 1 : a.textVAlign === 'bottom' ? 2 : 0);
       if (a.textVertical) props += sp('txflTextFlow', a.textVertical === 'up' ? 2 : 1);
     }

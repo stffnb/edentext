@@ -117,6 +117,22 @@ describe('a DOCX saved twice', () => {
     const was = lists(importDocx(bytes).content), docx = await openAndSave(bytes);
     for (const doc of [importDocx(docx.bytes), importDocx((await openAndSave(docx.bytes)).bytes), importOdt((await openAndSave(bytes, 'odt')).bytes)]) expect(lists(doc.content)).toEqual(was);
   });
+  it('keeps a box\'s text as far from its edge as the file says, the stroke inside that', async () => {
+    const box = (prst: string, pt: number, inset: number) => p('', `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="1800000" cy="720000"/><wp:docPr id="1" name="b"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1800000" cy="720000"/></a:xfrm><a:prstGeom prst="${prst}"><a:avLst/></a:prstGeom>${pt ? `<a:ln w="${pt * 12700}"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>` : '<a:ln><a:noFill/></a:ln>'}</wps:spPr><wps:txbx><w:txbxContent>${p('', run('in'))}</w:txbxContent></wps:txbx><wps:bodyPr lIns="${inset}" tIns="${inset}" rIns="${inset}" bIns="${inset * 2}"/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`);
+    const cases = ['rect', 'roundRect', 'ellipse', 'diamond'].flatMap((prst) => [[prst, 0, 108000], [prst, 1, 108000], [prst, 6, 108000], [prst, 6, 36000]] as const);
+    const d = docWith(cases.map((c) => box(...c)).join(''), { styles: styles() }), bytes = docxOf(d.body, d.parts);
+    const boxes = (n: any): any[] => (n.type === 'textBox' ? [n.attrs] : (n.content ?? []).flatMap(boxes));
+    const insets = (xml: string) => (xml.match(/<wps:bodyPr[^>]*>/g) ?? []).map((t) => ['lIns', 'tIns', 'rIns', 'bIns'].map((k) => Math.round(Number(new RegExp(`${k}="(\\d+)"`).exec(t)![1]) / 720)));
+    const opened = boxes(importDocx(bytes).content);
+    cases.forEach(([prst, pt, inset], i) => {
+      const stroke = prst === 'diamond' ? 0 : (pt * 2.54) / 72;
+      expect(opened[i].paddingCm ?? 0.15, `${prst} ${pt}`).toBeCloseTo(Math.max(0, inset / 360000 - stroke), 2);
+    });
+    const { files } = await openAndSave(bytes);
+    expect(insets(strFromU8(files['word/document.xml']))).toEqual(insets(d.body));
+    const kept = (n: any) => boxes(n).map((a) => [a.paddingCm ?? 0.15, a.paddingBottomCm ?? null]);
+    expect(kept(importOdt((await openAndSave(bytes, 'odt')).bytes).content)).toEqual(kept(importDocx(bytes).content));
+  });
 });
 
 /** An in-line picture. */

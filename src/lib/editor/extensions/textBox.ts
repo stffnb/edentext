@@ -81,10 +81,29 @@ function sideStrokeGap(a: Record<string, unknown>): WrapGap {
   return { top: g.top + half, right: g.right + half, bottom: g.bottom + half, left: g.left + half };
 }
 
+// The stroke a plain, rounded or elliptic box draws inside its edge (cm): its text inset starts
+// behind it, as in an ODF text frame. An outline's stroke lies astride the edge and takes none.
+export function innerStrokeCm(attrs: Record<string, unknown> | undefined): number {
+  const a = attrs ?? {};
+  if (a.strokeColor === null || a.strokeColor === '' || a.textWarp || a.shapePath || (isShapeKind(a.shapeKind) && (SHAPES[a.shapeKind].points || isLineKind(a.shapeKind)))) return 0;
+  return ((typeof a.strokeWidthPt === 'number' ? Math.max(0, a.strokeWidthPt) : 1) * 2.54) / 72;
+}
+
+// A shape's text inset (cm) counts from its edge in DrawingML, VML, RTF and an ODF shape, so a
+// file states the stroke with it, and `insideStroke` takes it off what one says.
+export function edgeInsets(attrs: Record<string, unknown> | undefined): { side: number; top: number; bottom: number } {
+  const a = attrs ?? {}, stroke = innerStrokeCm(a);
+  const own = (v: unknown, or: number) => (typeof v === 'number' && v >= 0 ? v : or);
+  const side = own(a.paddingCm, TEXTBOX_PADDING_CM), r = (v: number) => Math.round((v + stroke) * 1000) / 1000;
+  return { side: r(side), top: r(own(a.paddingTopCm, side)), bottom: r(own(a.paddingBottomCm, side)) };
+}
+export const insideStroke = (attrs: Record<string, unknown>, cm: number): number =>
+  Math.round(Math.max(0, cm - innerStrokeCm(attrs)) * 1000) / 1000;
+
 // The width a box's text runs in (cm): what a table in it is measured against.
 export function boxTextWidthCm(attrs: Record<string, unknown> | undefined): number {
   const w = typeof attrs?.width === 'number' && attrs.width > 0 ? attrs.width : DEFAULT_WIDTH_PX;
-  return Math.max(0.5, (w * 2.54) / 96 - 2 * (typeof attrs?.paddingCm === 'number' ? attrs.paddingCm : TEXTBOX_PADDING_CM));
+  return Math.max(0.5, (w * 2.54) / 96 - 2 * edgeInsets(attrs).side);
 }
 // A fresh line is flat: both word processors drop one across the text, not down it.
 const DEFAULT_LINE_HEIGHT_PX = 0;

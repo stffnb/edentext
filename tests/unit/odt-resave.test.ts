@@ -3,10 +3,11 @@
 // An ODT opened, saved, opened and saved again reads the same each time.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import { openAndSave } from '../docxAudit';
 import { kitchenSinkDoc, kitchenSinkOptions, kitchenSinkSheet } from '../kitchenSink';
 import { buildOdt } from '../../src/lib/export/odt';
+import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
 
 type N = any;
@@ -96,5 +97,20 @@ describe('an ODT saved twice', () => {
     const [a, b] = [bytes, (await openAndSave(bytes, 'odt')).bytes].map((x) => nodesOf(importOdt(x).content, 'tableOfContents')[0].attrs);
     expect([a.title, a.entries[0].text]).toEqual(['The  index', '1   One']);
     expect([b.title, b.entries[0].text]).toEqual([a.title, a.entries[0].text]);
+  });
+
+  it('counts a shape\'s padding from its edge and a frame\'s from its border', async () => {
+    const pads = 'fo:padding-top="0.4cm" fo:padding-bottom="0.3cm" fo:padding-left="0.3cm" fo:padding-right="0.3cm"';
+    const styles = `<style:style style:name="F" style:family="graphic"><style:graphic-properties fo:border="6pt solid #ff0000" ${pads}/></style:style>`
+      + `<style:style style:name="S" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#ff0000" svg:stroke-width="6pt" ${pads}/></style:style>`;
+    const shape = (type: string) => `<text:p><draw:custom-shape draw:style-name="S" text:anchor-type="as-char" svg:width="5cm" svg:height="2cm"><text:p>in</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="${type}"/></draw:custom-shape></text:p>`;
+    const bytes = foreignOdt(styles, `<text:p><draw:frame draw:style-name="F" text:anchor-type="as-char" svg:width="5cm" svg:height="2cm"><draw:text-box><text:p>in</text:p></draw:text-box></draw:frame></text:p>${shape('round-rectangle')}${shape('ellipse')}`);
+    const inner = (b: Uint8Array, read = importOdt) => nodesOf(read(b).content, 'textBox').map(({ attrs: a }) => [a.shapeKind ?? 'textbox', a.paddingCm, a.paddingTopCm]);
+    const was = inner(bytes);
+    expect(was).toEqual([['textbox', 0.3, 0.4], ['roundRect', 0.088, 0.188], ['ellipse', 0.088, 0.188]]);
+    const { bytes: odt, files } = await openAndSave(bytes, 'odt');
+    expect(inner(odt)).toEqual(was);
+    expect(strFromU8(files['content.xml']).match(/fo:padding-left="[^"]*"/g)).toEqual(Array(3).fill('fo:padding-left="0.3cm"'));
+    expect(inner((await openAndSave(bytes)).bytes, importDocx)).toEqual(was);
   });
 });

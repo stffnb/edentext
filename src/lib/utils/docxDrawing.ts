@@ -80,7 +80,8 @@ const SLOTS: Record<string, Slot> = {
 /** The body attributes kept, with the attributes that overrule each. */
 const BODY: Record<string, string[]> = {
   numCol: [], spcCol: [], rtlCol: [], upright: [], anchorCtr: [], forceAA: [], spcFirstLastPara: [], vertOverflow: [], horzOverflow: [],
-  rot: [], wrap: ['width'], rIns: ['paddingCm'], vert: ['textVertical'], anchor: ['textVAlign'],
+  rot: [], wrap: ['width'], rIns: ['paddingCm'], lIns: ['paddingCm', 'strokeColor', 'strokeWidthPt'],
+  tIns: ['paddingCm', 'paddingTopCm', 'strokeColor', 'strokeWidthPt'], bIns: ['paddingCm', 'paddingBottomCm', 'strokeColor', 'strokeWidthPt'], vert: ['textVertical'], anchor: ['textVAlign'],
 };
 const DEFAULTS: Record<string, unknown> = { fillColor: '#FFFFFF', strokeColor: '#000000', strokeWidthPt: 1, wrap: 'inline', shapeKind: 'textbox', textVAlign: 'top' };
 

@@ -99,7 +99,7 @@ import { DEFAULT_BORDER_WIDTH_PT, borderLineOf, borderValue, packPads, parseBord
 import { drawingOfContour, drawingOfEffects, drawingOfPicture, keyDrawings, mergeDrawings, withGrowingBody, type DocxDrawing } from '../utils/docxDrawing';
 import { fromWriterFormula, writerSigns } from '../utils/tableFormula';
 import { cellFormatFromSpec, type CellFormat, type FormatKind } from '../utils/cellFormat';
-import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, bandStrokeCm, boxTextWidthCm, insideStroke } from '../editor/extensions/textBox';
 import { atLeastValue } from '../utils/lineSpacing';
 
 // Warnings are the English catalog text; localizeImportMessage maps them at display time.
@@ -1280,11 +1280,13 @@ function loadObjectDoc(href: string | null, ctx: Ctx): Document | null {
 
 // A frame or shape whose styles name no padding has none (probed: its text starts at its
 // edge); a side's own padding beats a shorthand inherited from a common style like "Frame".
-function boxPadding(gp: PropMap, attrs: Record<string, unknown>): void {
-  const padCm = lengthToCm(gp['fo:padding-left'] ?? gp['fo:padding']) ?? 0;
+// A shape's counts from its edge, over its stroke (edgeInsets), which is set before.
+function boxPadding(gp: PropMap, attrs: Record<string, unknown>, shape = false): void {
+  const inside = (cm: number) => (shape ? insideStroke(attrs, cm) : cm);
+  const padCm = inside(lengthToCm(gp['fo:padding-left'] ?? gp['fo:padding']) ?? 0);
   if (Math.abs(padCm - TEXTBOX_PADDING_CM) > 0.01) attrs.paddingCm = Math.round(padCm * 1000) / 1000;
   for (const [prop, key] of [['fo:padding-top', 'paddingTopCm'], ['fo:padding-bottom', 'paddingBottomCm']]) {
-    const cm = lengthToCm(gp[prop]);
+    const own = lengthToCm(gp[prop]), cm = own == null ? null : inside(own);
     if (cm != null && Math.abs(cm - padCm) > 0.01) attrs[key] = Math.round(cm * 1000) / 1000;
   }
 }
@@ -1376,8 +1378,8 @@ function convertShape(el: Element, ctx: Ctx): Node | null {
   if (minHCm && hCm != null) attrs.height = framePx(cmToPx(Math.min(hCm, minHCm + pad('top') + pad('bottom'))));
   applyFrameRotationAndWrap(el, attrs, gp, ctx.contentWidthCm, ctx.leftMarginCm, ctx);
   boxWrapAlign(gp, attrs, ctx);
-  boxPadding(gp, attrs);
   if (!fontwork) shapeStyleAttrs(gp, attrs, true, ctx);
+  boxPadding(gp, attrs, !fontwork);
   if (path) outlineHeads(gp, attrs);
   boxTextFlow(el, ctx, attrs);
   frameAlt(el, attrs);

@@ -40,7 +40,7 @@ import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
 import { cropOf, fitInlineImage, framePx, stackRank, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
-import { TEXTBOX_PADDING_CM, boxTextWidthCm } from '../editor/extensions/textBox';
+import { TEXTBOX_PADDING_CM, boxTextWidthCm, innerStrokeCm, insideStroke } from '../editor/extensions/textBox';
 import { letters, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
 import { FRAME_PR_KEYS, normalizeFramePr } from '../editor/extensions/paragraphFrame';
 import { hiddenRule, mergeParaRaw, paraRawBeyond, paraRawPayload, readParaRaw, withoutParaRaw, withoutUsualParaRaw } from '../editor/extensions/docxParaRaw';
@@ -4959,7 +4959,12 @@ function keepDrawing(attrs: Record<string, unknown>, frame: Element | null, name
       if (v && !(usual[k] ?? /^(0|false)$/).test(v)) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: v });
     }
     const [l, r] = ['lIns', 'rIns'].map((k) => intAttr(bodyPr, '', k) ?? 91440);
-    if (l !== r) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
+    if (l !== r || r / 360000 < innerStrokeCm(attrs)) keep.keepAttrs('body@rIns', 'a:bodyPr', { rIns: String(r) });
+    // An inset the stroke covers is a ring of none, which cannot say how far it reached.
+    for (const [k, dflt] of [['lIns', 91440], ['tIns', 45720], ['bIns', 45720]] as const) {
+      const v = intAttr(bodyPr, '', k) ?? dflt;
+      if (v / 360000 < innerStrokeCm(attrs)) keep.keepAttrs(`body@${k}`, 'a:bodyPr', { [k]: String(v) });
+    }
     const warp = nsChild(bodyPr, A, 'prstTxWarp');
     if (nsChild(warp, A, 'avLst')?.children.length) keep.keep('bodyWarp', [warp]);
     // A box that grows but keeps its extent as its least height (dropFittedHeight) says so again.
@@ -5517,8 +5522,9 @@ const vmlRotation = (style: string) => {
 };
 // A VML length in pt (pt by default, also a group member's coordinate units); 0 if absent.
 // A box's insets as the attrs hold them: only a side ring the editor's own does not already
-// draw, and a top or bottom one only where it differs from the sides.
-function setInsetAttrs(attrs: Record<string, unknown>, sideCm: number, topCm: number, bottomCm: number): void {
+// draw, and a top or bottom one only where it differs from the sides. Its stroke is set before.
+function setInsetAttrs(attrs: Record<string, unknown>, ...edge: [side: number, top: number, bottom: number]): void {
+  const [sideCm, topCm, bottomCm] = edge.map((cm) => insideStroke(attrs, cm));
   const r = (cm: number) => Math.round(cm * 1000) / 1000;
   if (Math.abs(sideCm - TEXTBOX_PADDING_CM) > 0.01) attrs.paddingCm = r(sideCm);
   const side = (attrs.paddingCm as number | undefined) ?? TEXTBOX_PADDING_CM;
@@ -6193,7 +6199,6 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   }
   const kind = local === 'oval' ? 'ellipse' : local === 'roundrect' ? 'roundRect' : 'textbox';
   if (kind !== 'textbox') attrs.shapeKind = kind;
-  if (textbox) setInsetAttrs(attrs, ...vmlInsetCm(textbox.getAttribute('inset')));
   if (w) attrs.width = w;
   if (h) attrs.height = h;
   if (rot) attrs.rotation = rot;
@@ -6210,6 +6215,7 @@ function convertPict(pict: Element, ctx: Ctx): Node | Node[] | null {
   setShapeStyleAttrs(attrs, fill, stroke, swm ? parseFloat(swm[1]) : null);
   const vmlDash = stroke ? dashFromName(vmlStroke?.getAttribute('dashstyle')) : null;
   if (vmlDash) attrs.strokeDash = vmlDash;
+  if (textbox) setInsetAttrs(attrs, ...vmlInsetCm(textbox.getAttribute('inset')));
 
   const blocks = txbxContent ? boxBlocks(txbxContent, ctx, attrs) : [];
   dropFittedHeight(attrs, blocks);
