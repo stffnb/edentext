@@ -87,6 +87,28 @@ A 211-page DOCX with 843 shrunk lines (16 400 elements), production build, headl
 Left per key: keystroke dispatch ~15 ms (plugin states ~10), the tab stop pass ~8, contextual
 spacing ~5, the table handles' hit test in a cell ~5.
 
+## Other edits at 211 pages
+
+The same document, main-thread time per action, builds alternating, three runs each.
+
+| Action | Before | After |
+|---|---|---|
+| Key in a header (longest frame) | 4 365–5 393 ms (7.8–12.8 s) | 37–47 ms (none over 50 ms) |
+| Enter that makes the header grow (longest frame) | 4 334–5 180 ms (9.7–11.8 s) | 1 062–1 118 ms (0.4 s) |
+| Key while a search stands, 7 003 matches | 144–176 ms | 60–68 ms |
+
+- An effect that lists an array runs whenever the array is a new one, equal or not: each header
+  key had the body laid out anew. List a joined string of its values (`sectionLayout`, `Editor.svelte`).
+- A live `Range` is updated at each DOM change until it is collected: one per measured word made
+  every `removeChild` slow (4 s a pass). Keep one for a loop (`rectOf`, `justifyShrink.ts`).
+- `view.domAtPos` starts at the document's first block; `placesIn` (`nodeElements.ts`) asks the block.
+- The search read every block at each key; a block keeps its matches (`searchReplace.ts`).
+
+Not over the mark, one run: Backspace 53 ms a key, footnote 49, text box 62, navigator open 56,
+30 comments beside the page or in their pane 53, arrow down 15, click 26, undo 79, bold 150. Still open: Enter and a pasted paragraph
+~300 ms (longest frame ~100), spread over the page pass (`layoutPass` ~125) and the dispatch (~70);
+recorded typing ~90, its first change restyling the page once (~190).
+
 ## Dropping highlight ranges in WebKit
 
 WebKit's `Highlight.delete` scans the whole highlight: in the page grid (15 cells over a
