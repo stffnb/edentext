@@ -653,6 +653,14 @@ describe('a picture bullet', () => {
     expect((await roundTrips(doc(plain))).map(pic)).toEqual([[want, null], [want, null]]);
   });
 
+  it('keeps the picture of a list in a header', async () => {
+    const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'body' }] }] };
+    const args = [body, { top: 2, bottom: 2, left: 2, right: 2 }, 'portrait', { header: doc(), footer: null, pageCount: 1 }] as unknown as Parameters<typeof buildOdt>;
+    for (const back of [importOdt(await buildOdt(...args)), importDocx(await buildDocx(...args as unknown as Parameters<typeof buildDocx>))]) {
+      expect(pic(back.header as N)[0]).toEqual(want);
+    }
+  });
+
   it('round-trips a sub-list with a picture of its own', async () => {
     const sub = { type: 'bulletList', attrs: { bulletImage: { src: PNG, width: 0, height: 0 } }, content: [item('inner')] };
     const [docx, odt] = await roundTrips(doc(sub));

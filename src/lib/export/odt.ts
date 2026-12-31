@@ -5253,6 +5253,8 @@ function applyPictureBulletsOdf(odtBytes: Uint8Array): Uint8Array {
       changed = true;
       return `<text:list-level-style-image ${level} xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" xlink:href="${path}">${props}</text:list-level-style-image>`;
     }));
+    // A header's or footer's list stands in styles.xml, which may lack the picture's namespace.
+    if (name === 'styles.xml') files[name] = strToU8(ensureDrawNamespaces(strFromU8(files[name])));
   }
   if (!changed) return odtBytes;
   const manifest = files['META-INF/manifest.xml'];
