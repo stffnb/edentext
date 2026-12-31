@@ -8,6 +8,8 @@ import { extensions } from '../src/lib/editor/extensions';
 import { insertCoverPage, removeCoverPage } from '../src/lib/editor/coverPage';
 import { buildCover } from '../src/lib/templates/coverPages';
 import { applyChart } from '../src/lib/editor/chart';
+import { FRAME_PLACED } from '../src/lib/editor/frameOrder';
+import { MOVING } from '../src/lib/editor/extensions/trackChanges';
 import { insertWordArt, WORDART_STYLES } from '../src/lib/editor/wordArt';
 import { joinNextItem } from '../src/lib/editor/extensions/listJoin';
 import { FrameSelection } from '../src/lib/editor/frameSelection';
@@ -262,6 +264,30 @@ const dropNode = (pos: number, at: number): Act => (e) => {
   tr.replaceRangeWith(tr.mapping.map(at), tr.mapping.map(at), sel.node);
   e.view.dispatch(tr.setMeta('uiEvent', 'drop'));
 };
+// Where the text or the frame stands that is not struck, in a recorded document as in a plain one.
+const placeOf = (e: Editor, what: string): number => {
+  let at = -1;
+  e.state.doc.descendants((n, pos) => {
+    const i = n.isText ? n.text!.indexOf(what) : n.type.name === what ? 0 : -1;
+    if (i >= 0 && !n.marks.some((m) => m.type.name === 'deletion')) at = pos + i;
+  });
+  return at;
+};
+// A frame dragged through the text: put in anew where it is let go, with its place there.
+export const dragFrame = (type: string, before: string, attrs = {}): Act => (e) => {
+  const pos = placeOf(e, type), node = e.state.doc.nodeAt(pos)!, { tr } = e.state;
+  tr.delete(pos, pos + node.nodeSize).insert(tr.mapping.map(placeOf(e, before)), node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks));
+  e.view.dispatch(tr.setMeta(MOVING, true).setMeta(FRAME_PLACED, true));
+};
+export const framed = (type: 'image' | 'textBox', attrs: object) => JSON.stringify({ type: 'doc', content: [
+  { type: 'paragraph', content: [{ type: 'text', text: 'one ' }, { type, attrs: { width: 80, height: 40, ...(type === 'image' ? { src: GIF } : {}), ...attrs }, ...(type === 'textBox' ? { content: [{ type: 'paragraph', content: [{ type: 'text', text: 'boxed' }] }] } : {}) }, { type: 'text', text: ' two' }] },
+  ...['three', 'four'].map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }))] });
+const GIF = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const FRAME_MOVES = (['image', 'textBox'] as const).flatMap((type) => ([['in the line', { wrap: 'inline' }, {}], ['beside the text', { wrap: 'left' }, { wrapOffsetY: 0.5 }]] as const)
+  .flatMap(([how, attrs, put]): [string, string, Act[]][] => [
+    [`a ${type} ${how} dragged on`, framed(type, attrs), [dragFrame(type, 'three', put)]],
+    [`a ${type} ${how} dragged twice`, framed(type, attrs), [dragFrame(type, 'three', put), dragFrame(type, 'four', put)]],
+  ]));
 const MOVABLE = '<p>head</p><table><tbody><tr><td><p>a1</p></td><td><p>b1</p></td></tr><tr><td><p>a2</p></td><td><p>b2</p></td></tr></tbody></table><p>mid</p><p>tail</p>';
 
 /** Edits that carry content elsewhere: a deletion and an insertion that are one change. */
@@ -271,6 +297,7 @@ export const MOVE_CASES: [string, string, Act[]][] = [
   ['the last chapter moved up', CHAPTERS, [(e) => e.commands.moveChapter(14, -1)]],
   ['words dropped elsewhere', THREE, [drop(2, 4, 9)]],
   ['words dropped into another paragraph, across a mark', THREE, [drop(4, 9, 14)]],
+  ...FRAME_MOVES,
   ['a table dropped further down', MOVABLE, [dropNode(6, 41)]],
   ['a table dropped above the text before it', MOVABLE, [dropNode(6, 0)]],
 ];

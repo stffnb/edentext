@@ -24,6 +24,8 @@ import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 // edit. A new note or box draws its own id.
 const shape = (e: Editor) => JSON.parse(JSON.stringify(e.getJSON(), (k, v) => (k === 'colwidth' || k === 'id' ? undefined : v)));
 
+const unranked = (e: Editor) => JSON.parse(JSON.stringify(e.getJSON(), (k, v) => (k === 'zIndex' ? undefined : v)));
+
 const FORMATS: [string, (doc: any) => Promise<unknown>][] = [
   ['DOCX', async (doc) => importDocx(await buildDocx(doc, DEFAULT_MARGINS)).content],
   ['ODT', async (doc) => importOdt(await buildOdt(doc, DEFAULT_MARGINS)).content],
@@ -286,7 +288,8 @@ describe('recording keeps its promise', () => {
       expect(halves.every((r) => r.moved), format).toBe(true);
       expect(new Set(halves.map((r) => r.moveId)).size, format).toBe(1);
       reread.commands.acceptRevision(halves[0].id);
-      expect(reread.getJSON(), `${format}, accepted`).toEqual(open(await through(plain.getJSON())).getJSON());
+      // The struck original of a frame has a rank of its own in the file.
+      expect(unranked(reread), `${format}, accepted`).toEqual(unranked(open(await through(plain.getJSON()))));
       const back = open(await through(recorded));
       back.commands.rejectRevision(halves[0].id);
       expect(back.getJSON(), `${format}, rejected`).toEqual(open(await through(open(html).getJSON())).getJSON());

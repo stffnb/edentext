@@ -3740,21 +3740,31 @@ function applyMovesDocx(bytes: Uint8Array, doc: TiptapNode): Uint8Array {
   const pairs = [...moves.values()].filter((m) => m.del.size && m.ins.size);
   if (!pairs.length) return bytes;
   const files = unzipSync(bytes);
-  const ATTRS = '((?:\\s+[\\w:]+="[^"]*")*)';
   for (const path of textParts(files)) {
     let xml = strFromU8(files[path]);
     pairs.forEach((move, n) => {
       for (const [ids, el, side] of [[move.del, 'w:del', 'From'], [move.ins, 'w:ins', 'To']] as const) {
-        const nums = [...ids].map((id) => docRevisionIds.get(id)).filter((id) => id != null).join('|');
-        if (!nums) continue;
-        const tag = `w:move${side}`;
-        xml = xml.replace(new RegExp(`<${el} w:id="(${nums})"${ATTRS}>([\\s\\S]*?)</${el}>`, 'g'), (_m, id: string, attrs: string, inner: string) =>
-            `<${tag} w:id="${id}"${attrs}>${inner.replace(/<(\/?)w:delText\b/g, '<$1w:t').replace(/<(\/?)w:delInstrText\b/g, '<$1w:instrText')}</${tag}>`);
-        const parts = [...xml.matchAll(new RegExp(`<${tag} w:id="(?:${nums})"${ATTRS}>`, 'g'))];
-        if (!parts.length) continue;
-        const first = parts[0], range = docRevisionId(`move range ${n} ${side} ${path}`);
-        const start = first.index, end = xml.indexOf(`</${tag}>`, parts[parts.length - 1].index) + tag.length + 3;
-        xml = `${xml.slice(0, start)}<w:move${side}RangeStart w:id="${range}"${first[1]} w:name="move${n + 1}"/>${xml.slice(start, end)}<w:move${side}RangeEnd w:id="${range}"/>${xml.slice(end)}`;
+        const nums = new Set([...ids].map((id) => String(docRevisionIds.get(id)))), tag = `w:move${side}`;
+        // A moved text box holds its text's own runs inside its run, so the tags are paired.
+        const open: boolean[] = [];
+        let out = '', at = 0, start = -1, end = 0, attrs = '';
+        for (const m of xml.matchAll(new RegExp(`<(/?)(${el}|w:delText|w:delInstrText)((?:\\s+[\\w:]+="[^"]*")*)(\\s*/)?>`, 'g'))) {
+          const [all, close, name, a, empty] = m;
+          let as: string = all;
+          out += xml.slice(at, m.index);
+          at = m.index + all.length;
+          if (name !== el) { if (side === 'From' && open.at(-1)) as = all.replace(name, name === 'w:delText' ? 'w:t' : 'w:instrText'); }
+          else if (close) { if (open.pop()) { as = `</${tag}>`; if (!open.includes(true)) end = out.length + as.length; } }
+          else if (!empty) {
+            open.push(nums.has(/ w:id="(\d+)"/.exec(a)?.[1] ?? ''));
+            if (open.at(-1)) { as = `<${tag}${a}>`; if (start < 0) { start = out.length; attrs = a.replace(/ w:id="\d+"/, ''); } }
+          }
+          out += as;
+        }
+        if (start < 0) continue;
+        out += xml.slice(at);
+        const range = docRevisionId(`move range ${n} ${side} ${path}`);
+        xml = `${out.slice(0, start)}<w:move${side}RangeStart w:id="${range}"${attrs} w:name="move${n + 1}"/>${out.slice(start, end)}<w:move${side}RangeEnd w:id="${range}"/>${out.slice(end)}`;
       }
     });
     files[path] = strToU8(xml);
