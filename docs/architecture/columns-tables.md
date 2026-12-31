@@ -38,7 +38,8 @@ needs a break in every cell, which the document model has no part for. The flow 
 alone in its fragment (`loneRow`; rows a cell spans count as one), and that fragment runs on
 in a single column of the section's width (`data-col-lone`). `pageBreaks.ts` walks it like a
 table in the body, so its lines break page by page and none is clipped; the columns beside it
-stay empty, and the rows after it go on in columns below. What the page's
+stay empty, and the rows after it go on in columns below. The vector PDF takes its pages' ends
+in that row as in a table in the body (`editorSpots`, printNotes.ts). What the page's
 columns hold is told above the notes there (`mostRoom`: a long note's rest shortens a page) and
 less the line each column's end may leave free; a row in mid-page may have the next page's room.
 The single column comes from `editor.css`: a decoration's `column-count` took the node's own

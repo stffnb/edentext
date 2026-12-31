@@ -269,8 +269,7 @@ export async function checkLongNotes({ page, check, only = '' }) {
       const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
       await sheet.close();
       pages.forEach(({ text }, i) => { for (const m of text.matchAll(/k(\d+)k/g)) pdf[m[1]] = pdf[m[1]] ? 'twice' : i + 1; });
-      // The engine parts a row that runs on in one column by rules of its own: there every word prints once.
-      const wrong = Object.keys(at).filter((w) => (name.includes('higher than') ? !(pdf[w] > 0) : pdf[w] !== at[w]));
+      const wrong = Object.keys(at).filter((w) => pdf[w] !== at[w]);
       check(pages.length === s.sheets && !wrong.length, `the vector PDF parts the note as the page does: ${name} (${JSON.stringify({ pages: [s.sheets, pages.length], wrong: wrong.length, first: wrong.slice(0, 3).map((w) => [w, at[w], pdf[w]]) })})`);
     }
     if (name.startsWith('a formula')) {

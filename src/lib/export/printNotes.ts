@@ -33,6 +33,8 @@ const BREAKS = '[data-page-break-before], [data-opens-page]';
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note', HOLDER = 'ul, ol, li, .note-section';
 // What a note takes from the page, whatever list it stands in.
 const INHERITED = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'letter-spacing', 'word-spacing', 'text-transform', 'direction'];
+// A section set in columns; one row running on over the pages stands in one (columnsFlow.ts).
+const COLUMNS = '.columns-node:not([data-col-lone])';
 // Two letters of a script that hyphenates: a line broken between them ends in a hyphen.
 const CASED = /^[\p{Lu}\p{Ll}]{2}$/u;
 const SEPARATOR = ['above', 'weight', 'below', 'color', 'rel-width', 'align'].map((p) => `--note-sep-${p}`);
@@ -192,7 +194,7 @@ export function pageEnds(): { over: number; held: number; hangs: Map<number, num
   };
   const pages = pageSpacers(live);
   for (const { spacer, page, beside } of pages) {
-    if (spacer.closest('.columns-node')) continue;
+    if (spacer.closest(COLUMNS)) continue;
     for (const at of [spacer, ...beside]) {
       const parent = partedBy(at);
       let above = at.previousElementSibling as El | null;
@@ -309,9 +311,8 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
     if (el.matches('.toc')) return copyIndex(el);
     if (el.tagName === 'TR') return rowIn(tableOf(el.closest('table')!), el) ?? null;
     if (el.matches('.tableWrapper')) return tableOf(el.querySelector('table')!) ?? null;
-    // A part of a columns section may hold nothing but a table, whose text is not paired. One row
-    // running on over the pages is the engine's to end.
-    if (el.matches('.columns-node:not([data-col-lone])') && columns[0].length === columns[1].length) return columns[1][columns[0].indexOf(el)] ?? null;
+    // A part of a columns section may hold nothing but a table, whose text is not paired.
+    if (el.matches('.columns-node') && columns[0].length === columns[1].length) return columns[1][columns[0].indexOf(el)] ?? null;
     const block = Array.from(pair.keys()).find((b) => el.contains(b));
     let copy = (block && pair.get(block)) ?? null;
     for (let e: El | null = block ?? null; copy && e && e !== el; e = e.parentElement) copy = copy.parentElement;
@@ -337,7 +338,7 @@ function editorSpots(live: El, host: El): (Spot | RowSpot | null)[] {
   };
   const { grid } = readVerticalMargins(live), base = live.getBoundingClientRect().top, k = drawnZoom(live), range = document.createRange();
   return pageSpacers(live).map(({ spacer, page, beside, heights }) => {
-    if (spacer.closest('.columns-node')) return null;
+    if (spacer.closest(COLUMNS)) return null;
     const all = [spacer, ...beside], own = all.filter((s) => s.tagName === 'TR' && !outerCell(s)), between = own.find((s) => s.hasAttribute(SPACER)), tall = heights && own.find((s) => s !== between);
     if (!between && !tall && !outerCell(spacer)) return spotOf(spacer);
     const cells = new Map<El, Spot>();
@@ -808,7 +809,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         if (parted && fits(parted)) spot = parted;
       }
       // Columns the page ends in go on in the next one's, which only the engine lays out.
-      const inColumns = !spot && Array.from(paper.querySelectorAll<El>('.columns-node, .toc-cols')).some((c) => {
+      const inColumns = !spot && Array.from(paper.querySelectorAll<El>(`${COLUMNS}, .toc-cols`)).some((c) => {
         const box = c.getBoundingClientRect();
         return box.top < bottom && box.bottom > bottom && !due({ before: c }).length;
       });
