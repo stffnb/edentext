@@ -2738,7 +2738,7 @@ const id: Messages = {
     objectsSavedAsPictures: 'Beberapa objek tersemat (mis. lembar kerja) hanya disimpan sebagai gambar, karena format ini tidak dapat memuatnya atau gambarnya telah diubah.',
     smartArtAsShapes: 'Dalam format ini, grafik SmartArt disimpan sebagai bentuk biasa. Grafik tersebut hanya tetap menjadi SmartArt dalam DOCX.',
     notKept: (format: string, list: string) => `Tidak disimpan dalam ${format}: ${list}.`,
-    notKeptParts: { rightTurn: 'arah teks yang diputar ke kanan', firstMargins: 'margin khusus halaman pertama', noteAffixes: 'teks sebelum dan sesudah nomor catatan', tableSpace: 'jarak antara tabel dan konten lain', pictureBullets: 'poin gambar', fields: 'bidang (disimpan sebagai teks)', controls: 'kontrol formulir (disimpan sebagai teks)' },
+    notKeptParts: { rightTurn: 'arah teks yang diputar ke kanan', firstMargins: 'margin khusus halaman pertama', noteAffixes: 'teks sebelum dan sesudah nomor catatan', tableSpace: 'jarak antara tabel dan konten lain', pictureBullets: 'poin gambar', pictureTransparency: 'transparansi gambar', fields: 'bidang (disimpan sebagai teks)', controls: 'kontrol formulir (disimpan sebagai teks)' },
     fileChangedElsewhere: (name) => `“${name}” telah diubah di luar EdenText sejak terakhir dibuka atau disimpan. Tetap timpa? Jika tidak, dokumen disimpan dengan nama baru.`,
     scriptBlocked: 'Sebagian aplikasi tidak dapat dimuat — pemblokir skrip (uBlock Origin, NoScript, mode privasi ketat) memblokirnya. Izinkan situs ini, lalu coba lagi.',
     notHereOffline: 'Bagian aplikasi ini belum ada di perangkat, dan tidak ada koneksi untuk mengambilnya. Coba lagi setelah Anda online.',

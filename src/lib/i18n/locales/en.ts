@@ -2760,7 +2760,7 @@ const en = {
     objectsSavedAsPictures: 'Some embedded objects (e.g. spreadsheets) are saved as pictures only, because this format cannot hold them or their picture was changed.',
     smartArtAsShapes: 'SmartArt graphics are saved as plain shapes in this format. They only stay SmartArt in DOCX.',
     notKept: (format: string, list: string) => `Not saved in ${format}: ${list}.`,
-    notKeptParts: { rightTurn: 'the direction of text turned to the right', firstMargins: 'separate margins on the first page', noteAffixes: 'text before and after note numbers', tableSpace: 'space between tables and other content', pictureBullets: 'picture bullets', fields: 'fields (saved as text)', controls: 'form controls (saved as text)' },
+    notKeptParts: { rightTurn: 'the direction of text turned to the right', firstMargins: 'separate margins on the first page', noteAffixes: 'text before and after note numbers', tableSpace: 'space between tables and other content', pictureBullets: 'picture bullets', pictureTransparency: 'the transparency of pictures', fields: 'fields (saved as text)', controls: 'form controls (saved as text)' },
     fileChangedElsewhere: (name: string) => `“${name}” has been changed outside EdenText since it was last opened or saved. Overwrite it anyway? Otherwise the document is saved under a new name.`,
     scriptBlocked: 'Part of the app could not be loaded — a script blocker (uBlock Origin, NoScript, strict privacy mode) is blocking it. Allow this site and try again.',
     notHereOffline: 'This part of the app is not on this device yet, and there is no connection to fetch it. Try again once you are online.',

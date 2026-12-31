@@ -11,7 +11,7 @@ import { isProductStyle } from '../styles/productStyles';
 import { builtinStyleSheet, resolveStyle, DEFAULT_STYLE, lineMarkAttrs, styleDelta, type ParaProps, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
 
 import { MAX_HEADING_LEVEL } from '../styles/headings';
-import { asPictureBorder } from '../utils/pictureLook';
+import { asLevel, asPictureBorder } from '../utils/pictureLook';
 import { markerFormatFromText, pruneImportedMarkers, type MarkerFormat } from '../editor/extensions/listMarker';
 import { LIST_LEVEL_STEP_CM } from '../styles/listStyles';
 import { chainLook, DEFAULT_OUTLINE_LEVEL, listBase, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, type OutlineNumbering } from '../styles/outlineNumbering';
@@ -29,7 +29,7 @@ import { emfToSvg } from './emf';
 import { groupEnd } from '../editor/wordPaste';
 import { pageFormatOf } from '../storage/pageFormat';
 import { kindOfShapeType, WARP_TYPES } from '../utils/rtfShapes';
-import { isLineKind } from '../utils/shapes';
+import { asShapeShadow, isLineKind, type ShapeShadow } from '../utils/shapes';
 import { cropOf, wrapGapAttr } from '../editor/extensions/image';
 import { headerRowAttr } from '../utils/headerRows';
 import { EMPTY_PAGE_DECOR, ownWatermarkSize, readBorder, type BorderSide as PageBorderSide, type PageMark } from '../storage/pageDecor';
@@ -268,6 +268,24 @@ const plainSection = (from: number, zones: ZoneSinks): RtfSection => ({
   lines: { ...DEFAULT_LINE_NUMBERING, interval: 0 }, rtl: null, border: [null, null, null, null], borderOpt: 0, around: { header: false, footer: false },
   cols: 1, colGap: 720, colLine: false, colAt: 0, colWidths: [], colGaps: [],
 });
+
+/** What a shape or picture casts; 2 pt off where the offset is not said. */
+function shadowOf(props: string): { shadow?: ShapeShadow } {
+  if (!shapeProp(props, 'fShadow')) return {};
+  const c = shapeProp(props, 'shadowColor') ?? 0x808080, share = shapeProp(props, 'shadowOpacity');
+  const at = (name: string, none: number) => Math.round(((shapeProp(props, name) ?? none) * 960) / 914400) / 10;
+  const shadow = asShapeShadow({ x: at('shadowOffsetX', 25400), y: at('shadowOffsetY', 25400), blur: Math.max(0, at('shadowSoftness', 0)),
+    color: `#${[c, c >> 8, c >> 16].map((v) => (v & 255).toString(16).padStart(2, '0')).join('')}`, opacity: share == null ? 1 : Math.round(Math.min(1, Math.max(0, share / 65536)) * 100) / 100 });
+  return shadow ? { shadow } : {};
+}
+
+/** A picture's levels and colours; Word's washed-out pair is a mode of its own. */
+function levelsOf(props: string): Record<string, unknown> {
+  const gain = shapeProp(props, 'pictureContrast') ?? 65536, black = shapeProp(props, 'pictureBrightness') ?? 0;
+  const contrast = asLevel(gain <= 65536 ? gain / 655.36 - 100 : 100 - 6553600 / gain), brightness = asLevel(black / 327.68);
+  const mode = shapeProp(props, 'pictureBiLevel') ? 'mono' : shapeProp(props, 'pictureGray') ? 'greyscale' : contrast === -70 && brightness === 70 ? 'watermark' : null;
+  return { ...(mode ? { colorMode: mode } : {}), ...(mode === 'watermark' ? {} : { ...(contrast ? { contrast } : {}), ...(brightness ? { brightness } : {}) }) };
+}
 
 /** The style sheet's entries, each behind the style it is based on. */
 function basesFirst(src: string): string {
@@ -1196,10 +1214,21 @@ class Reader {
       this.shapeOutline = inst;
       this.skip();
       return;
+    } else if (!pict && !words && !art && this.drawsAlone(inst)) {
+      if (at >= 0) this.readResults.add(at);
+      this.skip();
+      this.placeBox(outer, this.boxAttrs(inst), [{ node: { type: 'paragraph' } }]);
+      return;
     }
     if (!pict && !words && !/\\dptxbxtext(?![a-z])/.test(rslt)) this.warnings.add(en.importWarn.drawingsRemoved);
     else if (pict) this.shapeWrap = { ...shapeWrap(inst, this.sect.page.margl ?? this.page.margl ?? 1800), ...this.turnOf(inst) };
     this.skip();
+  }
+
+  // A shape without text that shows a fill or a line.
+  private drawsAlone(inst: string): boolean {
+    const kind = kindOfShapeType(shapeProp(inst, 'shapeType') ?? 0);
+    return !!kind && !isLineKind(kind) && (shapeProp(inst, 'fFilled') !== 0 || shapeProp(inst, 'fLine') !== 0);
   }
 
   // Whether a text box without fill, line and result follows, as `shapeParts` writes one.
@@ -1259,6 +1288,7 @@ class Reader {
     if (turn) attrs.rotation = turn;
     if (prop('fFlipH')) attrs.flipH = true;
     if (prop('fFlipV')) attrs.flipV = true;
+    Object.assign(attrs, shadowOf(inst));
     const alt = this.plainText(shapeText(inst, 'wzDescription') ?? '').trim();
     if (alt) attrs.alt = alt;
     const gap = wrapGapAttr({ top: emu('dyWrapDistTop', 0), right: emu('dxWrapDistRight', 114300), bottom: emu('dyWrapDistBottom', 0), left: emu('dxWrapDistLeft', 114300) });
@@ -1412,7 +1442,7 @@ class Reader {
     const border = shapeProp(props, 'fLine') ? asPictureBorder({ widthPt: (shapeProp(props, 'lineWidth') ?? 9525) / 12700,
       color: `#${[c, c >> 8, c >> 16].map((v) => (v & 255).toString(16).padStart(2, '0')).join('').toUpperCase()}`, dash: LINE_DASH[shapeProp(props, 'lineDashing') ?? 0] ?? null }) : null;
     return { ...(border ? { border } : {}), ...(turn ? { rotation: turn } : {}), ...(alt ? { alt } : {}),
-      ...(shapeProp(props, 'fFlipH') ? { flipH: true } : {}), ...(shapeProp(props, 'fFlipV') ? { flipV: true } : {}) };
+      ...(shapeProp(props, 'fFlipH') ? { flipH: true } : {}), ...(shapeProp(props, 'fFlipV') ? { flipV: true } : {}), ...levelsOf(props), ...shadowOf(props) };
   }
 
   private finishPict(info: Record<string, number>): void {

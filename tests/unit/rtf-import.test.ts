@@ -515,12 +515,12 @@ it('names what RTF or DOCX cannot hold', () => {
   const style = (attrs: object) => [{ type: 'textStyle', attrs }];
   const doc = { type: 'doc', content: [
     p(style({ textRotation: 270, fontFeatures: 'frac', textGlow: { radius: 5, color: '#FF0000' } }), { type: 'crossRef' }, { type: 'noteRef', attrs: { kind: 'footnote' } }, { type: 'contentControl', content: [] }),
-    { type: 'bulletList', attrs: { bulletImage: { src: 'data:image/png;base64,' } }, content: [] }, { type: 'table', attrs: { marginTop: 1 } }, p([])] };
+    { type: 'bulletList', attrs: { bulletImage: { src: 'data:image/png;base64,' } }, content: [] }, { type: 'table', attrs: { marginTop: 1 } }, p([], { type: 'image', attrs: { opacity: 0.5 } })] };
   const affix = { prefix: '', suffix: ')' }, none = { prefix: '', suffix: '' };
   const first = [{ marginsFirst: { top: 5, bottom: 2, left: 2, right: 2 } }];
   const settings = { notes: { footnote: affix, endnote: none } };
   const losses = (format: string, set = {}) => formatLosses(doc, format, undefined, [], first, { ...settings, ...set });
-  expect(losses('rtf')).toEqual(['textEffects', 'fontFeatures', 'rightTurn', 'firstMargins', 'tableSpace', 'pictureBullets', 'fields', 'controls']);
+  expect(losses('rtf')).toEqual(['textEffects', 'fontFeatures', 'rightTurn', 'firstMargins', 'tableSpace', 'pictureBullets', 'pictureTransparency', 'fields', 'controls']);
   expect(losses('docx')).toEqual(['fontFeatures', 'rightTurn', 'firstMargins', 'noteAffixes', 'tableSpace']);
   expect(losses('docx', { onePage: true, notes: { footnote: none, endnote: affix } })).toEqual(['fontFeatures', 'rightTurn', 'tableSpace']);
   expect(losses('odt')).toEqual(['textEffects']);
@@ -669,6 +669,32 @@ it('reads a columns section that leaves the page number format out as part of it
   expect(read('').hfSections!.map((s) => s.pageNumberFormat)).toEqual([null, 'i']);
   expect(read('').content.content!.map((n: any) => n.type)).toEqual(['paragraph', 'paragraph', 'columns', 'paragraph']);
   expect(read('\\pgndec').hfSections).toHaveLength(4);
+});
+
+it('a picture and a shape keep shadow, levels and colours in RTF', () => {
+  const src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const shadow = { x: 6.8, y: -4, blur: 3, color: '#808080', opacity: 0.4 };
+  const looks: Record<string, unknown>[] = [{ shadow, brightness: 20, contrast: -35 }, { contrast: 60, colorMode: 'greyscale', wrap: 'left' }, { colorMode: 'watermark', wrap: 'left' }, { contrast: 100, brightness: -100, colorMode: 'mono' }];
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [
+    ...looks.map((l) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src, width: 40, height: 40, ...l } }] })),
+    { type: 'paragraph', content: [{ type: 'textBox', attrs: { shapeKind: 'rect', width: 90, height: 60, wrap: 'left', fillColor: '#FFFF00', shadow }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'box' }] }] }] },
+  ] });
+  const got: Record<string, unknown>[] = [];
+  schema.nodeFromJSON(importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }))).content).descendants((n) => {
+    if (n.type.name === 'image' || n.type.name === 'textBox') got.push(Object.fromEntries(['shadow', 'brightness', 'contrast', 'colorMode'].flatMap((k) => (n.attrs[k] != null ? [[k, n.attrs[k]]] : []))));
+  });
+  expect(got).toEqual([...looks.map(({ wrap: _w, ...l }) => l), { shadow }]);
+});
+
+it('a shape without text stays when RTF is saved and opened', () => {
+  for (const shapeKind of ['textbox', 'ellipse', 'star5']) {
+    const attrs = { shapeKind, width: 90, height: 60, wrap: 'left', fillColor: '#FFFF00' };
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'textBox', attrs, content: [{ type: 'paragraph' }] }, { type: 'text', text: 'after' }] }] });
+    const result = importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' })));
+    const [box, text] = result.content.content![0].content!;
+    expect([box.type, text.text, result.warnings], shapeKind).toEqual(['textBox', 'after', []]);
+    expect(box.attrs).toMatchObject(attrs);
+  }
 });
 
 describe('own paragraph styles in RTF', () => {

@@ -2741,7 +2741,7 @@ const zhHans: Messages = {
     objectsSavedAsPictures: '部分嵌入对象（如电子表格）仅保存为图片，因为此格式无法容纳它们，或者其图片已被更改。',
     smartArtAsShapes: '此格式会将 SmartArt 图形保存为普通形状。只有 DOCX 会保留 SmartArt。',
     notKept: (format: string, list: string) => `${format} 中不保存：${list}。`,
-    notKeptParts: { rightTurn: '向右旋转的文字方向', firstMargins: '首页的单独页边距', noteAffixes: '注释编号前后的文本', tableSpace: '表格与其他内容之间的间距', pictureBullets: '图片项目符号', fields: '域（保存为文本）', controls: '表单控件（保存为文本）' },
+    notKeptParts: { rightTurn: '向右旋转的文字方向', firstMargins: '首页的单独页边距', noteAffixes: '注释编号前后的文本', tableSpace: '表格与其他内容之间的间距', pictureBullets: '图片项目符号', pictureTransparency: '图片透明度', fields: '域（保存为文本）', controls: '表单控件（保存为文本）' },
     fileChangedElsewhere: (name: string) => `“${name}”自上次打开或保存后已在 EdenText 之外发生更改。仍要覆盖吗？否则文档将以新名称保存。`,
     scriptBlocked: '应用的一部分未能加载——脚本拦截器（uBlock Origin、NoScript、严格的隐私模式）拦截了它。请为本站点放行后重试。',
     notHereOffline: '应用的这一部分尚未保存到此设备，且当前没有网络连接，无法加载。请联网后重试。',

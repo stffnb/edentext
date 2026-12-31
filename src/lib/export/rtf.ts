@@ -30,7 +30,7 @@ import { DEFAULT_OUTLINE_LEVEL, isBulletLabel, labelAlignOf, listBase, MAX_OUTLI
 import { chainOf, chainParts, ownChain } from '../utils/orderedListTypes';
 import { besideBox, countedLists, itemPlaces, joinedColumns, leafShown, innerListPlace, listLabel, listLevelLook, topListPlace, type ListLevelLook, type ListPlace } from './textExport';
 import { styleLevelMarker, withOwnMarker, type MarkerFormat } from '../editor/extensions/listMarker';
-import { asPictureBorder } from '../utils/pictureLook';
+import { asLevel, asPictureBorder } from '../utils/pictureLook';
 import { padOn, parseBorderAttr } from '../editor/extensions/tableCellBorders';
 import { DEFAULT_CELL_PADDING, parseCellPadding } from '../editor/extensions/tableCellPadding';
 import { moveRuledIndents } from '../styles/ruledIndents';
@@ -45,7 +45,7 @@ import { indexPageText } from '../editor/extensions/indexEntry';
 import { linkIndexRows } from './indexLinks';
 import { leaderOfLevel, levelFormats, levelIndentCm, levelLeaders, levelTextStops, pagelessLevels, tabOfLevel, tocTitle, type TocEntry } from '../editor/extensions/tableOfContents';
 import { edgeInsets } from '../editor/extensions/textBox';
-import { cropOf, wrapGap } from '../editor/extensions/image';
+import { colorModeOf, cropOf, wrapGap } from '../editor/extensions/image';
 import { shareAbove } from '../utils/frameAlign';
 import { opensSection, sectionOpenerIn, setsInUse } from '../utils/sectionOpener';
 import { rtfMath } from '../math/rtfMath';
@@ -212,6 +212,20 @@ function turnProps(a: Record<string, unknown>): string {
   return (a.flipH === true ? sp('fFlipH', 1) : '') + (a.flipV === true ? sp('fFlipV', 1) : '')
     + (turn ? sp('rotation', round(turn * 65536)) : '') + (typeof a.alt === 'string' && a.alt ? sp('wzDescription', rtfText(a.alt)) : '')
     + (line ? sp('fLine', 1) + sp('lineColor', bgr(line.color)) + sp('lineWidth', round(line.widthPt * 12700)) + dashProp(line.dash) : '');
+}
+
+function shadowProps(a: Record<string, unknown>): string {
+  const shadow = asShapeShadow(a.shadow), emu = (px: number) => round((px * 914400) / 96);
+  return shadow ? sp('fShadow', 1) + sp('shadowColor', bgr(shadow.color)) + sp('shadowOffsetX', emu(shadow.x)) + sp('shadowOffsetY', emu(shadow.y))
+    + sp('shadowOpacity', round(shadow.opacity * 65536)) + (shadow.blur ? sp('shadowSoftness', emu(shadow.blur)) : '') : '';
+}
+
+// A picture's shadow, levels and colours. The contrast is a slope, the brightness half the range.
+function lookProps(a: Record<string, unknown>): string {
+  const mode = colorModeOf(a.colorMode), washed = mode === 'watermark';
+  const contrast = washed ? -70 : asLevel(a.contrast) ?? 0, bright = washed ? 70 : asLevel(a.brightness) ?? 0;
+  return shadowProps(a) + (contrast ? sp('pictureContrast', Math.min(0x7fffffff, round(contrast > 0 ? 6553600 / (100 - contrast || 0.01) : 65536 + contrast * 655.36))) : '')
+    + (bright ? sp('pictureBrightness', round(bright * 327.68)) : '') + (mode === 'greyscale' ? sp('pictureGray', 1) : mode === 'mono' ? sp('pictureBiLevel', 1) : '');
 }
 
 /** A `\\pict`'s size, `w`×`h` twips as shown: its goal is the whole picture's, `\\piccrop…` cut off it. */
@@ -526,10 +540,10 @@ class RtfWriter {
     const wrap = a.wrap as string;
     if (this.inShape || (!['left', 'right', 'topBottom', 'through'].includes(wrap) && typeof a.anchorPage !== 'number')) {
       // In a shape's `pib` these would draw it twice in LibreOffice (probed): the shape has them.
-      const props = turnProps(a);
+      const props = turnProps(a) + lookProps(a);
       return props ? pict.replace('\n', () => `{\\*\\picprop${props}}\n`) : pict;
     }
-    return `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${sp('shapeType', 75)}${turnProps(a)}{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
+    return `{\\shp{\\*\\shpinst${this.anchor(a, w, h)}${sp('shapeType', 75)}${turnProps(a)}${lookProps(a)}{\\sp{\\sn pib}{\\sv ${pict}}}}{\\shprslt ${pict}}}`;
   }
 
   /**
@@ -680,12 +694,7 @@ class RtfWriter {
         if (heads.start) props += sp('lineStartArrowhead', 1);
         if (heads.end) props += sp('lineEndArrowhead', 1);
       } else props += sp('fLine', 0);
-      const shadow = asShapeShadow(a.shadow);
-      if (shadow) {
-        const emu = (px: number) => round((px * 914400) / 96);
-        props += sp('fShadow', 1) + sp('shadowColor', bgr(shadow.color)) + sp('shadowOffsetX', emu(shadow.x)) + sp('shadowOffsetY', emu(shadow.y))
-          + sp('shadowOpacity', round(shadow.opacity * 65536));
-      }
+      props += shadowProps(a);
       if (a.flipH === true) props += sp('fFlipH', 1);
       if (a.flipV === true) props += sp('fFlipV', 1);
       const inset = edgeInsets(a), emus = (cm: number) => round(cm * 360000);

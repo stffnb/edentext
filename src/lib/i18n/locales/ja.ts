@@ -2743,7 +2743,7 @@ const ja: Messages = {
     objectsSavedAsPictures: '一部の埋め込みオブジェクト (スプレッドシートなど) は画像としてのみ保存されます。この形式では保持できないか、画像が変更されたためです。',
     smartArtAsShapes: 'この形式では SmartArt グラフィックは通常の図形として保存されます。SmartArt のまま残るのは DOCX だけです。',
     notKept: (format: string, list: string) => `${format} では保存されない項目: ${list}。`,
-    notKeptParts: { rightTurn: '右に回転した文字列の向き', firstMargins: '先頭ページだけの余白', noteAffixes: '注番号の前後の文字列', tableSpace: '表とほかの内容との間隔', pictureBullets: '図の行頭文字', fields: 'フィールド（文字列として保存）', controls: 'フォームコントロール（文字列として保存）' },
+    notKeptParts: { rightTurn: '右に回転した文字列の向き', firstMargins: '先頭ページだけの余白', noteAffixes: '注番号の前後の文字列', tableSpace: '表とほかの内容との間隔', pictureBullets: '図の行頭文字', pictureTransparency: '図の透明度', fields: 'フィールド（文字列として保存）', controls: 'フォームコントロール（文字列として保存）' },
     fileChangedElsewhere: (name: string) => `「${name}」は、最後に開いた、または保存した後に EdenText 以外で変更されています。それでも上書きしますか? 上書きしない場合は、新しい名前で保存されます。`,
     scriptBlocked: 'アプリの一部を読み込めませんでした。スクリプト ブロッカー (uBlock Origin、NoScript、厳格なプライバシー モードなど) がブロックしています。このサイトを許可して、もう一度お試しください。',
     notHereOffline: 'アプリのこの部分はまだこの端末になく、接続がないため読み込めません。オンラインになってから、もう一度お試しください。',

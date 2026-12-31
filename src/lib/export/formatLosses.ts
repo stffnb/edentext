@@ -4,6 +4,7 @@ import type { StyleSheet, TextProps } from '../styles/styleSheet';
 import { normalizeDropCap } from '../editor/extensions/dropCap';
 import { asEmbeddedObject, keptSmartArt, oleObjectFor } from '../utils/embeddedObject';
 import { asChartData } from '../utils/chartData';
+import { asPictureOpacity } from '../utils/pictureLook';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
 import { strandedTableSpace } from './tableSpace';
 
@@ -12,7 +13,7 @@ import { strandedTableSpace } from './tableSpace';
 export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'boxWrap' | 'pageVAlign'
   | UnkeptPart;
 /** Losses said as one list, each a phrase (`dialogs.notKept`). */
-export type UnkeptPart = 'rightTurn' | 'firstMargins' | 'noteAffixes' | 'tableSpace' | 'pictureBullets' | 'fields' | 'controls';
+export type UnkeptPart = 'rightTurn' | 'firstMargins' | 'noteAffixes' | 'tableSpace' | 'pictureBullets' | 'pictureTransparency' | 'fields' | 'controls';
 // With VBA macros a DOCX document is a .docm.
 const DOCX = ['docx', 'dotx', 'docm', 'dotm'], ODT = ['odt', 'ott'], RTF = ['rtf'];
 type Attrs = Record<string, unknown>;
@@ -82,6 +83,7 @@ const RULES: { key: FormatLoss; formats: string[]; text?: (a: Attrs | TextProps)
   // The paragraphs beside a table take its space; between other blocks nothing does.
   { key: 'tableSpace', formats: [...DOCX, ...RTF], node: (n) => strandedTableSpace(n.content as never) },
   { key: 'pictureBullets', formats: RTF, node: (n) => n.type === 'bulletList' && !!n.attrs?.bulletImage },
+  { key: 'pictureTransparency', formats: RTF, node: (n) => n.type === 'image' && asPictureOpacity(n.attrs?.opacity) != null },
   { key: 'fields', formats: RTF, node: (n) => TEXT_FIELDS.has(n.type ?? '') },
   { key: 'controls', formats: RTF, node: (n) => n.type === 'contentControl' || n.type === 'docxSdt' || n.type === 'docxSdtBlocks' },
 ];
