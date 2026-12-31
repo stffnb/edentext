@@ -782,8 +782,8 @@
 .paper .tiptap .note[data-note-kind='footnote'] {
   position: absolute;
   z-index: 22;
-  left: calc(var(--page-margin-left) + var(--note-inset-left, 0px));
-  right: calc(var(--page-margin-right) + var(--note-inset-right, 0px));
+  left: calc(var(--page-margin-left) + var(--note-inset-left, 0px) + var(--note-cut-left, 0px) * var(--note-cut, 1));
+  right: calc(var(--page-margin-right) + var(--note-inset-right, 0px) + var(--note-cut-right, 0px) * var(--note-cut, 1));
   translate: 0 var(--line-shift);
 }
 /* Collected at the end of the document instead (noteSettings.ts): the footnotes rejoin

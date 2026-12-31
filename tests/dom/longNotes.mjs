@@ -33,6 +33,18 @@ function mixed(body, every = 9, kinds = 5) {
   return body;
 }
 const shaded = (body) => { for (const n of body.content.at(-1).content) n.attrs.backgroundColor = '#ffff00'; return body; };
+// A new section from paragraph `at` on.
+const section = (body, at) => { Object.assign(body.content[at].attrs = { ...body.content[at].attrs }, { breakBefore: 'page', sectionBreak: true }); return body; };
+const LANDSCAPE = { orientation: 'landscape' }, PORTRAIT = { orientation: 'portrait' }, SMALL = { orientation: 'portrait', format: 'A5' };
+// The first section's orientation and what the later one says of its paper.
+const PAPER = {
+  'on landscape paper behind A4': ['portrait', LANDSCAPE],
+  'on A5 behind A4': ['portrait', SMALL],
+  'from A4 on to landscape paper': ['portrait', LANDSCAPE],
+  'from A4 on to A5': ['portrait', SMALL],
+  'from landscape paper on to A4, of two paragraphs': ['landscape', PORTRAIT],
+  'from A4 on past a blank page': ['portrait', { ...SMALL, startsOn: 'odd' }],
+};
 export const DOCS = {
   'over three pages': () => text(16, 60, 3, 1300),
   'before the notes of the next pages': () => text(16, 60, 3, 1300, [6, 7, 8, 9, 10, 11, 12]),
@@ -49,31 +61,42 @@ export const DOCS = {
   'a formula after every word': () => mixed(text(16, 60, 3, 500), 1, 1),
   'shaded': () => shaded(text(16, 60, 3, 1300, [6, 9])),
   'past the end of the text': () => text(5, 60, 4, 1500),
+  'on landscape paper behind A4': () => section(text(18, 60, 6, 700), 4),
+  'on A5 behind A4': () => section(text(18, 60, 6, 210), 4),
+  'from A4 on to landscape paper': () => section(text(18, 60, 3, 1300, [5]), 4),
+  'from A4 on to A5': () => section(text(18, 60, 3, 1300, [5]), 4),
+  'from landscape paper on to A4, of two paragraphs': () => {
+    const d = section(text(18, 60, 3, 1300), 4), [note] = d.content.at(-1).content, words = note.content[0].text.split(' ');
+    d.content.at(-1).content = [words.slice(0, 700), words.slice(700)].map((part) => ({ ...note, content: [{ type: 'text', text: part.join(' ') }] }));
+    return d;
+  },
+  'from A4 on past a blank page': () => section(text(18, 60, 3, 1300), 4),
 };
 
 const state = (page) => page.evaluate((host) => {
   const root = document.querySelector(host), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
   const k = root.getBoundingClientRect().width / root.offsetWidth, range = document.createRange();
-  const pages = sheets.map(() => ({ body: -Infinity, note: Infinity, foot: -Infinity, ids: [] })), at = {};
+  const pages = sheets.map(() => ({ body: -Infinity, note: Infinity, foot: Infinity, ids: [] })), at = {};
   let off = 0;
   for (let t, w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); (t = w.nextNode());) {
     const note = t.parentElement.closest('.note');
     for (const m of t.data.matchAll(/k(\d+)k/g)) {
       range.setStart(t, m.index); range.setEnd(t, m.index + m[0].length);
       const r = range.getBoundingClientRect(), p = sheets.findIndex((s) => r.top >= s.top + 40 * k && r.bottom <= s.bottom - 40 * k);
-      if (p < 0) { off++; continue; }
+      if (p < 0 || r.left < sheets[p].left + 40 * k || r.right > sheets[p].right - 40 * k) { off++; continue; }
       at[m[1]] = p + 1;
       if (!note) { pages[p].body = Math.max(pages[p].body, r.bottom); continue; }
-      pages[p].note = Math.min(pages[p].note, r.top); pages[p].foot = Math.max(pages[p].foot, (r.bottom - sheets[p].top) / k);
+      pages[p].note = Math.min(pages[p].note, r.top); pages[p].foot = Math.min(pages[p].foot, (sheets[p].bottom - r.bottom) / k);
       if (pages[p].ids.at(-1) !== note.dataset.noteId) pages[p].ids.push(note.dataset.noteId);
     }
   }
   const long = Object.keys(at).filter((w) => +w >= 50_000).map((w) => at[w]);
-  const gaps = [...root.querySelectorAll('[data-note-gap]')], text = root.querySelector('p').getBoundingClientRect();
+  const gaps = [...root.querySelectorAll('[data-note-gap]')], first = root.querySelector('p').getBoundingClientRect();
+  const mixed = new Set(sheets.map((s) => Math.round(s.width))).size > 1;
   return {
     off, sheets: sheets.length, at, over: pages.filter((p) => p.body > p.note + 1).length, parts: [...new Set(long)], ordered: long.every((p, i) => !i || p >= long[i - 1]),
     feet: [...new Set(long)].map((p) => Math.round(pages[p - 1].foot)), ids: pages.map((p) => p.ids),
-    ruled: gaps.length > 0 && gaps.every((g) => { const r = g.getBoundingClientRect(), w = parseFloat(getComputedStyle(g, '::after').width) * k; return Math.abs(r.left - text.left) < 2 && Math.abs(w - text.width) < 2; }),
+    ruled: gaps.length > 0 && gaps.every((g) => { const r = g.getBoundingClientRect(), text = mixed ? g.closest('.note').getBoundingClientRect() : first, w = parseFloat(getComputedStyle(g, '::after').width) * k; return Math.abs(r.left - text.left) < 2 && Math.abs(w - text.width) < 2; }),
   };
 }, HOST);
 
@@ -127,23 +150,28 @@ async function copied(page, check) {
   check(pdf.pictures === pages.length && !pdf.blank, `the raster PDF draws them and the line above (${JSON.stringify(pdf)})`);
 }
 
-export async function open(page, body, markup = 'all') {
-  await page.evaluate(([notes, body, markup]) => {
+export async function open(page, body, markup = 'all', paper = null) {
+  await page.evaluate(([notes, body, markup, paper]) => {
     localStorage.clear();
+    if (paper) {
+      localStorage.setItem('edentext-page-orientation', paper[0]);
+      localStorage.setItem('edentext-hf-sections', JSON.stringify([paper[1]]));
+    }
     localStorage.setItem('edentext-markup-mode', markup);
     localStorage.setItem('edentext-notes', JSON.stringify(notes));
     localStorage.setItem('edentext-doc', JSON.stringify(body));
-  }, [settings(false), body, markup]);
+  }, [settings(false), body, markup, paper]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector(`${HOST} p`, { state: 'attached' });
   await settle(page, true);
 }
 
 export async function checkLongNotes({ page, check, only = '' }) {
+  if (!only) await checkWhole({ page, check });
   for (const [name, make] of Object.entries(DOCS).filter(([n]) => n.includes(only))) {
-    await open(page, make(), name === 'its deletions hidden' ? 'none' : 'all');
+    await open(page, make(), name === 'its deletions hidden' ? 'none' : 'all', PAPER[name]);
     const s = await state(page), { at, ...told } = s;
-    check(!s.off && !s.over && s.ordered && s.parts.length > 1 && s.parts.every((p, i) => p === s.parts[0] + i), `a long footnote goes on over the pages, clear of their text: ${name} (${JSON.stringify(told)})`);
+    check(!s.off && !s.over && s.ordered && s.parts.length > 1 && s.parts.every((p, i) => p === s.parts[0] + i + (name.includes('blank') && i ? 1 : 0)), `a long footnote goes on over the pages, clear of their text: ${name} (${JSON.stringify(told)})`);
     check(s.ruled && Math.max(...s.feet) - Math.min(...s.feet) < 20 && s.ids.every((ids) => new Set(ids).size === ids.length), `each part stands at its page's foot below a line: ${name} (${s.feet})`);
     if (page.context().browser().browserType().name() === 'chromium') {
       const sheet = await page.context().browser().newPage({ serviceWorkers: 'block' }), body = await vectorHtml(page), pdf = {};
@@ -162,6 +190,21 @@ export async function checkLongNotes({ page, check, only = '' }) {
       check(least > -1, `a formula in a note stands in its own box (${least})`);
     }
     if (name === 'shaded') await copied(page, check);
+    if (name === 'from A4 on to A5') {
+      // Where it goes is told by its own section's width: taken short it widens, and back it is as before.
+      const told = JSON.stringify(at), long = await page.evaluate((host) => document.querySelector(host).editor.getJSON(), HOST);
+      for (const cut of [150, 0]) {
+        await page.evaluate(([host, long, cut]) => {
+          const { editor } = document.querySelector(host), body = structuredClone(long);
+          if (cut) { const [text] = body.content.at(-1).content[0].content; text.text = text.text.split(' ').slice(0, cut).join(' '); }
+          editor.commands.setContent(body);
+        }, [HOST, long, cut]);
+        await settle(page, true);
+        const now = await state(page);
+        if (cut) check(!now.off && now.parts.length === 1 && !await page.evaluate((host) => document.querySelector(`${host} .note[style*="note-cut"]`), HOST), `taken short, it has its section's width (${now.parts})`);
+        else check(JSON.stringify(now.at) === told, 'long again, it stands as before');
+      }
+    }
     if (name !== 'over three pages') continue;
     const second = Object.keys(at).filter((w) => at[w] === s.parts[1]), body = second.filter((w) => +w < 50_000), rest = second.filter((w) => +w >= 50_000);
     check(await clicked(page, body[3]), 'a click on the text between two parts of a note lands in the text');
@@ -184,6 +227,13 @@ export async function checkLongNotes({ page, check, only = '' }) {
     const back = await state(page);
     check(JSON.stringify(back.at) === JSON.stringify(at), 'taken back, every word stands on its page again');
   }
+}
+
+// On A4 behind a section too low for it, a note that fits its page stays whole.
+async function checkWhole({ page, check }) {
+  await open(page, section(text(18, 60, 6, 440), 4), 'all', ['landscape', PORTRAIT]);
+  const s = await state(page), gaps = await page.evaluate((host) => document.querySelectorAll(`${host} [data-note-gap]`).length, HOST);
+  check(!s.off && !s.over && s.parts.length === 1 && !gaps, `a footnote that fits its own section's page stays whole (${JSON.stringify({ off: s.off, parts: s.parts, gaps })})`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

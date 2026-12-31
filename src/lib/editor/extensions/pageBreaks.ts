@@ -311,6 +311,20 @@ export function sectionHeights(cs: CSSStyleDeclaration, vm: VMargins): { paper: 
   return { paper, text: (i, first = false) => { const r = reach[Math.min(i, reach.length - 1)], at = first ? 0 : 1; return paper(i) - (r?.[at] ?? vm.top) - (r?.[at + 2] ?? vm.bottom); } };
 }
 
+// Whether a top-level element opens a section, a table by the mark on it.
+const opensSectionAt = (block: Element) => !!(sectionOpenerEl(block as HTMLElement) || block.querySelector(':scope > table[data-section-break="true"]'));
+
+// The section a footnote's anchor stands in.
+function sectionOfNote(dom: HTMLElement, id: string): number {
+  const ref = dom.querySelector(`.note-ref[data-note-ref="${CSS.escape(id)}"]`);
+  let section = 0;
+  for (const block of ref ? dom.children : []) {
+    if (opensSectionAt(block)) section++;
+    if (block.contains(ref)) break;
+  }
+  return section;
+}
+
 // Cuts every frame taller than its section's text area off there, as both word processors do:
 // no page holds more of it, and it would run through the gap onto the next one's text. A box
 // over the text has the whole sheet.
@@ -332,7 +346,7 @@ export function cutTallFrames(view: EditorView, vm: VMargins, paged = true): voi
       block = block ? block.nextElementSibling : dom.firstElementChild;
       if (!block) return;
       // The block a section opens with stands on its first page, whose zones may leave more or less.
-      opens = !!(sectionOpenerEl(block) || block.querySelector(':scope > table[data-section-break="true"]'));
+      opens = opensSectionAt(block);
       if (opens) section++;
       else opens = block === view.nodeDOM(0);
     }
@@ -2304,6 +2318,16 @@ export const PageBreaks = Extension.create({
         // The footnotes too long for a page, which go on at the foot of the next ones.
         let longNotes = new Map<string, NoteLines>();
         const linesOfNote = (boxes: FootnoteBox[], scale: number) => withoutGaps(editorView.dom, () => noteLines(boxes, (el) => readLineRects(el).map((l) => l.top), scale));
+        // Runs `read` with the notes narrowed for a later page's paper (`--note-cut-*`) at their own
+        // section's width, which alone tells where they go, so no pass reads its last answer.
+        function atOwnWidth<T>(read: () => T): T {
+          const dom = editorView.dom;
+          if (!dom.querySelector('.note[style*="--note-cut-"]')) return read();
+          dom.style.setProperty('--note-cut', '0');
+          const out = read();
+          dom.style.removeProperty('--note-cut');
+          return out;
+        }
         // How far below an anchor's top its line ends, the page breaks in its block left out.
         function lineFootBelow(ref: HTMLElement, scale: number): number {
           const block = ref.closest<HTMLElement>('p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10');
@@ -3155,7 +3179,7 @@ export const PageBreaks = Extension.create({
                 continue;
               }
               const tag = child.tagName;
-              if (container === dom && (sectionOpenerEl(child) || child.querySelector(':scope > table[data-section-break="true"]'))) {
+              if (container === dom && opensSectionAt(child)) {
                 contentHeight = textHeight(++section);
               }
               if (undrawn(child)) continue;
@@ -3517,18 +3541,22 @@ export const PageBreaks = Extension.create({
           };
 
           const scale = getScaleFactor();
-          const { footnotes, heights: noteHeights, sepSpace } = withoutGaps(dom, () => measureFootnotes(dom));
-          // A note no page has room for beside a line of text asks for its first lines alone.
+          const { footnotes, heights: noteHeights, sepSpace } = withoutGaps(dom, () => atOwnWidth(() => measureFootnotes(dom)));
+          // A note no page of its section has room for beside a line of text asks for its first lines alone.
           longNotes = new Map();
           if (noteHeights.size) {
-            const page = textHeight(0) - sepSpace - (parseFloat(getComputedStyle(dom).lineHeight) || 20);
+            const beside = sepSpace + (parseFloat(getComputedStyle(dom).lineHeight) || 20);
+            const sections = Math.max(1, reach.length, csRoot.getPropertyValue('--pb-section-page').split(',').length);
+            const least = Math.min(...Array.from({ length: sections }, (_, i) => textHeight(i))) - beside;
             for (const [id, height] of noteHeights) {
-              if (height <= page) continue;
-              const lines = linesOfNote(footnotes.filter((n) => n.id === id), scale);
+              if (height <= least || height <= textHeight(sectionOfNote(dom, id)) - beside) continue;
+              const lines = atOwnWidth(() => linesOfNote(footnotes.filter((n) => n.id === id), scale));
               longNotes.set(id, lines);
               noteHeights.set(id, leastStart(lines));
             }
           }
+          // The lines of those that go on on narrower paper, as wide as that.
+          const cutLines = new Map<string, NoteLines>();
           // The most of a page its notes take where one goes on: LibreOffice's, in an ODT and a DOCX.
           const noteShare = dom.closest('.paper')?.getAttribute('data-spacing-model') === 'max' ? 0.95 : 0.8;
           const collected = collectLeaves(textHeight, scale, noteHeights, sepSpace);
@@ -3552,18 +3580,35 @@ export const PageBreaks = Extension.create({
             // Note heights each page's anchors have claimed so far, in flow order.
             const claimed = new Map<number, number>();
             // The pages of each note that goes on, and those a rest has claimed room on.
-            const noteParts = new Map<string, { lines: NoteLines; parts: NotePart[] }>();
+            const noteParts = new Map<string, { lines: NoteLines; parts: NotePart[]; landed: number }>();
             const carried = new Set<number>();
+            const claimPart = (lines: NoteLines, part: NotePart, landed: number) => {
+              claimed.set(part.page, (claimed.get(part.page) ?? 0) + partHeight(lines, part));
+              if (part.page > landed) carried.add(part.page);
+            };
+            // A blank page before a section takes none of a rest.
+            const restRoom = (pg: number) => (blankPages.includes(pg) ? -Infinity : noteShare * roomOf(pg) - (claimed.get(pg) ?? 0) - sepSpace);
+            const unclaimed = (pg: number) => !claimed.get(pg) && !blankPages.includes(pg);
             const partOut = (id: string, landed: number, textFoot: number) => {
-              const lines = longNotes.get(id) ?? linesOfNote(footnotes.filter((n) => n.id === id), scale);
-              const parts = partNote(lines, landed, (pg) => {
-                const taken = (claimed.get(pg) ?? 0) + sepSpace, most = noteShare * roomOf(pg) - taken;
-                return pg === landed ? Math.min(most, grid.contentBottomOf(pg) - textFoot - taken) : most;
-              }, (pg) => !claimed.get(pg));
-              noteParts.set(id, { lines, parts });
-              for (const part of parts) {
-                claimed.set(part.page, (claimed.get(part.page) ?? 0) + partHeight(lines, part));
-                if (part.page > landed) carried.add(part.page);
+              const lines = cutLines.get(id) ?? longNotes.get(id) ?? atOwnWidth(() => linesOfNote(footnotes.filter((n) => n.id === id), scale));
+              const parts = partNote(lines, landed, (pg) => (pg === landed
+                ? Math.min(restRoom(pg), grid.contentBottomOf(pg) - textFoot - (claimed.get(pg) ?? 0) - sepSpace) : restRoom(pg)), unclaimed);
+              noteParts.set(id, { lines, parts, landed });
+              for (const part of parts) claimPart(lines, part, landed);
+            };
+            // A section's paper begins at `from`: the rests claimed ahead on the one before are parted anew there.
+            const partAnew = (from: number) => {
+              const moved = [...noteParts.values()].map((note) => {
+                const at = note.parts.findIndex((p) => p.page >= from && p.page > note.landed);
+                return { note, rest: at < 0 ? [] : note.parts.splice(at) };
+              }).filter(({ rest }) => rest.length);
+              for (const { note, rest } of moved) {
+                for (const p of rest) claimed.set(p.page, (claimed.get(p.page) ?? 0) - partHeight(note.lines, p));
+              }
+              for (const { note, rest } of moved) {
+                const parts = partNote(note.lines, note.landed, restRoom, (pg) => (claimed.get(pg) ?? 0) < 1 && !blankPages.includes(pg), rest[0].from, from);
+                note.parts.push(...parts);
+                for (const part of parts) claimPart(note.lines, part, note.landed);
               }
             };
             // The notes anchored past a broken row's first cell or in a cell spanning rows, and what
@@ -3878,12 +3923,14 @@ export const PageBreaks = Extension.create({
                 // text it governs from the next page, its first if the first line goes there too.
                 if (i > 0 && grid.pageAt(maxEffectiveBottom - 1) >= sectionFirstPage) sharedStarts.push(sectionIndex);
                 grid.setFrom(sectionFirstPage + (sharedStarts.includes(sectionIndex) ? 1 : 0), paperAt(sectionIndex), 0, reachAt(sectionIndex));
+                partAnew(blankPages.includes(sectionFirstPage - 1) ? sectionFirstPage - 1 : sectionFirstPage);
               }
               // Its first line kept on the shared page, the next one is no first page of its own.
               const keepShared = () => {
                 if (!leaf.sectionStart || sharedStarts.at(-1) !== sectionIndex) return;
                 const [, top, , bottom] = reachAt(sectionIndex);
                 grid.setFrom(sectionFirstPage + 1, paperAt(sectionIndex), 0, [top, top, bottom, bottom]);
+                partAnew(sectionFirstPage + 1);
               };
               const onFirst = page === sectionFirstPage && !sharedStarts.includes(sectionIndex);
               const pageTop = grid.topOf(page);
@@ -4729,6 +4776,28 @@ export const PageBreaks = Extension.create({
             beside = [...placed.rowNotes, ...seen];
             placed = placeLeaves(noteHeights, sepSpace, beside);
           }
+          // Each long note's sides: its own section's all the way, or those of the narrowest page it goes on on.
+          const noteSides = new Map<string, { own: number[]; cut: number[] }>();
+          for (const [id, { parts }] of placed.noteParts) {
+            const own = placed.noteInset(parts[0]?.page ?? 1);
+            let cut = own;
+            for (const { page } of parts) {
+              const at = placed.noteInset(page);
+              if (at[0] + at[1] > cut[0] + cut[1] + 1) cut = [Math.max(cut[0], at[0]), Math.max(cut[1], at[1])];
+            }
+            noteSides.set(id, { own, cut });
+          }
+          // Where they stand so narrowed already, their lines are read as they are and the pages laid out by them.
+          const narrow = new Set([...noteSides].filter(([, { own, cut }]) => cut !== own).map(([id]) => id));
+          const narrowed = narrow.size ? withoutGaps(dom, () => measureFootnotes(dom)).footnotes.filter((n) => narrow.has(n.id)) : [];
+          if (narrowed.length && narrowed.every(({ id, el }) => {
+            const { own, cut } = noteSides.get(id)!;
+            return cut.every((v, i) => (parseFloat(el.style.getPropertyValue(i ? '--note-cut-right' : '--note-cut-left')) || 0) === v - own[i]);
+          })) {
+            for (const n of footnotes) n.height = narrowed.find((m) => m.el === n.el)?.height ?? n.height;
+            for (const id of narrow) cutLines.set(id, linesOfNote(footnotes.filter((n) => n.id === id), scale));
+            placed = placeLeaves(noteHeights, sepSpace, beside);
+          }
           placedLines = null;
           const reserved = reservationFor(placed);
           noteAnchorPages.set(editorView, placed.anchorPages);
@@ -4739,7 +4808,7 @@ export const PageBreaks = Extension.create({
 
           // Stack each page's notes up from its content end, in anchor order. The top
           // of the block is where the separator is drawn (editor.css).
-          const notePlacements: { from: number; to: number; top: number; left: number; right: number; opensPage: boolean; goesOn?: boolean; clip?: string }[] = [];
+          const notePlacements: { from: number; to: number; top: number; left: number; right: number; opensPage: boolean; goesOn?: boolean; clip?: string; cut?: [number, number] }[] = [];
           const noteGaps: { docPos: number; height: number; sides: string }[] = [];
           // Where line `line` of a note's paragraph begins in the document.
           const noteLinePos = (el: HTMLElement, from: number, size: number, line: number) => withoutGaps(dom, () => {
@@ -4780,9 +4849,11 @@ export const PageBreaks = Extension.create({
               if (!first) continue;
               // The gaps move a stretch down its box.
               const drawn = stretches.map((s) => ({ ...s, from: s.y - stretches[0].y, to: s.y - stretches[0].y + s.to - s.from }));
-              const [left, right] = placed.noteInset(first.page);
+              // Facing pages of one width keep each paragraph at its own page's sides.
+              const { own: sidesOf, cut } = noteSides.get(note.id)!, at = placed.noteInset(first.page);
+              const [left, right] = cut === sidesOf && at[0] + at[1] === sidesOf[0] + sidesOf[1] ? at : sidesOf;
               notePlacements.push({ from, to: from + node.nodeSize, top: stretches[0].y - note.before, left, right, opensPage: first.opens,
-                goesOn: own.first > 0, clip: drawn.length > 1 ? clipOf(drawn, sepSpace) : undefined });
+                goesOn: own.first > 0, clip: drawn.length > 1 ? clipOf(drawn, sepSpace) : undefined, cut: cut === sidesOf ? undefined : [cut[0] - left, cut[1] - right] });
               continue;
             }
             const base = baseOf(page);
@@ -4891,7 +4962,7 @@ export const PageBreaks = Extension.create({
             holeFloats.map((f) => `|f${f.docPos}:${holeKey(f)}`).join('') +
             // The notes ride the same guard: a frozen layout would leave every footnote
             // at the position, and on the page, it used to belong to.
-            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}:${n.left}:${n.right}${n.clip ?? ''}`).join('') +
+            notePlacements.map((n) => `|n${n.from}:${Math.round(n.top)}:${n.left}:${n.right}${n.cut ?? ''}${n.clip ?? ''}`).join('') +
             noteGaps.map((g) => `|G${g.docPos}:${g.height}:${g.sides}`).join('');
           // Layouts that imply each other in a cycle are placed in turn until the one the
           // document prefers stands — the larger page count, then the larger key — so the
@@ -5054,7 +5125,7 @@ export const PageBreaks = Extension.create({
             // carries the separator (editor.css draws it above the box).
             for (const n of notePlacements) {
               decoArray.push(blockDeco(n.from, n.to, {
-                style: `top:${Math.round(n.top)}px${n.left || n.right ? `;--note-inset-left:${n.left}px;--note-inset-right:${n.right}px` : ''}${n.clip ? `;clip-path:${n.clip}` : ''}`,
+                style: `top:${Math.round(n.top)}px${n.left || n.right ? `;--note-inset-left:${n.left}px;--note-inset-right:${n.right}px` : ''}${n.cut ? `;--note-cut-left:${n.cut[0]}px;--note-cut-right:${n.cut[1]}px` : ''}${n.clip ? `;clip-path:${n.clip}` : ''}`,
                 ...(n.opensPage ? { 'data-note-page-first': 'true' } : {}),
                 ...(n.opensPage && n.goesOn ? { 'data-note-goes-on': '' } : {}),
               }));

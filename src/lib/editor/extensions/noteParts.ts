@@ -43,11 +43,11 @@ export function noteLines(boxes: FootnoteBox[], tops: (el: HTMLElement) => numbe
   return out;
 }
 
-/** Gives a note's lines their pages from its anchor's on: `room(page)` is what each has left,
+/** Gives a note's lines, or those from `line` on, their pages from its anchor's (`at`) on: `room(page)` is what each has left,
  *  `empty(page)` whether nothing is claimed there, so that every such page takes a line. */
-export function partNote(lines: NoteLines, page: number, room: (page: number) => number, empty: (page: number) => boolean): NotePart[] {
+export function partNote(lines: NoteLines, page: number, room: (page: number) => number, empty: (page: number) => boolean, line = 0, at = page): NotePart[] {
   const parts: NotePart[] = [], all = lines.ends.length;
-  for (let from = 0, pg = page; from < all && pg < page + 10_000; pg++) {
+  for (let from = line, pg = at; from < all && pg < page + 10_000; pg++) {
     const left = room(pg) + SLACK_PX;
     let to = from;
     while (to < all && partHeight(lines, { from, to: to + 1 }) <= left) to++;
