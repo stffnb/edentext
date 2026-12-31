@@ -720,6 +720,61 @@ try {
     check(got.join('; ') === want, `the menu's ${labels.at(-1)} (${type}) acts on what it was opened on: ${got.join('; ')}`);
   }
 
+  // A drag goes on while others edit and changes what it began on; that deleted, it ends with a line.
+  const tableOf = (n) => ({ type: 'table', content: ['a', 'b', 'c'].map((r) => ({ ...rowOf(`${r}1`, `${r}2`), attrs: { rowHeight: 40 + n } })) });
+  const wrapped = (n, wrap = 'left') => P('p', { type: 'image', attrs: { src: 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=', width: 60 + n, height: 40, wrap } }, ' text beside it');
+  const tabbed = (n) => ({ ...P(`tab${n}`), attrs: { tabStops: `${3 + n}l` } });
+  const edge = (dx, dy) => async () => (await c.evaluate(([q, dx, dy]) => {
+    const r = document.querySelector(q).querySelectorAll('table')[1].querySelectorAll('tr')[1].querySelector('td').getBoundingClientRect();
+    return [dx ? r.right : r.left + r.width / 2, dy ? r.bottom : r.top + r.height / 2];
+  }, [ED, dx, dy]));
+  const mid = async (el) => { await el.waitFor({ timeout: 5000 }); const r = await el.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const firstRow = (ed) => { const at = ed.state.doc.child(0).nodeSize + 1; ed.commands.deleteRange({ from: at, to: at + ed.state.doc.child(1).child(0).nodeSize }); };
+  const DRAGS = {
+    'a column border': [tableOf, edge(1, 0), 'NEW,2; 0,NEW,2; 0,2 line; 0,NEW,2'],
+    'a row border': [tableOf, edge(0, 1), 'NEW,2; 0,NEW,2; 0,2 line; 0,NEW,2'],
+    "a table's corner": [tableOf, async () => { await c.mouse.move(...await edge(0, 0)()); return mid(c.locator('.table-scale-handle')); }, 'NEW,2; 0,NEW,2; 0,2 line; 0,NEW,2'],
+    'a wrapped picture': [wrapped, () => mid(c.locator(`${ED} .image-node`).nth(1)), 'NEW,2; 0,NEW,2; 0,2 line'],
+    'a tab stop': [tabbed, () => mid(c.locator('.ruler .stop').first()), 'NEW,2; 0,NEW,2; 0,2 line'],
+  };
+  // What a drag sets: a table's margins, widths and heights, a picture's place, the tab stops.
+  const shapes = () => on(c, (ed) => { const o = []; ed.state.doc.forEach((block) => {
+    if (!block.textContent) return;
+    // A picture may land in another paragraph under the pointer: it counts alone.
+    const pictures = [];
+    block.descendants((n) => { if (n.type.name === 'image') pictures.push([JSON.stringify(n.attrs)]); });
+    if (pictures.length || /text beside/.test(block.textContent)) { o.push(...pictures); return; }
+    const of = [JSON.stringify(block.attrs)];
+    block.descendants((n) => { if (['tableRow', 'tableCell'].includes(n.type.name)) of.push(JSON.stringify(n.attrs)); });
+    o.push(of);
+  }); return o; });
+  for (const [what, [make, grip, want]] of Object.entries(DRAGS)) {
+    const got = [];
+    for (const fn of [...Object.values(EDITS), ...(make === tableOf ? [firstRow] : [])]) {
+      await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, [0, 1, 2].map((n) => make(n)));
+      await alike();
+      await c.waitForTimeout(700);
+      await until(async () => !(await goneLine()), 12_000);
+      await on(c, (ed) => { ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection(ed.state.doc.child(1).type.name === 'table' ? ed.state.doc.content.size - 1 : ed.state.doc.child(0).nodeSize + 2); });
+      await c.waitForTimeout(100);
+      const was = (await shapes()).map((x) => new Set(x));
+      const [x, y] = await grip(), down = make === wrapped ? 0 : 15;
+      await c.mouse.move(x - 1, y - 1);
+      await c.mouse.move(x, y);
+      await c.mouse.down();
+      await c.mouse.move(x + 20, y + down, { steps: 3 });
+      await on(a, fn);
+      await alike();
+      await c.waitForTimeout(150);
+      await c.mouse.move(x + 50, y + 2 * down, { steps: 3 });
+      await c.mouse.up();
+      await c.waitForTimeout(300);
+      const now = (await shapes()).map((x) => { const i = was.findIndex((w) => x.every((y) => w.has(y))); return i < 0 ? 'NEW' : i; });
+      got.push(`${now}${await goneLine() ? ' line' : ''}`);
+    }
+    check(got.join('; ') === want, `a drag of ${what} goes on where it began: ${got.join('; ')}`);
+  }
+
   // Switching collaboration off greys the other collab settings and ends the session: a joiner
   // is asked first whether to keep a copy, the starter, who keeps the document, just leaves.
   const switchOff = async (p) => {

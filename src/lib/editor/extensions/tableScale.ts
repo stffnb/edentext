@@ -3,6 +3,9 @@
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
+import type { Editor } from '@tiptap/core';
+import { HeldNode } from '../held';
+import { tellGone } from '../../collab/gone.svelte';
 import { onInnerScroll, placeOver } from './overlay';
 import { onWholeTable } from './tableParts';
 import { selectedTable, tableOf } from './tableMove';
@@ -55,7 +58,7 @@ function nested(view: EditorView, pos: number): boolean {
   return false;
 }
 
-export function tableScalePlugin(): Plugin {
+export function tableScalePlugin(editor: Editor): Plugin {
   return new Plugin({
     key: tableScaleKey,
     view(view) {
@@ -65,7 +68,7 @@ export function tableScalePlugin(): Plugin {
       outline.className = 'table-scale-outline';
       let hovered: number | null = null;
       let shown: number | null = null;
-      let drag: { pos: number; box: DOMRect; widthCm: number; k: number; rtl: boolean; x: number; y: number; fx: number; fy: number } | null = null;
+      let drag: { table: HeldNode; box: DOMRect; widthCm: number; k: number; rtl: boolean; x: number; y: number; fx: number; fy: number } | null = null;
 
       const tableEl = (pos: number) => (view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(':scope > table') ?? null;
       const place = () => {
@@ -102,7 +105,7 @@ export function tableScalePlugin(): Plugin {
         // The zoom scales the page: its factor turns screen px back into layout px.
         const k = table.offsetWidth ? box.width / table.offsetWidth : 1;
         const widthCm = pageTableWidth(table) / PX_PER_CM;
-        drag = { pos: shown, box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
+        drag = { table: new HeldNode(editor, shown, (theirs) => { end(e.pointerId); if (theirs) tellGone(); }), box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
         move(e);
       };
       const move = (e: PointerEvent) => {
@@ -116,13 +119,17 @@ export function tableScalePlugin(): Plugin {
         const left = rtl ? box.right - w : box.left;
         placeOver(view, outline, { left, right: left + w, top: box.top, bottom: box.top + h });
       };
-      const up = (e: PointerEvent) => {
-        if (!drag) return;
-        const { pos, widthCm, fx, fy, rtl, box, k } = drag;
+      const end = (pointer: number) => {
+        drag?.table.release();
         drag = null;
         outline.remove();
-        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
-        if (e.type === 'pointerup' && (Math.abs(fx - 1) > 0.001 || Math.abs(fy - 1) > 0.001)) {
+        if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
+      };
+      const up = (e: PointerEvent) => {
+        if (!drag) return;
+        const { widthCm, fx, fy, rtl, box, k } = drag, pos = drag.table.pos;
+        end(e.pointerId);
+        if (pos !== null && e.type === 'pointerup' && (Math.abs(fx - 1) > 0.001 || Math.abs(fy - 1) > 0.001)) {
           const { tr } = view.state;
           // Web view shows the table in another width than the page's: the drag's px count.
           const across = 1 + ((fx - 1) * box.width) / k / PX_PER_CM / widthCm;
@@ -146,6 +153,7 @@ export function tableScalePlugin(): Plugin {
         },
         destroy() {
           stop();
+          drag?.table.release();
           view.dom.removeEventListener('mousemove', hover);
           view.dom.removeEventListener('mouseleave', leave);
           handle.remove();

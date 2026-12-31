@@ -12,6 +12,8 @@ import { columnWeightsFromRow, columnPercents } from './tableView';
 import { onWholeTable, partsAt } from './tableParts';
 import { PX_PER_CM } from '../../storage/pageMargins';
 import { inlineEdit } from '../changedRanges';
+import { HeldNode } from '../held';
+import { tellGone } from '../../collab/gone.svelte';
 
 // Column resizing: an inner border trades width between its two columns
 // (table width fixed); an outer edge moves the table's `marginLeft`/`marginRight` (cm)
@@ -32,7 +34,7 @@ interface ResizeState {
 }
 
 type ResizeAction =
-  | { setHandle: number; edge: EdgeSide }
+  | { setHandle: number; edge: EdgeSide; dragging?: boolean }
   | { setDragging: boolean };
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -241,8 +243,42 @@ function commitColumnWidths(
   if (tr.docChanged) view.dispatch(tr);
 }
 
+// What a drag began on, held while others edit: its table and the pressed cell, or once that
+// row is deleted the column in a row that is left. Without either the drag ends.
+function holdBorder(editor: Editor, cellPos: number, edge: ResizeState['edge'], onGone: () => void) {
+  const { doc } = editor.state, $cell = doc.resolve(cellPos), start = $cell.start(-1);
+  const map = TableMap.get($cell.node(-1)), column = map.colCount(cellPos - start);
+  const gone = (theirs: boolean) => { onGone(); if (theirs) tellGone(); };
+  const cell = new HeldNode(editor, cellPos), table = new HeldNode(editor, start - 1, gone);
+  return {
+    /** The cell to write by, or null where the column went. */
+    now(): number | null {
+      const at = table.pos;
+      if (at === null) return null;
+      if (cell.pos !== null) return cell.pos;
+      const grid = TableMap.get(editor.state.doc.nodeAt(at)!);
+      if (edge === 'inner' && grid.width !== map.width) return null;
+      return at + 1 + grid.map[edge === 'inner' ? column : 0];
+    },
+    /** Shows the border as dragged again after a redraw has lost it. */
+    show(): void {
+      const { view } = editor, at = this.now();
+      if (at === null || tableColumnResizeKey.getState(view.state)?.activeHandle === at) return;
+      view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setHandle: at, edge, dragging: true } as ResizeAction));
+    },
+    release(): void { cell.release(); table.release(); },
+  };
+}
+
+/** The columns' shares in the table around `cellPos`, and the ones beside that cell's end. */
+function sharesAt(view: EditorView, cellPos: number): { percents: number[]; left: number } {
+  const $cell = view.state.doc.resolve(cellPos), table = $cell.node(-1), map = TableMap.get(table);
+  const span = ($cell.nodeAfter?.attrs.colspan as number) ?? 1;
+  return { percents: columnPercents(columnWeightsFromRow(table.firstChild)), left: map.colCount(cellPos - $cell.start(-1)) + span - 1 };
+}
+
 // Drag of the table's left/right edge: moves that edge only (margin + adjacent column).
-function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, side: 'left' | 'right'): boolean {
+function startEdgeDrag(editor: Editor, view: EditorView, event: MouseEvent, cellPos: number, side: 'left' | 'right'): boolean {
   const $cell = view.state.doc.resolve(cellPos);
   const table = $cell.node(-1);
   const tableStart = $cell.start(-1);
@@ -251,7 +287,7 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
 
   const dom = tableDOM(view, tableStart);
   if (!dom?.querySelector(':scope > colgroup')) return false;
-  const tables = drawnTables(view, $cell);
+  let tables = drawnTables(view, $cell);
   if (!dom.offsetWidth) return false;
   // offsetWidth is unscaled, getBoundingClientRect is scaled by the .paper zoom:
   // their ratio converts the mouse delta back to document px (mirrors tableRowResize).
@@ -261,12 +297,19 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
   const ml0 = (((table.attrs.marginLeft as number) || 0)) * PX_PER_CM;
   const mr0 = (((table.attrs.marginRight as number) || 0)) * PX_PER_CM;
   const startX = event.clientX;
-  let last = { marginLeftPx: ml0, marginRightPx: mr0, percents: startPercents };
   const rtl = runsRtl(dom);
   let moved = false;
   const win = view.dom.ownerDocument.defaultView ?? window;
 
   view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: true } as ResizeAction));
+
+  let dx = 0;
+  const held = holdBorder(editor, cellPos, side, finish);
+  function resized(percents: number[]) {
+    if (!rtl) return edgeResize(percents, tableWidth, ml0, mr0, side, dx);
+    const m = edgeResize(percents, tableWidth, mr0, ml0, side, -dx);
+    return { marginLeftPx: m.marginRightPx, marginRightPx: m.marginLeftPx, percents: m.percents };
+  }
 
   function move(e: MouseEvent): void {
     if (!e.buttons) {
@@ -274,11 +317,12 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
       return;
     }
     if (!moved && Math.abs(e.clientX - startX) < DRAG_SLOP) return;
-    const dx = (e.clientX - startX) / zoom;
-    if (rtl) {
-      const m = edgeResize(startPercents, tableWidth, mr0, ml0, side, -dx);
-      last = { marginLeftPx: m.marginRightPx, marginRightPx: m.marginLeftPx, percents: m.percents };
-    } else last = edgeResize(startPercents, tableWidth, ml0, mr0, side, dx);
+    const at = held.now();
+    if (at === null) return;
+    held.show();
+    if (!tables[0]?.isConnected) tables = drawnTables(view, view.state.doc.resolve(at));
+    dx = (e.clientX - startX) / zoom;
+    const last = resized(sharesAt(view, at).percents);
     for (const { parentElement: wrapper } of tables) {
       setSideMargins(wrapper!, last.marginLeftPx, last.marginRightPx, [`${last.marginLeftPx}px`, `${last.marginRightPx}px`]);
     }
@@ -289,10 +333,12 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
   function finish(): void {
     win.removeEventListener('mouseup', finish);
     win.removeEventListener('mousemove', move);
-    const st = tableColumnResizeKey.getState(view.state);
+    const st = tableColumnResizeKey.getState(view.state), at = held.now();
+    held.release();
     if (st?.dragging) {
-      if (moved) {
-        commitColumnWidths(view, cellPos, last.percents, {
+      if (moved && at !== null) {
+        const last = resized(sharesAt(view, at).percents);
+        commitColumnWidths(view, at, last.percents, {
           marginLeft: round3(last.marginLeftPx / PX_PER_CM),
           marginRight: round3(last.marginRightPx / PX_PER_CM),
           align: null,
@@ -309,41 +355,45 @@ function startEdgeDrag(view: EditorView, event: MouseEvent, cellPos: number, sid
   return true;
 }
 
-function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
+function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): boolean {
   if (!view.editable) return false;
   const state = tableColumnResizeKey.getState(view.state);
   if (!state || state.activeHandle === -1 || state.dragging) return false;
   // The press is taken from the browser, so the keys come to the text here: Ctrl+Z after
   // the drag undoes it even where nothing in the page had the focus before.
   view.focus();
-  if (state.edge !== 'inner') return startEdgeDrag(view, event, state.activeHandle, state.edge);
+  if (state.edge !== 'inner') return startEdgeDrag(editor, view, event, state.activeHandle, state.edge);
 
   const activeHandle = state.activeHandle;
   const $cell = view.state.doc.resolve(activeHandle);
   const table = $cell.node(-1);
   const map = TableMap.get(table);
   const tableStart = $cell.start(-1);
-  const colspan = ($cell.nodeAfter?.attrs.colspan as number) ?? 1;
-  const leftCol = map.colCount($cell.pos - tableStart) + colspan - 1;
-  const rightCol = leftCol + 1;
-
-  const startPercents = columnPercents(columnWeightsFromRow(table.firstChild));
+  const { percents: startPercents } = sharesAt(view, activeHandle);
   if (startPercents.length !== map.width) return false;
 
   const dom = tableDOM(view, tableStart);
   if (!dom?.querySelector(':scope > colgroup')) return false;
-  const tables = drawnTables(view, $cell);
+  let tables = drawnTables(view, $cell);
   const contentWidth = dom.getBoundingClientRect().width;
   if (!contentWidth) return false;
 
   const startX = event.clientX;
   const sign = runsRtl(dom) ? -1 : 1;
   const minPct = (CELL_MIN_PX / contentWidth) * 100;
-  const pairSum = startPercents[leftCol] + startPercents[rightCol];
-  let lastLeft = startPercents[leftCol];
-  let lastRight = startPercents[rightCol];
+  let dx = 0;
   let moved = false;
   const win = view.dom.ownerDocument.defaultView ?? window;
+
+  const held = holdBorder(editor, activeHandle, 'inner', finish);
+  // The shares with the border moved by `dx`; null where no column is behind it any more.
+  function resized(at: number): number[] | null {
+    const { percents, left } = sharesAt(view, at);
+    if (left + 1 >= percents.length) return null;
+    const pair = percents[left] + percents[left + 1];
+    const width = Math.max(minPct, Math.min(pair - minPct, percents[left] + sign * (dx / contentWidth) * 100));
+    return percents.map((p, i) => (i === left ? width : i === left + 1 ? pair - width : p));
+  }
 
   // Flag the drag so hover handling pauses and the column gets a dragging class.
   view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: true } as ResizeAction));
@@ -354,26 +404,24 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
       return;
     }
     if (!moved && Math.abs(e.clientX - startX) < DRAG_SLOP) return;
-    let newLeft = startPercents[leftCol] + sign * ((e.clientX - startX) / contentWidth) * 100;
-    newLeft = Math.max(minPct, Math.min(pairSum - minPct, newLeft));
-    const newRight = pairSum - newLeft;
-    drawColumns(tables, startPercents.map((p, i) => (i === leftCol ? newLeft : i === rightCol ? newRight : p)));
-    lastLeft = newLeft;
-    lastRight = newRight;
+    const at = held.now();
+    if (at === null) return;
+    held.show();
+    if (!tables[0]?.isConnected) tables = drawnTables(view, view.state.doc.resolve(at));
+    dx = e.clientX - startX;
+    const percents = resized(at);
+    if (percents) drawColumns(tables, percents);
     moved = true;
   }
 
   function finish(): void {
     win.removeEventListener('mouseup', finish);
     win.removeEventListener('mousemove', move);
-    const st = tableColumnResizeKey.getState(view.state);
+    const st = tableColumnResizeKey.getState(view.state), at = held.now();
+    held.release();
     if (st?.dragging) {
-      if (moved) {
-        const finalPercents = startPercents.slice();
-        finalPercents[leftCol] = lastLeft;
-        finalPercents[rightCol] = lastRight;
-        commitColumnWidths(view, activeHandle, finalPercents);
-      }
+      const percents = moved && at !== null ? resized(at) : null;
+      if (percents) commitColumnWidths(view, at!, percents);
       view.dispatch(view.state.tr.setMeta(tableColumnResizeKey, { setDragging: false } as ResizeAction));
       if (!moved) caretAtClick(view, event);
     }
@@ -542,7 +590,7 @@ export const TableColumnResize = Extension.create({
           init: (): ResizeState => ({ activeHandle: -1, edge: 'inner', dragging: false }),
           apply(tr: Transaction, prev: ResizeState): ResizeState {
             const action = tr.getMeta(tableColumnResizeKey) as ResizeAction | undefined;
-            if (action && 'setHandle' in action) return { activeHandle: action.setHandle, edge: action.edge, dragging: false };
+            if (action && 'setHandle' in action) return { activeHandle: action.setHandle, edge: action.edge, dragging: !!action.dragging };
             if (action && 'setDragging' in action) return { ...prev, dragging: action.setDragging };
             if (prev.activeHandle > -1 && tr.docChanged) {
               let handle = tr.mapping.map(prev.activeHandle, -1);
@@ -570,7 +618,7 @@ export const TableColumnResize = Extension.create({
               }
               return false;
             },
-            mousedown: (view, event) => fitOnDoubleClick(this.editor, view, event as MouseEvent) || handleMouseDown(view, event as MouseEvent),
+            mousedown: (view, event) => fitOnDoubleClick(this.editor, view, event as MouseEvent) || handleMouseDown(this.editor, view, event as MouseEvent),
           },
           decorations: (state) => {
             const s = tableColumnResizeKey.getState(state);

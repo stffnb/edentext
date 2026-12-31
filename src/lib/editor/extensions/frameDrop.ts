@@ -12,6 +12,8 @@ import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
 import { atomAttrTr, clamp, liftCm, placeOf, shownRoomPx, type WrapMode } from './image';
 import { MOVING } from './trackChanges';
+import { HeldNode, editorOf } from '../held';
+import { tellGone } from '../../collab/gone.svelte';
 import { FORCE_PAGE_RECALC, bandRise, isPaginating, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
 
 type Point = { left: number; top: number };
@@ -255,16 +257,20 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
   event.stopPropagation();
   const el = view.nodeDOM(pos);
   if (!(el instanceof HTMLElement)) return;
-  const type = view.state.doc.nodeAt(pos)!.type, win = el.ownerDocument.defaultView ?? window;
+  const win = el.ownerDocument.defaultView ?? window;
   const pane = el.closest<HTMLElement>('.editor');
   const r = outlineOf(el).getBoundingClientRect(), from = { x: event.clientX, y: event.clientY };
   const group = {}; // history merges transactions sharing a composition value
   let last = { ...from }, scrolled = 0, raf = 0, first = true, shown: HTMLElement | null = null;
+  // Held while others edit; each landing writes the frame anew, and deleted it ends the drag.
+  const hold = () => new HeldNode(editorOf(view), pos, (theirs) => { stop(); if (theirs) tellGone(); });
+  let frame = hold();
 
   // One round to where the frame is held; `live` leaves out a move of less than a line.
   const round = (live: boolean): boolean => {
-    const node = view.state.doc.nodeAt(pos);
-    if (node?.type !== type) return false;
+    if (frame.pos === null) return false;
+    pos = frame.pos;
+    const node = view.state.doc.nodeAt(pos)!;
     if (shown) shown.style.translate = '';
     const dx = last.x - from.x, dy = last.y - from.y + scrolled;
     if (Math.hypot(dx, dy) < 2 && first) return false;
@@ -278,7 +284,9 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     // Recorded, each move would be a change of its own: only the release moves the frame.
     const stays = live && recordChanges() ? true : at === pos && !copy && (live ? a.wrap === attrs.wrap && near('wrapOffset') && near('wrapOffsetY') : sameAttrs(a, attrs));
     if (!stays) {
+      frame.release();
       pos = putFrame(view, pos, land, group, first, copy);
+      frame = hold();
       first = copy = false;
     }
     const drawn = view.nodeDOM(pos);
@@ -309,17 +317,23 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     if (!raf) raf = win.requestAnimationFrame(step);
   };
   // The text moves out of the way as the frame lands, so its place is counted again until it holds.
-  const finish = (): void => {
+  const stop = (): void => {
     win.cancelAnimationFrame(raf);
     win.removeEventListener('mousemove', move);
     win.removeEventListener('mouseup', finish);
+    frame.release();
+  };
+  const finish = (): void => {
     const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled;
     const held = { left: (r.left + (Math.abs(dx) >= Math.max(4, Math.min(16, Math.abs(dy) / 2)) ? dx : 0) - h.left) / z, top: (r.top + last.y - from.y - h.top) / z };
     for (let i = 0; i < 4 && round(false); i++);
     if (shown) shown.style.translate = '';
+    stop();
+    if (frame.pos === null) return;
+    pos = frame.pos;
     const { state } = view;
-    if (state.doc.nodeAt(pos)?.type === type && state.selection.from !== pos) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
-    if (!first && state.doc.nodeAt(pos)?.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group);
+    if (state.selection.from !== pos) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
+    if (!first && state.doc.nodeAt(pos)!.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group);
   };
   win.addEventListener('mousemove', move);
   win.addEventListener('mouseup', finish);

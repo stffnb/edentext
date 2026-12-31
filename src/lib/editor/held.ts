@@ -3,6 +3,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { FrameSelection } from './frameSelection';
@@ -12,6 +13,9 @@ import { findSpan, keepSpan, placeIn, redraws, textIn, ySync, type Span, type YS
 
 // What a dialog edits, kept from its opening to its OK through every change of the document,
 // so OK writes into that object and no other. docs/architecture/collab.md, "Caret".
+
+/** The editor a view belongs to, for node views that know only the view. */
+export const editorOf = (view: EditorView): Editor => (view.dom as HTMLElement & { editor: Editor }).editor;
 
 type Change = { transaction: Transaction; appendedTransactions?: Transaction[] };
 

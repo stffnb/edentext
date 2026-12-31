@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { HeldNode } from '../editor/held';
   import type { Editor } from '@tiptap/core';
   import { MIN_CONTENT_CM, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
   import { formatDecimal } from '../i18n/number';
@@ -81,6 +82,7 @@
     | { kind: 'indentRight' }
     | { kind: 'first' };
   let drag = $state<{ target: Drag; cm: number; from: number; off: boolean } | null>(null);
+  let stop: TabStop | null = null; // the one dragged, as it was
 
   function apply(stops: TabStop[]) {
     editor?.chain().focus().setTabStops(stops).run();
@@ -97,6 +99,11 @@
   let click: { x: number } | null = null;
   const clicked = (event: PointerEvent) => event.type === 'pointerup' && !!click;
 
+  // The paragraph a drag began in: a caret that others' edits moved on writes into no other one.
+  let block: HeldNode | null = null;
+  $effect(() => () => block?.release());
+  const caretBlock = () => { const at = editor!.state.selection.$from; return at.depth ? at.before() : null; };
+
   function start(event: PointerEvent, target: Drag) {
     if (!editor || !info || event.button !== 0) return;
     event.preventDefault(); // keep the caret (and thus the target block) where it is
@@ -110,6 +117,10 @@
     click = { x: event.clientX };
     const cm = cmAt(event.clientX);
     drag = { target, cm, from: cm, off: false };
+    stop = target.kind === 'stop' ? info.stops[target.index] : null;
+    const at = caretBlock();
+    block?.release();
+    block = at === null ? null : new HeldNode(editor, at);
   }
 
   function move(event: PointerEvent) {
@@ -122,9 +133,11 @@
 
   function end(event: PointerEvent) {
     if (endMargin(event) || !drag || !info) return;
-    const { target, cm, from, off } = drag;
-    drag = null;
+    const { target, cm, from, off } = drag, at = block?.take();
+    block?.release();
+    block = drag = null;
     strip.releasePointerCapture(event.pointerId);
+    if (at === null || (at !== undefined && at !== caretBlock())) return;
     // A click that never moved writes nothing, or it would snap the marker to the pointer
     // (a double-click opening the Tabs dialog nudged its stop).
     if (!off && cm === from) {
@@ -133,10 +146,13 @@
     }
     lastPress = { index: -1, at: 0 }; // a press that moved its stop starts no double-click
     if (target.kind === 'stop') {
-      const rest = info.stops.filter((_, i) => i !== target.index);
+      // By its place: others may have set one before it.
+      const index = info.stops.findIndex((s) => s.pos === stop?.pos && s.align === stop.align);
+      if (index < 0) return;
+      const rest = info.stops.filter((_, i) => i !== index);
       // Dragging moves the stop, so it keeps its alignment and its leader; it stays in the
       // text column, where a click adds one, so it never hides in the margin.
-      apply(off ? rest : [...rest, { ...info.stops[target.index], pos: Math.min(Math.max(cm, 0), textCm) }]);
+      apply(off ? rest : [...rest, { ...info.stops[index], pos: Math.min(Math.max(cm, 0), textCm) }]);
     } else if (target.kind === 'indent') {
       // Moves the whole block: the first line keeps its offset from the indent.
       editor?.chain().focus().setIndent(Math.max(0, cm)).run();

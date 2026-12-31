@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { Extension } from '@tiptap/core';
+import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Transaction } from '@tiptap/pm/state';
 import type { EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
+import { HeldNode } from '../held';
+import { tellGone } from '../../collab/gone.svelte';
 import { DRAG_SLOP, caretAtClick, cellOfDOM, domCellAround, grabZone, tableColumnResizeKey } from './tableColumnResize';
 
 // Row-height drag: changes the row above the grid line, min-height
@@ -86,7 +88,7 @@ function handleMouseMove(view: EditorView, event: MouseEvent): void {
   }
 }
 
-function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
+function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): boolean {
   // A second press at once is a double click on the text there: the browser's.
   if (!view.editable || event.detail > 1) return false;
   const state = tableRowResizeKey.getState(view.state);
@@ -119,13 +121,16 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
 
   view.dispatch(view.state.tr.setMeta(tableRowResizeKey, { setDragging: true } as RowResizeAction));
 
+  // Others may edit meanwhile: the row is held, and its loss ends the drag.
+  const row = new HeldNode(editor, activeRow, (theirs) => { finish(); if (theirs) tellGone(); });
+
   function flush(): void {
     rafPending = false;
     const st = tableRowResizeKey.getState(view.state);
-    if (!st?.dragging) return;
+    if (!st?.dragging || row.pos === null) return;
     view.dispatch(
       view.state.tr
-        .setMeta(tableRowResizeKey, { setPreview: pendingHeight } as RowResizeAction)
+        .setMeta(tableRowResizeKey, { setActive: row.pos, setDragging: true, setPreview: pendingHeight } as RowResizeAction)
         .setMeta('addToHistory', false),
     );
   }
@@ -149,17 +154,18 @@ function handleMouseDown(view: EditorView, event: MouseEvent): boolean {
     win.removeEventListener('mouseup', finish);
     win.removeEventListener('mousemove', move);
     const st = tableRowResizeKey.getState(view.state);
+    const at = row.pos, node = at === null ? null : view.state.doc.nodeAt(at);
+    row.release();
     if (!st?.dragging) return;
-    const node = view.state.doc.nodeAt(activeRow);
-    if (moved && node && node.type.name === 'tableRow') {
-      const tx = view.state.tr.setNodeMarkup(activeRow, undefined, { ...node.attrs, rowHeight: Math.max(MIN_ROW_PX, Math.round(lastHeight - padPx)) });
+    if (moved && node) {
+      const tx = view.state.tr.setNodeMarkup(at!, undefined, { ...node.attrs, rowHeight: Math.max(MIN_ROW_PX, Math.round(lastHeight - padPx)) });
       tx.setMeta(tableRowResizeKey, { setDragging: false, setPreview: null } as RowResizeAction);
       view.dispatch(tx);
     } else {
       view.dispatch(
         view.state.tr.setMeta(tableRowResizeKey, { setDragging: false, setPreview: null } as RowResizeAction),
       );
-      caretAtClick(view, event);
+      if (!moved) caretAtClick(view, event);
     }
   }
 
@@ -228,7 +234,7 @@ export const TableRowResize = Extension.create({
               const mapped = tr.mapping.map(prev.activeRow, -1);
               const node = tr.doc.nodeAt(mapped);
               if (!node || node.type.name !== 'tableRow') {
-                return { activeRow: -1, dragging: false, previewHeight: null };
+                return { activeRow: -1, dragging: prev.dragging, previewHeight: null };
               }
               return { ...prev, activeRow: mapped };
             }
@@ -252,7 +258,7 @@ export const TableRowResize = Extension.create({
               }
               return false;
             },
-            mousedown: (view, event) => handleMouseDown(view, event as MouseEvent),
+            mousedown: (view, event) => handleMouseDown(this.editor, view, event as MouseEvent),
           },
           decorations: (state) => {
             const s = tableRowResizeKey.getState(state);

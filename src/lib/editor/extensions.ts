@@ -442,7 +442,7 @@ export const extensions = [
   // processors: neither format keeps one in a list item, and the second part counts on.
   Table.extend({
     addProseMirrorPlugins() {
-      return [tableRepair(), wholeColumnsPlugin(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(), tableSelectZonePlugin()];
+      return [tableRepair(), wholeColumnsPlugin(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(this.editor), tableSelectZonePlugin()];
     },
     addKeyboardShortcuts() {
       const parent = this.parent?.() ?? {};
