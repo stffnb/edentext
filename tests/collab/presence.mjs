@@ -380,6 +380,8 @@ try {
   const json = (page) => on(page, (ed) => JSON.stringify(ed.state.doc.toJSON()));
   const alike = () => until(async () => await json(a) === await json(c));
   const goneLine = () => c.locator('[data-news="gone"]').count();
+  // The `focus` command waits for a frame, and the case before may have taken the keys from the text.
+  const hasKeys = () => until(() => on(c, (ed) => ed.view.hasFocus()), 5000);
   const caretOf = () => on(c, (ed) => {
     const { $head } = ed.state.selection;
     let own = '';
@@ -392,6 +394,7 @@ try {
     await until(async () => !(await goneLine()), 12_000);
     await c.bringToFront();
     await on(c, (ed) => { let at; ed.state.doc.descendants((n, pos) => { if (n.isText && n.text === 'MARK') at = pos + 4; }); ed.commands.focus(null, { scrollIntoView: false }); ed.commands.setTextSelection(at); });
+    await hasKeys();
     await c.keyboard.type('ab');
     await alike();
     await a.waitForTimeout(700);
@@ -512,6 +515,7 @@ try {
       await c.locator('.balloon button', { hasText: 'Reply' }).first().click();
     } else {
       await select(c);
+      await hasKeys();
       await c.keyboard.press('Control+Alt+m');
     }
     await c.waitForSelector('.balloon textarea:focus', { timeout: 5000 });
