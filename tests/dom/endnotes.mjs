@@ -29,6 +29,25 @@ export function doc(count, length, { end = 0, foot = 0, long = 20, attrs = {} })
 const kind = { numFormat: '1', startAt: 1, restart: 'document', position: 'page', prefix: '', suffix: '' };
 export const settings = (runOn, position = 'page') => ({ footnote: { ...kind, position }, endnote: { ...kind, numFormat: 'i', ...(runOn ? { runOn: true } : {}) } });
 
+// Every word `pick` takes becomes a Hebrew one.
+const HEBREW = ['שלום', 'עולם', 'ספר', 'בית', 'ילד', 'מים', 'שמש', 'ארץ'];
+export function mixed(body, pick, word = (i) => HEBREW[i % 8]) {
+  let i = 0;
+  const walk = (node) => {
+    if (node.text) node.text = node.text.split(' ').map((w) => (/^k\d/.test(w) && pick(++i) ? word(i) : w)).join(' ');
+    node.content?.forEach(walk);
+  };
+  walk(body);
+  return body;
+}
+// Its paragraphs hold a line as wide as the text, to a 64th of a px.
+const full = () => {
+  const body = mixed(doc(5, 430, {}), (i) => i % 8 === 0);
+  body.content[4].content.push({ type: 'noteRef', attrs: { id: 'e', kind: 'endnote' } });
+  body.content[5].content.push({ type: 'note', attrs: { id: 'e', kind: 'endnote' }, content: [{ type: 'text', text: 'Short' }] });
+  return body;
+};
+
 const bare = settings(true);
 Object.assign(bare.endnote, { bareSeparator: true, bareContinuation: true });
 
@@ -42,6 +61,7 @@ export const DOCS = {
   'a list the text leaves no room for': [settings(true), () => doc(46, 5, { end: 23, long: 40 })],
   'a list on a page of its own': [settings(false), () => doc(5, 60, { end: 2, foot: 3 })],
   'a list over several pages of its own': [settings(false), () => doc(30, 40, { end: 1, foot: 7, long: 90 })],
+  'lines as wide as the text': [settings(true), full],
   'below collected footnotes': [settings(true, 'document'), () => doc(20, 40, { end: 3, foot: 2, long: 90 })],
 };
 

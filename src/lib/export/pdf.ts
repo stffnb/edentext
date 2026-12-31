@@ -1495,7 +1495,9 @@ function textWidths(o: PrintPdfOptions): Widths {
   });
   const live = livePage(), found: number[][] = [];
   if (live) {
-    const cs = getComputedStyle(live), px = (v: string) => parseFloat(v) || 0;
+    // Chromium and WebKit cut lengths down to a 64th in the layout, but state them uncut.
+    const cs = getComputedStyle(live), cut = !CSS.supports('-moz-appearance', 'none');
+    const px = (v: string) => (cut ? Math.trunc((parseFloat(v) || 0) * 64 + 0.01) / 64 : parseFloat(v) || 0);
     const whole = px(cs.width) - (cs.boxSizing === 'border-box' ? px(cs.paddingLeft) + px(cs.paddingRight) : 0);
     for (const el of Array.from(live.children)) {
       if (el.matches('.ProseMirror-widget')) continue;
