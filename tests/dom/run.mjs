@@ -4776,6 +4776,9 @@ try {
     if (modules) process.kill(-modules.pid);
     // Contents and index rows carry the printed page number, in RTF and the vector PDF too (printedPages.mjs).
     await printedPages(browser, PORT, check, pageErrors).catch((err) => check(false, `printed pages threw: ${err.message ?? err}`));
+  }
+
+  if (inPart(5)) {
     // Endnotes below the text and on pages of their own, on the page and in the vector PDF (endnotes.mjs).
     await endnotes(browser, PORT, check, pageErrors).catch((err) => check(false, `endnotes threw: ${err.message ?? err}`));
     // A footnote longer than its page goes on at the next ones' feet (longNotes.mjs).
@@ -4788,6 +4791,9 @@ try {
     }
     // The preview, the thumbnails and the raster pages show each page's own words, notes and pictures (pageCopies.mjs).
     await pageCopies(browser, PORT, check, pageErrors).catch((err) => check(false, `page copies threw: ${err.message ?? err}`));
+  }
+
+  if (inPart(4)) {
     // An updated contents keeps the tab behind its chapter numbers and its links (indexUpdate.mjs).
     await indexUpdate(browser, PORT, check, pageErrors).catch((err) => check(false, `index update threw: ${err.message ?? err}`));
     // The font and size boxes over empty cells and paragraphs and over selected cells (emptyMark.mjs).
@@ -4805,6 +4811,9 @@ try {
     // A file, a page count and a print from web view, phone and desktop (viewNumbers.mjs).
     await viewNumbers(browser, PORT, check, pageErrors).catch((err) => check(false, `view numbers threw: ${err.message ?? err}`));
     await webSizes(browser, PORT, check, pageErrors).catch((err) => check(false, `web sizes threw: ${err.message ?? err}`));
+  }
+
+  if (inPart(1)) {
     // A page filled to its last line keeps its page count through Enter and Backspace (pageFill.mjs).
     await pageFill(browser, PORT, check, pageErrors).catch((err) => check(false, `page fill threw: ${err.message ?? err}`));
     await tallLines(browser, PORT, check, pageErrors).catch((err) => check(false, `tall lines threw: ${err.message ?? err}`));

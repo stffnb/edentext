@@ -39,11 +39,11 @@ with no page or console error, closes on Escape with the keys not on the body, l
 document the schema accepts and undoes back to it. Its skip list is what leaves the page.
 
 `DOM_PART=1..5` runs one of the DOM run's five parts from a fresh app, a list such as `4,5`
-several in turn (CI runs them as parallel jobs, WebKit in two, smoke and monkey with part 2):
-the inline checks up to the page grid; the rest of them from the dark theme on with the PDF and column modules; caret, views and the
+several in turn (CI runs them as parallel jobs, WebKit in three, smoke and monkey with part 2):
+the inline checks up to the page grid, then `pageFill` and `tableBreak`; the rest of them from the dark theme on with the PDF and column modules; caret, views and the
 UI modules from `frameUi` to `tableCaret`, which go on from the views' page; the chrome and
-values sweeps and the modules from `floatingContrast` to `tableBreak`, each on a browser or
-page of its own; and `layoutConsistency`. Unset, it runs all five in that order.
+values sweeps and the modules from `floatingContrast` to `webSizes`, each on a browser or
+page of its own; and `endnotes` to `pageCopies` with `layoutConsistency`. Unset, it runs all.
 `npm run test:dom:parallel` runs the five side by side on one machine (same `BROWSER`):
 Vite 8 refuses a second preview server for a project — each `vite preview` and `vite`
 writes a lock to `<cacheDir>/lock/` and fails on a live one of the same command — so
