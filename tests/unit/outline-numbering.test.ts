@@ -277,6 +277,17 @@ describe('chapter numbering', () => {
     }
   });
 
+  it('leaves a numbered chapter indented to the text of the item above it beside the list', async () => {
+    const styles = { ...builtinStyleSheet(), outline: decimalOutline() }, chapter = mixed([[1, null]]).content[0];
+    const source = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }, { ...chapter, attrs: { level: 1, indent: 1.27 } }] };
+    const files = unzipSync(await buildDocx(source as never, PAGE, 'portrait', undefined, undefined, 'A4', styles));
+    const app = '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Office Word</Application></Properties>';
+    for (const other of [{}, { 'docProps/app.xml': strToU8(app) }]) {
+      const back = importDocx(zipSync({ ...files, ...other }));
+      expect(labelsOf(back.content, back.styles!.outline!)).toEqual(['1']);
+    }
+  });
+
   it('keeps it in HTML, in a shared doc and in what a tracked change goes back to', () => {
     const schema = getSchema(extensions), node = schema.nodeFromJSON(mixed());
     const html = htmlDocument(node, { vars: () => null, body: { fontFamily: 'Arial', fontSize: '12pt' }, headings: {} }, { title: 'T', lang: 'en', rtl: false });

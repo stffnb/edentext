@@ -105,8 +105,8 @@ automatic style alone, and that heading stays a heading in the item.
 
 DOCX has no further paragraph of a list item. LibreOffice and this editor write one with
 `w:numId="0"`, indented to the item's text; other producers indent it alone. A paragraph whose
-left indent meets an open level's text start (±10 twips, no hang) joins that level's last item
-(`continuedLevel`); from the first two only with `w:ilvl` and numId 0, since both write other
+left indent meets an open level's text start (±10 twips, no hang) and that has no number joins that
+level's last item (`continuedLevel`); from the first two only with `w:ilvl` and numId 0, since both write other
 paragraphs there plainly, this editor a number turned off without `w:ilvl` (`furtherMarked`).
 
 A nonzero `w:beforeLines`/`w:afterLines` wins over `w:before`/`w:after`, as in Word, at 12pt a

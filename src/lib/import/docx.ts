@@ -1434,7 +1434,8 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       }
       const src = tailKept ? tail! : el;
       const num = paragraphNum(src, ctx);
-      const continued = num ? -1 : continuedLevel(src, stack, ctx.furtherMarked);
+      // A chapter with a number of its own is no further paragraph, however it is indented.
+      const continued = num || headingNum(fc(src, 'pPr'), ctx) ? -1 : continuedLevel(src, stack, ctx.furtherMarked);
       if (num) {
         breakPending = false; // a break before a list item can't be modeled; drop it
         const para = splitParaAtPageBreaks(convertParagraph(src, ctx, 'list', boldByDefault, kind), 'list').blocks[0];
