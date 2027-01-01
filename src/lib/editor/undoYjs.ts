@@ -21,7 +21,7 @@ import './yjsRedo';
 import { attachFormulas } from './yjsFormulas';
 import { SECTIONS, sectionEntries, sectionsIn, zoneEntry, zonesFrom, zoneWrites, type SectionSet } from './yjsSections';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, addsEnd, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
 import { made, reached, repaired, touch } from './yjsTouched';
 import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, restoreCopies, written, type Copy, type Homeless, type Pop } from './yjsRestore';
@@ -491,7 +491,9 @@ export function attachYjsUndo(
     // joins its step; one after another's or after an undo is linked, as steps before that one need it too.
     if (!t.local) return;
     if (rescuing || !lastOwn) touch(t);
-    const own = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || (um.redoStack.at(-1) === current && !repaired(current)));
+    const joins = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
+    if (joins && addsEnd(t, frag)) return joinStep(current!, t);
+    const own = joins && (um.undoStack.at(-1) === current || !repaired(current!));
     if (own) {
       const runs = linkMoves(t, frag, leaf, null, authors.copied);
       if (runs.length) {

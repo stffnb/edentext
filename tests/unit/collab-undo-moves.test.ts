@@ -772,6 +772,8 @@ describe('undone and redone after the other typed between', () => {
     ed.view.dispatch(ed.state.tr.insertText(text, pos));
   };
   const SCRIPTS: Record<string, { steps: ['A' | 'B', (ed: Editor) => void][]; undone: string[] }> = {
+    'a table put into a paragraph': { steps: [['A', table(4)], ['B', type('0', 'cell')]], undone: ['abcdefgh¶ijklmnop'] },
+    'a table put into the last paragraph': { steps: [['A', table(14)], ['B', type('0', 'cell')]], undone: ['abcdefgh¶ijklmnop¶'] },
     'text made a heading and deleted in one step': {
       steps: [['B', type('0', 'c')], ['A', (ed) => sel(ed, 3).splitBlock().run()], ['A', (ed) => {
         sel(ed, 18).setHeading({ level: 1 }).run();

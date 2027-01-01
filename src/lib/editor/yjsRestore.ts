@@ -482,6 +482,12 @@ const adjacent = (p: Y.Item, q: Y.Item, over = (it: Y.Item) => it.deleted): 'rig
   while (y && y !== p && over(y)) y = y.left;
   return x === p ? 'right' : y === p ? 'left' : null;
 };
+// Whether a live element that `old` knows stands between two: it parted them before, too.
+const apart = (p: Y.Item, q: Y.Item, old: (it: Y.Item) => boolean): boolean => {
+  const side = adjacent(p, q, () => true);
+  for (let x = side && q[side]; x && x !== p; x = x[side!]) if (!x.deleted && old(x)) return true;
+  return false;
+};
 // Whether the step wrote its copy where the original stood (a list, a heading): then another
 // moved it on since, else the step itself did (a sort).
 const inPlace = (tr: Y.Transaction, step: Step, p: Y.Item, wrote: Y.Item): boolean => {
@@ -560,7 +566,7 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     const homeless = !!over?.deleted && !Y.isDeleted(step.deletions, over.id) && isBlock(p) && isBlock(q);
     if (!homeless && (boxOf(q) !== over || (!over && p.parent !== q.parent))) continue;
     // With nothing live between the two, Yjs puts it back where it stood.
-    if (!homeless && adjacent(p, q)) continue;
+    if (!homeless && (adjacent(p, q) || (!cameAfter(step, q) && apart(p, q, (it) => !cameAfter(step, it) || wasThere(it))))) continue;
     // Moved by the step itself, its text only parted off since (Enter before it): the same.
     const into = blockOf(wrote);
     if (!homeless && into && into.parent === q.parent && adjacent(q, into) && !inPlace(tr, step, p, wrote)) continue;

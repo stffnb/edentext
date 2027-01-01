@@ -211,6 +211,18 @@ export function joinStep(step: Step, tr: Y.Transaction): void {
   Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => { if (s instanceof Y.Item) markKept(s); });
 }
 
+/** Whether `tr` only put an empty paragraph under a table at the document's end (trailingNode.ts). */
+export function addsEnd(tr: Y.Transaction, body: Y.XmlFragment): boolean {
+  const live = (it: Y.Item | null) => { while (it?.deleted) it = it.left; return it; };
+  let last = body._start;
+  while (last?.right) last = last.right;
+  const isNew = (it: Y.Item | null) => !!it && it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
+  const el = (it: Y.Item | null) => (it?.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement ? it.content.type : null);
+  last = live(last);
+  if (el(last)?.nodeName === 'noteSection') last = live(last!.left);
+  return isNew(last) && el(last)?.nodeName === 'paragraph' && !el(last)!._start && !isNew(live(last!.left)) && !tr.deleteSet.clients.size;
+}
+
 /** Counts `item` among what `step` deleted, so popping it restores the item. */
 export function addDeleted(step: Step, item: Y.Item): void {
   const ds = Y.createDeleteSet();
