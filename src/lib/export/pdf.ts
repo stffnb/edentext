@@ -13,7 +13,7 @@ import { cmToPx, DEFAULT_MARGINS, PX_PER_CM, type PageMargins } from '../storage
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { WORD_LAYOUT, type SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
-import { DEFAULT_HF_DISTANCES, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { DEFAULT_HF_DISTANCES, EMPTY_HF_SET, setPerSection, zoneEdges, type HfDistances, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { extensions } from '../editor/extensions';
 import { paraHides, runHidden } from '../editor/extensions/hiddenText';
 import { fillEmphasis, wrapEmphasis } from '../editor/extensions/emphasisMarks';
@@ -56,7 +56,7 @@ import { indexPageText } from '../editor/extensions/indexEntry';
 import { linkIndexRows, rowBlocks } from './indexLinks';
 import { drawIndexRows, tocAttrsOf, type TocEntry } from '../editor/extensions/tableOfContents';
 import { shownPageNumbers } from '../editor/extensions/pageField';
-import { sectionOpenerEl } from '../utils/sectionOpener';
+import { opensSectionJson, sectionOpenerEl } from '../utils/sectionOpener';
 import { bandReach, isBand, leadingBelow, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { drawnZoom } from '../utils/zoom';
 import { bakeFilter, bakeShapeShadow, duotoneCss, duotoneDefs } from '../utils/pictureLook';
@@ -1574,7 +1574,7 @@ const lendBottom = (m: PageMargins, over: number): PageMargins => ({ ...m, botto
 
 // The margins of pages whose zones reach further than they do, as in the editor. The editor's own band also clears a frame's gap (Editor.svelte).
 function clearOf(m: PageMargins, zones: Map<string, DrawnZone>, section: number, first: boolean, left: boolean): PageMargins {
-  const band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',')[section]?.split('|').map(Number);
+  const band = getComputedStyle(document.documentElement).getPropertyValue('--pb-section-reach').split(',').slice(0, section + 1).pop()?.split('|').map(Number);
   if (band && isBand(band)) {
     const [top, bottom] = bandReach(band, first, left);
     return { ...m, top: top / PX_PER_CM, bottom: bottom / PX_PER_CM };
@@ -1916,7 +1916,9 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
     headerEvenDoc: opts.headerEvenDoc ?? null,
     footerEvenDoc: opts.footerEvenDoc ?? null,
     differentOddEven: opts.differentOddEven ?? false,
-    sections: opts.sections ?? [],
+    sections: setPerSection([{ ...EMPTY_HF_SET, ...opts.firstPage, header: opts.headerDoc ?? null, footer: opts.footerDoc ?? null,
+      headerEven: opts.headerEvenDoc ?? null, footerEven: opts.footerEvenDoc ?? null, differentOddEven: opts.differentOddEven ?? false }, ...(opts.sections ?? [])],
+    (opts.json.content ?? []).filter(opensSectionJson).length + 1, opts.pageDecor?.border ?? null).slice(1),
     firstPage: opts.firstPage,
     rtl: opts.rtl ?? false,
     pageDecor: opts.pageDecor,
@@ -1955,7 +1957,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   host.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, host));
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
-  const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); });
+  const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); }, (opts.sections?.length ?? 0) + 1);
   // The editor hyphenates and picks its Han font by the language its host names, which the page's own need not match.
   const quote = (s: string) => esc(s).replace(/"/g, '&quot;'), text = livePage()?.parentElement;
   const spoken = `${text?.lang ? ` lang="${quote(text.lang)}"` : ''}${text?.style.hyphens === 'auto' ? ' style="hyphens: auto"' : ''}`;

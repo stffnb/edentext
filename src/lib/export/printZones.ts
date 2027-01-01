@@ -320,8 +320,9 @@ async function mixFaces(boxes: FieldBox[], id: string): Promise<string[]> {
   return out;
 }
 
-/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text. */
-export async function drawZones(sections: ZoneSection[], labels: (root: El) => void): Promise<Map<string, DrawnZone>> {
+/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text.
+ *  `sets`: how many sections have zones of their own in the editor; a later one shows the last of them. */
+export async function drawZones(sections: ZoneSection[], labels: (root: El) => void, sets = sections.length): Promise<Map<string, DrawnZone>> {
   if (sections.every((s) => shownKeys(s).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
   const frame = document.body.appendChild(document.createElement('iframe'));
   frame.style.cssText = 'position:fixed;left:-1000px;width:500px;height:500px;visibility:hidden';
@@ -335,7 +336,7 @@ export async function drawZones(sections: ZoneSection[], labels: (root: El) => v
       for (const key of shownKeys(section)) {
         const opens = key.endsWith('First'), s = opens && section.first ? { ...section, ...section.first } : section;
         // A first page that differs in its margins alone shows the running zone.
-        const id = `${i}:${opens && !section.zones.differentFirstPage ? key.slice(0, -5) : key}`;
+        const id = `${Math.min(i, sets - 1)}:${opens && !section.zones.differentFirstPage ? key.slice(0, -5) : key}`;
         const source = document.querySelector<El>(`.hf-layer [data-zone="${id}"]`) ?? document.querySelector<El>(`.hf-measure [data-zone="${id}"]`);
         const zone = source && await drawZone(source, key.startsWith('footer'), s, labels, bare, known);
         if (!zone) continue;
