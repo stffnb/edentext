@@ -22,6 +22,7 @@
   import { TextSelection, type Transaction } from '@tiptap/pm/state';
   import { pictureEvents } from './pictureFile';
   import { dropOrphanPictures, fillPastedPictures, localPastedHtml, plainPastedSpaces, unwrapPastedBoxes } from '../editor/paste';
+  import { ownNumberings } from '../editor/extensions/cellNumbering';
   import { plainText, selfContainedSerializer } from '../export/textExport';
   import type { DOMSerializer } from '@tiptap/pm/model';
   import { boxClipboardSerializer } from '../editor/extensions/textBox';
@@ -1081,7 +1082,7 @@
         scrollMargin: scrollMarginBelowBar(() => mount),
         // As in the body: a size-less box a foreign paste wraps blocks in is spilled back.
         transformPastedHTML: (html, view) => localPastedHtml(html, { view: () => view }),
-        transformPasted: (slice) => unwrapPastedBoxes(plainPastedSpaces(slice)),
+        transformPasted: (slice) => ownNumberings(unwrapPastedBoxes(plainPastedSpaces(slice))),
         clipboardSerializer: clipboardHtml,
         clipboardTextSerializer: (slice) => plainText(slice.content),
         handleDOMEvents: { mousedown: readClickCaret, ...pictureEvents(() => hfEditor) },

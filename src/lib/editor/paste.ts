@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { ownNumberings } from './extensions/cellNumbering';
 import { Fragment, Slice } from '@tiptap/pm/model';
 import type { MarkType, Node as PMNode, Schema } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
@@ -810,7 +811,7 @@ export function withoutSections(frag: Fragment): Fragment {
 /** Every fitting fix a slice from outside gets before it lands at `state`'s selection.
  *  `sections`: its section markers are meant (the assistant's HTML), not copied along. */
 export function fitPastedSlice(raw: Slice, state: EditorState, sections = false): Slice {
-  const pasted = plainPastedSpaces(new Slice(sections ? raw.content : withoutSections(raw.content), raw.openStart, raw.openEnd));
+  const pasted = ownNumberings(plainPastedSpaces(new Slice(sections ? raw.content : withoutSections(raw.content), raw.openStart, raw.openEnd)));
   const slice = inNote(state) ? flattenToInline(pasted, state.schema) : unwrapPastedBoxes(pasted);
   const localImages = dropRemoteImages(slice);
   const textStyleType = state.schema.marks.textStyle;

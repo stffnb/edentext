@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { keepStarts } from './cellNumbering';
 import { keepOuterLines } from './tableEdges';
 import { Extension, type CommandProps, type Editor } from '@tiptap/core';
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model';
@@ -171,6 +172,7 @@ export function moveTableRow(state: EditorState, dir: -1 | 1, dispatch?: (tr: Tr
   const tr = state.tr.delete(from, to);
   tr.insert(dir < 0 ? rowPos(plan.nlo) : rowPos(plan.nhi) - (to - from), rows);
   hoistSpanning(tr, rect, plan);
+  keepStarts(tr, rect.tableStart - 1, rect.table);
   keepOuterLines(tr, rect.table, rect.tableStart - 1, 'row');
   moveRefs(tr, rect.tableStart - 1, rect.table, bandMoves(rect.map, 'row', plan));
   remapSelection(tr, state, rect, (r, c) => [shifted(r, plan), c]);
@@ -209,6 +211,7 @@ export function moveTableColumn(state: EditorState, dir: -1 | 1, dispatch?: (tr:
     if (sorted.every((c, i) => c.cell === row.child(i))) continue;
     tr.replaceWith(rowStarts[r] + 1, rowStarts[r] + row.nodeSize - 1, Fragment.from(sorted.map((c) => c.cell)));
   }
+  keepStarts(tr, tableStart - 1, table);
   keepOuterLines(tr, table, tableStart - 1, 'column');
   moveRefs(tr, tableStart - 1, table, bandMoves(map, 'column', plan));
   remapSelection(tr, state, rect, (r, c) => [r, shifted(c, plan)]);

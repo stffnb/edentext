@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { numAffixes, chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingLook, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
+import { numAffixes, chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingKey, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
 import { everyCell } from '../selectedCells';
 import { sinkListItem } from '@tiptap/pm/schema-list';
@@ -232,7 +232,7 @@ export function listNumberAt(
 
 const listStyleKey = new PluginKey<DecorationSet>('listStyleEff');
 
-const isListNode = (n: ProseMirrorNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
+export const isListNode = (n: ProseMirrorNode) => n.type.name === 'bulletList' || n.type.name === 'orderedList';
 
 /**
  * Cut the lists around the item at `itemDepth` behind the text the caret is in, up to the
@@ -345,7 +345,7 @@ export const isLabelless = (item: ProseMirrorNode) => !!item.attrs.joinPrev || (
 /**
  * Where the ordered lists that count on start. A list continued by its attr takes the last
  * number of the ordered list before it in the same parent (an item, for a sub-list; the first
- * list of a cell that of its look in a cell before), plus one (LibreOffice's
+ * list of a cell that of its numberingKey in a cell before), plus one (LibreOffice's
  * continue-list, Word's shared numId), and its `start` is kept in step (`fixes`). The
  * first sub-list of an item without a label counts on from the same level of the item
  * before, as nothing numbered reset it (`implicit`, derived, never stored). A list that
@@ -435,7 +435,7 @@ export function listStarts(doc: ProseMirrorNode | Fragment, sheet: StyleSheet): 
         if (child.type.name === 'orderedList') prev = cut;
       } else if (isListNode(child)) {
         const continued = child.type.name === 'orderedList' && !!child.attrs.continueNumbering;
-        const look = numberingLook(child.attrs);
+        const look = numberingKey(child.attrs);
         if (!continued) running = new Map();
         const tails = visitList(child, pos, continued ? prev ?? (inCell ? cells.get(look) : null) ?? [] : null, continued ? 'attr' : null, 1, sheet.list[child.attrs.listStyleName as string] ?? null);
         cut = tails;

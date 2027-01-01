@@ -226,7 +226,7 @@ type Ctx = {
   // The level each style's headings count on in a list of their own.
   numberedStyles: Map<string, number>;
   // The last list of each look in the cells of the table being read (cellListsBefore).
-  cellLists?: Map<string, { list: Node; el: Element }>;
+  cellLists?: Map<string, Node>;
   // The list level a paragraph of it is read in: its style and where its text stands.
   listText?: { style: string | null; cm: number | null };
   // A line holding only the paragraph mark takes its marker style (odfMarkerStyles).
@@ -6546,18 +6546,23 @@ function liftListTables(list: Node, outer: boolean, starts: Map<string, number>)
 
 // The editor continues the ordered list before it in the same parent; the file may name
 // another, so the flag stays only where counting on from that one gives the same start.
-// The first list of a cell continues one of its look in a cell before (cellListsBefore).
+// The first list of a cell continues one of its look in a cell before (cellListsBefore);
+// the numbering they make is told apart from others of that look by its file's name for it.
 function keepContinuation(out: Node[], list: Node, ctx: Ctx, el: Element): Node {
   const starts = ctx.styleStarts;
   if (list.type !== 'orderedList') return list;
-  const look = numberingLook(list.attrs), before = ctx.cellLists?.get(look);
-  ctx.cellLists?.set(look, { list, el });
+  const named = el.getAttributeNS(NS.text, 'continue-list'), id = el.getAttribute('xml:id'), styleName = el.getAttributeNS(NS.text, 'style-name') ?? '';
+  const look = numberingLook(list.attrs), before = ctx.cellLists?.get(look + (named ? `#${named}` : styleName));
+  // A cell is copied as it is done, so a list knows from the start what may count on from it.
+  const own = (numbering: unknown) => { if (ctx.cellLists) list.attrs = { ...list.attrs, numberingId: numbering }; };
+  own(id ?? styleName);
+  ctx.cellLists?.set(look + styleName, list);
+  if (id) ctx.cellLists?.set(`${look}#${id}`, list);
   if (!list.attrs?.continueNumbering) return list;
-  const named = el.getAttributeNS(NS.text, 'continue-list');
-  const prev = out.findLast((n) => n.type === 'orderedList') ?? (before && (named ? before.el.getAttribute('xml:id') === named
-    : before.el.getAttributeNS(NS.text, 'style-name') === el.getAttributeNS(NS.text, 'style-name')) ? before.list : undefined);
+  const prev = out.findLast((n) => n.type === 'orderedList') ?? before;
   const end = prev ? shownStart(prev, starts) + labelledItems(prev) - 1 : 0;
   if (end + 1 !== list.attrs.start) delete list.attrs.continueNumbering;
+  else own(prev?.attrs?.numberingId);
   return list;
 }
 

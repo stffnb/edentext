@@ -5,6 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { numberingLook } from '../utils/orderedListTypes';
+import { countOn, numberingIdAt } from './extensions/cellNumbering';
 
 // A cell selection's own `$from`/`$to` span one of its cells. Commands and readers built on
 // them (every list command) take the selected cells one by one, each as its text selected.
@@ -88,14 +89,15 @@ const overCells = (run: Run, takes?: (cell: EditorState) => boolean): Run => (pr
 function countThrough({ tr }: CommandProps): void {
   const { selection } = tr;
   if (!(selection instanceof CellSelection)) return;
-  let look: string | null = null;
+  const tablePos = selection.$anchorCell.before(-1);
+  let look: string | null = null, first = 0, id: string | null = null;
   selection.forEachCell((cell, pos) => {
     let at: number | null = null;
     cell.forEach((child, offset) => { if (at == null && child.type.name === 'orderedList') at = pos + 1 + offset; });
     const list = at == null ? null : tr.doc.nodeAt(at);
     if (!list) return;
-    if (look == null) look = numberingLook(list.attrs);
-    else if (look === numberingLook(list.attrs) && !list.attrs.continueNumbering) tr.setNodeAttribute(at!, 'continueNumbering', true);
+    if (look == null) [look, first] = [numberingLook(list.attrs), at!];
+    else if (look === numberingLook(list.attrs)) countOn(tr, at!, id ??= numberingIdAt(tr, tablePos, first));
   });
 }
 

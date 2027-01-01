@@ -394,10 +394,14 @@ export function listStart(start: unknown, inherited: number | null | undefined =
   return ownStart(start) ?? inherited ?? 1;
 }
 
-/** What tells the numberings of one table apart: a cell's first list with
- *  `continueNumbering` counts on from the nearest list of this look in a cell before it. */
+/** The look of a list's numbers, without what numbering it is part of. */
 export const numberingLook = (attrs: Record<string, unknown> | null | undefined): string =>
   JSON.stringify(['listStyleName', 'listStyleType', 'numPrefix', 'numSuffix', 'chainTop'].map((k) => attrs?.[k] ?? null));
+
+/** What tells the numberings of one table apart: a cell's first list with `continueNumbering`
+ *  counts on from the nearest list of this look and `numberingId` in a cell before it. */
+export const numberingKey = (attrs: Record<string, unknown> | null | undefined): string =>
+  numberingLook(attrs) + (attrs?.numberingId ?? '');
 
 type ListNode = { type?: string; attrs?: Record<string, unknown>; content?: ListNode[] };
 /** The list in a cell before that each continued list of `table` counts on from. */
@@ -405,7 +409,7 @@ export function cellListsBefore(table: ListNode, out = new Map<ListNode, ListNod
   const seen = new Map<string, ListNode>();
   for (const cell of (table.content ?? []).flatMap((row) => row.content ?? [])) {
     (cell.content ?? []).filter((c) => c.type === 'orderedList').forEach((list, i) => {
-      const look = numberingLook(list.attrs), before = seen.get(look);
+      const look = numberingKey(list.attrs), before = seen.get(look);
       if (!i && before && list.attrs?.continueNumbering === true) out.set(list, before);
       seen.set(look, list);
     });

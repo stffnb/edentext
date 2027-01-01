@@ -17,6 +17,7 @@ import { changeIndent } from '../../src/lib/components/formatCommands';
 import { applyCase } from '../../src/lib/editor/changeCase';
 import { listShows } from '../../src/lib/editor/extensions/listStyle';
 import { closeGroup } from '../../src/lib/editor/undo';
+import { fitPastedSlice } from '../../src/lib/editor/paste';
 import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
@@ -415,6 +416,45 @@ describe('several ranges selected', () => {
     { const { tr } = editor.state; closeGroup(tr); editor.view.dispatch(tr); }
     undone(() => editor.commands.toggleBulletList(), '–1 *1 - –2 –1 -');
     undone(() => editor.commands.toggleBulletList(), '- - - - - -');
+    editor.destroy();
+  });
+});
+
+// Each numbering over a table's cells is a list of its own; what changes one leaves the other.
+describe('numbered columns', () => {
+  const table = (): N => ({ type: 'table', content: [4, 3, 2, 1].map((r) => ({ type: 'tableRow', content: [1, 2, 3].map((c) => ({ type: 'tableCell', content: [para({}, run(`${r}${c}`))] })) })) });
+  const cellAt = (e: Editor, i: number) => { const all: number[] = []; e.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') all.push(pos); }); return all[i]; };
+  const caret = (e: Editor, i: number) => e.commands.setTextSelection(cellAt(e, i) + 3);
+  const pick = (e: Editor, column: number) => e.commands.setCellSelection({ anchorCell: cellAt(e, column), headCell: cellAt(e, 9 + column) });
+  const number = (e: Editor, column: number) => { pick(e, column); e.commands.toggleOrderedList(); };
+  const drawn = (e: Editor) => {
+    const rows: string[] = [];
+    e.state.doc.descendants((n) => {
+      if (n.type.name !== 'tableRow') return true;
+      let row = '';
+      n.forEach((cell) => { row += cell.firstChild!.type.name === 'orderedList' ? cell.firstChild!.attrs.start ?? 1 : '-'; });
+      rows.push(row);
+      return false;
+    });
+    return rows.join(' ');
+  };
+  const two = (e: Editor) => { number(e, 0); number(e, 1); };
+  const CASES: [string, (e: Editor) => unknown, string][] = [
+    ['one after the other', two, '11- 22- 33- 44-'],
+    ['from the right', (e) => { number(e, 2); number(e, 0); }, '1-1 2-2 3-3 4-4'],
+    ['a row below', (e) => { two(e); caret(e, 3); e.commands.addRowAfter(); }, '11- 22- 33- 44- 55-'],
+    ['a row on top', (e) => { two(e); caret(e, 0); e.commands.addRowBefore(); }, '11- 22- 33- 44- 55-'],
+    ['a row deleted', (e) => { two(e); caret(e, 3); e.commands.deleteRow(); }, '11- 22- 33-'],
+    ['the first row moved', (e) => { two(e); caret(e, 0); e.commands.moveRow(1); }, '11- 22- 33- 44-'],
+    ['sorted', (e) => { two(e); caret(e, 0); e.commands.sortTable({ keys: [{ column: 0, descending: false, type: 'auto' }], headerRow: false } as N); }, '11- 22- 33- 44-'],
+    ['one cell beside', (e) => { number(e, 0); caret(e, 5); e.commands.toggleOrderedList(); }, '1-- 2-1 3-- 4--'],
+    ['cells numbered one by one, then a row', (e) => { for (const i of [0, 1]) { caret(e, i); e.commands.toggleOrderedList(); } e.commands.addRowAfter(); }, '11- 22- --- --- ---'],
+    ['a column copied', (e) => { number(e, 0); const cells = e.state.selection.content(); pick(e, 2); const slice = fitPastedSlice(cells, e.state); e.view.someProp('handlePaste', (paste) => paste(e.view, new Event('paste') as ClipboardEvent, slice)); }, '1-1 2-2 3-3 4-4'],
+  ];
+  it.each(CASES)('%s', (_name, act, want) => {
+    const editor = makeEditor(doc(table(), para({})));
+    act(editor);
+    expect(drawn(editor)).toBe(want);
     editor.destroy();
   });
 });

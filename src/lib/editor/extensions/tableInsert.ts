@@ -6,6 +6,8 @@ import { selectedRect, WHOLE_TABLE } from './tableSelection';
 import { resetOuterLines } from './tableEdges';
 import { HEADER_SHADE } from './tableHeaderRow';
 import { inheritedTableRaw } from '../../utils/docxTableRaw';
+import { isListNode } from './listStyle';
+import { countOn, handStart, numberingIdAt } from './cellNumbering';
 
 type PmCommand = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
 
@@ -93,7 +95,7 @@ function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', li
     for (let i = 0; i < line; i++) pos += table.child(i).nodeSize;
     tr.setNodeMarkup(pos, null, { ...table.child(source).attrs, revMark: null, revFormat: null, docxSdt: null, docxRaw: inheritedTableRaw('row', table.child(source).attrs.docxRaw) });
   }
-  const done = new Set<number>();
+  const done = new Set<number>(), lists: [number, number][] = [];
   for (let k = 0; k < (row ? map.width : map.height); k++) {
     const cellPos = map.map[row ? line * map.width + k : k * map.width + line];
     const srcPos = map.map[row ? source * map.width + k : k * map.width + source];
@@ -107,5 +109,27 @@ function inherit(tr: Transaction, tableStart: number, axis: 'row' | 'column', li
     const para = cell.firstChild;
     const from = src.firstChild;
     if (para && from && para.type === from.type) tr.setNodeMarkup(tableStart + cellPos + 1, null, { ...from.attrs, revMark: null, revFormat: null, docxSdt: null });
+    else if (row && para && from && isListNode(from)) lists.push([cellPos + 1, srcPos + 1]);
   }
+  const steps = tr.steps.length;
+  for (const [at, from] of lists) {
+    const map = tr.mapping.slice(steps);
+    inheritList(tr, tableStart - 1, map.map(tableStart + at), map.map(tableStart + from));
+  }
+}
+
+
+/** The new cell at `at` opens with an item of the list its source cell opens with. In a numbering
+ *  it counts on, or takes the start over where it stands above the list that had it. */
+function inheritList(tr: Transaction, tablePos: number, at: number, source: number) {
+  const list = tr.doc.nodeAt(source)!, item = list.firstChild!, text = item.firstChild;
+  if (!text?.isTextblock) return;
+  const empty = text.type.create({ ...text.attrs, revMark: null, revFormat: null, docxSdt: null });
+  const made = list.type.create({ ...list.attrs, joinPrev: false }, item.type.create({ ...item.attrs, joinPrev: false }, empty));
+  const numbered = list.type.name === 'orderedList', id = numbered ? numberingIdAt(tr, tablePos, source) : '';
+  const grown = made.nodeSize - tr.doc.nodeAt(at)!.nodeSize;
+  tr.replaceWith(at, at + made.nodeSize - grown, made);
+  if (!numbered) return;
+  countOn(tr, at, id);
+  if (at < source && !list.attrs.continueNumbering) handStart(tr, source + grown, at);
 }

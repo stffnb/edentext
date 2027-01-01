@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { keepStarts } from './cellNumbering';
 import { keepOuterLines } from './tableEdges';
 import { Extension } from '@tiptap/core';
 import type { CommandProps } from '@tiptap/core';
@@ -225,6 +226,7 @@ export const TableSort = Extension.create({
             if (rows.every((row, i) => row === rect.table.child(i))) { dispatch(tr); return true; }
             const table = rect.table.type.create(rect.table.attrs, rows, rect.table.marks);
             tr.replaceWith(from, from + rect.table.nodeSize, table);
+            keepStarts(tr, from, rect.table);
             keepOuterLines(tr, rect.table, from, 'row');
             const places = Array.from({ length: rows.length }, (_, r) => rows.indexOf(rect.table.child(r)));
             moveRefs(tr, from, rect.table, { rows: places, cols: Array.from({ length: rect.map.width }, (_, c) => c), moved: () => true });

@@ -195,6 +195,13 @@ export const OrderedList = OrderedListBase.extend<{ headingNumbering: HeadingNum
         parseHTML: (element) => element.getAttribute('data-continue-numbering') === 'true',
         renderHTML: (attributes) => (attributes.continueNumbering ? { 'data-continue-numbering': 'true' } : {}),
       },
+      // The numbering over a table's cells this list is part of (numberingKey): Word's numId,
+      // ODF's chain of continue-list. Null where the look alone tells it.
+      numberingId: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-numbering-id') || null,
+        renderHTML: (attributes) => (attributes.numberingId ? { 'data-numbering-id': attributes.numberingId } : {}),
+      },
       listStyleType: {
         default: null,
         parseHTML: (element) => element.getAttribute('data-list-style') || null,

@@ -8,7 +8,7 @@ import { isInTable, selectedRect, selectedTableNode } from './tableSelection';
 import { resetOuterLines } from './tableEdges';
 import { partsAt, wholeColumns } from './tableParts';
 import { crossed } from './tableReorder';
-import { numberingLook } from '../../utils/orderedListTypes';
+import { numberingKey } from '../../utils/orderedListTypes';
 import { REBUILDING } from './trackChanges';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { joinNextItem } from './listJoin';
@@ -76,7 +76,7 @@ function keepNumbers(tr: Transaction, tablePos: number): void {
     let first = true;
     cell.forEach((list, inCell) => {
       if (list.type.name !== 'orderedList') return;
-      const look = numberingLook(list.attrs);
+      const look = numberingKey(list.attrs);
       if (first && list.attrs.continueNumbering && !seen.has(look)) tr.setNodeAttribute(tablePos + at + offset + inCell + 3, 'continueNumbering', null);
       seen.add(look);
       first = false;

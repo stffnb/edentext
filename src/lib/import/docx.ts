@@ -1360,7 +1360,7 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
       out.push(top.list);
       if (top.list.type === 'orderedList') {
         lastOrdered = { list: top.list, numId: top.numId, at: top.at, from: top.from };
-        ctx.cellLists?.set(numberingLook(top.list.attrs), lastOrdered);
+        ctx.cellLists?.set(cellListKey(top.list, top.numId, ctx), lastOrdered);
       }
     }
   };
@@ -1486,10 +1486,12 @@ function convertBlocks(children: Element[], ctx: Ctx, kind: BlockKind, boldByDef
           targetList.attrs = { ...(targetList.attrs ?? {}), start: number };
           // Word counts the numId on wherever it resumes: the editor's continuation does
           // the same while the list before it shares that count and ends right before.
-          const prev = (lastOrdered ?? ctx.cellLists?.get(numberingLook(targetList.attrs))) as Ordered | null | undefined;
+          const prev = (lastOrdered ?? ctx.cellLists?.get(cellListKey(targetList, num.numId, ctx))) as Ordered | null | undefined;
           if (stack.length === 1 && prev && ctx.styles.sameList(prev.numId, num.numId)
             && listStart(prev.list.attrs?.start, ctx.styles.level(prev.numId, 0).start ?? 1) + labelledItems(prev.list) === number) {
             targetList.attrs.continueNumbering = true;
+            if (!lastOrdered) (prev.list.attrs ??= {}).numberingId = `w${key}`;
+            if (prev.list.attrs?.numberingId) targetList.attrs.numberingId = prev.list.attrs.numberingId;
             stack[0].from = prev.from;
           }
         }
@@ -1765,6 +1767,9 @@ function docxPictureBullets(ctx: Ctx): Map<string, PictureBullet> {
 // where LibreOffice drops it.
 const levelSuffix = (def: { suffix?: string }): 'space' | 'nothing' | null =>
   def.suffix === 'space' || def.suffix === 'nothing' ? def.suffix : null;
+
+// A table's numberings by look and by the count they share (its w:num's).
+const cellListKey = (list: Node, numId: number, ctx: Ctx) => `${ctx.styles.counterKey(numId)} ${numberingLook(list.attrs)}`;
 
 // `aboveTwip`: where the text of the list it opens in stands.
 function makeListNode(ctx: Ctx, numId: number, ilvl: number, own: ItemIndent = EMPTY_ITEM_INDENT, aboveTwip: number | null = null): Node {

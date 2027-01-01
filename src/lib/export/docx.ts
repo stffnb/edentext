@@ -864,7 +864,7 @@ class Numbering {
   private former: KeyedList | null = null;
   leaveLists(): void { this.live = this.former = null; }
   private static keyOf = ({ type, attrs }: { type: string; attrs?: Record<string, unknown> }) => {
-    const { continueNumbering, start, ...rest } = attrs ?? {};
+    const { continueNumbering, numberingId: _id, start, ...rest } = attrs ?? {};
     return JSON.stringify([type, Object.entries({ ...rest, start: continueNumbering ? null : start }).filter(([, v]) => v != null && v !== false).sort()]);
   };
   enterList(list: TiptapNode, target: ListTarget): void { this.live = { key: Numbering.keyOf(list), ...target }; this.former = null; }

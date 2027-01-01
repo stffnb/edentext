@@ -15,7 +15,7 @@ import { charStyleProps, listMarkerFormat } from '../../src/lib/editor/extension
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import { Editor, getSchema } from '@tiptap/core';
 import { extensions } from '../../src/lib/editor/extensions';
-import { listNumberAt, listStyleAttrs } from '../../src/lib/editor/extensions/listStyle';
+import { listNumberAt, listStarts, listStyleAttrs } from '../../src/lib/editor/extensions/listStyle';
 import { importRtf } from '../../src/lib/import/rtf';
 import { rtfDocument } from '../../src/lib/export/rtf';
 import { headingNumbers } from '../../src/lib/editor/extensions/outline';
@@ -1228,4 +1228,30 @@ describe('numbers with zeros in front', () => {
       r = await save(r, kind);
     }
   });
+});
+
+// Two numberings of one look side by side in a table, and one without an id (an older document's).
+it('numberings over table cells stay apart through both formats', async () => {
+  const cell = (start: number, id: string | null): N => ({ type: 'tableCell', content: [{ type: 'orderedList', attrs: { ...(start > 1 ? { start, continueNumbering: true } : {}), ...(id ? { numberingId: id } : {}) },
+    content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }] }] });
+  const table = (rows: N[][]): N => ({ type: 'doc', content: [{ type: 'table', content: rows.map((content) => ({ type: 'tableRow', content })) }, { type: 'paragraph' }] });
+  // The numbers the editor draws, whole and without the second row.
+  const drawn = (content: N): string[] => [false, true].map((cut) => {
+    const json = structuredClone(content);
+    if (cut) json.content.find((n: N) => n.type === 'table').content.splice(1, 1);
+    const at = getSchema(extensions).nodeFromJSON(json);
+    const fixed = new Map(listStarts(at, { paragraph: {}, character: {}, table: {}, list: {} } as N).fixes.map((f) => [f.pos, f.start]));
+    const out: number[] = [];
+    at.descendants((n, pos) => { if (n.type.name === 'orderedList') out.push(fixed.get(pos) ?? n.attrs.start ?? 1); });
+    return out.join(' ');
+  });
+  const apart = table([1, 2, 3].map((n) => [cell(n, 'a'), cell(n, 'b')])), through = table([[1, 2], [3, 4], [5, 6]].map((r) => r.map((n) => cell(n, null))));
+  for (const [doc, want] of [[apart, ['1 1 2 2 3 3', '1 1 2 2']], [through, ['1 2 3 4 5 6', '1 2 3 4']]] as const) {
+    expect(drawn(doc)).toEqual(want);
+    for (const again of [async (d: N) => importDocx(await buildDocx(d)).content, async (d: N) => importOdt(await buildOdt(d)).content]) {
+      const once = await again(doc);
+      expect(drawn(once)).toEqual(want);
+      expect(drawn(await again(once))).toEqual(want);
+    }
+  }
 });
