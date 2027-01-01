@@ -271,9 +271,9 @@ export function setAcross(el: HTMLElement, edge: 'left' | 'right' | 'center', of
   if (el.dataset.pageX != null) el.style.setProperty('--page-x', edge === 'right' ? `calc(100% - ${widthPx}px)` : `calc(50% - ${widthPx / 2}px)`);
 }
 
-// A header's or footer's text does not wrap around a frame anchored in it (probed in
-// LibreOffice: full-width and narrow, paragraph- and margin-relative): it runs through at its
-// anchor, and its gap above is kept for the footer's band (HeaderFooterLayer).
+// A header's or footer's frame lies at its anchor out of the zone's flow; paragraphFrame.ts
+// keeps the text clear of one with text beside it, and its gap above is kept for the
+// footer's band (HeaderFooterLayer).
 export function runInZone(view: EditorView, el: HTMLElement, edge: 'left' | 'right' | 'center', offsetCm: unknown, offsetYCm: unknown, dist: unknown, rank: unknown): void {
   applyRunThrough(el, offsetCm, offsetYCm, true, false, false, rank);
   // Without an x of its own it stands where its wrap would in the body: at that edge of

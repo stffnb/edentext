@@ -82,12 +82,28 @@ const read = () => {
       if (frames.some((f) => r.left < f.right - 1 && r.right > f.left + 1 && r.top < f.bottom - 3 && r.bottom > f.top + 3)) over.push(text.data.slice(0, 12));
     }
   }
+  // The zone's own words on a frame of it, and how many it has.
+  const own = { on: 0, n: 0 };
+  for (const zone of document.querySelectorAll('.hf-layer .hf-zone')) {
+    const texts = document.createTreeWalker(zone, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (texts.currentNode.parentElement.closest('.textbox-node, p[data-frame-pr]') || !texts.currentNode.data.trim()) continue;
+      range.selectNodeContents(texts.currentNode);
+      for (const r of range.getClientRects()) {
+        own.n++;
+        if (frames.some((f) => r.left < f.right - 1 && r.right > f.left + 1 && r.top < f.bottom - 3 && r.bottom > f.top + 3)) own.on++;
+      }
+    }
+  }
   const at = frames.map((f) => (f.top - sheets[0].top) / k);
-  return { lines, over, at, floats: body.querySelectorAll('[data-page-hole]').length };
+  return { lines, over, own, at, floats: body.querySelectorAll('[data-page-hole]').length };
 };
 const near = (a, b, by = 0.15) => Math.abs(a - b) < by;
 
+const beside = (x) => box([x, 0, 6, 3], undefined, 0, 'paragraph').replace(/<\/w:p>$/, '<w:r><w:t>OWN words of the header</w:t></w:r></w:p>') + para('SECOND '.repeat(14));
 const CASES = [
+  ...[['left', 2], ['right', 13]].map(([side, x]) => [`a header's own text beside its box at the ${side}`, body(3), [['header', 'default', beside(x)]],
+    (r) => r.own.n >= 3 && !r.own.on && near(r.at[0], 1)]),
   ['a box at the left of the header', body(3), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines[0].slice(0, 5).every((l) => near(l[0], 8.32)) && near(r.lines[0][5][0], 2)],
   ['a box from within the first line down', body(20), [['header', 'default', box([2, 3.2, 6, 3])]], (r) => r.lines.length === 2 && r.lines.every((p) => p.slice(0, 5).every((l) => near(l[0], 8.32)))],
   // A tab laid out to its stop leaves the header the one line its text needs.

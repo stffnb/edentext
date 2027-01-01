@@ -4,6 +4,8 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { cmToPx } from '../../storage/pageMargins';
+import { wrapGap, type WrapGap } from './image';
 
 // A DOCX paragraph frame (w:framePr): a letterhead's logo or address block placed on the
 // page with text beside it. Kept as the file's attributes, verbatim, and written back.
@@ -203,7 +205,62 @@ function frameDecorations(doc: PMNode, geo: FrameGeometry): DecorationSet {
       }));
     });
   });
+  if (!groups.length) decos.push(...wrapSpacers(doc));
   return DecorationSet.create(doc, decos);
+}
+
+// A header's or footer's own text runs beside the pictures and boxes it wraps round (probed:
+// DOCX in Word, ODT in LibreOffice). Those lie at their places; one spacer a side, sized by
+// fitWraps, keeps the text clear.
+function wrapSpacers(doc: PMNode): Decoration[] {
+  let at = -1;
+  const gaps: WrapGap[] = [];
+  doc.forEach((node, pos) => {
+    if (!node.isTextblock) return;
+    node.forEach((child) => {
+      if (child.attrs.wrap !== 'left' && child.attrs.wrap !== 'right') return;
+      if (at < 0) at = pos;
+      gaps.push(wrapGap(child.attrs.wrapDist));
+    });
+  });
+  if (at < 0) return [];
+  const value = JSON.stringify(gaps);
+  return [Decoration.widget(at, () => {
+    const box = frameSpacers(0);
+    box.dataset.wrapGaps = value;
+    return box;
+  }, { side: -1, key: `wrap-spacers-${value}`, ignoreSelection: true })];
+}
+
+/** Less text room than this (1 inch) is none, as beside a frame of the body. */
+const MIN_ROOM = 96;
+
+function fitWraps(root: HTMLElement): void {
+  const spacers = root.querySelector<HTMLElement>('[data-wrap-gaps]');
+  if (!spacers) return;
+  const gaps = JSON.parse(spacers.dataset.wrapGaps!) as WrapGap[];
+  const box = root.getBoundingClientRect(), scale = box.width / (root.offsetWidth || 1) || 1;
+  const from = spacers.firstElementChild!.getBoundingClientRect().top;
+  const size = { left: { w: 0, h: 0, t: Infinity }, right: { w: 0, h: 0, t: Infinity } };
+  root.querySelectorAll<HTMLElement>(':scope > * > :is([data-wrap="left"], [data-wrap="right"])').forEach((el, i) => {
+    const r = el.getBoundingClientRect(), gap = gaps[i];
+    if (!gap || !r.width || !r.height) return;
+    const s = size[el.dataset.wrap as 'left' | 'right'];
+    const w = el.dataset.wrap === 'left' ? (r.right - box.left) / scale + cmToPx(gap.right) : (box.right - r.left) / scale + cmToPx(gap.left);
+    const h = (r.bottom - from) / scale + cmToPx(gap.bottom);
+    if (w <= 0 || h <= 0 || root.clientWidth - w < MIN_ROOM) return;
+    s.w = Math.max(s.w, w);
+    s.h = Math.max(s.h, h);
+    s.t = Math.min(s.t, (r.top - from) / scale - cmToPx(gap.top));
+  });
+  const none = root.clientWidth - size.left.w - size.right.w < MIN_ROOM;
+  for (const side of ['left', 'right'] as const) {
+    const { w, h, t } = size[side];
+    for (const [what, v] of [['w', w], ['h', h], ['t', h ? Math.max(0, t) : 0]] as const) {
+      const name = `--frame-${side}-${what}-0`, value = px(none ? 0 : v);
+      if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+    }
+  }
 }
 
 // The room a run of frames keeps from the text on either side, sized by fitFrames.
@@ -223,6 +280,7 @@ function frameSpacers(run: number): HTMLElement {
 // each other: how far down its frame each paragraph begins, what is left of the frame's
 // height for it, and the spacers' sizes.
 function fitFrames(root: HTMLElement): void {
+  fitWraps(root);
   const els = Array.from(root.querySelectorAll<HTMLElement>(':scope > [data-frame-part]'));
   if (!els.length) return;
   const set = (name: string, v: number) => {

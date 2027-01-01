@@ -417,7 +417,7 @@
       return Math.abs(h - el.offsetHeight) < 1 ? Math.round(h * 100) / 100 : el.offsetHeight;
     };
     const read = () => {
-      if (root.querySelector('[data-frame-place]')) fitSoon();
+      if (root.querySelector('[data-frame-place], [data-frame-spacer]')) fitSoon();
       const next = setSig.map((_, i) => HF_ZONE_KEYS.map((_, k) => heightOf(boxes[i * n + k])));
       if (String(next) !== String(untrack(() => sourceHeights))) sourceHeights = next;
       // A copy no longer shown keeps its height while the zone and the fonts stay as they
@@ -1421,6 +1421,11 @@
   }
   .hf-zone :global([data-from-body]) {
     top: calc(var(--hf-body-y, 0px) + var(--page-y) - var(--hf-page-y, 0px));
+  }
+  /* Its margins count from the zone's edge: a spacer keeping the text clear of it
+     (paragraphFrame.ts) moves the place in the line. */
+  .hf-zone :global(:is([data-wrap='left'], [data-wrap='right']):not([data-page-x])) {
+    inset-inline-start: 0;
   }
   /* A frame's gap below it makes the zone no taller (measured: a footer rule with a
      2.5mm gap cost a long report three pages against LibreOffice). */
