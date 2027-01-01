@@ -111,6 +111,7 @@ import { TableHeaderRow } from './extensions/tableHeaderRow';
 import { TableStyle } from './extensions/tableStyle';
 import { TrailingNode } from './extensions/trailingNode';
 import { CaretInText } from './extensions/caretInText';
+import { KeepEmptied } from './extensions/keepEmptied';
 import { AutoList, emphasisRules } from './extensions/autoList';
 import { Overwrite } from './extensions/overwrite';
 import { TypeOver } from './extensions/typeOver';
@@ -595,6 +596,7 @@ export const extensions = [
   TrailingNode,
   // A caret a command left between blocks goes into the nearest text.
   CaretInText,
+  KeepEmptied,
   // Undo and redo run on whichever history is in use (undo.ts).
   History.extend({
     addProseMirrorPlugins() { return [bodyHistory(this.options)]; },

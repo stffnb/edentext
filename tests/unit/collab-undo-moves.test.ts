@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import * as Y from 'yjs';
 import { extensions } from '../../src/lib/editor/extensions';
 import { applyRemote, attachYjsUndo, type YjsUndo } from '../../src/lib/editor/undoYjs';
@@ -934,6 +935,54 @@ describe('a redo of a move loses no text where its paragraph has gone', () => {
     um.redo();
     await relay();
     for (const c of cs) expect(texts(c)).toEqual(redone);
+  });
+});
+
+// With all of it selected, TipTap makes a document an edit empties one plain paragraph. An undo,
+// a redo or the other's edit says itself what is left.
+describe('a list or heading emptied with all of it selected', () => {
+  const P = { type: 'paragraph', content: [{ type: 'text', text: 'abc' }] };
+  const DOCS: Record<string, object> = {
+    list: { type: 'bulletList', content: [{ type: 'listItem', content: [P] }] },
+    heading: { ...P, type: 'heading', attrs: { level: 1 } },
+  };
+  const clear = (ed: Editor) => { let p = -1; ed.state.doc.descendants((n, pos) => { if (n.isText) p = pos; }); ed.view.dispatch(ed.state.tr.delete(p, p + 3)); };
+  const selectText = (ed: Editor) => ed.view.dispatch(ed.state.tr.setSelection(TextSelection.between(ed.state.doc.resolve(0), ed.state.doc.resolve(ed.state.doc.content.size))));
+  const json = (ed: Editor) => JSON.stringify(ed.getJSON());
+  const CASES = Object.keys(DOCS).flatMap((what) => [0, 1].map((repairer) => ({ what, repairer })));
+  it.each(CASES)('stays one on both sides: $what, client $repairer repairs', async ({ what, repairer }) => {
+    open([], { type: 'doc', content: [DOCS[what]] });
+    for (const [i, c] of cs.entries()) c.undo.setRepairer(() => i === repairer);
+    const [{ ed: a, undo }, { ed: b }] = cs, was = json(a);
+    a.commands.setTextSelection(1);
+    clear(a);
+    const now = json(a);
+    await relay();
+    undo.undoManager.undo();
+    await relay();
+    for (const ed of [a, b]) expect(json(ed)).toBe(was);
+    selectText(a);
+    undo.undoManager.redo();
+    await relay();
+    for (const ed of [a, b]) expect(json(ed)).toBe(now);
+    undo.undoManager.undo();
+    await relay();
+    selectText(a);
+    clear(b);
+    await relay();
+    for (const ed of [a, b]) expect(json(ed)).toBe(now);
+  });
+
+  it.each(Object.keys(DOCS))('stays one without a session: %s', (what) => {
+    const ed = new Editor({ extensions, content: { type: 'doc', content: [DOCS[what]] } });
+    ed.commands.setTextSelection(1);
+    clear(ed);
+    const now = json(ed);
+    ed.commands.undo();
+    selectText(ed);
+    ed.commands.redo();
+    expect(json(ed)).toBe(now);
+    ed.destroy();
   });
 });
 
