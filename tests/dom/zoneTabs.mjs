@@ -57,7 +57,7 @@ const square = (side) => `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="
 const besideBox = (side) => `<w:p>${square(side)}</w:p>${BESIDE.map(([kind, cm, t]) => para(t, `<w:tabs><w:tab w:val="${kind}" w:pos="${Math.round(cm * 567)}"/></w:tabs>`)).join('')}`;
 // A line's place off, or its second line; the decimals take half a centimetre behind the sign.
 const offBeside = (rows, side) => BESIDE.flatMap(([kind, cm, t], i) => {
-  const [from, to, , lines] = rows[i] ?? [], tail = kind === 'decimal' ? 0.48 : kind === 'center' ? (to - from) / 2 : 0;
+  const [from, to, , lines] = rows[i] ?? [], tail = kind === 'decimal' ? 0.42 : kind === 'center' ? (to - from) / 2 : 0;
   const want = side === 'right' ? Math.min(cm + tail, 14) : Math.min(cm + tail, 17);
   return lines === 1 && Math.abs(to - want) < 0.07 ? [] : [[kind, cm, t, rows[i]]];
 });

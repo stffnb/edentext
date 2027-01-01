@@ -641,14 +641,18 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
     // Carrying it along the line is what makes one pass self-consistent: read from the DOM
     // instead and each tab measures the advance the previous pass gave the one before it.
     let pen: number | null = null;
-    let line: Extent | null = null;
+    let line: Extent | null = null, edge: number | null = null;
     for (let t = 0; t < tabs.length; t++) {
       const tabPos = tabs[t];
       // Side -1 measures at the end of the content BEFORE the tab. A new line — a hard
       // break, or a wrap — starts the pen over at what the DOM shows there.
       const start = coordsAt(view, tabPos, -1);
       let read = false; // off the DOM as it stands
-      if (pen == null || !line || !onOneLine(start, line)) {
+      const sameLine: boolean = !!line && onOneLine(start, line);
+      // An advance too wide for the room beside a frame moves the whole line below it.
+      const free = spaced && !t ? withoutAdvance(view, tabPos, origin, scale, tabs) : null;
+      if (free) pen = free.pen;
+      else if (pen == null || !line || !onOneLine(start, line)) {
         const bare = pushedWord(view, tabPos, pos + 1, start) ? withoutAdvance(view, tabPos, origin, scale) : null;
         const up: number | null = bare && !onOneLine(bare.at, start) ? (pen != null && line && onOneLine(bare.at, line) ? pen : bare.pen) : null;
         const fits = up != null && !((stops.find((s) => s.pos > up + 0.01)?.pos ?? 0) > lineEnd + 0.03);
@@ -657,7 +661,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       }
       let from: number = pen as number;
       line = start;
-      const edge = spaced ? spacerEdge(dom, start, origin.rtl, scale) : null;
+      if (spaced && !sameLine) edge = spacerEdge(dom, free?.at ?? start, origin.rtl, scale);
       const end = edge == null ? lineEnd : Math.min(lineEnd, cmFrom(origin, edge, scale) - 0.03);
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
@@ -719,12 +723,14 @@ function pushedWord(view: EditorView, tabPos: number, from: number, start: Exten
 
 // Where that word ends, and the pen there, without the advance: on the line before where it
 // was the advance that pushed it down, which would otherwise keep it there for good.
-function withoutAdvance(view: EditorView, tabPos: number, origin: Origin, scale: number): { at: Extent; pen: number } {
-  const el = view.nodeDOM(tabPos)!.parentElement!, side = advanceSide(origin.rtl), own = el.style[side];
+function withoutAdvance(view: EditorView, tabPos: number, origin: Origin, scale: number, tabs = [tabPos]): { at: Extent; pen: number } {
+  const side = advanceSide(origin.rtl);
+  const els = tabs.map((p) => view.nodeDOM(p)?.parentElement).filter((el) => el?.style.tabSize === '0') as HTMLElement[];
+  const own = els.map((el) => el.style[side]);
   return unobserved(view, () => {
-    el.style[side] = '0';
+    for (const el of els) el.style[side] = '0';
     try { return { at: coordsAt(view, tabPos, -1), pen: tabPenCm(view, tabPos, origin, scale) }; }
-    finally { el.style[side] = own; }
+    finally { els.forEach((el, n) => { el.style[side] = own[n]; }); }
   });
 }
 
