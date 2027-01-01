@@ -205,6 +205,35 @@ export async function controlTyping(page, check) {
   await is('Go [x] tail', 'Space ticks a selected box');
   await page.keyboard.press('Space');
   await is('Go [] tail', 'and unticks it again');
+  await formTyping(page, is);
+}
+
+// A form held to its controls is filled in by the keys alone: Tab, what is typed, Tab.
+async function formTyping(page, is) {
+  const dialog = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('edentext-open-restrict-editing')));
+    await page.locator('dialog[open] button[type="submit"]').click();
+    await page.waitForTimeout(150);
+  };
+  const field = (kind) => ({ type: 'contentControl', attrs: { kind, placeholder: 'fill in', dateFormat: 'yyyy-MM-dd' } });
+  await load(page, [para('A ', field('text'), ' B ', field('combobox'), ' C ', field('text'))]);
+  await caret(page, 1);
+  await dialog();
+  try {
+    await caret(page, 1);
+    for (const word of ['Ann Lee', 'two', 'three']) {
+      await page.keyboard.press('Tab');
+      await page.keyboard.type(word);
+    }
+    await page.keyboard.press('Shift+Tab');
+    await is('A [Ann Lee] B [two] C [three]', 'Tab and typing fill in one form control after the other');
+    await page.keyboard.type('new');
+    await page.keyboard.press('Tab');
+    await is('A [Ann Lee] B [new] C [three]', 'and Shift+Tab goes back to one to type it anew');
+  } finally {
+    await page.keyboard.press('Escape');
+    await dialog();
+  }
 }
 
 function objects(page, check) {

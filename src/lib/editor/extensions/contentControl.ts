@@ -3,11 +3,12 @@
 import { backLayer } from '../../utils/backButton.svelte';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { atomAttrTr } from './image';
 import { closeGroup } from '../undo';
 import { typingMoves } from '../typingMoves';
 import { restrictionMode } from '../../storage/editRestriction.svelte';
+import { stepToControl } from './editRestriction';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { focusInPlace } from './overlay';
 import { zoomOf } from '../../storage/uiScale.svelte';
@@ -251,7 +252,23 @@ export const ContentControl = Node.create({
   // Text typed at a selected control goes behind it instead of taking its place; Delete and
   // Backspace remove it.
   addProseMirrorPlugins() {
-    return [typingMoves(caretBehind)];
+    const { editor } = this;
+    // Filling in a form, a key typed at a selected text opens its field, which takes the key.
+    return [typingMoves(caretBehind), new Plugin({
+      props: {
+        handleKeyDown: (view, e) => {
+          const c = restrictionMode() === 'forms' ? selectedControl(editor) : null;
+          if (!c || (c.node.attrs.kind !== 'text' && c.node.attrs.kind !== 'combobox') || controlFixed(c.node)
+            || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.isComposing) return false;
+          const dom = view.nodeDOM(c.pos);
+          dom?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
+          const field = document.querySelector<HTMLInputElement>('.cc-popover input');
+          field?.focus();
+          field?.select();
+          return false;
+        },
+      },
+    })];
   },
 
   addNodeView() {
@@ -438,6 +455,14 @@ class ContentControlView {
     }));
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); this.close(); this.editor.commands.focus(); }
+      // Filling in a form, Tab gives the value and goes on to the next control.
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && restrictionMode() === 'forms') {
+        e.preventDefault();
+        const field = pop.querySelector('input');
+        this.choose(field ? { [a.kind === 'date' ? 'date' : 'text']: field.value } : {});
+        const tr = stepToControl(this.editor.state, e.shiftKey ? -1 : 1);
+        if (tr) this.editor.view.dispatch(tr);
+      }
     });
     // A manual popover: the top layer gives it the window frame and the interface zoom,
     // so the viewport coordinates are divided by that zoom.
