@@ -11,6 +11,7 @@ import { PX_PER_CM } from '../../storage/pageMargins';
 import { blockFontSize } from '../../utils/fontSize';
 import { firstLineCm, leftCm, rightCm } from './indent';
 import { coordsAt } from './overlay';
+import { fitWraps } from './paragraphFrame';
 import { blockStyleOf, currentSheet } from './paragraphStyle';
 import { DEFAULT_STYLE, headingStyleName, resolveStyle } from '../../styles/styleSheet';
 import { levelTabsCm } from '../../utils/docxLevel';
@@ -544,6 +545,18 @@ function alignedBack(view: EditorView, node: PmNode, pos: number, stop: TabStop,
   return stop.align === 'center' ? back / 2 : back;
 }
 
+// Where a line of a header or footer ends beside a frame it wraps round (px on screen), by
+// the spacer paragraphFrame.ts keeps there; null with none beside it.
+function spacerEdge(root: HTMLElement, at: Extent, rtl: boolean, scale: number): number | null {
+  for (const el of root.querySelectorAll<HTMLElement>(`[data-frame-spacer="${rtl ? 'left' : 'right'}"]`)) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const top = r.top + (parseFloat(getComputedStyle(el).shapeOutside.slice('inset('.length)) || 0) * scale;
+    if (at.bottom > top + 1 && at.top < r.bottom - 1) return rtl ? r.right : r.left;
+  }
+  return null;
+}
+
 // The list's hanging indent in px, read off the label's own box.
 function listHangPx(el: HTMLElement): number {
   const hang = getComputedStyle(el).getPropertyValue('--list-hang').trim();
@@ -571,6 +584,7 @@ function holdsBlocks(block: PmNode): boolean {
 
 function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: LabelPass } {
   const dom = view.dom as HTMLElement;
+  fitWraps(dom);
   const tipRect = dom.getBoundingClientRect();
   // From the width, not the height: offsetWidth/Height are rounded, and a one-line
   // header/footer zone is short enough for that rounding to be half a percent.
@@ -591,6 +605,7 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
   const breaks: number[] = [];
   const labels: LabelGap[] = [];
   const labelled = !!styleSheet().outline?.length;
+  const spaced = !!dom.querySelector('[data-frame-spacer]');
 
   view.state.doc.descendants((node, pos, parent) => {
     if (!node.isTextblock) return true;
@@ -642,6 +657,8 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       }
       let from: number = pen as number;
       line = start;
+      const edge = spaced ? spacerEdge(dom, start, origin.rtl, scale) : null;
+      const end = edge == null ? lineEnd : Math.min(lineEnd, cmFrom(origin, edge, scale) - 0.03);
       // Custom stops replace the default grid to their left; past the last one the CSS
       // grid already does the right thing, so that tab stays undecorated — and the pen
       // has to be read off the DOM again at the next one.
@@ -652,9 +669,9 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       if (!own && near && text instanceof Text && text.parentElement) {
         const natural = read ? from - stretchBeforeCm(blockEl as HTMLElement, text, offset, scale) : from;
         next = passedStopCm(natural, near, parseFloat(getComputedStyle(text.parentElement).fontSize) / PX_PER_CM, tabs[t - 1] === tabPos - 1);
-        if (next < lineEnd) from = natural;
+        if (next < end) from = natural;
       }
-      const stop: TabStop | null = own ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
+      const stop: TabStop | null = own ?? (next < end ? { pos: next, align: 'left' } : null);
       if (!stop) { pen = null; continue; }
       const glyph = tabGlyphPx(tabDom instanceof Text ? tabDom.parentElement : null, scale, origin.rtl);
       let width = (stop.pos - from) * PX_PER_CM - glyph;
@@ -665,11 +682,11 @@ function measure(view: EditorView, last: LabelPass | null): TabLayout & { pass: 
       width -= seg.back;
       pen = stop.pos + (seg.width - seg.back) / PX_PER_CM;
       // Only an aligned segment is held on its line; a start stop's may wrap on.
-      const past = stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - lineEnd) * PX_PER_CM * 100) / 100;
+      const past = stop.align === 'left' ? 0 : Math.round(Math.max(0, pen - end) * PX_PER_CM * 100) / 100;
       // Past the line end it moves back to it, as LibreOffice has it: in a Word document only
-      // the digits behind a separator, all else is drawn past it.
-      const over = stops === clamped || (stop.align === 'decimal' && stop.pos <= lineEnd + 0.03) ? 0 : past;
-      if (past && !over) { width -= past; pen = lineEnd; }
+      // the digits behind a separator, all else is drawn past it, but never onto a frame.
+      const over = end < lineEnd || stops === clamped || (stop.align === 'decimal' && stop.pos <= lineEnd + 0.03) ? 0 : past;
+      if (past && !over) { width -= past; pen = end; }
       out.push({
         // A gap narrower than the glyph pulls the tab back over it.
         pos: tabPos, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), leader: normalizeLeader(stop.leader),
@@ -855,7 +872,7 @@ function shiftBehind(tab: HTMLElement, px: number): void {
 
 type ZoneJob = {
   para: HTMLElement; tabs: HTMLElement[]; wrapping: string; align: string;
-  scale: number; origin: Origin; stops: TabStop[]; lineEnd: number; grid: number;
+  scale: number; origin: Origin; stops: TabStop[]; lineEnd: number; ends: number[]; grid: number;
 };
 
 // A zone paragraph's own stops, else its style's, and the one a hanging indent implies (stopsOf).
@@ -872,6 +889,7 @@ function zoneStops(para: HTMLElement, cs: CSSStyleDeclaration, indentCm: number)
 // advance applied before the next is read. Zones go together: a round's reads before its writes.
 export function layOutZoneTabs(zones: HTMLElement[]): void {
   const jobs: ZoneJob[] = [];
+  for (const root of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('.tiptap')))) fitWraps(root);
   for (const el of zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>('[data-zone-over]')))) el.style.left = '';
   const paras = zones.flatMap((z) => Array.from(z.querySelectorAll<HTMLElement>(BLOCKS))).filter((para) => para.textContent?.includes('\t'));
   // Every direction read before the first write: read per paragraph, each one restyles
@@ -895,7 +913,7 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     // left over (probed — a right-aligned head with two stops starts at the left edge).
     const align = para.style.textAlign;
     para.style.textAlign = rtl ? 'right' : 'left';
-    jobs.push({ para, tabs, wrapping, align, scale: 1, origin: { x: 0, rtl }, stops: [], lineEnd: NaN, grid: 0 });
+    jobs.push({ para, tabs, wrapping, align, scale: 1, origin: { x: 0, rtl }, stops: [], lineEnd: NaN, ends: [], grid: 0 });
   });
   for (const job of jobs) {
     const { para } = job, rtl = job.origin.rtl;
@@ -911,6 +929,11 @@ export function layOutZoneTabs(zones: HTMLElement[]): void {
     // is enough to wrap the run a right-aligned stop puts at the end. One px of slack, since
     // a run ending exactly on the boundary wraps and a pixel short of it shows on nothing.
     job.lineEnd = cmFrom(job.origin, rtl ? rect.left + pad('Left') : rect.right - pad('Right'), job.scale) - 1 / PX_PER_CM;
+    // Each tab's line as it stands before any advance, which could move it below the frame.
+    job.ends = job.tabs.map((tab) => {
+      const edge = spacerEdge(root, tab.getBoundingClientRect(), rtl, job.scale);
+      return edge == null ? job.lineEnd : Math.min(job.lineEnd, cmFrom(job.origin, edge, job.scale) - 1 / PX_PER_CM);
+    });
     const own = zoneStops(para, cs, start), clamped = clampStops(own, job.lineEnd);
     // As in the opened zone: a Word document's stop past the line end holds, and its default
     // stops are counted here, not by the browser (gridShift, passedStopCm).
@@ -963,11 +986,11 @@ function hangsAtEnd({ para, tabs, scale, origin, lineEnd }: ZoneJob, i: number):
 // already carry theirs); null where no stop is left on the line.
 function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
   const { para, tabs, stops, scale, origin, lineEnd, grid } = job;
-  const tab = tabs[i];
+  const tab = tabs[i], end = job.ends[i];
   const xCm = cmFrom(origin, origin.rtl ? rtlTabBox(tab).right : tab.getBoundingClientRect().left, scale);
   const behindTab = i > 0 && tab.previousSibling === tabs[i - 1];
   const next = grid > 0 ? nextStopCm(xCm + (behindTab ? 0.01 : 0.001), [], grid) : NaN;
-  const stop: TabStop | null = stops.find((s) => s.pos > xCm + 0.01) ?? (next < lineEnd ? { pos: next, align: 'left' } : null);
+  const stop: TabStop | null = stops.find((s) => s.pos > xCm + 0.01) ?? (next < end ? { pos: next, align: 'left' } : null);
   if (!stop) return null;
   const glyph = tabGlyphPx(tab, scale, origin.rtl);
   let width = (stop.pos - xCm) * PX_PER_CM - glyph, over = 0;
@@ -992,8 +1015,8 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     if (mark && line) back = Math.max(0, origin.rtl ? line.right - mark.right : mark.left - line.left) / scale;
     width -= back;
     // What the stop leaves past the line end, as the plugin above has it.
-    const past = Math.max(0, stop.pos + (seg - back) / PX_PER_CM - lineEnd) * PX_PER_CM;
-    if (past && (stop.pos <= lineEnd + 0.03 && (stop.align === 'decimal' || !para.closest(WORD_LAYOUT) || origin.rtl))) width -= past;
+    const past = Math.max(0, stop.pos + (seg - back) / PX_PER_CM - end) * PX_PER_CM;
+    if (past && (end < lineEnd || stop.pos <= lineEnd + 0.03 && (stop.align === 'decimal' || !para.closest(WORD_LAYOUT) || origin.rtl))) width -= past;
     else over = Math.round(past * 100) / 100;
   }
   return { tab, width: Math.max(stop.align === 'left' ? -glyph : 0, Math.round(width * 100) / 100), over, leader: normalizeLeader(stop.leader), rtl: origin.rtl };

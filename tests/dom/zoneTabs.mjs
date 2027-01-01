@@ -47,6 +47,21 @@ const line = (t, pr) => `<w:p><w:pPr>${pr}</w:pPr><w:r><w:t>${t}</w:t></w:r><w:r
 const plain = Object.values(KINDS).flatMap((pr) => TEXTS.map((t) => line(t, pr))).join('');
 const table = `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>${plain}</w:tc></w:tr></w:tbl>`;
 
+// Lines beside a box of 3 x 5 cm at the margin, in centimetres from it: where the text behind the tab
+// belongs, its end for a stop under the box at the right.
+const BESIDE = [['right', 17, 'Page 1'], ['right', 15, 'Page 1'], ['right', 12, 'Page 1'], ['center', 8.5, 'Middle'], ['center', 14.5, 'Middle text'], ['decimal', 16, '12.50'], ['decimal', 9, '12.50']];
+const DRAW = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape', emu = (cm) => cm * 360000;
+const square = (side) => `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>${side}</wp:align></wp:positionH>`
+  + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="${emu(3)}" cy="${emu(5)}"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="Box"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="${DRAW}"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`
+  + `<a:ext cx="${emu(3)}" cy="${emu(5)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:txbx><w:txbxContent><w:p/></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+const besideBox = (side) => `<w:p>${square(side)}</w:p>${BESIDE.map(([kind, cm, t]) => para(t, `<w:tabs><w:tab w:val="${kind}" w:pos="${Math.round(cm * 567)}"/></w:tabs>`)).join('')}`;
+// A line's place off, or its second line; the decimals take half a centimetre behind the sign.
+const offBeside = (rows, side) => BESIDE.flatMap(([kind, cm, t], i) => {
+  const [from, to, , lines] = rows[i] ?? [], tail = kind === 'decimal' ? 0.48 : kind === 'center' ? (to - from) / 2 : 0;
+  const want = side === 'right' ? Math.min(cm + tail, 14) : Math.min(cm + tail, 17);
+  return lines === 1 && Math.abs(to - want) < 0.07 ? [] : [[kind, cm, t, rows[i]]];
+});
+
 export async function zoneTabs(browser, port, check, pageErrors) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 1300 }, locale: 'en-US', serviceWorkers: 'block' });
   const page = await context.newPage();
@@ -69,6 +84,20 @@ export async function zoneTabs(browser, port, check, pageErrors) {
       check(ends.every(([plain, de, en, whole]) => Math.abs(de - plain) < 0.05 && Math.abs(en - plain) < 0.05 && (name.includes('right to left') || Math.abs(whole - 8) < 0.05)), `${name}: grouped numbers line up at a decimal stop (${JSON.stringify(ends)})`);
       await page.keyboard.press('Escape');
     };
+    for (const [kind, side] of [['header', 'right'], ['header', 'left'], ['footer', 'right'], ['footer', 'left']]) {
+      const text = `B${kind}${side}`, sel = `.hf-zone.hf-${kind}`, open = `${sel} .tiptap[contenteditable="true"]`;
+      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer: docx(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`, [[kind, 'default', besideBox(side)]]) });
+      await page.waitForFunction((text) => document.querySelector('.tiptap-host .tiptap').textContent.startsWith(text), text, { timeout: 30_000 });
+      await settle(page, true);
+      const shown = offBeside(await page.evaluate(read, sel), side), zone = page.locator(sel).first();
+      await zone.dispatchEvent('dblclick');
+      await page.waitForSelector(open);
+      await settle(page);
+      const live = offBeside(await page.evaluate(read, open), side);
+      check(!shown.length && !live.length, `a ${kind}'s text at a tab stop beside a box at the ${side} keeps its line and ends before it (shown off: ${JSON.stringify(shown)}, opened: ${JSON.stringify(live)})`);
+      await page.keyboard.press('Escape');
+    }
     // The table ends its header: opening it, WebKit's focus came between a command and its transaction.
     for (const [name, xml] of [['lines', plain], ['a table', table]]) {
       const text = `D${name}`;

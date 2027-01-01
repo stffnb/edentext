@@ -235,7 +235,8 @@ function wrapSpacers(doc: PMNode): Decoration[] {
 /** Less text room than this (1 inch) is none, as beside a frame of the body. */
 const MIN_ROOM = 96;
 
-function fitWraps(root: HTMLElement): void {
+/** Sizes the spacers beside the frames a zone's text wraps round. */
+export function fitWraps(root: HTMLElement): void {
   const spacers = root.querySelector<HTMLElement>('[data-wrap-gaps]');
   if (!spacers) return;
   const gaps = JSON.parse(spacers.dataset.wrapGaps!) as WrapGap[];
