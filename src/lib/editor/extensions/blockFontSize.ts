@@ -11,6 +11,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { markSizeOf, withoutMarkSize, type MarkJson } from '../../utils/markRun';
 import { emptiedBlocks, emptyMarkTransaction, markEmptyPieces } from '../emptyMark';
+import { plainPaste } from '../plainPaste';
 import { blockFontSize } from '../../utils/fontSize';
 import { ASIAN_SCRIPT_RE } from '../../utils/script';
 import { blockStyleName, charStyleText } from './paragraphStyle';
@@ -394,7 +395,7 @@ export const BlockFontSize = Extension.create({
       appendTransaction: (trs, old, state) => holdFonts(emptyMarkTransaction(trs, old, state), trs, recording()),
     }), new Plugin({
       appendTransaction: (trs, old, state) => holdFonts(followRuns(trs, old, state, recording()), trs, recording()),
-    })];
+    }), plainPaste(this.editor)];
   },
 
   addCommands() {

@@ -45,6 +45,12 @@ function attrsWith(node: PMNode, marks: readonly Mark[]): Record<string, unknown
   return same ? null : next;
 }
 
+/** The empty block `node` with `marks` as its paragraph mark. */
+export function withEmptyMark(node: PMNode, marks: readonly Mark[]): PMNode {
+  const attrs = attrsWith(node, marks);
+  return attrs ? node.type.create(attrs) : node;
+}
+
 /** Sets the empty block at `pos` to carry `marks` as its paragraph mark. */
 export function setEmptyMark(tr: Transaction, pos: number, marks: readonly Mark[]): boolean {
   const node = tr.doc.nodeAt(pos);

@@ -5,8 +5,9 @@ import { Editor, generateHTML, getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
-import { extensions } from '../../src/lib/editor/extensions';
+import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
 import { dropRemoteImages, fitPastedSlice, localPastedHtml, PASTE_NOTICE_EVENT, withoutPictureSquares, unwrapPastedBoxes, flattenToInline, plainPastedSpaces } from '../../src/lib/editor/paste';
+import { closeGroup } from '../../src/lib/editor/undo';
 import { textFileContent } from '../../src/lib/import/textFormats';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
@@ -613,4 +614,52 @@ it('a copied frame, field or formula comes back with the marks it had', () => {
   });
   expect(copied).toBeGreaterThan(20);
   expect([...changed]).toEqual([]);
+});
+
+describe('plain text of several lines', () => {
+  // A paste at the `|` of the content with `size` chosen there, and each block then: its text, sizes and item.
+  const pasted = (html: string, text: string, { size = '', zone = false } = {}) => {
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+    const editor = new Editor({ element: document.createElement('div'), extensions: zone ? zoneExtensions('', true) : extensions, content: html });
+    let at = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.isText && n.text!.includes('|')) at = pos + n.text!.indexOf('|'); });
+    editor.commands.deleteRange({ from: at, to: at + 1 });
+    editor.commands.setTextSelection(at);
+    if (size) editor.commands.setFontSize(size);
+    const before = editor.state.doc;
+    editor.commands.command(({ tr }) => { closeGroup(tr); return true; });
+    editor.view.pasteText(text, new Event('paste') as ClipboardEvent);
+    editor.state.doc.check();
+    const blocks: { text: string; size: unknown; align: unknown; broken: unknown; parent: string }[] = [];
+    editor.state.doc.descendants((n, _pos, parent) => {
+      if (!n.isTextblock) return true;
+      const run = n.firstChild && n.child(n.childCount > 1 && n.firstChild.text === 'a' ? 1 : 0);
+      blocks.push({ text: n.textContent, size: (run ? run.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize : n.attrs.fontSize) ?? null,
+        align: n.attrs.textAlign, broken: n.attrs.breakBefore, parent: parent!.type.name });
+      return false;
+    });
+    if (!zone) editor.commands.undo();
+    if (!zone) expect(editor.state.doc.eq(before)).toBe(true);
+    return blocks;
+  };
+  const html = { body: '<p>a|z</p>', 'an empty paragraph': '<p>|</p>', 'a cell': '<table><tr><td><p>a|</p></td></tr></table>', 'a list': '<ul><li><p>a|z</p></li></ul>' };
+
+  it.each(Object.entries(html).flatMap(([name, h]) => [[name, h, false], [`${name}, in a header`, h, true]] as const))('takes the size chosen at the caret, blank lines kept: %s', (_name, content, zone) => {
+    const out = pasted(content, 'One\r\n\r\nTwo\nThree', { size: '9pt', zone }).slice(0, 4);
+    expect(out.map((b) => b.text.replace(/^a|z$/g, ''))).toEqual(['One', '', 'Two', 'Three']);
+    expect(out.map((b) => b.size)).toEqual(['9pt', '9pt', '9pt', '9pt']);
+  });
+
+  it('has each line in the caret\'s paragraph format, a break before it once, in a list each an item', () => {
+    const out = pasted('<p>s</p><p style="text-align: center" data-page-break-before="page">a|z</p>', 'One\n\nTwo').slice(1);
+    expect(out.map((b) => [b.text, b.align, b.broken])).toEqual([['aOne', 'center', 'page'], ['', 'center', null], ['Twoz', 'center', null]]);
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: '<ol><li><p>a</p><ul><li><p>n</p></li></ul></li></ol>' });
+    editor.commands.setTextSelection(4);
+    editor.view.pasteText('1\n2', new Event('paste') as ClipboardEvent);
+    expect(editor.state.doc.firstChild!.content.content.map((li) => li.textContent)).toEqual(['a1', '2n']);
+  });
+
+  it('keeps the size of the text after the caret, where the last line is blank', () => {
+    expect(pasted('<p>a|z</p>', 'One\n', { size: '9pt' })).toMatchObject([{ text: 'aOne', size: '9pt' }, { text: 'z', size: null }]);
+  });
 });
