@@ -258,8 +258,7 @@ export async function controlTyping(page, check) {
     await page.keyboard.press('Escape');
   }
   // The tint that shows an empty one is the screen's: a printed sheet is blank there.
-  await load(page, [para({ type: 'contentControl', attrs: { kind: 'text', legacy: true } })]);
-  const inked = await page.evaluate(async (mod) => {
+  const inked = () => page.evaluate(async (mod) => {
     const html = await new Promise((done) => {
       window.__edentextPrintSink = done;
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', [mod]: true, bubbles: true, cancelable: true }));
@@ -274,7 +273,12 @@ export async function controlTyping(page, check) {
     ctx.drawImage(img, 0, 0);
     return ctx.getImageData(0, 0, img.width, img.height).data.filter((v) => v < 245).length;
   }, MOD === 'Meta' ? 'metaKey' : 'ctrlKey').catch((err) => err.message);
-  check(inked === 0, `an empty control prints no tint (${inked})`);
+  // Against the same page with an empty line: the suite may have left a header or a border on it.
+  await load(page, [para()]);
+  const bare = await inked();
+  await load(page, [para({ type: 'contentControl', attrs: { kind: 'text', legacy: true } })]);
+  const held = await inked();
+  check(typeof bare === 'number' && held === bare, `an empty control prints no tint (${held}, an empty line ${bare})`);
   await formTyping(page, is, check);
 }
 
