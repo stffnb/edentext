@@ -86,7 +86,7 @@ describe('page setup scope', () => {
 
   it('a section without a set shows no first page of its own, and a change to something else adds none', () => {
     const doc = { ...base, differentFirstPage: true, differentOddEven: true };
-    const titled = { ...EMPTY_HF_SET, differentFirstPage: true, differentOddEven: true };
+    const titled = { ...EMPTY_HF_SET, differentFirstPage: true, differentOddEven: true, marginsFirst: { ...base.margins, top: 5 }, distancesFirst: { header: 3, footer: 3 } };
     for (const sets of [[], [titled]]) {
       const section = sets.length + 1, count = section + 1;
       expect(setupOf(sets, section, doc).differentFirstPage).toBe(false);
@@ -94,6 +94,7 @@ describe('page setup scope', () => {
         applySetup(sets, doc, 0, count, 'section', { distances: { header: 2 } }).sections, ...(sets.length ? [withSectionProps(sets, section, { orientation: 'landscape' }, count)] : [])];
       for (const all of made) {
         expect([all[section - 1].differentFirstPage, all[section - 1].differentOddEven]).toEqual([false, true]);
+        expect([all[section - 1].marginsFirst, all[section - 1].distancesFirst]).toEqual([null, null]);
         expect(all.slice(0, sets.length).every((s) => s.differentFirstPage)).toBe(true);
       }
     }

@@ -142,8 +142,9 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 // clamp to it), so its new set copies that page setup, its zones linked; after the first
 // section, what the layout holds. Only the set's own first page shows its first-page zones.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  const from = prev ?? { ...firstSectionOwn(), marginsFirst: null, distancesFirst: null, framesFirst: null };
-  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect), differentFirstPage: false, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  const from = prev ?? firstSectionOwn();
+  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect),
+    differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */
