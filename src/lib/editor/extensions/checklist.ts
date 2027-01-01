@@ -32,7 +32,7 @@ export function isChecklistBlock(node: PMNode | null | undefined): boolean {
 const blocksOf = (state: EditorState) => selectedBlocks(state).filter(({ node }) => BLOCKS.has(node.type.name));
 
 // What a box takes up at a block's start: the control and one space after it.
-function boxSize(block: PMNode): number {
+export function boxSize(block: PMNode): number {
   const after = block.childCount > 1 ? block.child(1) : null;
   return 1 + (after?.isText && after.text!.startsWith(' ') ? 1 : 0);
 }

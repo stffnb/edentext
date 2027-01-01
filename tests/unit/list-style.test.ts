@@ -715,14 +715,15 @@ describe('keys at a list item\'s edges', () => {
   const ol = (...content: object[]) => ({ type: 'orderedList', content });
   const show = (n: PmNode): string => n.isTextblock ? n.textContent || '_'
     : `${n.type.name === 'listItem' ? '' : n.type.name === 'doc' ? '' : 'L'}(${n.content.content.map(show).join(' ')})`;
-  // The document after `key` at the end of the text `at`, taken back by one undo in either history.
+  // The document after `key` at the end of the text `at` (or `off` into it), taken back by one
+  // undo in either history.
   const stages: string[] = [];
-  const press = (key: string, at: string, content: object[], yjs: boolean) => {
+  const press = (key: string, at: string, content: object[], yjs: boolean, off?: number) => {
     const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content } });
     const undo = yjs ? attachYjsUndo(editor, new Y.Doc()) : null;
     const before = editor.state.doc;
     let pos = -1;
-    before.descendants((n, start) => { if (n.isTextblock && n.textContent === at) pos = start + 1 + n.content.size; });
+    before.descendants((n, start) => { if (n.isTextblock && n.textContent === at) pos = start + 1 + (off ?? n.content.size); });
     editor.commands.setTextSelection(pos);
     undo?.undoManager.stopCapturing();
     for (const k of key.split(' ')) {
@@ -762,8 +763,53 @@ describe('keys at a list item\'s edges', () => {
   ])('Tab on the first item of %s, then Shift+Tab', (_name, at, content, deeper) => {
     stages.length = 0;
     const before = press('', at, content, false);
-    expect(press('Tab Shift+Tab', at, content, false)).toBe(before);
+    expect(press('Tab Shift+Tab', at, content, false, 0)).toBe(before);
     expect(stages).toEqual([deeper]);
+  });
+
+  // The level at the text's start, in an empty item and over several paragraphs; else a tab.
+  const text = (t: string) => ({ type: 'text', text: t });
+  const box = { type: 'contentControl', attrs: { kind: 'checkbox' } };
+  const par = (...content: object[]) => ({ type: 'paragraph', content });
+  const frame = (wrap: string) => ({ type: 'image', attrs: { src: 'data:,', wrap } });
+  const heading = { type: 'heading', attrs: { level: 1 }, content: [text('bcd')] };
+  // `from` and `to` count into the second item; `out` is its text with the tab, or null for the level.
+  it.each<[string, object[], number, number, string | null]>([
+    ['at the start', [p('bcd')], 2, 2, null],
+    ['inside the text', [p('bcd')], 3, 3, 'b\tcd'],
+    ['at the end', [p('bcd')], 5, 5, 'bcd\t'],
+    ['in an empty item', [p('')], 2, 2, null],
+    ['over part of the text', [p('bcd')], 3, 4, 'b\td'],
+    ['over all of one paragraph', [p('bcd')], 2, 5, '\t'],
+    ['over two paragraphs', [p('bcd'), p('efg')], 3, 9, null],
+    ['at the start of a further paragraph', [p('bcd'), p('efg')], 7, 7, null],
+    ['inside a further paragraph', [p('bcd'), p('efg')], 8, 8, 'bcde\tfg'],
+    ['inside a heading', [heading], 3, 3, 'b\tcd'],
+    ['at the start of a heading', [heading], 2, 2, null],
+    ['behind a check box', [par(box, text(' bcd'))], 4, 4, null],
+    ['inside a check list\'s text', [par(box, text(' bcd'))], 5, 5, ' b\tcd'],
+    ['behind a floating picture at the start', [par(frame('left'), text('bcd'))], 3, 3, null],
+    ['behind a picture in the line', [par(frame('inline'), text('bcd'))], 3, 3, '\tbcd'],
+  ])('Tab %s', (_name, item, from, to, out) => {
+    for (const recording of [false, true]) {
+      const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content: [ol(li(p('a')), li(...item)), p('z')] } });
+      const second = 1 + editor.state.doc.child(0).child(0).nodeSize;
+      editor.commands.setTextSelection({ from: second + from, to: second + to });
+      setRecordChanges(recording);
+      editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key: 'Tab' })));
+      setRecordChanges(false);
+      const list = editor.state.doc.child(0);
+      expect(list.childCount).toBe(out === null ? 1 : 2);
+      if (out !== null && (!recording || from === to)) expect(list.child(1).textContent).toBe(out);
+      editor.destroy();
+    }
+  });
+  it('a command still changes the level wherever the caret is', () => {
+    const editor = new Editor({ element: document.createElement('div'), extensions: fullExtensions, content: { type: 'doc', content: [ol(li(p('a')), li(p('bcd')))] } });
+    editor.commands.setTextSelection(9);
+    editor.commands.indentListForward();
+    expect(show(editor.state.doc.child(0))).toBe('L((a L((bcd))))');
+    editor.destroy();
   });
 });
 

@@ -459,7 +459,7 @@ describe('a word ended by a key', () => {
     ed.destroy();
   });
 
-  it('goes with a list made on Enter and leaves a list item moved in by Tab alone', () => {
+  it('goes with a list made on Enter and with a tab typed in its item', () => {
     const ed = open('<p></p>');
     type(ed, '1. A - b');
     press(ed, 'Enter');
@@ -467,7 +467,7 @@ describe('a word ended by a key', () => {
     expect(blocks(ed).slice(0, 2)).toEqual(['A – b', '']);
     type(ed, 'hello');
     press(ed, 'Tab');
-    expect(blocks(ed)[1]).toBe('hello');
+    expect(blocks(ed)[1]).toBe('Hello\t');
     ed.destroy();
   });
 

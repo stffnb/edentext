@@ -2,10 +2,12 @@
 
 import { Extension, type CommandProps } from '@tiptap/core';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { placeIn, selectedBlocks } from '../selectedBlocks';
 import { blockStyleOf } from './paragraphStyle';
+import { boxSize, isChecklistBlock } from './checklist';
+import { floats } from './listMarker';
 import { blockFontSize } from '../../utils/fontSize';
 
 // Indent before the text in cm (the right side of a right-to-left block, as in both
@@ -37,6 +39,20 @@ export function listContext(state: EditorState): ListIndentContext {
   const wholeList = fromFirst && (empty || toLast);
   const nested = listDepth > 0 && head.node(listDepth - 1).type.name === 'listItem';
   return { inList: true, wholeList, listIndent, nested };
+}
+
+// Whether Tab in a list item types a tab, as both word processors have it: a caret past the
+// start of a paragraph's text or a selection within one. A frame anchored ahead of the text
+// and a checklist's box come before its start; a paragraph's rest past a page cut has none.
+function tabTypes({ selection }: EditorState): boolean {
+  if (!(selection instanceof TextSelection)) return false;
+  const { $from, $to, empty } = selection;
+  if (!empty) return $from.sameParent($to);
+  const block = $from.parent;
+  if (block.attrs.joinPrev) return true;
+  let start = isChecklistBlock(block) ? boxSize(block) : 0;
+  for (let node = block.nodeAt(start); node && floats(node.type.name, node.attrs); node = block.nodeAt(start)) start += node.nodeSize;
+  return $from.parentOffset > start;
 }
 
 // The innermost list wrapping the head, with its 0-based nesting depth (bullet +
@@ -332,8 +348,8 @@ export const Indent = Extension.create({
     };
   },
 
-  // In a list: Tab/Shift-Tab call indentListForward/Backward.
-  // Outside a list: Tab inserts \t, Shift-Tab steps paragraph indent.
+  // In a list: Tab/Shift-Tab call indentListForward/Backward, but Tab within the text
+  // (`tabTypes`) inserts \t. Outside a list: Tab inserts \t, Shift-Tab steps paragraph indent.
   // In a table cell: returns false so Table's own Tab navigates between cells.
   // A selected object (picture, formula, frame, field) stays: Tab is no text. A table
   // selected whole takes neither key, where the cell keys would add a row.
@@ -348,7 +364,7 @@ export const Indent = Extension.create({
       indentMore: () => {
         if (wholeTable()) return true;
         if (inCell()) return false;
-        if (listContext(this.editor.state).inList) {
+        if (listContext(this.editor.state).inList && !tabTypes(this.editor.state)) {
           this.editor.commands.indentListForward();
           return true;
         }

@@ -413,7 +413,7 @@ export const AutoCorrectKeys = Extension.create({
             pending = null;
           }
           const { state } = view;
-          // Still at the word (a list item moved in, a completion taken, an edit refused).
+          // Still at the word (a completion taken, an edit refused).
           if (!handled || state.selection.head === fix.end) return handled;
           const next = state.doc.resolve(fix.end).nodeAfter;
           if (next?.isText && !/^\s/.test(next.text!)) return true;
