@@ -4,6 +4,7 @@
 // have worked every place out as the wrapper's own styles, relative to the anchor's line, so
 // the static copy takes those over and holds them where the engine breaks pages elsewhere.
 
+import type { MarginFrames } from './printZones';
 import { memberOf, readVerticalMargins } from '../editor/extensions/pageBreaks';
 import { sectionOpenerEl } from '../utils/sectionOpener';
 import { drawnZoom } from '../utils/zoom';
@@ -83,11 +84,6 @@ export function takePageFields(host: El): void {
 const FRAME = '.image-node, .textbox-node';
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10';
 const isGroup = (el: Element) => el.classList.contains('frame-group');
-// Whether a picture has a look of its own past its size (`dressPictures`, pdf.ts).
-const dressed = (img: El): boolean => {
-  const { width, height, ...look } = JSON.parse(img.dataset.dress ?? '{}') as Record<string, unknown>;
-  return Object.values(look).some(Boolean) || !!img.dataset.rotation || !!img.style.filter;
-};
 const inMembers = (el: Element) => !!el.parentElement?.closest('.frame-members');
 
 // The live frames in the order the static page writes them: a group out of the flow only as
@@ -102,14 +98,15 @@ function liveFrames(live: El): El[] {
   });
 }
 
+const ROTORS = ':scope > :is(.image-rotor, .textbox-rotor), .frame-members :is(.image-rotor, .textbox-rotor)';
 // What a line without the editor's ¶ can stand lower on the print page, px.
 const SLACK = 6;
 
 /** Puts every frame the text runs round, over or under and every text box where the page shows it; false
  *  where there is none, or the page's frames are not the document's. `edge`: how far right
  *  (px from the sheet's left) a page prints; what reaches further would shrink every page.
- *  `art` takes the pictures in the first page's top or bottom margin, for its corner box. */
-export function placeFrames(host: El, edge?: (page: number) => number, art: string[] = []): boolean {
+ *  `margin` draws what stands in a page's top or bottom margin, `barred` pages aside. */
+export function placeFrames(host: El, edge?: (page: number) => number, margin?: { draw: MarginFrames['draw']; barred: Set<number> }): boolean {
   const live = livePage();
   const boxes = Array.from(host.querySelectorAll<El>('div[data-textbox]'));
   const spots = boxSpots(host, boxes);
@@ -139,6 +136,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
 
   // How far a frame moves to stay out of the top and bottom margin, which the engine cuts.
   const inText = (el: El): number => {
+    if (bandsOf(el)) return 0;
     const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2);
     const lo = Math.round(grid.contentTopOf(page) - y), hi = Math.round(grid.contentBottomOf(page) - y - h);
     return lo > hi ? 0 : Math.max(lo, hi < 0 ? hi - SLACK : 0);
@@ -148,24 +146,33 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2);
     return h > 0 && (y >= grid.contentBottomOf(page) - SLACK || y + h <= grid.contentTopOf(page) + SLACK);
   };
-  // The first page's own margin picture, drawn as its zones are: the engine cuts it out of the text's area.
-  const marginArt = (el: El, mark: El): string | null => {
-    const y = topOf(el), sheet = live.closest('.paper')?.querySelector('.page-sheet')?.getBoundingClientRect();
-    const src = mark.getAttribute('src') ?? '';
-    // A picture inside a picture loads nothing from outside.
-    if (!sheet || !mark.matches('img') || !/^data:/.test(src) || inMembers(el) || el.closest('table, .textbox-node') || !inMargin(el)
-      || grid.pageAt(y + el.offsetHeight / 2) !== 1 || dressed(mark)) return null;
-    // A band's node is as wide as the text; the picture in it stands where it is seen.
-    const shown = el.querySelector('img');
-    if (!shown || mark.dataset.crop) return null;
-    const r = shown.getBoundingClientRect(), n = (v: number) => (v / k).toFixed(2);
-    return `<image x="${n(r.left - sheet.left)}" y="${n(r.top - sheet.top)}" width="${n(r.width)}" height="${n(r.height)}" preserveAspectRatio="none" opacity="${mark.style.opacity || 1}" href="${src.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"/>`;
+  const sheets = edge ? Array.from(live.closest('.paper')!.querySelectorAll<El>('.page-sheet'), (e) => e.getBoundingClientRect()) : [];
+  // What of a frame shows in its page's top or bottom margin is drawn with its zones, as the engine cuts
+  // it out of the text's area: 'all' of it, or 'some', the rest staying in the text, cut. Null where nothing does.
+  const inBands = new Map<El, 'all' | 'some' | null>();
+  const bandsOf = (el: El): 'all' | 'some' | null => {
+    if (!inBands.has(el)) inBands.set(el, takeBands(el));
+    return inBands.get(el)!;
+  };
+  const takeBands = (el: El): 'all' | 'some' | null => {
+    if (!margin || !el.offsetHeight || inMembers(el) || el.dataset.frameCut !== undefined || el.parentElement!.closest('.textbox-node')
+      || getComputedStyle(el).display === 'inline-block' && !el.dataset.wrap) return null;
+    const y = topOf(el), page = grid.pageAt(y + el.offsetHeight / 2), sheet = sheets[page - 1];
+    if (!sheet || margin.barred.has(page)) return null;
+    const rects = [el, ...el.querySelectorAll(ROTORS)].map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const [top, bottom] = [Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.bottom))].map((v) => (v - base.top) / k);
+    const [lo, hi] = [grid.contentTopOf(page), grid.contentBottomOf(page)], at = (v: number) => v - (sheet.top - base.top) / k, high = sheet.height / k;
+    if (top >= lo - 1 && bottom <= hi + 1) return null;
+    const all = bottom <= lo + SLACK || top >= hi - SLACK;
+    margin.draw(el, page, all ? [[0, high]] : ([[0, at(lo) + SLACK], [at(hi) - SLACK, high]] as [number, number][]).filter((_, i) => (i ? bottom > hi : top < lo)));
+    return all ? 'all' : 'some';
   };
   // How far a box draws past its wrapper (turned, a callout's tail, a shadow): the engine cuts
   // an object at its edge, whatever its overflow, so that grows by it, its margins shrinking.
-  const makeRoom = (w: El, el: El, inner: El): void => {
-    if (!w.matches('object')) return;
-    const own = el.getBoundingClientRect(), rotor = el.querySelector<El>(':scope > .textbox-rotor');
+  // One cut at the text's edge does so as a picture too. Gives how far the wrapper then begins above the frame.
+  const makeRoom = (w: El, el: El, inner: El): number => {
+    if (!w.matches('object') && bandsOf(el) !== 'some') return 0;
+    const own = el.getBoundingClientRect(), rotor = el.querySelector<El>(':scope > :is(.textbox-rotor, .image-rotor)');
     let cast = 0;
     try { const s = JSON.parse(inner.dataset.shadow ?? 'null'); if (s) cast = Math.abs(s.x) + Math.abs(s.y) + 3 * (s.blur || 0) + 4; } catch { /* none */ }
     cast += Number(inner.dataset.glow) || 0;
@@ -177,7 +184,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
       y = Math.max(y, (own.top - r.top) / k + line, (r.bottom - own.bottom) / k + line);
     }
     const [dx, dy] = [x, y].map((v) => (v + cast > 0.5 ? Math.ceil(v + cast) : 0)), s = w.style;
-    if (!dx && !dy) return;
+    if (!dx && !dy) return 0;
     s.width = px(el.offsetWidth + 2 * dx);
     // Not past the page's text: what reaches over its end would print on the next page.
     const y0 = topOf(el), page = grid.pageAt(y0 + el.offsetHeight / 2), centred = inner.style.top === '50%';
@@ -187,6 +194,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     s.margin = [[s.marginTop, up], [s.marginRight, dx], [s.marginBottom, down], [s.marginLeft, dx]].map(([m, d]) => px(parseFloat(m as string) - (d as number))).join(' ');
     if (!centred) inner.style.top = px(up);
     if (inner.style.left !== '50%') inner.style.left = `calc(${inner.style.left} + ${dx}px)`;
+    return up;
   };
   // A copy of the wrapper, holding `inner` as its rotor does. An object is the one inline
   // element whose blocks do not close the paragraph around it.
@@ -238,10 +246,10 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
   // paragraph is; without one it stays with that paragraph.
   const blocks = (root: El) => (Array.from(root.children) as El[]).filter((b) => b.matches(BLOCK));
   const liveBlocks = blocks(live), copies = blocks(host);
-  const onPage = (el: El, w: El, line: El): void => {
+  const onPage = (el: El, w: El, line: El, page = Number(el.dataset.anchorPage)): void => {
     let ref = el.parentElement!.closest<El>(BLOCK)!, copy = line;
     if (liveBlocks.length === copies.length) {
-      const n = liveBlocks.findIndex((b) => b.offsetHeight > 0 && grid.pageAt(topOf(b)) === Number(el.dataset.anchorPage));
+      const n = liveBlocks.findIndex((b) => b.offsetHeight > 0 && grid.pageAt(topOf(b)) === page);
       if (n >= 0) [ref, copy] = [liveBlocks[n], copies[n]];
     }
     const cs = getComputedStyle(ref), r = ref.getBoundingClientRect(), f = el.getBoundingClientRect();
@@ -250,15 +258,20 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     copy.prepend(w);
   };
 
+  // The page a frame shows on where that is not the one its line stands on, 0 otherwise.
+  const shownApart = (el: El): number => {
+    const cs = getComputedStyle(el), y = topOf(el), page = grid.pageAt(y + el.offsetHeight / 2);
+    return cs.position === 'absolute' && grid.pageAt(y - (parseFloat(cs.marginTop) || 0) + 1) !== page ? page : 0;
+  };
+
   // Cuts a frame's copy where the page ends, its place in the text staying as wide: one
   // higher than the page's text would go on across the pages beside it.
-  const sheets = edge ? Array.from(live.closest('.paper')!.querySelectorAll<El>('.page-sheet'), (e) => e.getBoundingClientRect().left) : [];
-  const beyond = (el: El, page: number): number => (edge ? (el.getBoundingClientRect().right - (sheets[page - 1] ?? base.left)) / k - edge(page) : -Infinity);
-  const cut = (el: El, w: El): void => {
+  const beyond = (el: El, page: number): number => (edge ? (el.getBoundingClientRect().right - (sheets[page - 1]?.left ?? base.left)) / k - edge(page) : -Infinity);
+  const cut = (el: El, w: El, grown = 0): number => {
     const y = topOf(el), h = el.offsetHeight, page = grid.pageAt(y + h / 2), [top, bottom] = [grid.contentTopOf(page), grid.contentBottomOf(page)];
     const s = w.style, W = el.getBoundingClientRect().width / k, wide = parseFloat(s.width) || W, high = parseFloat(s.height);
     // The copy's room beyond the frame (`makeRoom`) goes with it.
-    const tall = h > bottom - top, up = tall ? top - y - (h - high) / 2 + SLACK : 0, down = tall ? y + (h + high) / 2 - bottom + SLACK : 0;
+    const tall = h > bottom - top || bandsOf(el) === 'some', from = y - grown, up = tall ? top - from + SLACK : 0, down = tall ? from + high - bottom + SLACK : 0;
     const across = beyond(el, page) + (wide - W) / 2;
     const inner = w.firstElementChild as El | null;
     if (across > 0.5) {
@@ -278,28 +291,40 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
       s.height = px(Math.max(0, high - a - b));
       s.marginTop = px((parseFloat(s.marginTop) || 0) + a);
       s.overflowY = 'clip';
+      return a;
     }
+    return 0;
   };
 
-  const groups = new Map<El, El>();
+  const groups = new Map<El, El>(), cuts = new Map<El, number>();
   let placed = false;
   from.forEach((el, i) => {
     const mark = to[i], spot = spots.get(mark) ?? mark, line = spot.parentElement!;
     const group = isGroup(el) ? el : inMembers(el) ? el.parentElement!.closest<El>('.frame-group')! : null;
-    let drawn: string | null;
+    // The paragraph holding a page's frame takes no room, as in the editor.
+    if (line.matches('p') && el.dataset.anchorPage && el.parentElement!.matches('p')) line.dataset.pageFrames = '';
+    if (bandsOf(group ?? el) === 'all') {
+      placed = true;
+      spot.remove();
+      mark.remove();
+      if (!line.firstChild) line.appendChild(emptyLine());
+      return;
+    }
     if (group) {
       if (el !== group && !memberOf(el)) return;
       if (!groups.has(group)) {
         groups.set(group, wrapperOf(group, null));
         spot.before(groups.get(group)!);
-        cut(group, groups.get(group)!);
+        const page = shownApart(group);
+        if (page) onPage(group, groups.get(group)!, line, page);
+        cuts.set(group, cut(group, groups.get(group)!));
       }
       spot.remove();
       if (el !== group) {
         const m = wrapperOf(el, mark), r = el.getBoundingClientRect(), o = group.getBoundingClientRect();
         m.style.margin = '0';
         m.style.left = px((r.left - o.left) / k);
-        m.style.top = px((r.top - o.top) / k);
+        m.style.top = px((r.top - o.top) / k - cuts.get(group)!);
         makeRoom(m, el, mark);
         groups.get(group)!.appendChild(m);
       }
@@ -307,21 +332,15 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
       // One in the line, higher than a page's text, goes on across the pages as a block.
       dropSpot(spot, mark);
       return;
-    } else if (el.dataset.wrap && (drawn = marginArt(el, mark))) {
-      art.push(drawn);
-      placed = true;
-      spot.remove();
-      if (!line.firstChild) line.appendChild(emptyLine());
-      return;
     } else if (el.dataset.wrap || el.dataset.anchorPage || el.dataset.frameCut !== undefined || mark.matches('div, [data-rotation]')) {
       // A turned picture in the line takes the turned size too, which its own copy does not hold.
       const hole = document.createComment('');
       spot.replaceWith(hole);
       const w = wrapperOf(el, mark);
       hole.replaceWith(w);
-      if (el.dataset.anchorPage) onPage(el, w, line);
-      makeRoom(w, el, mark);
-      cut(el, w);
+      const page = Number(el.dataset.anchorPage) || shownApart(el);
+      if (page) onPage(el, w, line, page);
+      cut(el, w, makeRoom(w, el, mark));
     } else {
       // A picture in the line, wider than the page.
       const over = mark.matches('img') && !el.closest('.textbox-node, td, th') ? beyond(el, grid.pageAt(topOf(el) + el.offsetHeight / 2)) : 0;

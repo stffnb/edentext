@@ -45,7 +45,7 @@ import { DECOR_CSS, decorBox, type PageLook } from './printDecor';
 import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
 import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeColumnCuts, takeColumnHyphens, takeLoneRows, takePartHeads, withLooks } from './printLooks';
-import { drawZones, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
+import { drawZones, marginFrames, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
 import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
@@ -1094,8 +1094,8 @@ ${opts.sheets?.grayscale ? 'img { filter: grayscale(1); }' : ''}
 export interface PrintPdfOptions {
   /** Called when the print fails after the promise has settled, in the hidden frame. */
   onError?: (err: unknown) => void;
-  /** The pictures in the first page's top and bottom margin, SVG (`placeFrames`). */
-  firstArt?: string;
+  /** What stands in the pages' top and bottom margins, SVG by page (`marginFrames`). */
+  marginArt?: Map<number, string>;
   json: Json;
   fileName?: string; // document name (any extension); overrides the derived name
   margins: PageMargins;
@@ -1597,26 +1597,26 @@ function spareRoom(ends: number[], sections: number, hangs: Map<number, number>)
 
 // The rules of a section's pages: margins, decoration and zones. `first` where the page
 // named is the section's first one, `end` the last page it has in the editor.
-function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, end: number, strip: number, right: number, over: number, widths: Widths): string {
+function pageRules(o: PrintPdfOptions, zones: Map<string, DrawnZone>, section: number, name: string, first: boolean, end: number, strip: number, right: number, over: number, widths: Widths, page?: number): string {
   const look = sectionLook(o, section), { zones: z, first: opening } = zoneSection(o, section), m = look.margins;
-  const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section) || !!o.firstArt;
+  const fields = [...zones.values()].some((d) => d.boxes.length), decor = zones.size > 0 || !!pageLook(o, section) || !!o.marginArt?.size;
   const rule = (at: string, kind: '' | 'First' | 'Even', opens: boolean, left = false) => {
-    const page = sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), m = page.margins, swap = left && !!m.mirrored;
+    const sheet = sectionLook(o, section, kind === 'First' ? 'first' : kind === 'Even' ? 'even' : 'default'), m = sheet.margins, swap = left && !!m.mirrored;
     const [header, footer] = ['header', 'footer'].map((z) => zones.get(`${section}:${z}${kind}`)).map((d) => (swap && d?.turned) || d);
     const l = swap ? m.right : m.left, r = fitRight(look.size, l, strip, right, (kind === 'First' ? widths.first : widths.rest)[section]).margin;
     const own = { ...lendBottom(clearOf(m, zones, section, kind === 'First', left), over), left: l, right: r };
     const engine = { top: cmToPx(own.top), right: cmToPx(r - right), bottom: cmToPx(own.bottom), left: cmToPx(l - Math.min(strip, l)) };
-    const corner = decor ? ` ${decorBox(page, opens, swap, zoneSvg([header, footer], look.size, cmToPx(l)) + (at === ':first' ? o.firstArt ?? '' : ''))}` : '';
+    const corner = decor ? ` ${decorBox(sheet, opens, swap, (o.marginArt?.get(at === ':first' ? 1 : page ?? 0) ?? '') + zoneSvg([header, footer], look.size, cmToPx(l)))}` : '';
     return `@page ${name}${at} { margin: ${pageMargin(own, strip, right)};${corner}${fields ? `\n${fieldBoxes(header, footer, look.size, engine, cmToPx(l))}` : ''} }`;
   };
   const ownFirst = z.differentFirstPage || !!opening, kind = first && ownFirst ? 'First' : '', leftKind = kind || (z.differentOddEven ? 'Even' : '');
   // A left page is one of an even number; the engine calls an even sheet left.
-  const turned = (sheet: number) => ((shownPageNumbers().numbers[sheet - 1] ?? sheet) - sheet) % 2 !== 0;
+  const turned = (on: number) => ((shownPageNumbers().numbers[on - 1] ?? on) - on) % 2 !== 0;
   const sides = z.differentOddEven || m.mirrored || (first && opening?.margins.mirrored), opensLeft = sides && turned(1);
   return [
     rule('', kind, first),
     sides ? rule(turned(end) ? ':right' : ':left', leftKind, first, true) : '',
-    !section && (ownFirst || look.border?.pages || o.firstArt) ? rule(':first', ownFirst ? 'First' : opensLeft ? leftKind : '', true, turned(1)) : '',
+    !section && (ownFirst || look.border?.pages || o.marginArt?.has(1)) ? rule(':first', ownFirst ? 'First' : opensLeft ? leftKind : '', true, turned(1)) : '',
   ].join('\n');
 }
 
@@ -1714,7 +1714,7 @@ type NamedPages = { n: number; name: string; first: boolean; page?: number; give
 function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number[], widths: Widths, hung: Set<number>): { rules: string; give: Sides } {
   const sets = o.sections ?? [];
   const base: NamedPages = { n: 0, name: '', first: true, give: [0, 0], own: [], guests: [] };
-  if (!sets.length && !hung.size) return { rules: '', give: base.give };
+  if (!sets.length && !hung.size && !host.querySelector('[data-print-shared]')) return { rules: '', give: base.give };
   const rules: string[] = [], named = [base];
   const moved: { el: HTMLElement; from: Sides; before: NamedPages; after: NamedPages }[] = [];
   const blank = blankPages();
@@ -1813,7 +1813,7 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
     }
     if (!name) continue;
     const { size, margins } = zoneSection(o, n);
-    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, page ?? ends[n], strip + give[0], right + give[1], over[n], widths));
+    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, page ?? ends[n], strip + give[0], right + give[1], over[n], widths, page));
     // The sheet's own clip would hold the text to the first page's width.
     if (paperOf(o, n) !== paperOf(o, 0) || margins.mirrored || ownSides(o, n) || give.some((v, i) => v !== base.give[i])) rules.push('.paper { overflow: visible !important; }');
     rules.push(`[data-print-page="${name}"] { page: ${name}; }`, `.paper .tiptap > [data-print-page="${name}"] { --sec-inset-right: ${spareOf(first)}px; }`);
@@ -1907,7 +1907,7 @@ html, body { height: auto; margin: 0; padding: 0; background: #fff; }
 .paper { width: auto !important; padding-left: ${strip}cm !important;${padded ? ` padding-right: ${right}cm !important;` : ''} transform: none !important; box-shadow: none !important; background: #fff !important; }
 .paper .tiptap { padding: 0 !important; min-height: 0 !important; background: none !important; box-shadow: none !important; color: var(--color-page-text) !important; }
 .paper .tiptap > * { --sec-inset-right: ${spareRight(o, 0, false, strip, right, widths)}px; }
-${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size || o.firstArt ? DECOR_CSS : ''}
+${review ? reviewPrintCss() : ''}${placed ? PLACES_CSS + WRAP_CSS : ''}${numbered ? NUMBERS_CSS : ''}${noted ? NOTES_CSS : ''}${look || drawn.size || o.marginArt?.size ? DECOR_CSS : ''}
 ${TEXT_CSS}`;
 }
 
@@ -2019,7 +2019,8 @@ function paperLooks(quote: (s: string) => string): string {
 }
 
 // The print page as one HTML string, for the browser's print dialog or Electron's printToPDF.
-async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: string }> {
+// `barred` pages keep what stands in their margins within the text.
+async function printHtml(opts: PrintPdfOptions, barred = new Set<number>()): Promise<{ html: string; title: string }> {
   const o: PrintPdfOptions = {
     json: opts.json,
     fileName: opts.fileName,
@@ -2067,8 +2068,12 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   placeTabs(host);
   alignPictures(host);
   const ends = sectionEndPages(), hung = hanging(o, ends);
-  const art1: string[] = [], placed = placeFrames(host, printEdges(o, ends), art1);
-  o.firstArt = art1.join('');
+  const labels = (root: HTMLElement) => { materializeListMarkers(root); materializeOutlineLabels(root); };
+  const margin = 'CSSMarginRule' in window ? marginFrames(labels) : null;
+  const placed = placeFrames(host, printEdges(o, ends), margin ? { draw: margin.draw, barred } : undefined);
+  o.marginArt = await margin?.done();
+  // Each has a picture of its own, and so a name; the first has `:first`.
+  for (const page of o.marginArt?.keys() ?? []) if (page > 1) hung.apart.add(page);
   if (placed) placeWraps(host);
   if (placed) tuckBlankLines(host);
   placeHoles(host);
@@ -2076,7 +2081,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   host.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, host));
   const numbered = placeLineNumbers(host);
   const sections = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i));
-  const drawn = await drawZones(sections, (root) => { materializeListMarkers(root); materializeOutlineLabels(root); }, (opts.sections?.length ?? 0) + 1);
+  const drawn = await drawZones(sections, labels, (opts.sections?.length ?? 0) + 1);
   // The editor hyphenates and picks its Han font by the language its host names, which the page's own need not match.
   const quote = (s: string) => esc(s).replace(/"/g, '&quot;'), text = livePage()?.parentElement;
   const spoken = `${text?.lang ? ` lang="${quote(text.lang)}"` : ''}${text?.style.hyphens === 'auto' ? ' style="hyphens: auto"' : ''}`;
@@ -2103,6 +2108,9 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
         ...(ownSides(o, i) && { firstWidth: widths.first[i], firstPage: i ? ends[i - 1] + 1 + Number(blankPages().has(ends[i - 1] + 1)) : 1 }) };
     }), tags, fill, carried);
   }
+  // A page the engine ends or begins itself has no name to draw its margins by.
+  const nameless = [...o.marginArt?.keys() ?? []].filter((page) => page > 1 && !host.querySelector(`[data-print-shared="${page}"]`));
+  if (nameless.length) return printHtml(opts, new Set([...barred, ...nameless]));
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.
@@ -2116,7 +2124,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
   const plain = printCss(o, review, host, placed, placed || numbered || hung.any || sidesMeet(host, o), numbered, noted, drawn, ends, spare.map((v) => fill.over + v), widths, hung.sections);
-  const art = drawn.size ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
+  const art = drawn.size || o.marginArt?.size ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
   // The document's named styles follow the editor's, as its `#document-styles` element does.

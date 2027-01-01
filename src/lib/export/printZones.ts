@@ -208,6 +208,51 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: bo
   };
 }
 
+// Copies what `root` holds with its looks written out; `hidden` are the characters to keep only the place of.
+// `looks` gathers the fonts, `pictures` the pictures still loading.
+function copier(root: El, bare: Document, known: Map<string, Map<string, string>>, hidden = new Map<Text, Set<number>>()) {
+  const looks = new Map<string, CSSStyleDeclaration>(), pictures: Promise<void>[] = [];
+  const span = (css: CSSStyleDeclaration, over: CSSStyleDeclaration, text: string) => {
+    const out = bare.createElement('span');
+    out.setAttribute('style', lookOf(css, { ns: HTML_NS, name: 'span' }, over, bare, known));
+    out.textContent = text;
+    looks.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
+    return out;
+  };
+  const copy = (el: Element, over: CSSStyleDeclaration | null): Element => {
+    const css = getComputedStyle(el), out = bare.importNode(el, false);
+    const html = el.namespaceURI === HTML_NS;
+    for (const { name } of Array.from(out.attributes)) if (html ? !/^(src|colspan|rowspan|start|value)$/.test(name) : /^(class|style|data-.*)$/.test(name)) out.removeAttribute(name);
+    out.setAttribute('style', lookOf(css, { ns: el.namespaceURI, name: el.localName }, over, bare, known));
+    if (el instanceof HTMLImageElement) pictures.push(dataUrl(el.currentSrc || el.src).then((u) => out.setAttribute('src', u), () => out.removeAttribute('src')));
+    else if (el.hasAttribute('href') && el.localName === 'image') pictures.push(dataUrl(el.getAttribute('href')!).then((u) => out.setAttribute('href', u), () => {}));
+    const pseudo = (which: '::before' | '::after') => {
+      const own = html && el !== root && !el.querySelector(':scope > [data-pdf-marker]') ? getComputedStyle(el, which) : null, label = html && which === '::before' ? (el as El).style.getPropertyValue('--pdf-outline') : '',
+        text = own && own.display !== 'none' ? (label ? JSON.parse(label) as string : generated(own)) : null;
+      if (text != null) out.append(span(own!, css, text));
+    };
+    pseudo('::before');
+    for (const n of Array.from(el.childNodes)) {
+      if (n instanceof Element) out.append(copy(n, css));
+      else if (n instanceof Text) {
+        const gone = hidden.get(n);
+        looks.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
+        if (!gone) { out.append(n.data); continue; }
+        for (let i = 0, j = 0; i < n.length; i = j) {
+          for (j = i + 1; j < n.length && gone.has(j) === gone.has(i); j++);
+          const part = n.data.slice(i, j);
+          if (!gone.has(i)) out.append(part);
+          else { const s = bare.createElement('span'); s.style.visibility = 'hidden'; s.append(part); out.append(s); }
+        }
+      }
+    }
+    // The ¶ behind a paragraph is the editor's.
+    if (!BLOCK.test(el.tagName)) pseudo('::after');
+    return out;
+  };
+  return { copy, looks, pictures };
+}
+
 async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (root: El) => void, bare: Document, known: Map<string, Map<string, string>>, turned = false): Promise<DrawnZone | null> {
   if (!source.querySelector('.tiptap')) return null;
   const width = cmToPx(s.size.w - s.margins.left - s.margins.right);
@@ -248,51 +293,13 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
       boxes.push({ ...made.box, y: made.box.y + top });
       for (const c of made.hidden) hidden.set(c.node, (hidden.get(c.node) ?? new Set()).add(c.at));
     }
-    const faces = new Map<string, CSSStyleDeclaration>(), pictures: Promise<void>[] = [];
-    const span = (css: CSSStyleDeclaration, over: CSSStyleDeclaration, text: string) => {
-      const out = bare.createElement('span');
-      out.setAttribute('style', lookOf(css, { ns: HTML_NS, name: 'span' }, over, bare, known));
-      out.textContent = text;
-      faces.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
-      return out;
-    };
-    const copy = (el: Element, over: CSSStyleDeclaration | null): Element => {
-      const css = getComputedStyle(el), out = bare.importNode(el, false);
-      const html = el.namespaceURI === HTML_NS;
-      for (const { name } of Array.from(out.attributes)) if (html ? !/^(src|colspan|rowspan|start|value)$/.test(name) : /^(class|style|data-.*)$/.test(name)) out.removeAttribute(name);
-      out.setAttribute('style', lookOf(css, { ns: el.namespaceURI, name: el.localName }, over, bare, known));
-      if (el instanceof HTMLImageElement) pictures.push(dataUrl(el.currentSrc || el.src).then((u) => out.setAttribute('src', u), () => out.removeAttribute('src')));
-      else if (el.hasAttribute('href') && el.localName === 'image') pictures.push(dataUrl(el.getAttribute('href')!).then((u) => out.setAttribute('href', u), () => {}));
-      const pseudo = (which: '::before' | '::after') => {
-        const own = html && el !== zone && !el.querySelector(':scope > [data-pdf-marker]') ? getComputedStyle(el, which) : null, label = html && which === '::before' ? (el as El).style.getPropertyValue('--pdf-outline') : '',
-          text = own && own.display !== 'none' ? (label ? JSON.parse(label) as string : generated(own)) : null;
-        if (text != null) out.append(span(own!, css, text));
-      };
-      pseudo('::before');
-      for (const n of Array.from(el.childNodes)) {
-        if (n instanceof Element) out.append(copy(n, css));
-        else if (n instanceof Text) {
-          const gone = hidden.get(n);
-          faces.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
-          if (!gone) { out.append(n.data); continue; }
-          for (let i = 0, j = 0; i < n.length; i = j) {
-            for (j = i + 1; j < n.length && gone.has(j) === gone.has(i); j++);
-            const part = n.data.slice(i, j);
-            if (!gone.has(i)) out.append(part);
-            else { const s = bare.createElement('span'); s.style.visibility = 'hidden'; s.append(part); out.append(s); }
-          }
-        }
-      }
-      // The ¶ behind a paragraph is the editor's.
-      if (!BLOCK.test(el.tagName)) pseudo('::after');
-      return out;
-    };
+    const { copy, looks, pictures } = copier(zone, bare, known, hidden);
     const drawn = copy(zone, null) as El;
     drawn.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, drawn));
     Object.assign(drawn.style, { position: 'absolute', left: '0px', top: `${top}px`, margin: '0' });
     paper?.classList.add(...screen);
     await Promise.all(pictures);
-    const rules = await Promise.all(Array.from(faces.values(), (css) => faceRule(css).catch(() => null)));
+    const rules = await Promise.all(Array.from(looks.values(), (css) => faceRule(css).catch(() => null)));
     const fonts = await mixFaces(boxes, id);
     return {
       fonts: [...styles, ...fonts],
@@ -320,16 +327,22 @@ async function mixFaces(boxes: FieldBox[], id: string): Promise<string[]> {
   return out;
 }
 
-/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text.
- *  `sets`: how many sections have zones of their own in the editor; a later one shows the last of them. */
-export async function drawZones(sections: ZoneSection[], labels: (root: El) => void, sets = sections.length): Promise<Map<string, DrawnZone>> {
-  if (sections.every((s) => shownKeys(s).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
+// A document without styles, for what an element looks like of its own (`lookOf`).
+function bareDocument(): { frame: HTMLIFrameElement; bare: Document } {
   const frame = document.body.appendChild(document.createElement('iframe'));
   frame.style.cssText = 'position:fixed;left:-1000px;width:500px;height:500px;visibility:hidden';
   const bare = frame.contentDocument!;
   bare.open();
   bare.write('<!doctype html><body></body>');
   bare.close();
+  return { frame, bare };
+}
+
+/** Each section's zones as the page shows them, by `section:key`. `labels` writes the list and heading numbers of a copy as text.
+ *  `sets`: how many sections have zones of their own in the editor; a later one shows the last of them. */
+export async function drawZones(sections: ZoneSection[], labels: (root: El) => void, sets = sections.length): Promise<Map<string, DrawnZone>> {
+  if (sections.every((s) => shownKeys(s).every((k) => hfIsEmpty(s.zones[k])))) return new Map();
+  const { frame, bare } = bareDocument();
   const out = new Map<string, DrawnZone>(), known = new Map<string, Map<string, string>>();
   try {
     for (const [i, section] of sections.entries()) {
@@ -351,6 +364,65 @@ export async function drawZones(sections: ZoneSection[], labels: (root: El) => v
     frame.remove();
   }
   return out;
+}
+
+/** Takes a frame for the picture of its page's margins: what shows of it in the `bands` (top and bottom, px down the sheet). */
+export type MarginFrames = { draw: (frame: El, page: number, bands: [number, number][]) => void; pages: Set<number>; done: () => Promise<Map<number, string>> };
+
+/** The frames standing in the top and bottom margins, drawn as the zones are, as the engine cuts them out of the text's area. */
+export function marginFrames(labels: (root: El) => void): MarginFrames {
+  const pages = new Set<number>(), parts: Promise<{ page: number; markup: string; faces: (string | null)[] }>[] = [];
+  const known = new Map<string, Map<string, string>>();
+  let tools: ReturnType<typeof bareDocument> | null = null;
+  const draw: MarginFrames['draw'] = (frame, page, bands) => {
+    const paper = frame.closest<El>('.paper')!, sheet = paper.querySelectorAll('.page-sheet')[page - 1].getBoundingClientRect();
+    const { bare } = tools ??= bareDocument();
+    const k = drawnZoom(frame) || 1, r = frame.getBoundingClientRect(), z = getComputedStyle(frame).zIndex;
+    const screen = ['field-shading', 'show-formatting-marks', 'hf-editing'].filter((c) => paper.classList.contains(c));
+    paper.classList.remove(...screen);
+    const holder = paper.appendChild(document.createElement('div'));
+    try {
+      holder.setAttribute('data-pdf-export', '');
+      holder.style.cssText = `position:absolute;left:-20000px;top:0;width:${paper.offsetWidth}px;--color-page-bg:#fff;--color-page-text:${paper.classList.contains('ink-light') ? 'var(--ink-light)' : '#000'}`;
+      // In the elements around it, whose styles it inherits.
+      const own = frame.cloneNode(true) as El;
+      let top = own;
+      for (let p = frame.parentElement; p && p !== paper; p = p.parentElement) {
+        const around = p.cloneNode(false) as El;
+        around.append(top);
+        top = around;
+      }
+      holder.append(top);
+      own.style.width = `${parseFloat(getComputedStyle(frame).width)}px`;
+      own.querySelectorAll('.image-resize-handle, .image-rotate-handle, .textbox-hidden-mark').forEach((e) => e.remove());
+      for (const e of [own, ...own.querySelectorAll('.ProseMirror-selectednode')]) e.classList.remove('ProseMirror-selectednode');
+      own.querySelectorAll<El>('.image-crop, .textbox-rotor').forEach((e) => { e.style.outline = 'none'; });
+      labels(own);
+      const { copy, looks, pictures } = copier(own, bare, known), drawn = copy(own, null) as El;
+      drawn.querySelectorAll('img').forEach((img) => duotoneDefs(img.style.filter, drawn));
+      const [x, y] = [(r.left - sheet.left) / k, (r.top - sheet.top) / k];
+      const rules = Array.from(looks.values(), (css) => faceRule(css).catch(() => null));
+      const markup = () => bands.map(([from, to]) => {
+        Object.assign(drawn.style, { position: 'absolute', float: 'none', transform: 'none', margin: '0', left: `${x}px`, top: `${y - from}px`, zIndex: 'auto' });
+        return `<div style="position:absolute;left:0;top:${from}px;width:100%;height:${to - from}px;overflow:hidden;z-index:${z}">${new XMLSerializer().serializeToString(drawn)}</div>`;
+      }).join('');
+      parts.push(Promise.all([Promise.all(rules), Promise.all(pictures)]).then(([faces]) => ({ page, markup: markup(), faces })));
+      pages.add(page);
+    } finally {
+      paper.classList.add(...screen);
+      holder.remove();
+    }
+  };
+  const done = async () => {
+    const drawn = await Promise.all(parts), out = new Map<number, string>();
+    tools?.frame.remove();
+    for (const page of pages) {
+      const own = drawn.filter((d) => d.page === page), faces = [...new Set(own.flatMap((d) => d.faces))].filter((f) => !!f).join('');
+      out.set(page, `<style>${esc(faces)}</style><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="${HTML_NS}" style="position:relative;width:100%;height:100%;overflow:hidden">${own.map((d) => d.markup).join('')}</div></foreignObject>`);
+    }
+    return out;
+  };
+  return { draw, pages, done };
 }
 
 // The longest value a custom property may bring in (Chromium: 2 MiB).

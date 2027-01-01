@@ -472,7 +472,7 @@
    other paragraph rules below set their own `position: relative` (line-height shift, the
    trailing-break spacer) — any of those would make this paragraph the frame's containing
    block instead of the page, offsetting it by a page margin. */
-.paper .tiptap p:has(> [data-anchor-page]) {
+.paper .tiptap p:is(:has(> [data-anchor-page]), [data-page-frames]) {
   height: 0;
   margin: 0;
   position: static !important;

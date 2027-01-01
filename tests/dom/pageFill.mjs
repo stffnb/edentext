@@ -1614,7 +1614,20 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
     'text and tables beside mirrored margins': [at(5, 2, mirrored), null, [word('one'), word('in', { indent: -4 }), ...rows('a', 60), hung(-1, -4), ...rows('b', 50)]],
     "text beside a first page's own margins": [at(3, 3), null, [word('one'), word('in', { indent: -4 }), ...rows('a', 55), word('out', { indent: -2 })], { 'edentext-hf-frames': { marginsFirst: narrow }, 'edentext-hf-different-first': true }],
   };
-  for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin })) {
+  // In the top and bottom margins, where the engine cuts the text's area: each at its height, on its page alone.
+  const colours = ['#0a3c5a', '#5a0a3c'], inMargin = (y, t, more = {}) => ({ type: 'textBox', attrs: { width: 120, height: 50, wrap: 'through', wrapFromPage: true, wrapOffset: t === 'boxed' ? 6 : 11, wrapOffsetY: y, fillColor: colours[t === 'boxed' ? 0 : 1], ...more }, content: [word(t)] });
+  const holding = (boxes, attrs = {}) => ({ type: 'paragraph', attrs, content: [...boxes, { type: 'text', text: 'anchor' }] });
+  const picture = { type: 'image', attrs: { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', width: 90, height: 40, anchorPage: 2, wrapOffset: 6, wrapOffsetY: 0.5 } };
+  const about = (boxes) => [at(2, 2), null, [...rows('a', 55), holding(boxes), ...rows('b', 60)]];
+  const upright = {
+    'frames in the top and bottom margin': about([inMargin(0.4, 'boxed'), inMargin(28.2, 'framed')]),
+    'frames in those of the first page': [at(2, 2), null, [holding([inMargin(0.4, 'boxed'), inMargin(28.2, 'framed')]), word('end')]],
+    'frames partly in them': about([inMargin(1.5, 'boxed'), inMargin(27, 'framed')]),
+    'frames over the page before their anchor': [at(2, 2), null, [...rows('a', 46), holding([inMargin(-5, 'boxed', { wrapFromPage: false })], next), word('end')]],
+    'turned frames in them': about([inMargin(0.8, 'boxed', { rotation: 30 }), inMargin(26.6, 'framed', { rotation: 30 })]),
+    'a page-anchored picture on a later page': [at(2, 2), null, [word('one'), { type: 'paragraph', content: [picture] }, ...rows('a', 90)]],
+  };
+  for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin, ...upright })) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     const page = await context.newPage();
     collectErrors(page, pageErrors, 'wider section: ');
@@ -1631,19 +1644,29 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
           if (!/^[a-z]+\d*x?$/.test(text) || walker.currentNode.parentElement.closest('.ProseMirror-widget')) continue;
           range.selectNodeContents(walker.currentNode);
           const r = range.getBoundingClientRect(), on = sheets.findLastIndex((s) => r.top >= s.top);
-          if (r.left < sheets[on].right) found.push({ text, on, x: (r.left - sheets[on].left) * 0.75 });
+          if (r.left >= sheets[on].right) continue;
+          const turned = !!walker.currentNode.parentElement.closest('.textbox-rotor[style*="rotate("]:not([style*="rotate(0deg)"])');
+          found.push({ text, on, x: (r.left - sheets[on].left) * 0.75, y: (r.top - sheets[on].top) * 0.75, turned });
         }
         return found;
       });
       const html = await vectorHtml(page), sheet = await context.newPage();
       await sheet.setContent(html, { waitUntil: 'load' });
       const printed = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
-      const off = words.flatMap(({ text, on, x }) => {
+      const off = words.flatMap(({ text, on, x, y, turned }) => {
         // A kerned word is drawn in several runs.
         const run = printed[on]?.runs.find((r, i, all) => r.text.trim() && all.slice(i, i + 8).filter((o) => Math.abs(o.y - r.y) < 1).map((o) => o.text).join('').trim().startsWith(text));
+        if (name in upright) {
+          const fill = text === 'boxed' || text === 'framed' ? colours[text === 'boxed' ? 0 : 1].match(/\w\w/g).map((v) => String(parseInt(v, 16) / 255).slice(1, 5)).join('\\d* 0?') : null;
+          const beside = fill ? printed.flatMap(({ paints }, i) => (i !== on && new RegExp(fill).test(paints) ? [i + 1] : [])) : [];
+          if (beside.length) return [`${text} also on page ${beside}`];
+          if (turned) return printed[on]?.text.replace(/\s/g, '').includes(text) ? [] : [`${text} missing on page ${on + 1}`];
+          // A line's baseline stands 10.8 pt below its top.
+          if (run && Math.abs(run.y - y - 10.8) > 1.5) return [`${text} ${(run.y - y - 10.8).toFixed(1)} pt off its height`];
+        }
         return !run ? [`${text} missing on page ${on + 1}`] : Math.abs(run.x - x) > 1 ? [`${text} at ${run.x.toFixed(1)} for ${x.toFixed(1)} pt`] : [];
       });
-      check(words.length > 2 && !off.length && printed.length === Math.max(...words.map((w) => w.on)) + 1, `the vector PDF has all text of ${name in margin ? 'the side margins' : 'a section begun mid-page and wider than the page'}, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
+      check(words.length > 2 && !off.length && printed.length === Math.max(...words.map((w) => w.on)) + 1, `the vector PDF has all text of ${name in upright ? 'the page with' : name in margin ? 'the side margins' : 'a section begun mid-page and wider than the page'}, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
     } finally {
       await context.close();
     }

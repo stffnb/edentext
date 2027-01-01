@@ -777,7 +777,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       return null;
     };
-    const topmost = paper.getBoundingClientRect().top;
+    const topmost = paper.getBoundingClientRect().top, finals: { head: () => El; sheet: number; page: number; after: boolean }[] = [];
     let begin = topmost, sheet = 0, first = true, repeated = 0, lead = 0, opened: Spot | null = null, onPage = 0;
     // Left where the page's number is even, as its zones and so its room are.
     const { numbers } = shownPageNumbers(), side = (page: number) => (isLeftPage(numbers[page - 1] ?? page) ? 1 : 0);
@@ -921,6 +921,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       first = forced.has(spot.before) && !!sectionOpenerEl(spot.before);
     }
+    // The last page, which the loop has no more to do on.
+    const final = placed.at(-1), number = ends[pages.findIndex((p) => p.from !== null && Math.abs(p.from - begin) <= 1)];
+    if (final && final.spot === opened && final.spot.before !== section && sheets[sheet].apart?.has(number)) {
+      finals.push({ head: () => final.foot.nextElementSibling as El, sheet, page: number, after: false });
+    }
     for (const el of opening) withHoles(el).classList.remove('print-opens');
     // From the end, so the places found in the text still stand.
     for (const { foot, spot, forced: opens, carry, repeats, gap, rule } of placed.reverse()) {
@@ -929,7 +934,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (spot.before === section) foot.after(...further);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
-    for (const { foot, shared } of placed) if (shared) {
+    for (const { foot, shared } of [...placed, ...finals.map((shared) => ({ foot: section, shared }))]) if (shared) {
       const { dataset } = shared.head(), next = shared.after ? foot.nextElementSibling as El | null : null;
       if (next) [next.dataset.printSection, next.dataset.printAfter] = [next.dataset.printSection ?? String(shared.sheet), ''];
       dataset.printSection ??= String(shared.sheet);
