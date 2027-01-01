@@ -18,6 +18,8 @@ import { levelTabsCm } from '../../utils/docxLevel';
 import { drawnLabelAlign, numberingLevel, outlineLevelAt } from '../../styles/outlineNumbering';
 import { styleSheet } from '../../styles/sheet.svelte';
 import { WORD_LAYOUT } from '../../storage/spacingModel';
+import { loadDocumentLanguage, loadDocumentLanguageTag, tagForLanguage, westLang } from '../../storage/documentLanguage';
+import { decimalPlace, signOfLanguage, signOfText, type DecimalPlace } from '../../utils/decimalSign';
 
 // Per-paragraph tab stops. CSS only has the fixed `tab-size` grid, so a tab that
 // resolves to a stop is measured and given the exact advance as an inline margin.
@@ -538,10 +540,11 @@ function alignedSegment(view: EditorView, node: PmNode, pos: number, stop: TabSt
 }
 
 function alignedBack(view: EditorView, node: PmNode, pos: number, stop: TabStop, from: number, end: number, origin: Origin, scale: number): number {
-  const alignEnd = stop.align === 'decimal' ? decimalPos(node, pos, from, end, stop.sign) ?? end : end;
+  const mark = stop.align === 'decimal' ? decimalPos(node, pos, from, end, stop.sign) : null;
+  const alignEnd = mark?.at ?? end;
   // A number reads left to right in either direction, so what lies before its
   // separator in the text need not lie before it on a right-to-left line.
-  const back = origin.rtl && stop.align === 'decimal' && alignEnd < end ? rtlSeparatorInset(view, from, alignEnd, end) / scale
+  const back = origin.rtl && mark && alignEnd < end ? rtlSeparatorInset(view, from, mark, end) / scale
     : alignEnd > from ? rangeWidth(view, from, alignEnd) / scale : 0;
   return stop.align === 'center' ? back / 2 : back;
 }
@@ -769,8 +772,9 @@ function linesOf(view: EditorView, from: number, to: number): { left: number; ri
   return rows;
 }
 
-// How far the separator at `sep` lies from the start (right) edge of its segment's line.
-function rtlSeparatorInset(view: EditorView, from: number, sep: number, to: number): number {
+// How far the separator, or the left end of a whole number, lies from the start (right) edge
+// of its segment's line.
+function rtlSeparatorInset(view: EditorView, from: number, { at, from: number }: DecimalPlace, to: number): number {
   const rectsOf = (a: number, b: number) => {
     const start = view.domAtPos(a, 1);
     const end = view.domAtPos(b, -1);
@@ -779,34 +783,22 @@ function rtlSeparatorInset(view: EditorView, from: number, sep: number, to: numb
     range.setEnd(end.node, end.offset);
     return Array.from(range.getClientRects());
   };
-  const mark = rectsOf(sep, sep + 1)[0];
+  const mark = number == null ? rectsOf(at, at + 1)[0] : rectsOf(number, at)[0];
   if (!mark) return 0;
   const row = rectsOf(from, to).filter((r) => r.width && onOneLine(r, mark));
-  return row.length ? Math.max(0, Math.max(...row.map((r) => r.right)) - mark.right) : 0;
+  return row.length ? Math.max(0, Math.max(...row.map((r) => r.right)) - (number == null ? mark.right : mark.left)) : 0;
 }
 
-// Where `text` lines up at a decimal stop, -1 for nowhere: at the stop's own `sign`, else either
-// language's counts. In a number holding both, the later one; repeated, one groups digits.
-function decimalIndex(text: string, sign?: string): number {
-  if (sign) return text.indexOf(sign);
-  const first = text.search(/[.,]/);
-  if (first < 0) return -1;
-  const start = first - /\d*$/.exec(text.slice(0, first))![0].length;
-  const number = /^\d+(?:[.,]\d+)+/.exec(text.slice(start))?.[0] ?? '';
-  const signs = number.replace(/\d/g, '');
-  if (signs.length < 2) return first;
-  return start + (new Set(signs).size > 1 ? Math.max(number.lastIndexOf('.'), number.lastIndexOf(',')) : number.length);
-}
+// The decimal sign of the document's language, as the ODT export has it.
+const documentSign = (): string => signOfLanguage(loadDocumentLanguageTag() ?? tagForLanguage(loadDocumentLanguage()), '.');
 
-function decimalPos(node: PmNode, blockPos: number, from: number, to: number, sign?: string): number | null {
-  let found: number | null = null;
-  node.forEach((child, offset) => {
-    if (found != null || !child.isText) return;
-    const base = blockPos + 1 + offset, skip = Math.max(0, from - base);
-    const at = decimalIndex((child.text ?? '').slice(skip, Math.max(skip, to - base)), sign);
-    if (at >= 0) found = base + skip + at;
-  });
-  return found;
+// Where the segment lines up at a decimal stop, as document positions; only text counts.
+function decimalPos(node: PmNode, blockPos: number, from: number, to: number, own?: string): DecimalPlace | null {
+  let text = '';
+  node.forEach((n) => { text += n.isText ? n.text : n.type.name === 'hardBreak' ? '\n' : '\uFFFC'.repeat(n.nodeSize); });
+  const place = decimalPlace(text.slice(from - blockPos - 1, to - blockPos - 1), own, () =>
+    signOfText(text, blockStops(node)) ?? (signOfLanguage(node.attrs.lang || blockStyleOf(node).text.lang, '') || documentSign()));
+  return place && { at: from + place.at, ...(place.from == null ? {} : { from: from + place.from }) };
 }
 
 // A tab's own span, so it can carry an advance. Idempotent: the pass re-runs on every
@@ -847,20 +839,34 @@ function textsBehind(tab: HTMLElement): Text[] {
   return out;
 }
 
-// Where the segment's decimal separator stands; a field's text holds none (decimalPos).
-function separatorRect(texts: Text[], rtl: boolean, sign?: string): DOMRect | null {
-  for (const text of texts) {
-    const at = decimalIndex(text.data, sign);
-    if (at < 0 || text.parentElement?.closest(`[contenteditable="false"], ${BLOCKS}`)?.matches('[contenteditable="false"]')) continue;
-    const range = document.createRange();
-    // Behind a whole number the stop is its end, in the line's direction.
-    const behind = !sign && !/[.,]/.test(text.data[at] ?? '');
-    range.setStart(text, behind ? 0 : at);
-    range.setEnd(text, behind ? at : at + 1);
-    const r = range.getBoundingClientRect();
-    return behind ? new DOMRect(rtl ? r.left : r.right, r.top, 0, r.height) : r;
-  }
-  return null;
+// A field's or a formula's text lines nothing up (decimalPos).
+const shownText = (t: Text): string =>
+  (t.parentElement?.closest(`[contenteditable="false"], ${BLOCKS}`)?.matches('[contenteditable="false"]') ? '\uFFFC'.repeat(t.length) : t.data);
+
+// The sign the paragraph's other amounts use, else its language's (decimalPos).
+function zoneSign(para: HTMLElement): string {
+  const walker = document.createTreeWalker(para, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let text = '';
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) text += n instanceof Text ? shownText(n) : n.nodeName === 'BR' ? '\n' : '';
+  const style = zoneStyle(para);
+  return signOfText(text, parseTabStops(para.getAttribute('data-tab-stops') || style.para.tabStops))
+    ?? (signOfLanguage(westLang(para.getAttribute('lang')) || style.text.lang, '') || documentSign());
+}
+
+// Where the segment's decimal separator stands, or the end of a whole number, in the line's direction.
+function separatorRect(texts: Text[], para: HTMLElement, rtl: boolean, own?: string): DOMRect | null {
+  const place = decimalPlace(texts.map(shownText).join(''), own, () => zoneSign(para));
+  if (!place) return null;
+  const range = document.createRange();
+  const put = (at: number, end: boolean) => {
+    let left = at;
+    const text = texts.find((t) => (left < t.length + (end ? 1 : 0) ? true : ((left -= t.length), false)))!;
+    if (end) range.setEnd(text, left); else range.setStart(text, left);
+  };
+  put(place.from ?? place.at, false);
+  put(place.from == null ? place.at + 1 : place.at, true);
+  const r = range.getBoundingClientRect();
+  return place.from == null ? r : new DOMRect(rtl ? r.left : r.right, r.top, 0, r.height);
 }
 
 // Text drawn past the line end takes no room there, or it would wrap: shown `px` further on.
@@ -883,11 +889,14 @@ type ZoneJob = {
   scale: number; origin: Origin; stops: TabStop[]; lineEnd: number; ends: number[]; grid: number;
 };
 
+function zoneStyle(para: HTMLElement) {
+  const level = /^H(\d+)$/.exec(para.tagName)?.[1];
+  return resolveStyle(currentSheet(), para.getAttribute('data-style') || (level ? headingStyleName(Number(level)) : DEFAULT_STYLE));
+}
+
 // A zone paragraph's own stops, else its style's, and the one a hanging indent implies (stopsOf).
 function zoneStops(para: HTMLElement, cs: CSSStyleDeclaration, indentCm: number): TabStop[] {
-  const level = /^H(\d+)$/.exec(para.tagName)?.[1];
-  const style = para.getAttribute('data-style') || (level ? headingStyleName(Number(level)) : DEFAULT_STYLE);
-  const stops = parseTabStops(para.getAttribute('data-tab-stops') || resolveStyle(currentSheet(), style).para.tabStops);
+  const stops = parseTabStops(para.getAttribute('data-tab-stops') || zoneStyle(para).para.tabStops);
   if (parseFloat(cs.textIndent) < 0) stops.push({ pos: indentCm, align: 'left' });
   return stops.sort((a, b) => a.pos - b.pos);
 }
@@ -1019,7 +1028,7 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     const line = extent();
     const seg = line ? (line.right - line.left) / scale : 0;
     let back = stop.align === 'center' ? seg / 2 : seg;
-    const mark = stop.align === 'decimal' && line ? separatorRect(texts, origin.rtl, stop.sign) : null;
+    const mark = stop.align === 'decimal' && line ? separatorRect(texts, para, origin.rtl, stop.sign) : null;
     if (mark && line) back = Math.max(0, origin.rtl ? line.right - mark.right : mark.left - line.left) / scale;
     width -= back;
     // What the stop leaves past the line end, as the plugin above has it.

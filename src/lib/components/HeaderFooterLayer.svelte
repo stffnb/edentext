@@ -29,6 +29,7 @@
   import { boxClipboardSerializer } from '../editor/extensions/textBox';
   import { readClickCaret } from '../editor/clickCaret';
   import { revealCaretAfterLayout } from '../editor/revealCaret';
+  import { tableLanguage } from '../storage/tableOptions.svelte';
   import { hfIsEmpty, linkZones, zoneSource, DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, type HfSetFrames, type HfFrame, type HfDoc, type HfZone, type HfVariant, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { cmToPx, PX_PER_CM, type PageMargins } from '../storage/pageMargins';
   import { holesOf, writeZoneHoles, type ZoneHole } from '../editor/extensions/zoneHoles';
@@ -458,6 +459,13 @@
     const arrived = () => { advances.clear(); fontVersion++; };
     fonts?.addEventListener?.('loadingdone', arrived);
     return () => fonts?.removeEventListener?.('loadingdone', arrived);
+  });
+  // Another document language may line amounts up elsewhere: laid out as for a late font.
+  let laidLanguage = tableLanguage();
+  $effect(() => {
+    if (tableLanguage() === laidLanguage) return;
+    laidLanguage = tableLanguage();
+    untrack(() => fontVersion++);
   });
   let ruler: CanvasRenderingContext2D | null | undefined;
   const advances = new Map<string, string>();

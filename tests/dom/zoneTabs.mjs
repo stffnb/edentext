@@ -61,6 +61,26 @@ const offBeside = (rows, side) => BESIDE.flatMap(([kind, cm, t], i) => {
   const want = side === 'right' ? Math.min(cm + tail, 14) : Math.min(cm + tail, 17);
   return lines === 1 && Math.abs(to - want) < 0.07 ? [] : [[kind, cm, t, rows[i]]];
 });
+// What stands before a decimal stop, where a comma and where a point is the language's sign.
+const AMOUNTS = [
+  ['396,84', '396'], ['12.480', '12.480', '12'], ['12,480', '12', '12,480'], ['1.50', '1'], ['(12.480)', '(12.480', '(12'], ['-12.480,00', '-12.480'],
+  ['396 EUR', '396'], ['12.480 EUR', '12.480', '12'], ['EUR 12,50', 'EUR 12'], ['12 %', '12'], ['31.12.2026', '31.12.2026'], ['12:30', '12'], ['12 480,50', '12 480'], ['none', 'none'],
+];
+const AT9 = '<w:tab w:val="decimal" w:pos="5103"/>';
+// Last, another amount of the paragraph tells.
+const amounts = AMOUNTS.map(([t]) => para(t, `<w:tabs>${AT9}</w:tabs>`)).join('')
+  + `<w:p><w:pPr><w:tabs>${AT9}<w:tab w:val="decimal" w:pos="7938"/></w:tabs></w:pPr><w:r><w:t>L</w:t></w:r><w:r><w:tab/><w:t>12.480</w:t><w:tab/><w:t>1.50</w:t></w:r></w:p>`;
+// How far (cm) from the stop at 9 cm each line's `want` ends.
+const offStop = ([want, in_]) => {
+  const k = document.querySelector('.page-sheet').getBoundingClientRect().width / 21;
+  return [...document.querySelector(in_).querySelectorAll('p')].filter((p) => p.textContent.includes('\t')).map((p, i) => {
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), chars = [], range = document.createRange();
+    while (walk.nextNode()) for (let j = 0; j < walk.currentNode.length; j++) chars.push([walk.currentNode, j]);
+    const [n, j] = chars[p.textContent.indexOf('\t') + want[i].length];
+    range.setStart(n, j); range.setEnd(n, j + 1);
+    return Math.round(((range.getBoundingClientRect().right - p.getBoundingClientRect().left) / k - 9) * 100) / 100;
+  });
+};
 
 export async function zoneTabs(browser, port, check, pageErrors) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 1300 }, locale: 'en-US', serviceWorkers: 'block' });
@@ -128,6 +148,26 @@ export async function zoneTabs(browser, port, check, pageErrors) {
       const [right, middle] = (await page.evaluate(read, '.tiptap-host .tiptap')).slice(11, 13);
       check(Math.abs(right[1] - 18) < 0.06 && Math.abs((middle[0] + middle[1]) / 2 - 18.5) < 0.06 && right[3] === 1 && middle[3] === 1, `text behind a stop past the line end stands at it on its line (${JSON.stringify([right, middle])})`);
     }
+    // An amount that does not tell its decimal sign goes by the language, a changed one at once.
+    const load = async (text, xml) => {
+      await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer: docx(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>${xml}`, [['header', 'default', xml]]) });
+      await page.waitForFunction((text) => document.querySelector('.tiptap-host .tiptap').textContent.startsWith(text), text, { timeout: 30_000 });
+      await settle(page, true);
+    };
+    await load('P2', amounts);
+    for (const [lang, label, col] of [['de', 'Deutsch', 1], ['en', 'English (US)', 2]]) {
+      await page.click('.statusbar .lang-picker');
+      await page.locator('.menu-layer > .cm-menu').getByRole('menuitemcheckbox', { name: label, exact: true }).first().click();
+      await page.waitForFunction((l) => localStorage.getItem('edentext-doc-language') === l, lang);
+      await settle(page, true);
+      const want = [...AMOUNTS.map((a) => a[col] ?? a[1]), '12'];
+      for (const in_ of ['.tiptap-host .tiptap', '.hf-zone.hf-header']) {
+        const by = await page.evaluate(offStop, [want, in_]);
+        check(by.length === want.length && by.every((v) => Math.abs(v) < 0.05), `${lang}, ${in_}: amounts stand at a decimal stop by the language's sign (cm off: ${JSON.stringify(by)})`);
+      }
+    }
+    await load('P1', header());
     // In any other document a stop past the line end is drawn at it.
     await page.waitForTimeout(1500);
     await page.evaluate(() => { localStorage.setItem('edentext-spacing-model', 'add'); localStorage.removeItem('edentext-rules-outside'); });

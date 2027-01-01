@@ -64,7 +64,8 @@ import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
 import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
-import { signOfLanguage, withTabSigns } from './odtTabSigns';
+import { withTabSigns } from './odtTabSigns';
+import { signOfLanguage } from '../utils/decimalSign';
 import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
