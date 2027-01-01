@@ -2392,6 +2392,7 @@ export function importRtf(bytes: Uint8Array): OdtImportResult {
     justifyShrink: false,
     justifyBeforeBreak: true,
     rulesOutside: true,
+    restartsAnySide: true,
     foldMarks: false,
     hyphenate: r.hyphenate,
     recordChanges: false,

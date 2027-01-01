@@ -122,7 +122,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let {
     editor = $bindable(), tick = $bindable(0), currentPage = $bindable(1), numPages = $bindable(1),
     zoom = 100, onZoom, zoomFit = 'none', onFitZoom, onDocumentLost, onSectionsOpened, onSectionsRemoved, onSectionsMoved, showFormattingMarks = false, showFieldShading = true, showPageLabels = true, showRuler = true, splitView = false, pageColumns = 1, viewMode = 'print', focusDim = false, pageMargins = DEFAULT_MARGINS, orientation = 'portrait',
-    pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, pageVAlign = 'top', lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, rulesOutside = false, zoneTextThrough = false, foldMarks = false, commentAuthor = '',
+    pageFormat = 'A4', tabIntervalCm = DEFAULT_TAB_INTERVAL_CM, spacingModel = 'add', spacingAtPageStart = true, documentEpoch = 0, pageRtl = false, hyphenate = false, documentLanguage = 'en', pageNumbering = DEFAULT_PAGE_NUMBERING, pageDecor = EMPTY_PAGE_DECOR, pageVAlign = 'top', lineNumbering = DEFAULT_LINE_NUMBERING, lineGrid = DEFAULT_LINE_GRID, balanceSpaces = false, justifyShrink = false, justifyBeforeBreak = true, rulesOutside = false, zoneTextThrough = false, restartsAnySide = false, foldMarks = false, commentAuthor = '',
     headerDoc = $bindable(null), footerDoc = $bindable(null), hfDistances = DEFAULT_HF_DISTANCES, hfFrames = NO_HF_FRAMES,
     headerFirstDoc = $bindable(null), footerFirstDoc = $bindable(null), differentFirstPage = false,
     headerEvenDoc = $bindable(null), footerEvenDoc = $bindable(null), differentOddEven = false,
@@ -177,6 +177,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     rulesOutside?: boolean;
     /** A zone's text runs through the frames in it (storage/zoneTextThrough.ts). */
     zoneTextThrough?: boolean;
+    /** A section counting anew opens on any sheet (storage/restartsAnySide.ts). */
+    restartsAnySide?: boolean;
     /** Fold + punch marks in the left margin (DIN 5008 letter sheets). */
     foldMarks?: boolean;
     headerDoc?: HfDoc; footerDoc?: HfDoc; hfDistances?: HfDistances; hfFrames?: HfSetFrames;
@@ -439,10 +441,12 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // The side each section must open on ('x' = wherever it falls): a blank page goes
   // before one whose flow would open it on the other. A restart without a side opens on
   // the sheet whose side its number has, page 1 setting the parity (LibreOffice, probed),
-  // where it begins a page at all ('r' before the side).
+  // where it begins a page at all ('r' before the side). A DOCX's takes the next sheet; with
+  // even pages of their own that is not measured in Word, so they keep the side.
+  let restartsPlain = $derived(restartsAnySide && !differentOddEven && !extraHfSections.some((s) => s.differentOddEven));
   let sectionStartsOn = $derived(['x',
     ...extraHfSections.map((s) => (s.startsOn === 'odd' ? 'o' : s.startsOn === 'even' ? 'e'
-      : s.pageNumberStart == null ? 'x' : (s.pageNumberStart - pageNumbering.start) % 2 === 0 ? 'ro' : 're'))].join(','));
+      : s.pageNumberStart == null || restartsPlain ? 'x' : (s.pageNumberStart - pageNumbering.start) % 2 === 0 ? 'ro' : 're'))].join(','));
 
   // Where each section's text sits between its margins (t/c/b/j), pageBreaks.ts's `--pb-section-valign`.
   let sectionVAligns = $derived([pageVAlign, ...extraHfSections.map((s) => s.vAlign ?? 'top')]

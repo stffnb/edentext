@@ -6920,8 +6920,9 @@ async function writeDocx(
   restriction: EditRestriction | null = null,
   // false: the document keeps its side rules inside the indent, as ODF does.
   rulesOutside = true,
-  // ODT's alone: Word always wraps.
+  // ODT's alone: Word always wraps, and opens a section counting anew on any sheet.
   _zoneTextThrough = false,
+  _restartsAnySide = false,
 ): Promise<Uint8Array> {
   docJson = markBelowBreaks(joinCutSections(docJson));
   hf = setsInUse(hf, docJson);

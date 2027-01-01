@@ -5,7 +5,7 @@
 // run.mjs calls it; alone: `DOM_PORT=n node tests/dom/docxPlaces.mjs [part of a name]`.
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { checker, collectErrors, openApp, previewServer, settle } from '../browser.mjs';
 import { pdfPages } from '../smoke/pdfPages.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
@@ -20,11 +20,11 @@ const item = (t, ppr = '', after = '', ind = '') => p(run(t), `${ppr}<w:numPr><w
 const sect = (inner = '') => `<w:sectPr>${inner}<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/>`;
 const section = (type, cols = '') => p('', `${sect(`<w:type w:val="${type}"/>`)}${cols}</w:sectPr>`);
 
-export const docx = ({ body, styles = '', numbering = '', footnotes = '', picture }) => {
-  const parts = { document: `<w:body>${body}${sect('<w:type w:val="continuous"/>')}</w:sectPr></w:body>`, numbering, footnotes,
+export const docx = ({ body, styles = '', numbering = '', footnotes = '', picture, last = sect('<w:type w:val="continuous"/>'), settings = '' }) => {
+  const parts = { document: `<w:body>${body}${last}</w:sectPr></w:body>`, numbering, footnotes,
     styles: '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>'
       + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${styles}`,
-    settings: '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' };
+    settings: settings + '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>' };
   const names = Object.keys(parts).filter((k) => parts[k]);
   const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const files = {
@@ -649,6 +649,39 @@ async function tablesReopened(page, port, check) {
   check(!off.length, `a pasted table stands after saving and opening where it stood before${off.length ? ` (${off.join('; ')})` : ''}`);
 }
 
+// A section counting from 1 again after an odd sheet: Word opens it on the next one, LibreOffice
+// (an ODT) leaves a sheet blank, as either does where the section asks for a side.
+async function restartsReopened(browser, page, port, check) {
+  const { save, open } = filing(page, port);
+  const file = (type, settings = '') => docx({ settings, body: ['one', 'two', 'three'].map((w, i) => p(run(w), i ? '<w:pageBreakBefore/>' : '')).join('') + section('nextPage') + p(run('anew')) + p(run('last'), '<w:pageBreakBefore/>'),
+    last: `${sect(`<w:type w:val="${type}"/>`)}<w:pgNumType w:start="1"/>` });
+  const shown = async () => {
+    const [sheets, blank, at] = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.page-sheet')], anew = [...document.querySelectorAll('.tiptap-host .tiptap p')].find((e) => e.textContent === 'anew').getBoundingClientRect().top;
+      return [all.length, all.findIndex((s) => s.classList.contains('blank')) + 1, all.findIndex((s) => anew < s.getBoundingClientRect().bottom) + 1];
+    });
+    const html = await vectorHtml(page), sheet = await browser.newPage();
+    await sheet.setContent(html, { waitUntil: 'load' });
+    const pdf = await sheet.pdf({ preferCSSPageSize: true }).catch(() => null); // Chromium alone prints to a file
+    await sheet.close();
+    return `${sheets} ${blank} ${at}${pdf ? ` ${pdfPages(pdf).length}` : ''}`;
+  };
+  const off = [], see = async (name, format, bytes, want) => {
+    await open(format, bytes, 'last');
+    const got = await shown();
+    if (!want.startsWith(got)) off.push(`${name}: ${got} for ${want}`);
+  };
+  await see('a side asked for', 'docx', file('oddPage'), '6 4 5 6');
+  await see('even pages of their own', 'docx', file('nextPage', '<w:evenAndOddHeaders/>'), '6 4 5 6');
+  await see('opened', 'docx', file('nextPage'), '5 0 4 5');
+  const saved = { docx: await save('docx'), odt: await save('odt') };
+  for (const format of ['docx', 'odt']) await see(`saved as ${format}`, format, saved[format], '5 0 4 5');
+  const parts = unzipSync(saved.odt);
+  parts['settings.xml'] = strToU8(strFromU8(parts['settings.xml']).replace(/<config:config-item config:name="Edentext[^>]*>[^<]*<\/config:config-item>/g, ''));
+  await see('an ODT as LibreOffice writes it', 'odt', Buffer.from(zipSync({ ...parts, mimetype: [parts.mimetype, { level: 0 }] })), '6 4 5 6');
+  check(!off.length, `a DOCX section counting from 1 again opens on the next sheet, an ODT's on one of its number's side${off.length ? ` (${off.join('; ')})` : ''}`);
+}
+
 export async function docxPlaces(browser, port, check, pageErrors, only = null) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   collectErrors(page, pageErrors);
@@ -677,6 +710,7 @@ export async function docxPlaces(browser, port, check, pageErrors, only = null) 
   if (!only || 'band beside'.includes(only)) await bandBeside(page, port, check);
   if (!only || 'above reopened'.includes(only)) await aboveReopened(page, port, check);
   if (!only || 'tables reopened'.includes(only)) await tablesReopened(page, port, check);
+  if (!only || 'restarts reopened'.includes(only)) await restartsReopened(browser, page, port, check);
   await page.close();
 }
 

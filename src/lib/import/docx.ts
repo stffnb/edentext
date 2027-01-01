@@ -708,6 +708,7 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
     justifyShrink: ctx.compatMode >= 15,
     justifyBeforeBreak: !docSetting(files, 'doNotExpandShiftReturn'),
     rulesOutside: true,
+    restartsAnySide: true,
     // A page border holds its own w:bordersDoNotSurround*; without one they are only carried.
     docxCompat: [...docCompatSwitches(files, ctx.compatMode).filter((e) => !(ownUpdate && e.startsWith('<w:updateFields'))).filter((e) => !(ownLooks.some((l) => l.border) && e.startsWith('bordersDoNotSurround'))), ...docFontEntries(files), ...(ownTheme ? [ownTheme] : []), ...(pageTheme ? [pageTheme] : []),
       ...asStated(stylesDoc, () => carriedTableStyles(stylesDoc?.documentElement, (name) => !!builtinTableStyles()[name]))],

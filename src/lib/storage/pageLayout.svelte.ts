@@ -20,6 +20,7 @@ import { loadHyphenation, saveHyphenation } from './hyphenation';
 import { loadBalanceSpaces, saveBalanceSpaces } from './balanceSpaces';
 import { loadJustifyShrink, saveJustifyShrink } from './justifyShrink';
 import { loadRulesOutside, saveRulesOutside } from './rulesOutside';
+import { loadRestartsAnySide, saveRestartsAnySide } from './restartsAnySide';
 import { loadZoneTextThrough, saveZoneTextThrough } from './zoneTextThrough';
 import { loadJustifyBeforeBreak, saveJustifyBeforeBreak } from './justifyBeforeBreak';
 import { loadDocxCompat, saveDocxCompat } from './docxCompat';
@@ -73,6 +74,7 @@ const FIELDS = {
   rulesOutside: field({ load: loadRulesOutside, save: saveRulesOutside, blank: () => false, opened: (f) => f.rulesOutside ?? false }),
   zoneTextThrough: field({ load: loadZoneTextThrough, save: saveZoneTextThrough, blank: () => false, opened: (f) => f.zoneTextThrough ?? false }),
   justifyBeforeBreak: field({ load: loadJustifyBeforeBreak, save: saveJustifyBeforeBreak, blank: () => true, opened: (f) => f.justifyBeforeBreak }),
+  restartsAnySide: field({ load: loadRestartsAnySide, save: saveRestartsAnySide, blank: () => false, opened: (f) => f.restartsAnySide ?? false }),
   docxCompat: field<string[]>({ load: loadDocxCompat, save: saveDocxCompat, blank: () => [], opened: (f) => f.docxCompat ?? [] }),
   docxSection: field<string | null>({ load: loadDocxSection, save: saveDocxSection, blank: () => null, opened: (f) => f.hfSections?.[0]?.docxSect ?? null }),
   docxProtection: field<string | null>({ load: loadDocxProtection, save: saveDocxProtection, blank: () => null, opened: (f) => f.docxProtection ?? null }),

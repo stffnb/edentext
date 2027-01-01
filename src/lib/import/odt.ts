@@ -154,6 +154,8 @@ export interface OdtImportResult {
   rulesOutside?: boolean;
   // A zone's text runs through the frames in it (settings.xml UseFormerTextWrapping off).
   zoneTextThrough?: boolean;
+  // A section counting anew opens on any sheet (DOCX, RTF; storage/restartsAnySide.ts).
+  restartsAnySide?: boolean;
   // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
   docxCompat?: string[];
   // A DOCX's w:documentProtection the editor does not enforce, its attributes, for the next DOCX save.
@@ -1972,6 +1974,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     zoneTextThrough: /UseFormerTextWrapping"[^>]*>false</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     rulesOutside: /InvertBorderSpacing"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    restartsAnySide: /EdentextRestartsAnySide"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,
     footer,
