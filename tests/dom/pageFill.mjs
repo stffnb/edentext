@@ -570,17 +570,25 @@ export async function spacedAnchors(browser, port, check, pageErrors) {
     content.push({ type: 'paragraph', attrs: { lineHeight, breakBefore: content.length ? 'page' : null }, content: [...frames.map((f) => box(...f)), t(words(60))] });
     for (const [wrap, y] of frames) want.push([lineHeight, wrap, y]);
   }
-  const { page, close } = await opened(browser, port, pageErrors, 'frames of spaced paragraphs', content);
+  // A header's frame counted from the page keeps its own place.
+  const header = [p('Line'), p([{ ...box('left', 1), attrs: { width: 4 * cm, height: 0.5 * cm, wrap: 'left', wrapFromPage: true, wrapOffset: 2, wrapOffsetY: 1 } }])];
+  const { page, close } = await opened(browser, port, pageErrors, 'frames of spaced paragraphs', content, { 'edentext-header': JSON.stringify({ type: 'doc', content: header }) });
   try {
-    // Each paragraph opens its page, whose text begins at 2 cm.
+    // Each paragraph opens its page, whose text begins where the first, single spaced, does.
     const got = await page.evaluate((cm) => {
       const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      const lead = document.querySelector('.tiptap-host .tiptap > p').getBoundingClientRect().top - sheets[0].top;
       return [...document.querySelectorAll('.tiptap-host .tiptap .textbox-rotor')].map((f) => {
         const r = f.getBoundingClientRect(), s = sheets.find((s) => r.top >= s.top && r.top < s.bottom);
-        return (r.top - s.top) / cm - 2;
+        return (r.top - s.top - lead) / cm;
       });
     }, cm);
     const off = want.flatMap((w, i) => (Math.abs(got[i] - w[2]) < 0.04 ? [] : [`${w.join(' ')}: ${got[i]?.toFixed(2)}`]));
+    const inHeader = await page.evaluate((cm) => {
+      const zone = [...document.querySelectorAll('.hf-zone:not(.hf-measure, .hf-measure *) .textbox-rotor')].find((f) => f.offsetHeight);
+      return zone && (zone.getBoundingClientRect().top - document.querySelector('.page-sheet').getBoundingClientRect().top) / cm;
+    }, cm);
+    if (!(Math.abs(inHeader - 1) < 0.06)) off.push(`header: ${inHeader?.toFixed(2)}`);
     check(got.length === want.length && !off.length, `a frame stands its offset below the top of a spaced paragraph (${off.join(', ') || 'all'})`);
   } finally {
     await close();

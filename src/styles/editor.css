@@ -1867,8 +1867,9 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper[data-line-grid] .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .toc-title, .toc-entry):not([data-snap-to-grid='false']):not(:is(.hf-zone, .textbox-node) *) {
   --line-shift: calc((1 - max(1, var(--line-factor))) * var(--natural-line) * 0.5em);
 }
-/* The shift is the lines' alone: a frame they wrap round stands where its offset puts it. */
-.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note) :is(.image-node, .textbox-node):is([data-wrap='left'], [data-wrap='right'], [data-wrap='topBottom']):not([data-anchor-page], .frame-members *, :is([data-text-flow], [data-turned], [data-turned-up]) *) {
+/* The shift is the lines' alone: a frame they wrap round stands where its offset puts it. A zone's
+   paragraph with a page-placed frame is static (HeaderFooterLayer.svelte), so it has none to take off. */
+.paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, .note) :is(.image-node, .textbox-node):is([data-wrap='left'], [data-wrap='right'], [data-wrap='topBottom']):not([data-anchor-page], .frame-members *, .hf-zone :has(> [data-page-y]) > *, :is([data-text-flow], [data-turned], [data-turned-up]) *) {
   top: calc(-1 * var(--line-shift));
 }
 /* Turned text (a cell's or a text box's) moves across its own lines, not along them. */
