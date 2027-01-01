@@ -156,6 +156,9 @@ interface Para {
   between: Border | null;
   ls: number; ilvl: number; s: number; ol: number; tabs: TabStop[]; tabAlign: TabAlign; tabLeader: string | null; pn: Pn | null;
   frame: FramePr | null; context: boolean; offGrid: boolean;
+  // Our export's own marks: the level of the list item it goes on, with the indent the item
+  // gives it, and what a heading in an item counts on (`numLevel`).
+  item: { level: number; li: number } | null; numLevel: number | null;
 }
 const RTF_UNDERLINE: Record<string, StyleLine> = {
   ul: {}, ulw: { words: true }, ulth: { bold: true }, ulthd: { style: 'dotted', bold: true }, uldb: { style: 'double' },
@@ -168,6 +171,7 @@ const plainChars = (f: number): Chars => ({ b: false, i: false, ul: null, strike
 const plainPara = (): Para => ({
   align: null, li: 0, ri: 0, fi: 0, sb: 0, sa: 0, sl: 0, slmult: false, pagebb: false, keepn: false, keep: false, widow: null, hyph: null, rtl: false,
   cbpat: 0, intbl: false, bd: {}, between: null, ls: 0, ilvl: 0, s: 0, ol: -1, tabs: [], tabAlign: 'left', tabLeader: null, pn: null, frame: null, context: false, offGrid: false,
+  item: null, numLevel: null,
 });
 
 // Run formatting a style states under the same name.
@@ -207,7 +211,10 @@ interface ListRef {
   // The label of a level without a number; `shown` counts in digits.
   fixed?: string | null; legal?: boolean; atLevel?: (level: number) => ListRef | undefined;
 }
-type Entry = { node: Json; list?: ListRef; inCell?: boolean } | { table: Json };
+/** A further paragraph of a list item: its level, and what to do once it stands in one. */
+interface Further { level: number; join: () => void }
+type Entry = { node: Json; list?: ListRef; further?: Further; inCell?: boolean } | { table: Json };
+type ListEntry = { node: Json; list: ListRef; further?: boolean };
 interface CellDef { right: number; vmerge: 'first' | 'cont' | null; hmerge: 'first' | 'cont' | null; bg: number; valign: string | null; flow: string | null; bd: Partial<Record<BorderSide, Border>>; pad: Record<string, number>; down: Border | null; up: Border | null; noWrap: boolean; fit: boolean }
 /** What `\\trowd` opens: the row's own words beside its cells'. */
 interface RowProps { header: boolean; left: number; height: number; keep: boolean; bd: Record<string, Border>; pad: Record<string, number>; rtl: boolean; align: string | null }
@@ -515,6 +522,13 @@ class Reader {
     const starred = this.star;
     this.star = false;
     if (this.bytes.length) this.flush();
+    if (opening && starred && this.stack.length && (name === 'edenitem' || name === 'edennumlevel')) {
+      const { para } = this.stack[this.stack.length - 1];
+      if (name === 'edenitem') para.item = { level: Math.max(0, param ?? 0), li: para.li };
+      else para.numLevel = Math.min(MAX_OUTLINE_LEVELS, Math.max(0, param ?? 0));
+      this.skip();
+      return;
+    }
     // A destination opens its group; an unknown one marked \* is skipped.
     if (opening && this.stack.length && this.destination(name, starred)) return;
     const g = this.g;
@@ -1820,12 +1834,14 @@ class Reader {
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
     if (heading) attrs.level = level;
-    if (heading && !list) this.headings.push({ attrs, level, list: numbered ?? null });
+    const counted = heading && !list ? { attrs, level, list: numbered ?? null, inItem: false } : null;
+    if (counted) this.headings.push(counted);
+    else if (heading && p.numLevel != null) attrs.numLevel = p.numLevel;
     if (name) attrs.styleName = name;
     // The sides are absolute; the one the text starts at is no formatting.
     const start = p.rtl ? 'right' : 'left';
     if ((p.align ?? start) !== (base.textAlign ?? start)) attrs.textAlign = p.align ?? start;
-    // A note keeps where its list put the paragraph; elsewhere the list says so.
+    // A note keeps where its list put the paragraph; elsewhere the list says so (also in `join`).
     if (!numbered || sink.note) {
       if (cm(p.li) !== (base.indent ?? 0)) attrs.indent = cm(p.li);
       if (cm(p.fi) !== (base.indentFirst ?? 0)) attrs.indentFirst = cm(p.fi);
@@ -1853,6 +1869,13 @@ class Reader {
     const node: Json = { type: heading ? 'heading' : 'paragraph', ...(Object.keys(attrs).length ? { attrs } : {}), ...(inline.length ? { content: inline } : {}) };
     // The paragraph's own indents go over its level's.
     const entry: Entry = list ? { node, list: p.li || p.fi ? { ...list, li: p.li, fi: p.fi } : list } : { node };
+    const { item } = p;
+    if (item && !numbered) entry.further = { level: item.level, join: () => {
+      if (p.li === item.li && !sink.note) delete attrs.indent;
+      if (!counted) return;
+      counted.inItem = true;
+      if (p.numLevel != null) attrs.numLevel = p.numLevel;
+    } };
     if (inCell) sink.cell.push(entry);
     else {
       this.closeTable(sink);
@@ -1877,11 +1900,12 @@ class Reader {
   outline: OutlineNumbering = [];
   // The list level each chapter level is, and the headings read with the one they stand in.
   private outlineLists: ListRef[] = [];
-  private headings: { attrs: Record<string, unknown>; level: number; list: ListRef | null }[] = [];
+  private headings: { attrs: Record<string, unknown>; level: number; list: ListRef | null; inItem: boolean }[] = [];
 
   /** Reads the chapter numbering off the headings: each level's is one of the list above it,
    *  else the list level most of its headings stand in, else one that others count on. */
   readChapters(): void {
+    this.headings = this.headings.filter((h) => !h.inItem);
     const id = (l: ListRef) => `${l.key}:${l.level}`;
     const listed = this.headings.flatMap(({ level, list }) => (list ? [{ level, list }] : []));
     const picked: (ListRef | undefined)[] = [];
@@ -2130,13 +2154,23 @@ function groupLists(entries: Entry[], ends: Map<string, number>): Json[] {
     if (!e.list) { out.push(e.node); i++; continue; }
     let j = i;
     const key = e.list.key;
-    const items: { node: Json; list: ListRef }[] = [];
+    const items: ListEntry[] = [];
+    let open = 0;
     while (j < entries.length) {
       const x = entries[j];
-      if ('table' in x || !x.list) break;
+      if ('table' in x) break;
+      if (x.further) {
+        open = Math.min(open, x.further.level);
+        x.further.join();
+        items.push({ node: x.node, list: { ...e.list, level: open }, further: true });
+        j++;
+        continue;
+      }
+      if (!x.list) break;
       // A sub-list may stand in another override of the list.
       if (x.list.key !== key && !(x.list.level && x.list.base != null && x.list.base === e.list.base)) break;
       items.push({ node: x.node, list: x.list });
+      open = x.list.level;
       j++;
     }
     const pos = { k: 0 };
@@ -2162,7 +2196,7 @@ function chainBelow(top: ListRef): boolean {
   return showsChain(top.atLevel?.(l));
 }
 
-function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number, inChain = false, outerCm = 0): { node: Json; count: number; start: number } {
+function buildList(items: ListEntry[], pos: { k: number }, level: number, cycle: OrderedCycle, continueAfter?: number, inChain = false, outerCm = 0): { node: Json; count: number; start: number } {
   const at = items[pos.k].list;
   // A run opening deeper than this level: the list's own definition of the level, if it has one.
   const first = at.level === level ? at : at.atLevel?.(level) ?? { ...at, bullet: true, char: null };
@@ -2215,6 +2249,11 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
   let count = 0;
   while (pos.k < items.length && items[pos.k].list.level >= level) {
     const it = items[pos.k];
+    if (it.further && it.list.level === level) {
+      listItems[listItems.length - 1].content!.push(it.node);
+      pos.k++;
+      continue;
+    }
     if (level && it.list.level === level && it.list.key !== at.key) break;
     if (it.list.level === level) {
       listItems.push({ type: 'listItem', content: [it.node] });

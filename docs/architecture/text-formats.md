@@ -67,7 +67,7 @@ bound to no file, as a template is: Save asks for ODT or DOCX. Compare and merge
   prefix and suffix from `\leveltext`, the bullet, indent and hang under the paragraph's own, `\leveljc` right, `\levelfollow`, the label's format), and Word 6's `\pn`; `\listtext` and
   `\pntext` are skipped. A list met again after other blocks counts on (`start`); items
   opening at a deeper level take the list's own kind for the levels above. A chain ("1.1") and a label without a number read as in DOCX. A heading in a
-  list no heading style counts in is its item where that is a bullet list or `\listhybrid`; any other list's levels are chapter numbering (`styles.outline`), so the export marks all but the chapters' lists hybrid.
+  list no heading style counts in is its item where that is a bullet list or `\listhybrid`; any other list's levels are chapter numbering (`styles.outline`), so the export marks all but the chapters' lists hybrid. An item's further paragraphs carry `{\*\edenitemN}` (its level), as RTF has no word for them and another program's indent alone joins no item; a control word follows each such group, since a space there is text.
 - **Tables**: rows from `\trowd`…`\row`, the grid from every row's `\cellx`, widths in px,
   `\clmgf`/`\clmrg` and `\clvmgf`/`\clvmrg` as spans, shading, vertical alignment, and
   leading `\trhdr` rows as repeated header rows of header cells.

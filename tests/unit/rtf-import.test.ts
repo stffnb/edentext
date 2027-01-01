@@ -468,6 +468,40 @@ it('keeps the headings of list items in them through RTF, in the text and a cell
   }
 });
 
+// Second paragraphs and headings, before and after a sub-list and in it, the numbers going on after them.
+it('keeps every paragraph of a list item in it through RTF, in the text, a cell and a text box', () => {
+  const block = (type: string, text: string, attrs = {}) => ({ type, attrs, content: [{ type: 'text', text }] });
+  const h = (level: number, text: string, attrs = {}) => block('heading', text, { level, ...attrs }), p = (text: string, attrs = {}) => block('paragraph', text, attrs);
+  const list = (type: string, ...items: object[][]) => ({ type, content: items.map((content) => ({ type: 'listItem', content })) });
+  const blocks = [h(1, 'chapter'), list('orderedList',
+    [p('one'), p('one more'), h(2, 'one head'), { type: 'paragraph' }],
+    [h(2, 'two', { numLevel: 0 }), p('own indent', { indent: 3 }), p('own style', { styleName: 'Quotations' }), list('bulletList', [p('sub'), p('sub more'), h(1, 'sub head', { numLevel: 0 }), list('orderedList', [p('deep'), p('deep more')], [p('deep two')]), p('sub last')], [p('sub two')]), p('two last')],
+    [p('three'), p('dropped', { dropCap: { lines: 2, distance: 0, length: 1 } })], [p('four')]), p('beside', { indent: 1.27 }), list('bulletList', [p('dot'), p('dot more')]), h(1, 'chapter two')];
+  const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 400 }, content: blocks }] };
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [...blocks, { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] }, box, p('end')] });
+  const shape = (d: PMNode) => {
+    const out: unknown[] = [];
+    d.descendants((n, pos) => {
+      const at = d.resolve(pos), { indent, styleName, numLevel, start } = n.attrs;
+      if (/List$/.test(n.type.name)) out.push([at.depth, n.type.name, start, n.childCount]);
+      if (n.isTextblock) out.push([at.depth, at.parent.type.name, at.index(), n.type.name, n.textContent, indent, n.type.name === 'heading' ? numLevel : styleName]);
+    });
+    return out;
+  };
+  for (const outline of [null, decimalOutline()]) {
+    const back = importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, { ...builtinStyleSheet(), outline })));
+    expect(shape(schema.nodeFromJSON(back.content))).toEqual(shape(doc));
+  }
+});
+
+// Nothing but this editor's own mark puts a paragraph in the item above it.
+it('leaves a paragraph of another program beside the list, however it is indented', () => {
+  const head = `${HEAD}{\\*\\listtable{\\list\\listhybrid{\\listlevel\\levelnfc0{\\leveltext\\'02\\'00.;}\\fi-360\\li720}\\listid1}}{\\*\\listoverridetable{\\listoverride\\listid1\\ls1}}`;
+  const item = '\\pard\\ls1\\ilvl0\\fi-360\\li720 item\\par', names = (body: string) => read(body, head).result.content.content!.map((n: { type: string }) => n.type);
+  for (const words of ['\\li720', '\\ilvl0\\ls0\\li720', '\\ls0\\li720']) expect(names(`${item}\\pard${words} more\\par${item}`)).toEqual(['orderedList', 'paragraph', 'orderedList']);
+  expect(names('\\pard\\li720{\\*\\edenitem0} alone\\par')).toEqual(['paragraph']);
+});
+
 describe('our RTF export read back', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
   const doc = PMDOMParser.fromSchema(schema).parse(new DOMParser().parseFromString(`<h1>One</h1>

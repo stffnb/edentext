@@ -1039,7 +1039,7 @@ class RtfWriter {
     const { level, styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore } = n.attrs;
     const first = n.type.create({ ...(level ? { level } : {}), styleName, fontFamily, fontFamilyAsian, lang, langAsian, dir, breakBefore, spaceBefore: 0, spaceAfter: 0,
       lineHeight: `${round(cap.lines * line * 10) / 10}pt`, framePr: { dropCap: 'drop', lines: String(cap.lines), wrap: 'around', ...(cap.distance ? { hSpace: String(twips(cap.distance)) } : {}) } }, letters);
-    return `${this.paragraph(first, '', extra.replace(/\\(ls|ilvl|li|fi)-?\d+/g, ''))}\\par\n${this.paragraph(rest, lead, extra)}`;
+    return `${this.paragraph(first, '', extra.replace(/\{\\\*\\eden\w+\}|\\(ls|ilvl|li|fi)-?\d+/g, ''))}\\par\n${this.paragraph(rest, lead, extra)}`;
   }
 
   // A comment's range over a paragraph cut in two ends in the piece holding its last text.
@@ -1281,11 +1281,15 @@ class RtfWriter {
       item.forEach((child) => {
         if (isList(child)) { out.push(...this.listItems(child, def, innerListPlace(list, at, index), cell)); return; }
         if (!child.isTextblock) { out.push(...this.blocks(child.content, cell)); return; }
+        // What RTF has no word for, in destinations of our own, which every other reader skips.
+        // A word follows each, as a space after a group is text; the indent before tells the item's from an own one.
+        const own = child.type.name === 'heading' ? child.attrs.numLevel : null;
+        const counts = typeof own === 'number' && own <= MAX_OUTLINE_LEVELS ? `{\\*\\edennumlevel${own}}` : '';
         if (first) {
           const marker = listLabel(level, index);
-          out.push(this.paragraph(child, `{\\listtext\\pard\\plain${this.markerProps(level.marker)} ${rtfText(marker)}${['\\tab', ' ', ''][level.follow ?? 0]}}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${indent}\\fi-${twips(level.hangCm)}`));
+          out.push(this.paragraph(child, `{\\listtext\\pard\\plain${this.markerProps(level.marker)} ${rtfText(marker)}${['\\tab', ' ', ''][level.follow ?? 0]}}`, `${cell}\\ls${def.id}\\ilvl${Math.min(at.depth, 8)}${counts}${indent}\\fi-${twips(level.hangCm)}`));
           first = false;
-        } else out.push(this.paragraph(child, '', `${cell}${indent}`));
+        } else out.push(this.paragraph(child, '', `${cell}${indent}{\\*\\edenitem${Math.min(at.depth, 8)}}${counts}${indent}`));
       });
     });
     return out;

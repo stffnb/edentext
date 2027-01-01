@@ -269,11 +269,16 @@ describe('chapter numbering', () => {
     const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content: blocks }] };
     const source = { type: 'doc', content: [...blocks, cell, box, h(2)] }, zone = { type: 'doc', content: [...blocks, cell, box] };
     const levels = (json: any): unknown[] => [...(json.type === 'heading' ? [[json.attrs.level, json.attrs.numLevel ?? null]] : []), ...(json.content ?? []).flatMap(levels)];
+    const rtf = importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(source), { widthCm: 21, heightCm: 29.7, margins: PAGE, hf: { header: zone, footer: zone } } as never, { title: 'T' }, styles)));
     for (const read of [importOdt(await buildOdt(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, null, 'A4', styles)),
-      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles))] as any[]) {
+      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles)),
+      rtf] as any[]) {
       expect(labelsOf(read.content, read.styles.outline)).toEqual(labelsOf(source, styles.outline));
       expect(levels(read.content)).toEqual(levels(source));
-      for (const z of [read.header, read.footer]) expect(levels(z)).toEqual(levels(zone));
+      // RTF writes the chapters of a header, which count nowhere, without a number.
+      const inItems = (json: any): unknown[] => (json.type === 'listItem' ? levels(json) : (json.content ?? []).flatMap(inItems));
+      const of = read === rtf ? inItems : levels;
+      for (const z of [read.header, read.footer]) expect(of(z)).toEqual(of(zone));
     }
   });
 
@@ -286,7 +291,8 @@ describe('chapter numbering', () => {
     const source = { type: 'doc', content: [...blocks, cell, box(...blocks), list(box(...heads)), ...heads] }, zone = { type: 'doc', content: [blocks[0], box(blocks[0])] };
     const places = (json: any): unknown[] => [...(json.type === 'heading' ? [[json.attrs.level, json.attrs.numLevel ?? null]] : []), ...(json.content ?? []).flatMap(places)];
     for (const read of [importOdt(await buildOdt(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, null, 'A4', styles)),
-      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles))] as any[]) {
+      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles)),
+      importRtf(strToU8(rtfDocument(getSchema(extensions).nodeFromJSON(source), { widthCm: 21, heightCm: 29.7, margins: PAGE, hf: { header: zone, footer: zone } } as never, { title: 'T' }, styles)))] as any[]) {
       expect(labelsOf(read.content, read.styles.outline)).toEqual(labelsOf(source, styles.outline));
       expect(places(read.content)).toEqual(places(source));
       for (const z of [read.header, read.footer]) expect(places(z)).toEqual(places(zone));

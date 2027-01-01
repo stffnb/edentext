@@ -165,7 +165,7 @@ first line and tab together. The numbering button toggles it on the selected hea
 **A heading's own place in it** (`numLevel`): null counts on the heading's level, 0 has no number and
 leaves the count alone, 1–10 counts on that level (`numberingLevel`); a heading style clears it.
 DOCX: `w:numId` 0 or another `w:ilvl`; ODT: an empty `style:list-style-name`, `text:is-list-header`,
-or `text:outline-level` beside `edentext:heading-level`; RTF: `\ls0` or `\ilvl`. In a list item the list labels the heading and `numLevel` waits until it is taken out. ODT holds it the same way (`countsInItem`). A DOCX paragraph has one `w:numPr`, the item's, so it is an ignorable `edentext:numLevel` beside it, which Word drops on saving; there a heading taken out of a list has no number anyway. RTF loses it.
+or `text:outline-level` beside `edentext:heading-level`; RTF: `\ls0` or `\ilvl`. In a list item the list labels the heading and `numLevel` waits until it is taken out. ODT holds it the same way (`countsInItem`). A DOCX paragraph has one `w:numPr`, the item's, so it is an ignorable `edentext:numLevel` beside it, which Word drops on saving; there a heading taken out of a list has no number anyway. RTF holds it in `{\*\edennumlevelN}`.
 
 **A list of its own beside the chapters** ("Appendix A", "A.1"): `StyleSheet.outline` goes on past ten
 levels, ten more per further list (`outlineLists`, `withOutlineList`, at most eight); `numLevel` 11 is
