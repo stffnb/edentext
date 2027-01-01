@@ -1573,7 +1573,68 @@ export async function continuedSection(browser, port, check, pageErrors) {
     }
   }
   // Only Chromium prints to a file.
-  if (browser.browserType().name() === 'chromium') await continuedPrint(browser, port, check, pageErrors);
+  if (browser.browserType().name() === 'chromium') {
+    await continuedPrint(browser, port, check, pageErrors);
+    await widerSectionPrint(browser, port, check, pageErrors);
+  }
+}
+
+// A section begun mid-page whose text reaches further out than the page's own: in the vector PDF every
+// word stands where the editor shows it. The engine drops what is beside the page's area and shrinks the rest.
+async function widerSectionPrint(browser, port, check, pageErrors) {
+  const word = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+  const at = (left, right, more = {}) => ({ top: 2, bottom: 2, left, right, ...more }), mid = { sectionBreak: true }, far = { textAlign: 'right' }, next = { breakBefore: 'page' };
+  const rows = (name, n) => Array.from({ length: n }, (_, i) => word(`${name}${i}x`)), item = (content) => ({ type: 'listItem', content: [content] });
+  const note = { type: 'noteRef', attrs: { id: 'n', kind: 'footnote' } }, footnote = { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n', kind: 'footnote' }, content: [{ type: 'text', text: 'below' }] }] };
+  const table = { type: 'table', content: [{ type: 'tableRow', content: ['cella', 'cellb'].map((t) => ({ type: 'tableCell', content: [word(t)] })) }] };
+  const box = (wrap, t) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 120, height: 50, wrap, wrapOffset: 0 }, content: [word(t)] }] });
+  const lines = [word('one'), word('two', mid), word('far', far), word('three', next)], zone = (t) => ({ type: 'doc', content: [word(t)] });
+  const mirrored = { mirrored: true }, wide = at(1, 1), narrow = at(6, 6);
+  const cases = {
+    'left side': [at(5, 2), at(2, 2), lines],
+    'both sides': [narrow, wide, lines],
+    'right-to-left': [at(6, 5), wide, lines.map((p) => ({ ...p, attrs: { ...p.attrs, dir: 'rtl' } })), { 'edentext-page-rtl': true }],
+    'landscape': [narrow, wide, lines, { 'edentext-page-orientation': 'landscape' }, { orientation: 'landscape' }],
+    'mirrored margins': [at(6, 3, mirrored), at(1, 1, mirrored), [...rows('a', 55), word('two', mid), word('far', far), ...rows('b', 50)]],
+    'a first page with margins of its own': [at(3, 2), at(3, 2), lines, { 'edentext-hf-frames': { marginsFirst: narrow }, 'edentext-hf-different-first': true }],
+    'a table, frames, a footnote and zones': [narrow, wide, [{ ...word('one'), content: [...word('one').content, note] }, word('two', mid), table, box('left', 'boxed'), box('right', 'framed'), word('three', next), footnote],
+      { 'edentext-header': zone('above') }, { header: zone('above') }],
+    'a list over the page end': [narrow, wide, [word('one'), { type: 'bulletList', content: Array.from({ length: 70 }, (_, i) => item(word(`i${i}x`, i ? {} : mid))) }]],
+  };
+  for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries(cases)) {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    collectErrors(page, pageErrors, 'wider section: ');
+    await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); },
+      { ...kept, 'edentext-page-margins': margins, 'edentext-hf-sections': [{ margins: own, ...set }], 'edentext-doc': { type: 'doc', content } });
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await settle(page, true, 60_000, 800);
+      const words = await page.evaluate(() => {
+        const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect()), range = document.createRange(), found = [];
+        const walker = document.createTreeWalker(document.querySelector('.tiptap-host .tiptap'), NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const text = walker.currentNode.data.trim();
+          if (!/^[a-z]+\d*x?$/.test(text) || walker.currentNode.parentElement.closest('.ProseMirror-widget')) continue;
+          range.selectNodeContents(walker.currentNode);
+          const r = range.getBoundingClientRect(), on = sheets.findLastIndex((s) => r.top >= s.top);
+          found.push({ text, on, x: (r.left - sheets[on].left) * 0.75 });
+        }
+        return found;
+      });
+      const html = await vectorHtml(page), sheet = await context.newPage();
+      await sheet.setContent(html, { waitUntil: 'load' });
+      const printed = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
+      const off = words.flatMap(({ text, on, x }) => {
+        // A kerned word is drawn in several runs.
+        const run = printed[on]?.runs.find((r, i, all) => r.text.trim() && all.slice(i, i + 8).filter((o) => Math.abs(o.y - r.y) < 1).map((o) => o.text).join('').trim().startsWith(text));
+        return !run ? [`${text} missing on page ${on + 1}`] : Math.abs(run.x - x) > 1 ? [`${text} at ${run.x.toFixed(1)} for ${x.toFixed(1)} pt`] : [];
+      });
+      check(words.length > 3 && !off.length, `the vector PDF has all text of a section begun mid-page and wider than the page, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 // The same in the vector PDF: a first section of one page, then one of two pages without a page

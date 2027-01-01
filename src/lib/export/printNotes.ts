@@ -16,9 +16,10 @@ import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './
 
 type El = HTMLElement;
 /** The text area of a section's pages, in px, with the `spare` room only a page of the editor's may fill.
- *  `height` and `first` (its first page's): of a right page, of a left one. `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own. */
+ *  `height` and `first` (its first page's): of a right page, of a left one. `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own.
+ *  `alone`: a page later sections begin on (`data-print-shared`) is named apart from its others. */
 type Sides = [right: number, left: number];
-export type Sheet = { size: string; width: number; height: Sides; first: Sides; spare: number; firstWidth?: number; firstPage?: number };
+export type Sheet = { size: string; width: number; height: Sides; first: Sides; spare: number; firstWidth?: number; firstPage?: number; alone?: boolean };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
@@ -647,7 +648,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; repeats: boolean; gap: number; rule?: El }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; shared?: { head: () => El; sheet: number }; repeats: boolean; gap: number; rule?: El }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -731,6 +732,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       owed = owed.slice(passed.length);
       return passed.length && !opens ? sheetOf.get(passed[passed.length - 1]) : undefined;
     };
+    // Whether a section begins mid-page above a spot, on the page it ends.
+    const shares = ({ before, text }: Spot) => owed.some((el) => el !== children[0] && (el !== before || text) && !forced.has(el) && children.indexOf(el) <= children.indexOf(topChild(before)));
     // The notes whose anchors stand above a spot, and the room they take.
     const due = ({ before, text }: Spot) => {
       const range = document.createRange();
@@ -774,7 +777,8 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       return null;
     };
-    let begin = paper.getBoundingClientRect().top, sheet = 0, first = true, repeated = 0, lead = 0, opened: Spot | null = null, onPage = 0;
+    const topmost = paper.getBoundingClientRect().top;
+    let begin = topmost, sheet = 0, first = true, repeated = 0, lead = 0, opened: Spot | null = null, onPage = 0;
     // Left where the page's number is even, as its zones and so its room are.
     const { numbers } = shownPageNumbers(), side = (page: number) => (isLeftPage(numbers[page - 1] ?? page) ? 1 : 0);
     for (let guard = 0; (left.length || owed.length || begin < reach - 1) && guard < 5000; guard++) {
@@ -874,7 +878,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       }
       if (notes.length) (foot.firstElementChild as El).dataset.notePageFirst = 'true';
       if (notes[0]?.on) (foot.firstElementChild as El).dataset.noteGoesOn = '';
-      const put = { foot, spot, forced: forced.has(spot.before), carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0, rule: ruleAt(spot) };
+      // The page's first element, known once the feet stand.
+      const last = placed.at(-1), from = opened?.before ?? (placed.length || begin > topmost ? null : children[0]);
+      const head = !from || !sheets[sheet].alone || !shares(spot) ? undefined : last?.spot === opened ? () => last!.foot.nextElementSibling as El : () => from;
+      const shared = head && { head, sheet };
+      const put = { foot, spot, forced: forced.has(spot.before), shared, carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0, rule: ruleAt(spot) };
       placed.push(put);
       left = left.filter((n) => !notes.includes(n));
       if (spot.before === section) {
@@ -917,6 +925,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (rule) foot.after(rule);
       if (spot.before === section) foot.after(...further);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
+    }
+    for (const { shared } of placed) if (shared) {
+      const { dataset } = shared.head();
+      dataset.printSection ??= String(shared.sheet);
+      dataset.printShared = '';
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();
   } finally {

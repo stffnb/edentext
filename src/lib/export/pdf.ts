@@ -1551,7 +1551,7 @@ function markFirstPages(host: HTMLElement, o: PrintPdfOptions, widths: Widths): 
 // went on to the next page takes that one's, a table its own where there is room.
 function settleFirstPages(host: HTMLElement, widths: Widths, spare: (section: number, first: boolean) => number): void {
   let index = 0, first = true;
-  host.querySelectorAll('[data-print-section="0"]').forEach((el) => el.removeAttribute('data-print-section'));
+  host.querySelectorAll('[data-print-section="0"]:not([data-print-shared])').forEach((el) => el.removeAttribute('data-print-section'));
   for (const el of Array.from(host.children) as HTMLElement[]) {
     if (sectionOpenerEl(el)) [index, first] = [index + 1, true];
     if (el.dataset.printFirst != null) {
@@ -1696,36 +1696,47 @@ function carriedSections(host: HTMLElement, o: PrintPdfOptions, ends: number[]):
     if (!head || index >= sets.length) return false;
     index++;
     if (breaksPage(head, el) || sheetOf(o, index) !== sheetOf(o, index - 1)) return !onOnePage(ends, blank, index) && ownFirstPage(o, index);
-    return paperOf(o, index) !== paperOf(o, index - 1) || zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
+    const onFirst = ownSides(o, index - 1) && ends[index - 1] - (ends[index - 2] ?? 0) === 1;
+    return onFirst || paperOf(o, index) !== paperOf(o, index - 1) || zones(sets[index - 1]) !== zones(sets[index - 2] ?? null);
   });
 }
+
+type Sides = [left: number, right: number];
+// The pages of one name: their section, the cm they give up of their side margins, their own blocks and those of sections begun on them.
+type NamedPages = { n: number; name: string; first: boolean; give: Sides; own: HTMLElement[]; guests: { el: HTMLElement; section: number; off: Sides; first: boolean }[] };
 
 // A later section prints on named pages of its own (paper, margins, zones), set on its
 // top-level blocks; one opening mid-page takes them from the next page on, its blocks
 // inset to its own side margins until then, unless its sheet differs: a new name breaks the page. `:first` matches no section's first page but the
-// document's, so a first page unlike the others has a name of its own.
-function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number[], widths: Widths): string {
+// document's, so a first page unlike the others has a name of its own. The engine cuts what stands beside a
+// page's area and shrinks all pages for it, so pages with a wider section's text on them give up that much
+// of their margins, their own blocks inset by it (`give`).
+function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, right: number, zones: Map<string, DrawnZone>, ends: number[], over: number[], widths: Widths): { rules: string; give: Sides } {
   const sets = o.sections ?? [];
-  if (!sets.length) return '';
-  const rules: string[] = [], spareOf = (n: number, first = false) => spareRight(o, n, first, strip, right, widths);
+  const base: NamedPages = { n: 0, name: '', first: true, give: [0, 0], own: [], guests: [] };
+  if (!sets.length) return { rules: '', give: base.give };
+  const rules: string[] = [], named = [base];
+  const moved: { el: HTMLElement; from: Sides; before: NamedPages; after: NamedPages }[] = [];
   const blank = blankPages();
   // `opening`: the page is still the first of the section whose paper it is.
   let paper = 0, index = 0, name = '', opening = true;
   // The page a section's own pages take, `first` where it is the section's first one.
-  const open = (n: number, first: boolean, more = false) => {
-    const { size, margins } = zoneSection(o, n);
-    name = `section${n}${more ? 'first' : ''}`;
-    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, ends[n], strip, right, over[n], widths));
-    // The sheet's own clip would hold the text to the first page's width.
-    if (paperOf(o, n) !== paperOf(o, 0) || margins.mirrored || ownSides(o, n)) rules.push('.paper { overflow: visible !important; }');
-    rules.push(`[data-print-page="${name}"] { page: ${name}; }`, `.paper .tiptap > [data-print-page="${name}"] { --sec-inset-right: ${spareOf(n, first)}px; }`);
+  const open = (n: number, first: boolean, kind = '') => {
+    name = `section${n}${kind}`;
+    named.push({ n, name, first, give: [0, 0], own: [], guests: [] });
     [paper, opening] = [n, first];
+  };
+  const sides = (n: number, first: boolean): Sides => {
+    const { margins, first: own } = zoneSection(o, n), { left, right: far, mirrored } = (first && own?.margins) || margins;
+    return mirrored && ends[paper] % 2 === 0 ? [far, left] : [left, far];
   };
   for (const el of Array.from(host.children) as HTMLElement[]) {
     const head = sectionOpenerEl(el);
+    let opens = el === host.firstElementChild;
     if (head && index < sets.length) {
       index++;
       if (breaksPage(head, el) || sheetOf(o, index) !== sheetOf(o, paper)) {
+        opens = true;
         if (blank.has(ends[index - 1] + 1)) {
           const { size } = zoneSection(o, index - 1), empty = document.createElement('div');
           empty.dataset.printPage = `blank${index}`;
@@ -1734,32 +1745,72 @@ function sectionPages(host: HTMLElement, o: PrintPdfOptions, strip: number, righ
             `[data-print-page="blank${index}"] { page: blank${index}; }`);
         }
         const alone = onOnePage(ends, blank, index), more = !alone && ownFirstPage(o, index);
-        open(index, alone || more, more);
+        open(index, alone || more, more ? 'first' : '');
       }
     }
     // Where the first page after a section's opening one starts (`placeNotes`), in a list too.
     const from = el.matches('[data-print-section]') ? el : el.querySelector<HTMLElement>('[data-print-section]');
-    if (from && from !== el && name) el.dataset.printPage = name;
-    if (from) open(Number(from.dataset.printSection), false);
+    const set = () => {
+      const on = named[named.length - 1];
+      if (index === paper || el.matches('.print-foot')) on.own.push(el);
+      else {
+        const own = sides(index, true), page = sides(paper, opening), { margins, first } = zoneSection(o, paper);
+        // Pages of one name share one inset: left and right ones too, and the document's own first one.
+        const room = (i: number) => (on.name.endsWith('shared') ? Infinity : !on.name && ownSides(o, 0) ? 0
+          : ((opening && first?.margins) || margins).mirrored ? Math.min(...page) - [strip, right][i] : Infinity);
+        on.give = on.give.map((v, i) => Math.max(v, Math.min(page[i] - own[i], room(i)))) as Sides;
+        on.guests.push({ el, section: index, off: [own[0] - page[0], own[1] - page[1]], first: opening });
+      }
+    };
+    // A list is set for the page it begins on, its items on the next one moved to that one's place.
+    const within = !!from && from !== el, before = named[named.length - 1];
+    if (within) set();
+    if (within && name) el.dataset.printPage = name;
+    if (from) open(Number(from.dataset.printSection), from === el && opens, from.dataset.printShared != null ? 'shared' : '');
     for (let at = from; at && at !== el; at = at.parentElement) {
-      for (let e: Element | null = at.dataset.printSection ? at : at.nextElementSibling; e; e = e.nextElementSibling) (e as HTMLElement).dataset.printPage = name;
+      for (let e: Element | null = at.dataset.printSection ? at : at.nextElementSibling; e; e = e.nextElementSibling) {
+        (e as HTMLElement).dataset.printPage = name;
+        moved.push({ el: e as HTMLElement, from: before.guests.find((g) => g.el === el)?.off ?? [0, 0], before, after: named[named.length - 1] });
+      }
     }
+    if (!within) set();
     if (name && (!from || from === el)) el.dataset.printPage = name;
-    if (index !== paper && !el.matches('.print-foot')) {
-      const sides = (n: number, first: boolean): number[] => {
-        const { margins, first: own } = zoneSection(o, n), { left, right: far, mirrored } = (first && own?.margins) || margins;
-        return mirrored && ends[paper] % 2 === 0 ? [far, left] : [left, far];
-      };
-      const width = (opening ? widths.first : widths.rest)[paper];
-      const left = cmToPx(sides(index, true)[0] - sides(paper, opening)[0]), far = width + spareOf(paper, opening) - left - widths.first[index];
-      if (left) el.style.setProperty('--sec-inset-left', `${left}px`);
-      el.style.setProperty('--sec-inset-right', `${far}px`);
-    }
     if (el.matches('.print-foot-breaks') || el.querySelector('.print-foot-breaks')) opening = false;
     const way = index > 0 ? sets[index - 1].rtl : null;
     if (way != null && way !== o.rtl && el.classList.contains('columns-node')) el.dataset.colDir = way ? 'rtl' : 'ltr';
   }
-  return rules.join('\n');
+  for (const { n, name, first, give, own, guests } of named) {
+    const spareOf = (opens: boolean) => spareRight(o, n, opens, strip + give[0], right + give[1], widths);
+    for (const { el, section, off: [left], first } of guests) {
+      const start = cmToPx(left + give[0]), width = (first ? widths.first : widths.rest)[n];
+      if (start) el.style.setProperty('--sec-inset-left', `${start}px`);
+      // The notes of a page that ends in a list stand at the page's own margin.
+      for (const foot of left ? el.querySelectorAll<HTMLElement>('.print-foot') : []) foot.style.marginLeft = `${-cmToPx(left)}px`;
+      el.style.setProperty('--sec-inset-right', `${width + spareOf(first) + cmToPx(give[1]) - cmToPx(left) - widths.first[section]}px`);
+    }
+    if (give[0] || give[1]) for (const el of own) {
+      if (el.matches('.print-foot')) el.style.marginLeft = `${cmToPx(give[0])}px`;
+      el.style.setProperty('--sec-inset-left', `${cmToPx(give[0])}px`);
+      el.style.setProperty('--sec-inset-right', `${spareOf(first) + cmToPx(give[1])}px`);
+    }
+    if (!name) continue;
+    const { size, margins } = zoneSection(o, n);
+    rules.push(`@page ${name} { size: ${size.w}cm ${size.h}cm; }`, pageRules(o, zones, n, name, first, ends[n], strip + give[0], right + give[1], over[n], widths));
+    // The sheet's own clip would hold the text to the first page's width.
+    if (paperOf(o, n) !== paperOf(o, 0) || margins.mirrored || ownSides(o, n)) rules.push('.paper { overflow: visible !important; }');
+    rules.push(`[data-print-page="${name}"] { page: ${name}; }`, `.paper .tiptap > [data-print-page="${name}"] { --sec-inset-right: ${spareOf(first)}px; }`);
+  }
+  for (const { el, from, before, after } of moved) {
+    const by = from.map((v, i) => cmToPx(after.give[i] - before.give[i] - v));
+    if (by.every((v) => Math.abs(v) < 0.01)) continue;
+    // Margins, as the engine shrinks all pages for what a relative place has hang out. An indent's own margin adds the inset in.
+    const [start, end] = el.closest('[dir]')?.getAttribute('dir') === 'rtl' || (o.rtl && !el.closest('[dir]')) ? [by[1], by[0]] : by;
+    for (const [side, px] of [['start', start], ['end', end]] as const) {
+      if (el.style.getPropertyValue(`margin-inline-${side}`)) el.style.setProperty(`--sec-inset-${side}`, `${px}px`);
+      else el.style.setProperty(`margin-inline-${side}`, `${px}px`);
+    }
+  }
+  return { rules: rules.join('\n'), give: base.give };
 }
 
 // The print page's text where it differs from the editor's.
@@ -1817,13 +1868,14 @@ function printCss(o: PrintPdfOptions, review: boolean, host: HTMLElement, placed
   const strip = padded ? leastMargin(o, 'left') : review ? Math.min(BAR_STRIP_CM, leastMargin(o, 'left')) : 0;
   const right = padded ? leastMargin(o, 'right') : 0;
   settleFirstPages(host, widths, (n, first) => spareRight(o, n, first, strip, right, widths));
+  const later = sectionPages(host, o, strip, right, drawn, ends, over, widths);
   const look = pageLook(o, 0);
   const fonts = [...drawn.values()].flatMap((z) => z.fonts).join('\n');
   return `${fonts}
 ${drawn.size ? numberStyle() : ''}
 @page { size: ${size}; }
-${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip, right, over[0], widths)}
-${m.mirrored || ownSides(o, 0) ? '.paper { overflow: visible !important; }\n' : ''}${sectionPages(host, o, strip, right, drawn, ends, over, widths)}
+${pageRules(o, drawn, 0, '', false, ends[0] ?? 1, strip + later.give[0], right + later.give[1], over[0], widths)}
+${m.mirrored || ownSides(o, 0) ? '.paper { overflow: visible !important; }\n' : ''}${later.rules}
 /* Every fill and light colour as on the page, whatever the print dialog's background option says;
    both names, as older engines know the prefixed one alone. */
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1872,6 +1924,16 @@ function hangsOut(): boolean {
   });
 }
 
+// Whether a later section's text may reach further out than one's own, on a page they share.
+function widerAfter(o: PrintPdfOptions, section: number): boolean {
+  const { margins, first } = zoneSection(o, section);
+  return (o.sections ?? []).slice(section).some((_, k) => {
+    const later = zoneSection(o, section + 1 + k), own = later.first?.margins ?? later.margins;
+    return [margins, first?.margins ?? margins].some((m) => (!m.mirrored === !own.mirrored ? m.left - own.left > 0.01 || m.right - own.right > 0.01
+      : Math.max(m.left, m.right) - Math.min(own.left, own.right) > 0.01));
+  });
+}
+
 // Whether a section beginning mid-page has other side margins than the page, where the engine would cut its text too.
 function sidesMeet(host: HTMLElement, o: PrintPdfOptions): boolean {
   let index = 0;
@@ -1892,10 +1954,21 @@ function printEdges(o: PrintPdfOptions): ((page: number) => number) | undefined 
   const paper = [null, ...(o.sections ?? [])].map((_, i) => zoneSection(o, i)), { size, margins } = paper[0];
   if (paper.every(({ size: d, margins: m }, i) => d.w === size.w && m.left === margins.left && m.right === margins.right && !m.mirrored && !ownSides(o, i))) return undefined;
   const least = leastMargin(o, 'right'), ends = sectionEndPages();
-  return (page) => {
-    const i = Math.max(0, ends.findIndex((e) => page <= e)), { size: d, margins: rest, first } = paper[i] ?? paper[0];
-    const m = (page === (i ? ends[i - 1] + 1 : 1) && first?.margins) || rest;
+  // The sections that begin mid-page, whose frames may stand further right than the page's text.
+  const midPage = new Set<number>();
+  let index = 0;
+  for (const el of livePage()?.children ?? []) {
+    const head = el.matches('.ProseMirror-widget') ? null : sectionOpenerEl(el);
+    if (head && ++index && !breaksPage(head, el as HTMLElement)) midPage.add(index);
+  }
+  const edge = (page: number, i: number): number => {
+    const { size: d, margins: rest, first } = paper[i] ?? paper[0];
+    const m = (page === (i ? ends[i - 1] + Number(!midPage.has(i)) : 1) && first?.margins) || rest;
     return cmToPx(d.w - (m.mirrored && page % 2 === 0 ? m.left : m.right) + least);
+  };
+  return (page) => {
+    const i = Math.max(0, ends.findIndex((e) => page <= e)), guests = paper.map((_, n) => n).filter((n) => n > i && midPage.has(n) && ends[n - 1] === page);
+    return Math.max(edge(page, i), ...guests.map((n) => edge(page, n)));
   };
 }
 
@@ -1994,7 +2067,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
         const m = clearOf((opens && first?.margins) || margins, drawn, i, opens, left && zones.differentOddEven);
         return cmToPx(d.h - m.top - m.bottom) + spare[i];
       }) as [number, number];
-      return { size: `${d.w} ${d.h}`, width: widths.rest[i], height: height(false), first: height(zones.differentFirstPage || !!first), spare: spare[i],
+      return { size: `${d.w} ${d.h}`, width: widths.rest[i], height: height(false), first: height(zones.differentFirstPage || !!first), spare: spare[i], alone: (ownSides(o, i) || (!!margins.mirrored && margins.left !== margins.right)) && widerAfter(o, i),
         ...(ownSides(o, i) && { firstWidth: widths.first[i], firstPage: i ? ends[i - 1] + 1 + Number(blankPages().has(ends[i - 1] + 1)) : 1 }) };
     }), tags, fill, carried);
   }
