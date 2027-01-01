@@ -794,6 +794,32 @@ describe('undone and redone after the other typed between', () => {
   });
 });
 
+// The other types into a table while the step that made it still gathers; the step then writes
+// that text anew, one piece with its own, and the text before it behind it.
+it('an undo keeps what the other typed in the middle of the step it takes back', async () => {
+  open(['abc']);
+  const [a, b] = cs, um = a.undo.undoManager, { schema } = a.ed;
+  const letters = (c: Client) => c.ed.state.doc.textContent;
+  const P = (text: string) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+  const table = (...rows: string[][]) => schema.nodeFromJSON({ type: 'table', content: rows.map((cells) => ({ type: 'tableRow', content: cells.map((t) => ({ type: 'tableCell', content: [P(t)] })) })) });
+  a.ed.view.dispatch(a.ed.state.tr.insert(5, table(['', ''], ['', ''])));
+  await relay();
+  b.ed.view.dispatch(b.ed.state.tr.insertText('0', 9));
+  await relay();
+  a.ed.view.dispatch(a.ed.state.tr.insertText('XY', 10));
+  a.ed.view.dispatch(a.ed.state.tr.replaceWith(0, a.ed.state.doc.content.size, [schema.nodeFromJSON(P('')), table(['0XY', 'abc']), table(['', ''])]));
+  await relay();
+  expect(um.undoStack).toHaveLength(1);
+  const made = letters(a);
+  expect(made).toBe('0XYabc');
+  um.undo();
+  await relay();
+  for (const c of cs) expect(letters(c)).toBe('abc0');
+  um.redo();
+  await relay();
+  for (const c of cs) expect(letters(c)).toBe(made);
+});
+
 // Nobody has touched the text before, not even to move the caret.
 describe('a first edit that leaves a document like a new one', () => {
   const clear = (ed: Editor) => ed.view.dispatch(ed.state.tr.delete(0, ed.state.doc.content.size));

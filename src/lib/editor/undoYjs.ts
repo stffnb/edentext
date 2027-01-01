@@ -423,7 +423,21 @@ export function attachYjsUndo(
       // node or Enter it put in) stays, as the other's from now on.
       const str = item.content.str;
       lost ??= took ? unrestored(ydoc, took, authors.foreign) : [];
-      if (!lost.some((run) => run.includes(str))) return true;
+      const whole = lost.findIndex((run) => run.includes(str));
+      if (whole < 0) {
+        // Written in one piece with this client's own: only that part stays, once.
+        const n = lost.findIndex((run) => str.includes(run));
+        if (n < 0) return true;
+        const [run] = lost.splice(n, 1), at = str.indexOf(run), t = ydoc._transaction!;
+        const cut = (off: number) => Y.getItemCleanStart(t, Y.createID(item.id.client, item.id.clock + off));
+        const behind = at + run.length < str.length ? cut(at + run.length) : null;
+        const part = at ? cut(at) : item;
+        authors.adopt(part);
+        if (behind && deletes(behind)) behind.delete(t);
+        return part !== item && deletes(item);
+      }
+      const off = lost[whole].indexOf(str);
+      lost.splice(whole, 1, ...[lost[whole].slice(0, off), lost[whole].slice(off + str.length)].filter(Boolean));
       authors.adopt(item);
       return false;
     }
