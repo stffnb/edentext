@@ -194,9 +194,10 @@ const sameAttrs = (a: Record<string, unknown>, b: Record<string, unknown>) => Ob
 // Gives the frame at `pos` the landing's anchor and attributes; its new position. With `whole`
 // a paragraph holding it alone goes with it, with `select` the selection too.
 function putFrame(view: EditorView, pos: number, { at, attrs }: Landing, group: object | undefined, first: boolean, copy = false, whole = false, select = true): number {
-  const node = view.state.doc.nodeAt(pos)!, made = node.type.create(attrs, node.content, node.marks);
-  let tr = view.state.tr;
-  if (at === pos && !copy) tr = atomAttrTr(view.state, pos, attrs, node.marks);
+  const node = view.state.doc.nodeAt(pos)!;
+  let tr = view.state.tr, made = node.type.create(attrs, node.content, node.marks);
+  // leadBandsPlugin may set it behind another frame: it is found again by the node in the document.
+  if (at === pos && !copy) made = (tr = atomAttrTr(view.state, pos, attrs, node.marks)).doc.nodeAt(pos)!;
   else {
     const $pos = tr.doc.resolve(pos), alone = whole && $pos.parent.childCount === 1 && $pos.node(-1).childCount > 1;
     if (alone) tr.delete($pos.before(), $pos.after());

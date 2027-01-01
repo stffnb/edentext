@@ -604,7 +604,7 @@ export async function framesSharingParagraph(browser, port, check, pageErrors) {
     [['left', 1], ['right', 1.5]], [['right', 0], ['left', 1.5]], [['left', 1.5], ['left', 3]], [['right', 1.5], ['right', 1.5]],
     ['text', ['left', 2]], [['left', 1.5], 'text', ['right', 3]], ['text', ['right', 1.5], ['left', 0]],
     [['topBottom', 0], ['left', 3]], [['left', 3], ['topBottom', 0]], ['text', ['right', 0], ['topBottom', 3]],
-    [['topBottom', 0], ['left', 1, 2]],
+    [['topBottom', 0], ['left', 1, 2]], [['topBottom', 0], ['left', 3.5], ['right', 4]],
   ];
   const content = rows.map((row, i) => ({ type: 'paragraph', attrs: { breakBefore: i ? 'page' : null }, content: [...row.map((f) => (f === 'text' ? text : box(f))), t(words(5))] }));
   const { page, close } = await opened(browser, port, pageErrors, 'frames sharing a paragraph', [p('')]);
@@ -631,6 +631,19 @@ export async function framesSharingParagraph(browser, port, check, pageErrors) {
     await settle(page, true, 30_000, 1000);
     const [left, moved] = (await places()).filter((f) => f.page === 0).sort((a, b) => a.name.localeCompare(b.name));
     check(Math.abs(left.top - 1) < 0.05 && Math.abs(moved.top - 2.5) < 0.2, `dragging one of two frames leaves the other (${left.top.toFixed(2)}, ${moved.top.toFixed(2)})`);
+
+    // Under a band the two change their order in the paragraph as one is dragged lower than the other.
+    const at = async (name) => (await page.locator('.tiptap-host .tiptap .textbox-rotor', { hasText: name }).first().boundingBox());
+    await page.locator('.tiptap-host .tiptap .textbox-rotor', { hasText: 'left 3.5' }).first().scrollIntoViewIfNeeded();
+    const was = [await at('left 3.5'), await at('right 4')];
+    await page.mouse.move(was[0].x + 60, was[0].y + 1);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(was[0].x + 60, was[0].y + 1 + (i * 1.5 * cm) / 8); await page.waitForTimeout(40); }
+    await page.mouse.up();
+    await settle(page, true, 30_000, 1000);
+    const now = [await at('left 3.5'), await at('right 4')];
+    const by = now.map((b, i) => [b.x - was[i].x, b.y - was[i].y].map(Math.round));
+    check(Math.abs(by[0][1] - 1.5 * cm) < 8 && !by[1][0] && !by[1][1], `a frame dragged past another under a band leaves it in place (${by.join(' | ')})`);
   } finally {
     await close();
   }
