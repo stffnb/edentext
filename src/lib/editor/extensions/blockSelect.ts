@@ -5,10 +5,9 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Selection, typ
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Mappable } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
-import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap';
-import type * as Y from 'yjs';
 import { MultiRangeSelection } from '../multiSelection';
-import { ySync } from '../yjsPlaces';
+import { keepPlaces, keptSelection, type Kept } from '../keptSelection';
+import type { YState } from '../yjsPlaces';
 
 // Block (column) selection, Alt+drag (Option+drag on a Mac) as in both word processors: the
 // rectangle dragged takes, on every rendered line it crosses, the text between its two
@@ -124,92 +123,25 @@ function caretsHere(state: EditorState, from: number, to: number): number[] | nu
   return all.every((p) => state.doc.resolve(p).parent.isTextblock) ? all : null;
 }
 
-// In a shared session y-tiptap rebuilds the blocks another client changed and keeps only a
-// selection's two ends, as its undo does: the slices and carets are kept as Yjs relative
-// positions, taken before each remote change (and with each undo step), and put back after.
-type Kept = { spans: [Y.RelativePosition, Y.RelativePosition][]; carets: Y.RelativePosition[] | null; lead: number };
-const keptKey = new PluginKey<Kept | null>('blockKept');
-
-function keep(state: EditorState): Kept | null {
-  const y = ySync(state), sel = state.selection, carets = caretsKey.getState(state);
-  if (!y || !(sel instanceof BlockSelection || carets)) return null;
-  const rel = (p: number) => absolutePositionToRelativePosition(p, y.type, y.binding.mapping as never) as Y.RelativePosition;
-  try {
-    return {
-      spans: sel instanceof BlockSelection ? sel.ranges.map((r) => [rel(r.$from.pos), rel(r.$to.pos)]) : [],
-      carets: carets ? carets.at.map(rel) : null,
-      lead: carets ? carets.at.indexOf(carets.lead) : 0,
+// The slices, or Select All's finds, and the carets through another client's change and with
+// each undo step (`keptSelection.ts`).
+function keepSpans(state: EditorState, y: YState): Kept | null {
+  const sel = state.selection, carets = caretsKey.getState(state);
+  if (sel instanceof MultiRangeSelection) {
+    const places = keepPlaces(y, sel.ranges.flatMap((r) => [r.$from.pos, r.$to.pos]));
+    return (now, shared, map) => {
+      const at = places(shared).map((p) => p && map(p));
+      const spans = sel.ranges.map((_r, i) => [at[2 * i], at[2 * i + 1]]).filter((s): s is [number, number] => s[0] != null && s[1] != null);
+      const again = sel instanceof BlockSelection ? BlockSelection.from(now.doc, spans) : MultiRangeSelection.of(now.doc, spans);
+      return again && now.tr.setSelection(again);
     };
-  } catch { return null; }
-}
-
-function putBack(state: EditorState, kept: Kept, tr: Transaction = state.tr): Transaction | null {
-  const y = ySync(state);
-  if (!y) return null;
-  const abs = (r: Y.RelativePosition) => relativePositionToAbsolutePosition(y.doc, y.type, r, y.binding.mapping as never);
-  if (kept.spans.length) {
-    const spans = kept.spans.map(([a, b]) => [abs(a), abs(b)]).filter((s): s is [number, number] => s[0] != null && s[1] != null);
-    const sel = BlockSelection.from(state.doc, spans);
-    return sel instanceof BlockSelection ? tr.setSelection(sel) : null;
   }
-  const at = kept.carets?.map(abs);
-  if (!at || at.some((p) => p == null)) return null;
-  return tr.setMeta(caretsKey, { at: at as number[], lead: kept.lead });
-}
-
-function sessionPlugin(): Plugin {
-  let before: Kept | null = null;
-  return new Plugin({
-    key: keptKey,
-    // The block a change starts from, for the undo step it opens.
-    state: {
-      init: (): Kept | null => null,
-      apply: (tr, value, old) => (tr.docChanged ? (old.selection instanceof BlockSelection ? keep(old) : null) : value),
-    },
-    view(view) {
-      let doc: Y.Doc | null = null, manager: Y.UndoManager | null = null;
-      const remote = (t: Y.Transaction) => { if (!t.local) before = keep(view.state); };
-      const added = ({ stackItem }: { stackItem: { meta: Map<unknown, unknown> } }) => {
-        const kept = keptKey.getState(view.state);
-        if (kept && !manager?.undoing && !manager?.redoing) stackItem.meta.set(keptKey, kept);
-      };
-      const popped = ({ stackItem, type }: { stackItem: { meta: Map<unknown, unknown> }; type: string }) => {
-        const kept = stackItem.meta.get(keptKey) as Kept | undefined;
-        const tr = type === 'undo' && kept && !view.isDestroyed ? putBack(view.state, kept) : null;
-        if (tr) view.dispatch(tr);
-      };
-      const hook = () => {
-        const y = ySync(view.state), um = (yUndoPluginKey.getState(view.state) as { undoManager?: Y.UndoManager } | undefined)?.undoManager ?? null;
-        if (y?.doc !== doc) {
-          doc?.off('beforeTransaction', remote);
-          doc = y?.doc ?? null;
-          doc?.on('beforeTransaction', remote);
-        }
-        if (um !== manager) {
-          manager?.off('stack-item-added', added);
-          manager?.off('stack-item-popped', popped);
-          manager = um;
-          manager?.on('stack-item-added', added);
-          manager?.on('stack-item-popped', popped);
-        }
-      };
-      hook();
-      return {
-        update: hook,
-        destroy: () => {
-          doc?.off('beforeTransaction', remote);
-          manager?.off('stack-item-added', added);
-          manager?.off('stack-item-popped', popped);
-        },
-      };
-    },
-    appendTransaction: (trs, _old, state) => {
-      const kept = before;
-      if (!kept || !trs.some((tr) => (tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin)) return null;
-      before = null;
-      return putBack(state, kept);
-    },
-  });
+  if (!carets) return null;
+  const places = keepPlaces(y, carets.at), lead = carets.at.indexOf(carets.lead);
+  return (now, shared, map) => {
+    const at = places(shared);
+    return at.some((p) => p == null) ? null : now.tr.setMeta(caretsKey, { at: at.map((p) => map(p!)), lead });
+  };
 }
 
 type Line = { top: number; bottom: number; left: number; right: number };
@@ -456,7 +388,7 @@ function endBlock(view: EditorView): boolean {
 export const BlockSelect = Extension.create({
   name: 'blockSelect',
   addProseMirrorPlugins() {
-    return [sessionPlugin(), new Plugin({
+    return [keptSelection(keepSpans), new Plugin({
       key: caretsKey,
       state: {
         init: (): Carets | null => null,

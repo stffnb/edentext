@@ -6,7 +6,7 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import { CellSelection, TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
-import { FrameSelection } from './frameSelection';
+import { FrameSelection, selectedFrames } from './frameSelection';
 import { whenPaged } from './extensions/pageBreaks';
 import { holdPaper } from './extensions/scrollAnchor';
 import { tellGone } from '../collab/gone.svelte';
@@ -197,22 +197,24 @@ export function holdFound(editor: Editor, find: () => boolean): () => boolean {
 }
 
 /** The open context menu's hold on what it was opened on. `there` tells whether an entry may
- *  act, and first selects the picked objects again if the selection has left them. */
+ *  act, and first selects a picked object again if the selection has left it. Several cells or
+ *  frames stay selected by themselves while any is there (`keptSelection.ts`). */
 export type MenuHold = { there: () => boolean; release: () => void };
 export function holdMenu(editor: Editor): MenuHold {
-  const { selection } = editor.state, several = selection instanceof FrameSelection, cells = selection instanceof CellSelection;
-  if (!several && !cells && !(selection instanceof NodeSelection)) return { there: holdSelection(editor, 'text'), release: () => {} };
-  const held = (several ? selection.positions : cells ? [selection.$anchorCell.pos, selection.$headCell.pos] : [selection.from]).map((pos) => new HeldNode(editor, pos));
+  const { selection } = editor.state, several = selection instanceof FrameSelection;
+  if (several || selection instanceof CellSelection) return { there: holdFound(editor, () =>
+    (several ? selectedFrames(editor.state).length > 0 : editor.state.selection instanceof CellSelection)), release: () => {} };
+  if (!(selection instanceof NodeSelection)) return { there: holdSelection(editor, 'text'), release: () => {} };
+  const held = new HeldNode(editor, selection.from);
   return {
     there() {
-      const at = held.map((h) => h.take());
-      if (!at.every((pos) => pos !== null)) return false;
-      const { doc, selection: now, tr } = editor.state;
-      const picked = several ? new FrameSelection(doc, at) : cells ? CellSelection.create(doc, at[0], at[1]) : NodeSelection.create(doc, at[0]);
+      const at = held.take();
+      if (at === null) return false;
+      const { doc, selection: now, tr } = editor.state, picked = NodeSelection.create(doc, at);
       if (!now.eq(picked)) editor.view.dispatch(tr.setSelection(picked));
       return true;
     },
-    release: () => held.forEach((h) => h.release()),
+    release: () => held.release(),
   };
 }
 

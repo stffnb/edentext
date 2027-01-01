@@ -55,6 +55,10 @@ const wholeColumnsKey = new PluginKey<boolean>('wholeColumns');
 export const selectColumns = (tr: Transaction, $anchor: ResolvedPos, $head = $anchor) =>
   tr.setSelection(CellSelection.colSelection($anchor, $head)).setMeta(wholeColumnsKey, true);
 
+/** Selects the cells from `$anchor`'s to `$head`'s, `whole` as columns in every part. */
+export const selectCells = (tr: Transaction, $anchor: ResolvedPos, $head: ResolvedPos, whole: boolean) =>
+  (whole ? selectColumns(tr, $anchor, $head) : tr.setSelection(new CellSelection($anchor, $head)));
+
 export const wholeColumns = (state: EditorState) => state.selection instanceof CellSelection && !!wholeColumnsKey.getState(state);
 
 // The same in a command, `state` the one its transaction began with.
@@ -70,8 +74,7 @@ function keepCells(trs: readonly Transaction[], old: EditorState, state: EditorS
   if (!(was instanceof CellSelection) || !(state.selection instanceof TextSelection)) return null;
   const at = trs.reduce((pos, tr) => tr.mapping.map(pos), was.$anchorCell.pos), $anchor = state.doc.resolve(at);
   if ($anchor.nodeAfter?.type !== was.$anchorCell.nodeAfter?.type || $anchor.parent.type.spec.tableRole !== 'row') return null;
-  if (wholeColumnsKey.getState(old)) return selectColumns(state.tr, $anchor, cellBeside($anchor, was));
-  return state.tr.setSelection(new CellSelection($anchor, cellBeside($anchor, was)));
+  return selectCells(state.tr, $anchor, cellBeside($anchor, was), wholeColumns(old));
 }
 // The cell of the anchor's table at the head's end and in its column.
 function cellBeside($anchor: ResolvedPos, was: CellSelection): ResolvedPos {

@@ -2,7 +2,8 @@
 
 // A block selection (Alt+drag) with two clients on one Yjs doc, relayed as in undo.mjs: the
 // block and the carets typing goes on at stay through the other client's edits, the typing
-// reaches it, and undo takes back only this client's typing and puts the block back.
+// reaches it, and undo takes back only this client's typing and puts the block back. Selected
+// cells, frames and finds likewise.
 // Dev server, any engine (BROWSER).
 import { MOD, checker, collectErrors, devServer, openApp, until, answerUnsaved } from '../browser.mjs';
 
@@ -145,6 +146,69 @@ try {
     const line = await a.evaluate(async () => +!!(await import('/src/lib/collab/gone.svelte.ts')).goneNews());
     check(got === want && line === +gone, `a size for several ${what} ${gone ? 'B deleted is not written, and a line says so' : 'reaches each through B\'s typing'} (${got}, ${line} line)`);
   }
+  // Selected cells or frames stay just those through B's edit: the next command reaches no more and no less.
+  const grid = { type: 'table', content: ['a', 'b', 'c', 'd'].map((r) => ({ type: 'tableRow', content: [1, 2, 3].map((c) => ({ type: 'tableCell', content: [P(T(r + c))] })) })) };
+  const held = [P(T('before')), grid, P(T('o '), box('x1'), T(' m '), box('x2'), T(' n ')), P(T('p '), box('x3')), P(T('last'))];
+  // What B does: types before the text `at`, or runs a table command in that cell, or deletes the node around it.
+  const types = (at) => ({ at, name: `types at ${at}` }), runs = (at, run) => ({ at, run, name: `${run} at ${at}` }), cuts = (at, cut) => ({ at, cut, name: `deletes the ${cut} of ${at}` });
+  const CELLS = 'b1,b2,c1,c2', FRAMES = 'x1,x2,x3';
+  for (const [what, act, want] of [
+    ['cells', types('before'), CELLS], ['cells', types('b1'), 'Qb1,b2,c1,c2'], ['cells', types('c2'), 'b1,b2,c1,Qc2'], ['cells', types('a2'), CELLS],
+    ['cells', runs('a1', 'addRowBefore'), CELLS], ['cells', runs('a1', 'deleteRow'), CELLS], ['cells', runs('b1', 'addRowAfter'), 'b1,b2,,,c1,c2'],
+    ['cells', runs('b1', 'deleteRow'), 'c1,c2'], ['cells', runs('c1', 'deleteRow'), 'b1,b2'], ['cells', runs('b1', 'deleteColumn'), 'b2,c2'], ['cells', cuts('a1', 'table'), null],
+    ['finds', types('before'), 'b1,c1'], ['finds', types('b2'), 'b1,c1'], ['finds', runs('b1', 'deleteRow'), 'c1'],
+    ['frames', types('before'), FRAMES], ['frames', types('x2'), 'x1,Qx2,x3'], ['frames', types('o '), FRAMES], ['frames', cuts('x1', 'textBox'), 'x2,x3'], ['frames', cuts('x3', 'textBox'), 'x1,x2'],
+  ]) {
+    await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, held);
+    await relay(); await relay();
+    await on(a, async (ed, what) => {
+      const at = [];
+      ed.state.doc.descendants((n, pos) => { if (n.type.name === (what === 'frames' ? 'textBox' : 'tableCell')) at.push(pos); });
+      if (what === 'cells') return void ed.commands.setCellSelection({ anchorCell: at[7], headCell: at[3] });
+      if (what === 'finds') {
+        const { MultiRangeSelection } = await import('/src/lib/editor/multiSelection.ts'), spans = [];
+        ed.state.doc.descendants((n, pos) => { if (n.text === 'b1' || n.text === 'c1') spans.push([pos, pos + 2]); });
+        return void ed.view.dispatch(ed.state.tr.setSelection(MultiRangeSelection.of(ed.state.doc, spans)));
+      }
+      const { FrameSelection } = await import('/src/lib/editor/frameSelection.ts');
+      ed.view.dispatch(ed.state.tr.setSelection(new FrameSelection(ed.state.doc, at)));
+    }, what);
+    await on(b, (ed, { at, run, cut }) => {
+      let pos = -1;
+      ed.state.doc.descendants((n, p) => { if (n.isText && n.text === at) pos = p; });
+      if (run) return void ed.chain().setTextSelection(pos).focus()[run]().run();
+      if (!cut) return void ed.view.dispatch(ed.state.tr.insertText('Q', pos));
+      const $p = ed.state.doc.resolve(pos);
+      for (let d = $p.depth; d; d--) if ($p.node(d).type.name === cut) return void ed.view.dispatch(ed.state.tr.delete($p.before(d), $p.after(d)));
+    }, act);
+    await relay(); await relay();
+    const now = await on(a, (ed) => {
+      const s = ed.state.selection, texts = [];
+      if (s.forEachCell) s.forEachCell((n) => texts.push(n.textContent)); else if (s.positions) for (const p of s.positions) texts.push(ed.state.doc.nodeAt(p).textContent);
+      else if (!s.empty) for (const r of s.ranges) texts.push(ed.state.doc.textBetween(r.$from.pos, r.$to.pos));
+      ed.commands.toggleBold();
+      const bold = [];
+      ed.state.doc.descendants((n) => { if (n.isText && n.marks.some((m) => m.type.name === 'bold')) bold.push(n.text); });
+      return [texts.length ? texts.join() : null, bold.join()];
+    });
+    await relay();
+    const marked = (want ?? '').split(',').filter(Boolean).join();
+    check(now[0] === want && now[1] === marked && (await texts(a)) === (await texts(b)), `${what} selected, B ${act.name}: ${want ?? 'none'} (${now[0]}; bold ${now[1]})`);
+  }
+  // A's undo of a row deleted gives its cells back selected, as outside a session.
+  await on(a, (ed, content) => { ed.commands.setContent({ type: 'doc', content }); }, held);
+  await pause();
+  const cellsOf = (ed) => { const t = []; ed.state.selection.forEachCell?.((n) => t.push(n.textContent)); return t.join(); };
+  await on(a, (ed) => {
+    const at = [];
+    ed.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') at.push(pos); });
+    ed.chain().setCellSelection({ anchorCell: at[3], headCell: at[7] }).run();
+    ed.chain().focus().deleteRow().run();
+  });
+  await pause();
+  await a.keyboard.press(`${MOD}+z`);
+  await pause();
+  check((await on(a, cellsOf)) === CELLS, `A's undo of deleted rows selects their cells again (${await on(a, cellsOf)})`);
 } catch (e) {
   check(false, `threw: ${e.message}`);
 }
