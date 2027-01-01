@@ -219,8 +219,9 @@ const CELL_CONTENT = '(paragraph | heading | bulletList | orderedList | table)+'
 // no count — what a list continued past a table opens with below its first level.
 const LIST_ITEM_CONTENT = '(paragraph | heading | bulletList | orderedList) (paragraph | heading | bulletList | orderedList)*';
 
+// TipTap throws on a cell width it cannot use, and a stored document holding one would not open.
 const boundedSpans = (own: Attributes = {}): Attributes => ({
-  ...own, ...Object.fromEntries(['colspan', 'rowspan'].map((k) => [k, { ...own[k], parseHTML: (el: HTMLElement) => cellSpan(el.getAttribute(k)) }])),
+  ...own, colwidth: { ...own.colwidth, validate: undefined }, ...Object.fromEntries(['colspan', 'rowspan'].map((k) => [k, { ...own[k], parseHTML: (el: HTMLElement) => cellSpan(el.getAttribute(k)) }])),
 });
 
 export const extensions = [
