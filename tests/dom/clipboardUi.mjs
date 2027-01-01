@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
 import { MOD as KEY, answerUnsaved, checker, collectErrors, openApp, previewServer, until } from '../browser.mjs';
 
 // The clipboard pane through its own UI: two copies by key, the pane opened from Home ▸
@@ -337,6 +339,37 @@ export async function pictureRoutes(main, check) {
       });
       check(got.web === 'image/jpeg,image/jpeg', `picture routes: a large photo in pasted HTML is read as a file is (${got.web})`);
       check(got.kinds === 'image/jpeg,image/png,image/png,image/png' && got.same, `picture routes: a large photo is kept as a JPEG, a page or see-through one as a PNG, a small one as it is (${JSON.stringify(got)})`);
+    });
+    // A DOCX holds no WebP: a large opaque photo goes out as a JPEG, a sharp or see-through one as a
+    // PNG. WebKit writes no WebP to test with.
+    await step('webp', async () => {
+      const kinds = await page.evaluate(() => {
+        const draw = (photo, clear) => {
+          const c = Object.assign(document.createElement('canvas'), { width: 1500, height: 700 }), g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 1500, 700);
+          g.fillStyle = '#222'; g.fillRect(100, 100, 600, 300);
+          if (photo) {
+            const d = g.getImageData(0, 0, 1500, 700);
+            for (let i = 0; i < d.data.length; i++) if (i % 4 < 3) d.data[i] = 90 + (i / 4 % 1500) / 20 + Math.random() * 30;
+            g.putImageData(d, 0, 0);
+          }
+          if (clear) g.clearRect(600, 250, 200, 200);
+          return c.toDataURL('image/webp', 1);
+        };
+        const srcs = [draw(true), draw(false), draw(true, true)];
+        document.querySelector('.tiptap-host .tiptap').editor.chain().setContent({ type: 'doc', content: srcs.map((src) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src, width: 300, height: 140 } }] })) }).run();
+        window.showSaveFilePicker = undefined;
+        return srcs.map((s) => s.slice(5, 15)).join();
+      });
+      if (!kinds.includes('webp')) return;
+      await page.locator('.ribbon-tab-file').first().click();
+      await page.click('.ribbon-menu [data-cmd="saveAs"]');
+      await page.click('dialog[open] [data-format="docx"]');
+      const [saved] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-save]')]);
+      const files = unzipSync(await readFile(await saved.path()));
+      const rels = new Map([...strFromU8(files['word/_rels/document.xml.rels']).matchAll(/<Relationship\b[^>]*>/g)].map(([r]) => [/ Id="([^"]+)"/.exec(r)[1], / Target="([^"]+)"/.exec(r)[1]]));
+      const out = [...strFromU8(files['word/document.xml']).matchAll(/r:embed="([^"]+)"/g)].map((m) => rels.get(m[1]).split('.').pop()).join();
+      check(/^jpe?g,png,png$/.test(out), `picture routes: saved as DOCX, a large WebP photo is a JPEG, a sharp and a see-through one a PNG (${out})`);
     });
     // A picture that takes a while says so, until it is in, has failed or another document is
     // open; typing goes on beside it, and a second tap meanwhile brings no second picture.

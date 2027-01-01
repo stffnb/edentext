@@ -48,7 +48,7 @@ member that cannot be drawn is a placeholder keeping them. A picture bullet (`Pi
 watermark (`PictureMark.original`) keep them the same way and go out as `w:numPicBullet` /
 `text:list-level-style-image` and the watermark's picture; an undrawable one shows as a
 placeholder. A DOCX export draws an SVG bullet or watermark without kept bytes to PNG,
-as it does a picture, and a WebP, AVIF or ICO picture too (its own bytes where no canvas can);
+as it does a picture, and a WebP, AVIF or ICO picture too, a photo of a megapixel or more to JPEG (its own bytes where no canvas can);
 ODT writes them as they are. Not kept: a picture whose part is missing, the address of a linked
 picture bullet, watermark or shape fill, RTF's Macintosh pictures and bare bitmaps, and an ODT shape's
 bitmap fill the browser cannot show. The editor has no picture page, paragraph,

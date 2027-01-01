@@ -3,6 +3,7 @@
 // Image formats, shared by both importers. An <img> renders only a fixed set, so the
 // rest (WMF/EMF/SVM/TIFF/…) is decoded client-side (convertUnsupportedImages) or skipped
 // with a warning. Resolved by extension, then by magic number so mislabels still work.
+import { isPhoto } from '../utils/photo';
 import { IMPORT_LIMITS, unzipWithinLimits } from './importLimits';
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -476,7 +477,11 @@ export function isSvgDataUrl(src: unknown): src is string {
   return typeof src === 'string' && src.startsWith('data:image/svg+xml');
 }
 
-/** A picture drawn to PNG at twice the given size, a bitmap (`ownSize`) at its own pixels. */
+// Below this a PNG is small enough to lose nothing; a photo above it takes many megabytes as one.
+const LARGE_PHOTO_PIXELS = 1e6;
+
+/** A picture drawn to PNG at twice the given size, a bitmap (`ownSize`) at its own pixels and,
+ *  where it is a large opaque photo, to JPEG. */
 export async function svgToPngDataUrl(src: string, widthPx: number, heightPx: number, ownSize = false): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   try {
@@ -498,7 +503,8 @@ export async function svgToPngDataUrl(src: string, widthPx: number, heightPx: nu
       canvas.height = img.naturalHeight;
     }
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
+    const photo = ownSize && canvas.width * canvas.height >= LARGE_PHOTO_PIXELS && isPhoto(ctx, canvas.width, canvas.height);
+    return photo ? canvas.toDataURL('image/jpeg', 0.9) : canvas.toDataURL('image/png');
   } catch {
     return null;
   }

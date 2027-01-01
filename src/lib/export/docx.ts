@@ -1928,8 +1928,8 @@ function floatingFor(wrap: string, offsetCm: number | null, offsetYCm: number | 
 }
 
 // An SVG picture — which is also what the importer makes of an EMF — has no place in a
-// .docx, and a WebP or AVIF only in some versions, so it is drawn to PNG first. One that
-// cannot be drawn (damaged, or no canvas) goes out as it is (`ownPicture`).
+// .docx, and a WebP or AVIF only in some versions, so it is drawn to PNG first (a large
+// photo to JPEG). One that cannot be drawn (damaged, or no canvas) goes out as it is (`ownPicture`).
 async function rasterizeSvgImages(node: TiptapNode): Promise<TiptapNode> {
   if (node.type === 'image' && needsPng(node.attrs?.src) && !keptPictureFor(node.attrs, 'docx') && !linkedBlip(node.attrs)?.alone) {
     const w = typeof node.attrs?.width === 'number' && node.attrs.width > 0 ? node.attrs.width : 200;

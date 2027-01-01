@@ -4,6 +4,7 @@
 // resampled first, since every pixel rides along in the autosave and in both formats.
 
 import { beforeLongStep, whileInserting } from './insertingPicture.svelte';
+import { isPhoto } from './photo';
 
 /** The longest side kept: 3000 px is 300 dpi over 25 cm, more than a page's text width. */
 export const PICTURE_MAX_SIDE = 3000;
@@ -71,21 +72,7 @@ async function drawable(file: Blob): Promise<HTMLImageElement | null> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-const PHOTO_MAX_EVEN = 0.4;
 const FAR_SMALLER = 3;
-
-// A photo repeats its left neighbour in hardly any pixel (measured up to 0.27), a page, chart
-// or screenshot in more than half, one with a photo in it too; see-through pixels need PNG.
-function isPhoto(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
-  const px = new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
-  let even = 0, seen = 0, all = 0xffffffff;
-  for (let y = 0; y < h; y += 8) {
-    for (let i = y * w + 1; i < (y + 1) * w; i++, seen++) if (px[i] === px[i - 1]) even++;
-  }
-  if (even >= seen * PHOTO_MAX_EVEN) return false;
-  for (let i = 0; i < px.length; i++) all &= px[i];
-  return all >>> 24 === 255;
-}
 
 async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | null): Promise<ReadPicture> {
   const was = { fileWidth: img.naturalWidth, fileHeight: img.naturalHeight };
