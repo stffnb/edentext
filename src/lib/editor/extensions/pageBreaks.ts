@@ -6,7 +6,7 @@ import { Mapping, ReplaceStep, StepMap } from '@tiptap/pm/transform';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { COLUMNS_FIT_MARGIN_PX, headFramePx, leadBandTops, opensPage, spaceRise, startsSection } from './columns';
+import { COLUMNS_FIT_MARGIN_PX, belowBlock, headFramePx, leadBandTops, lineShift, opensPage, spaceRise, startsSection } from './columns';
 import { columnParts, headFitPx } from './columnFill';
 import { isLeftPage, printedPageNumber, sectionAtTop } from '../../storage/pageNumbering';
 import { holeElement, holeKey, holesFor, readZoneHoles, type HoleFloat, type ZoneHole } from './zoneHoles';
@@ -932,7 +932,7 @@ function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElemen
   const top = held ? held.top : topInEditor(view, el) - (parseFloat(el.style.marginTop) || 0);
   // The block's flow top, its space above included (bandRise; a line spacing's paint shift
   // comes off); on a later page of the block, the top of the part the anchor stands in.
-  let from = topInEditor(view, block) - bandRise(block) - (cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0);
+  let from = topInEditor(view, block) - bandRise(block) - lineShift(block, cs);
   if (carrier) from = topInEditor(view, carrier);
   else for (const sp of Array.from(block.querySelectorAll<HTMLElement>('[data-page-break-spacer]'))) {
     if (sp.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) from = topInEditor(view, sp) + sp.offsetHeight;
@@ -1096,12 +1096,13 @@ export function shownFromPage(view: EditorView, el: HTMLElement, body: boolean):
 function roomAbove(view: EditorView, el: HTMLElement, top: number, g: PageGrid, page: number): number {
   let block: HTMLElement = el;
   while (block.parentElement && !/^(P|H\d+)$/.test(block.tagName)) block = block.parentElement;
-  if (top - topInEditor(view, block) - (parseFloat(getComputedStyle(block).paddingTop) || 0) > 2) return top;
+  const flowTop = (b: HTMLElement) => topInEditor(view, b) - lineShift(b);
+  if (top - flowTop(block) - (parseFloat(getComputedStyle(block).paddingTop) || 0) > 2) return top;
   if (block.closest('[style*="column-count"]')) return top;
   for (let n = block; n !== view.dom;) {
     const prev = n.previousElementSibling as HTMLElement | null;
     if (!prev) { n = n.parentElement!; continue; }
-    const end = topInEditor(view, prev) + prev.offsetHeight;
+    const end = flowTop(prev) + prev.offsetHeight;
     if (prev.dataset.pageBreakSpacer || end <= g.topOf(page)) break;
     if (prev.tagName !== 'P' || prev.textContent || prev.querySelector(':not(br, img.ProseMirror-separator)')) return Math.min(top, end);
     n = prev;
@@ -1167,7 +1168,7 @@ export function shiftToOffset(el: HTMLElement): void {
   // line it has now: still a lower one where a frame of the other side leaves it no room.
   if (el.dataset.sinkY == null || !followsFrame(el)) return;
   const line = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
-  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (line - b.top) / s));
+  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (line - b.top) / s - lineShift(block, cs)));
   if (String(down) === el.dataset.sinkGap) return;
   el.dataset.sinkGap = String(down);
   if (down > 0) sinkSideFloat(el);
@@ -1325,9 +1326,8 @@ export function liftBand(el: HTMLElement): void {
   // another column than the block, so there it is reckoned.
   if (prev instanceof HTMLElement && prev.dataset.bandY != null) {
     el.style.marginTop = '0px';
-    const box = p.getBoundingClientRect(), scale = box.width / p.offsetWidth || 1;
     const free = p.closest('.columns-node') ? leadBandTops(p, rise).get(el)?.free : undefined;
-    const by = Math.round(y - rise - (free ?? (el.getBoundingClientRect().top - box.top) / scale));
+    const by = Math.round(y - rise - (free ?? belowBlock(el, p)));
     const gap = (by < 0 && free == null && el.dataset.bandSet != null ? besideBands(el, by) : null) ?? Math.max(0, by);
     el.style.marginTop = `${gap}px`;
     el.style.shapeOutside = gap < 0 ? '' : `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
@@ -1340,8 +1340,8 @@ export function liftBand(el: HTMLElement): void {
   // A frame of an earlier block still beside this one pushes the whole column-wide float down:
   // its height is part of the offset, which counts from the block alone.
   if (y <= rise || p.closest('.columns-node')) return;
-  const own = parseFloat(getComputedStyle(el).marginTop) || 0, box = p.getBoundingClientRect(), scale = box.width / p.offsetWidth || 1;
-  const pushed = (el.getBoundingClientRect().top - box.top) / scale - (y - rise) - (parseFloat(getComputedStyle(p).borderTopWidth) || 0);
+  const own = parseFloat(getComputedStyle(el).marginTop) || 0;
+  const pushed = belowBlock(el, p) - (y - rise) - (parseFloat(getComputedStyle(p).borderTopWidth) || 0);
   if (own <= 0 || pushed < 1) return;
   const gap = Math.max(0, Math.round(own - pushed));
   el.style.marginTop = `${gap}px`;
@@ -2642,18 +2642,19 @@ export const PageBreaks = Extension.create({
         // of blocks and hundreds of floats.
         let leadFloats: { el: HTMLElement; top: number; bottom: number }[] | null = null;
         function floatLead(el: HTMLElement, scale: number): number {
-          const box = el.getBoundingClientRect();
-          let bottom = box.top;
           leadFloats ??= readFloats()
             .filter((f) => f.dataset.pageFloat == null && !f.parentElement?.closest('.textbox-node, td, th, .columns-node'))
             .map((f) => { const r = f.getBoundingClientRect(); return { el: f, top: r.top, bottom: r.bottom }; });
+          if (!leadFloats.length) return 0;
+          const cs = getComputedStyle(el), box = el.getBoundingClientRect(), shift = lineShift(el, cs) * scale, start = box.top - shift;
+          let bottom = start;
           for (const f of leadFloats) {
-            if (f.top <= box.top + 1 && f.bottom > bottom && f.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) bottom = f.bottom;
+            if (f.top <= start + 1 && f.bottom > bottom && f.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) bottom = f.bottom;
           }
-          if (bottom <= box.top + 1) return 0;
+          if (bottom <= start + 1) return 0;
           const first = getLineRects(el)[0];
-          if (first ? (first.top + first.bottom) / 2 <= bottom : box.bottom <= bottom + 1) return 0;
-          return Math.max(0, (bottom - box.top) / scale - (parseFloat(getComputedStyle(el).paddingTop) || 0));
+          if (first ? (first.top + first.bottom) / 2 <= bottom : box.bottom - shift <= bottom + 1) return 0;
+          return Math.max(0, (bottom - start) / scale - (parseFloat(cs.paddingTop) || 0));
         }
         const readFloats = () => (passFloats ??= Array.from(editorView.dom.querySelectorAll<HTMLElement>('.image-node, .textbox-node')).filter((f) => f.style.float));
 
@@ -2798,8 +2799,10 @@ export const PageBreaks = Extension.create({
           if (lines.length === 0) return null;
           // Glyph bottoms sit a hair above the layout line box and miss sub-pixel overflows: a line
           // ends where the next one's box begins, the last one with the block.
-          // `lift`: how far above its flow place the block is drawn (editor.css), its atoms and frames too.
+          // `lift`: how far above its flow place the block is drawn (editor.css), its atoms too.
           const { cs, lift, toNatural, boxTop, height: leafNaturalHeight } = naturalLines(el, scale);
+          // A float's place: the block's shift leaves it where it is.
+          const shift = lineShift(el, cs), floatY = (viewportY: number) => toNatural(viewportY) + shift;
           const lineTop = (l: LineRect) => l.atom ? toNatural(l.top) - lift : boxTop(l);
 
           // Where a frame across the column begins, its gap included but for the lines in it. The gap that
@@ -2827,8 +2830,8 @@ export const PageBreaks = Extension.create({
             // still counts to the block's end where one under it misses the page.
             const between = bands.filter((b) => b.top > mid && (!next || b.foot + b.below <= next.top + 1));
             if (next) return between.reduce((y, b) => y - (b.foot + b.below - b.top) / scale, end);
-            if (between.some((b) => toNatural(b.foot) - lift > overflowDistance + LINE_FIT_SLACK_PX)) return end;
-            return Math.min(end, ...between.map((b) => toNatural(b.top)));
+            if (between.some((b) => floatY(b.foot) > overflowDistance + LINE_FIT_SLACK_PX)) return end;
+            return Math.min(end, ...between.map((b) => floatY(b.top)));
           }
 
           let startPos: number;
@@ -2865,7 +2868,7 @@ export const PageBreaks = Extension.create({
           let k = -1;
           for (let i = floor + 1; i < lines.length && k < 0; i++) if (misses(i)) k = i;
           for (const f of movingFloats(el, room)) {
-            if (toNatural(f.rect.bottom) - lift <= overflowDistance + LINE_FIT_SLACK_PX) continue;
+            if (floatY(f.rect.bottom) <= overflowDistance + LINE_FIT_SLACK_PX) continue;
             const pos = docPosBeforeElement(f.el);
             if (pos === null) continue;
             const top = topOf(pos);
@@ -2944,12 +2947,12 @@ export const PageBreaks = Extension.create({
             const f = editorView.nodeDOM(lo) as HTMLElement;
             const r = f.getBoundingClientRect();
             const band = f.dataset.wrap === 'topBottom' ? bandAt(f) : null;
-            if (band && toNatural(band.foot) > overflowDistance + LINE_FIT_SLACK_PX) {
-              naturalLineTop = Math.min(naturalLineTop, toNatural(band.top));
+            if (band && floatY(band.foot) > overflowDistance + LINE_FIT_SLACK_PX) {
+              naturalLineTop = Math.min(naturalLineTop, floatY(band.top));
               opensBand = true;
               break;
             }
-            if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || toNatural(r.bottom) - lift > overflowDistance + LINE_FIT_SLACK_PX)) break;
+            if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || floatY(r.bottom) > overflowDistance + LINE_FIT_SLACK_PX)) break;
             lo += editorView.state.doc.nodeAt(lo)!.nodeSize;
           }
           // The spacer ends the line by force, so the hyphen the automatic break drew
@@ -3529,7 +3532,7 @@ export const PageBreaks = Extension.create({
                 // lowest float instead — that space belongs to this leaf.
                 const floatFoot = () => {
                   let floatBottom = 0;
-                  const top = floats.length ? child.getBoundingClientRect().top : 0;
+                  const top = floats.length ? child.getBoundingClientRect().top - lineShift(child) * scaleFactor : 0;
                   for (const img of floats) {
                     // One placed on the page stays there wherever its text goes.
                     if (img.dataset.pageFloat != null) continue;
@@ -3549,7 +3552,7 @@ export const PageBreaks = Extension.create({
                 const band = inTableCell ? undefined : floats.find((f) => f.parentElement === child && f.dataset.bandLift != null);
                 const rise = marginModel && band ? parseFloat(band.dataset.bandLift!) || 0 : 0;
                 if (rise) leadBelow.set(child, lead - rise);
-                const bandBelow = band ? (band.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / scaleFactor
+                const bandBelow = band ? (band.getBoundingClientRect().bottom - child.getBoundingClientRect().top) / scaleFactor + lineShift(child, cs)
                   + (parseFloat(band.style.marginBottom) || 0) + rise : 0;
                 const ownSpace = parseFloat(cs.getPropertyValue('--space-before')) || 0;
                 const padded = !marginModel || !!band;

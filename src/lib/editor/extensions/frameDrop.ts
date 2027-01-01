@@ -15,6 +15,7 @@ import { MOVING } from './trackChanges';
 import { HeldNode, editorOf } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
 import { holdPaper } from './scrollAnchor';
+import { lineShift } from './columns';
 import { FORCE_PAGE_RECALC, bandRise, isPageless, readVerticalMargins, topInEditor, whenPaged } from './pageBreaks';
 
 type Point = { left: number; top: number };
@@ -71,7 +72,10 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   let blocks: { el: HTMLElement; top: number; bottom: number }[] = [];
   for (const b of home.querySelectorAll<HTMLElement>(BLOCKS)) {
     const r = b.getBoundingClientRect();
-    if (r.height && !el.contains(b) && (b.parentElement!.closest(HOMES) ?? dom) === home) blocks.push({ el: b, top: r.top, bottom: r.bottom });
+    if (!r.height || el.contains(b) || (b.parentElement!.closest(HOMES) ?? dom) !== home) continue;
+    // Its place in the flow, from which an offset counts.
+    const shift = lineShift(b) * zoom;
+    blocks.push({ el: b, top: r.top - shift, bottom: r.bottom - shift });
   }
   blocks = blocks.sort((p, q) => p.top - q.top);
   // On its page's text area: a wrapped frame reaches no margin above its paragraph,

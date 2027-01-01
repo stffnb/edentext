@@ -561,6 +561,32 @@ export async function bandsBeside(browser, port, check, pageErrors) {
   }
 }
 
+// A frame the text wraps round stands its offset below its paragraph's top whatever the line
+// spacing, two of them each at their own.
+export async function spacedAnchors(browser, port, check, pageErrors) {
+  const cm = 96 / 2.54, want = [], content = [];
+  const box = (wrap, y) => ({ type: 'textBox', attrs: { width: 4 * cm, height: 2 * cm, wrap, wrapOffsetY: y }, content: [p('box')] });
+  for (const lineHeight of ['1', '1.5', '2', '24pt', 'min:24pt']) for (const frames of [[['topBottom', 1.5]], [['left', 1.5]], [['topBottom', 1], ['topBottom', 5]]]) {
+    content.push({ type: 'paragraph', attrs: { lineHeight, breakBefore: content.length ? 'page' : null }, content: [...frames.map((f) => box(...f)), t(words(60))] });
+    for (const [wrap, y] of frames) want.push([lineHeight, wrap, y]);
+  }
+  const { page, close } = await opened(browser, port, pageErrors, 'frames of spaced paragraphs', content);
+  try {
+    // Each paragraph opens its page, whose text begins at 2 cm.
+    const got = await page.evaluate((cm) => {
+      const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+      return [...document.querySelectorAll('.tiptap-host .tiptap .textbox-rotor')].map((f) => {
+        const r = f.getBoundingClientRect(), s = sheets.find((s) => r.top >= s.top && r.top < s.bottom);
+        return (r.top - s.top) / cm - 2;
+      });
+    }, cm);
+    const off = want.flatMap((w, i) => (Math.abs(got[i] - w[2]) < 0.04 ? [] : [`${w.join(' ')}: ${got[i]?.toFixed(2)}`]));
+    check(got.length === want.length && !off.length, `a frame stands its offset below the top of a spaced paragraph (${off.join(', ') || 'all'})`);
+  } finally {
+    await close();
+  }
+}
+
 // Text a box clips, at its fixed height or where its page ends, is marked at the edge on the
 // screen and not in print; empty lines past the edge are no text; a header's box ends with its sheet.
 export async function hiddenBoxText(browser, port, check, pageErrors) {
@@ -1484,6 +1510,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await ownZoneHeights(browser, port, check, pageErrors);
     await switchedZones(browser, port, check, pageErrors);
     await bandsBeside(browser, port, check, pageErrors);
+    await spacedAnchors(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);

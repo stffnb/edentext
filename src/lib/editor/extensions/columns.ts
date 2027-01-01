@@ -170,6 +170,15 @@ export function textBeside(f: HTMLElement): boolean {
   const width = pair.reduce((sum, c) => sum + c.offsetWidth + (parseFloat(getComputedStyle(c).marginLeft) || 0) + (parseFloat(getComputedStyle(c).marginRight) || 0), 0);
   return (f.parentElement.getClientRects()[0]?.width ?? 0) / drawnZoom(f) - width >= WORD_ROOM_PX;
 }
+/** How far a line spacing draws a block's lines, not its frames, off their place in the flow (editor.css). */
+export function lineShift(p: Element, cs = getComputedStyle(p)): number {
+  return cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0;
+}
+/** How far below its block's place in the flow a float stands. */
+export function belowBlock(f: HTMLElement, p: HTMLElement): number {
+  const box = p.getBoundingClientRect();
+  return (f.getBoundingClientRect().top - box.top) / (box.width / p.offsetWidth || 1) + lineShift(p);
+}
 /** Where the bands leading a block stand below its box's top, wherever each is drawn now, the
  *  block's space above being worth `rise`. `end` holds the distance below the band. */
 export function leadBandTops(p: Element, rise: number): Map<HTMLElement, { top: number; free: number; end: number }> {

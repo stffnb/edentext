@@ -34,7 +34,7 @@ import { isPlaceholderImage, keptPictureFor } from '../../import/imageFormats';
 import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
-import { spaceRise } from './columns';
+import { belowBlock, lineShift, spaceRise } from './columns';
 import { alignOf, bodyAlign, frameAlignAttr, fromSheet, keepAligned, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
@@ -642,8 +642,7 @@ export function floatFrom(view: EditorView, pos: number, from: 'page' | 'margin'
 export function shownFloatY(view: EditorView, el: HTMLElement, from: 'page' | 'margin' | 'paragraph'): number {
   const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
   const turn = rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0;
-  const block = el.parentElement!, box = block.getBoundingClientRect(), scale = box.width / block.offsetWidth || 1;
-  const px = from === 'paragraph' ? (el.getBoundingClientRect().top - box.top) / scale : shownFromPage(view, el, from === 'margin');
+  const px = from === 'paragraph' ? belowBlock(el, el.parentElement!) : shownFromPage(view, el, from === 'margin');
   return Math.round(((px + turn) * 2.54 * 1000) / 96) / 1000;
 }
 
@@ -712,10 +711,8 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   let gap = Math.round(cmToPx(y));
   if (d.previousSibling) {
     d.style.marginTop = '0px';
-    const box = p.getBoundingClientRect();
-    const scale = box.width / p.offsetWidth || 1;
     // Only a band has to clear the line before it; any other frame may stand at its anchor's.
-    gap = clamp(Math.round(cmToPx(y) - spaceRise(p) - (d.getBoundingClientRect().top - box.top) / scale), wrap ? 6 : 0, pageContentHeightPx());
+    gap = clamp(Math.round(cmToPx(y) - spaceRise(p) - belowBlock(d, p)), wrap ? 6 : 0, pageContentHeightPx());
   }
   d.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in
@@ -814,7 +811,7 @@ export function withFloatOffsets<T extends JsonNode>(view: EditorView, json: T):
       const frame = el as HTMLElement, rotor = frame.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
       // The unrotated box's top, which is what a file's offset places.
       const at = frame.getBoundingClientRect(), beside = columns && (at.left > box.right || at.top > box.bottom);
-      let px = beside ? 0 : (at.top - box.top) / scale + bandRise(block) + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
+      let px = beside ? 0 : (at.top - box.top) / scale + lineShift(block) + bandRise(block) + (rotor ? Math.max(0, frame.offsetHeight - rotor.offsetHeight) / 2 : 0);
       const set = typeof a.wrapOffsetY === 'number' ? Math.max(0, cmToPx(a.wrapOffsetY)) : alignOf('v', a) ? 0 : null;
       if (set != null && px >= set + 1) {
         const line = anchorLine(view, parent!, index, pos);
