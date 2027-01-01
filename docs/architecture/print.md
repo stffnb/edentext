@@ -132,6 +132,8 @@ Arrow keys, Page Up/Down, Home and End step through the sheets; zoom is Fit or a
   engine neither tags nor links. A frame wholly there leaves its alt text, or its words, and its links on
   a clear pixel at its anchor (`spoken`, `printPlaces.ts`): read and followed from the keyboard, but a
   click on the frame itself does nothing. One partly in the text keeps both for that part.
+- Vector PDF: a frame in columns that text does not wrap round keeps the editor's transform (`sink`,
+  `printPlaces.ts`). One that text wraps round, far below its columns, still draws them as tall as it is.
 - Firefox and Safari have no page margin boxes, so the vector print there has no header or footer, and
   such a frame is moved to the edge of the text.
 - In a browser, copies, collation, duplex and the printer stay the browser's dialog's.

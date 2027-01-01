@@ -312,9 +312,25 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
     copy.prepend(w);
   };
 
-  // The page a frame shows on where that is not the one its line stands on, 0 otherwise.
+  // In columns the editor moves a frame out of the flow by a transform (pageBreaks.ts, moveFrame), as a
+  // margin past the column's foot takes it to another one; so does the copy, in a holder of 1px
+  // (none would stand at the foot of the column before), whose place the columns' balance does not feel.
+  const sink = (el: El, w: El): void => {
+    const down = getComputedStyle(el).position === 'absolute' ? new DOMMatrix(getComputedStyle(el).transform).m42 : 0;
+    if (!down || !w.closest('.columns-node')) return;
+    const holder = document.createElement('span');
+    holder.className = 'print-frame';
+    Object.assign(holder.style, { position: 'absolute', display: 'block', width: '0', height: '1px', zIndex: w.style.zIndex });
+    w.style.transform = `translateY(${px(down)})`;
+    w.replaceWith(holder);
+    holder.append(w);
+  };
+
+  // The page a frame shows on where that is not the one its line stands on, 0 otherwise. One the
+  // editor has lifted out of its columns (`data-off-column`) has no place by its line.
   const shownApart = (el: El): number => {
     const cs = getComputedStyle(el), y = topOf(el), page = grid.pageAt(y + el.offsetHeight / 2);
+    if (el.dataset.offColumn != null) return page;
     return cs.position === 'absolute' && grid.pageAt(y - (parseFloat(cs.marginTop) || 0) + 1) !== page ? page : 0;
   };
 
@@ -375,6 +391,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
         const page = shownApart(group);
         if (page) onPage(group, groups.get(group)!, line, page);
         cuts.set(group, cut(group, groups.get(group)!));
+        if (!page) sink(group, groups.get(group)!);
       }
       spot.remove();
       if (el !== group) {
@@ -399,6 +416,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
       if (page) onPage(el, w, line, page);
       else linkFrame(w);
       cut(el, w, makeRoom(w, el, mark));
+      if (!page) sink(el, w);
     } else {
       // A picture in the line, wider than the page.
       const over = mark.matches('img') && !el.closest('.textbox-node, td, th') ? beyond(el, grid.pageAt(topOf(el) + el.offsetHeight / 2)) : 0;

@@ -99,8 +99,27 @@ export const CASES = {
   },
   'a frame off the text stands where its file puts it, below its column or above it': {
     docx: { body: p(run('Start')) + [...Array(4)].map(() => p(run('x'), ROW)).join('') + section('continuous') + p(freeBox(1, 'Low', 'page', 150, 'page', 240) + freeBox(2, 'Under', 'column', 10, 'paragraph', 60) + run('one'), ROW)
-      + p(COLUMN_BREAK + freeBox(3, 'High', 'page', 150, 'page', 10) + freeBox(4, 'Over', 'column', 10, 'paragraph', -10) + run('two'), ROW) + p(run('three'), ROW) + section('continuous', TWO) + p(run('End')) },
-    at: { one: [1, 25, null], two: [1, 110, null], Low: [1, 150, 240], Under: [1, 35, 109.7], High: [1, 150, 10], Over: [1, 120, 39.7], End: [1, 25, null] },
+      + p(COLUMN_BREAK + freeBox(3, 'High', 'page', 150, 'page', 10) + freeBox(4, 'Over', 'column', 10, 'paragraph', -10) + run('two'), ROW) + p(freeBox(5, 'Tall', 'page', 50, 'page', 120).replace('cy="360000"', 'cy="1440000"').replace('behindDoc="0"', 'behindDoc="1"') + run('three'), ROW) + section('continuous', TWO) + p(run('End')) },
+    at: { one: [1, 25, null], two: [1, 110, null], Low: [1, 150, 240], Under: [1, 35, 109.7], High: [1, 150, 10], Over: [1, 120, 39.7], Tall: [1, 50, 120], End: [1, 25, 59.5] },
+    // The print page's text, one page of it, laid out by the engine at hand: from `Start` as in the editor.
+    async then(page, check) {
+      // Firefox prints no manual column break.
+      const firefox = page.context().browser().browserType().name() === 'firefox';
+      const words = ['Start', 'one', 'Low', 'Under', ...(firefox ? [] : ['two', 'Over', 'Tall', 'End'])], now = (await page.evaluate(places, [words, []])).at, html = await vectorHtml(page), sheet = await page.context().browser().newPage({ viewport: { width: 794, height: 900 } });
+      await sheet.setContent(html, { waitUntil: 'load' });
+      await sheet.emulateMedia({ media: 'print' });
+      const drawn = await sheet.evaluate((words) => {
+        const walk = document.createTreeWalker(document.querySelector('.tiptap'), NodeFilter.SHOW_TEXT), out = {};
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const w of words) if (n.data.trim() === w) {
+          const r = document.createRange(); r.selectNodeContents(n);
+          const box = r.getBoundingClientRect(); out[w] ??= [box.left / 96 * 25.4, box.top / 96 * 25.4];
+        }
+        return out;
+      }, words);
+      await sheet.close();
+      const off = words.filter((w) => !drawn[w] || [0, 1].some((i) => Math.abs(drawn[w][i] - drawn.Start[i] - now[w][i + 1] + now.Start[i + 1]) > 1));
+      check(!off.length, `DOCX places: so does the vector PDF, its text as in the editor${off.length ? ` (${off.map((w) => `${w} ${drawn[w]?.map((v) => v.toFixed(1))} for ${now[w].map((v) => v.toFixed(1))}`).join('; ')}; Start ${drawn.Start})` : ''}`);
+    },
   },
   'a floating table over the whole line goes on over the page': {
     docx: { body: p(run('Head')) + '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" w:tblpY="1"/><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid>'
@@ -126,7 +145,7 @@ export const CASES = {
       check(drawn.at ? drawn.at.length === 1 && Math.abs(drawn.at[0][0]) < 0.6 && Math.abs(drawn.at[0][1] - 275) < 0.6 : !drawn.arts && drawn.text === 1, `DOCX places: the vector PDF draws it there once (${JSON.stringify(drawn)})`);
       // Only Chromium prints to a file.
       if (page.context().browser().browserType().name() !== 'chromium') return;
-      const sheet = await page.context().browser().newPage();
+      const sheet = await page.context().browser().newPage({ viewport: { width: 794, height: 900 } });
       await sheet.setContent(html, { waitUntil: 'load' });
       const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
       await sheet.close();
