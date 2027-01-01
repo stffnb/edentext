@@ -2511,7 +2511,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
   const attrs = node.attrs ?? {};
   const format = attrs.revFormat as RevFormat | null | undefined, { was, sameList, unwritten } = formerLists(node, lists);
   if (!was?.length && !numPr && !lists.length) parts.num.leaveLists();
-  const pPr = [txbxBlockPPr(node, indentTwip, numPr || txbxHeadingNum(node))];
+  const pPr = [txbxBlockPPr(node, indentTwip, numPr || txbxHeadingNum(node)) + (numPr && listedNumLevel(node))];
   if (format && !unwritten) {
     const item = !sameList && was!.length ? parts.num.oldItem(was!, lists, format.old!.edge === 'joined').numbering! : null;
     const oldNum = item ? txbxNumPr(parts.num, item.reference, item.level) : '';
@@ -5169,6 +5169,13 @@ function headingItemOf(node: TiptapNode): { reference: string; level: number } |
   return { reference: outlineReference(base / MAX_OUTLINE_LEVELS), level: Math.min(9, counts - base) - 1 };
 }
 
+// What a heading in a list item says about the chapters, for when it leaves the list: its one
+// w:numPr is the item's, so it stands beside that in our ignorable namespace.
+function listedNumLevel(node: TiptapNode): string {
+  const own = node.type === 'heading' && exportOutline ? node.attrs?.numLevel : null;
+  return typeof own === 'number' && own <= MAX_OUTLINE_LEVELS ? `<edentext:numLevel w:val="${own}"/>` : '';
+}
+
 // w:outlineLvl — the locale- and name-independent heading signal. A heading wearing
 // a style of its own ("Appendix 1") has nothing else that says what level it is.
 function outlineLevelOf(node: TiptapNode): number | undefined {
@@ -5271,7 +5278,7 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
   runBlockText = resolveStyle(exportSheet, styleOf(node)).text;
   const runs = inlineToRuns(node.content, runForce, isRtl(attrs));
   runBlockText = outerText;
-  return new Paragraph({
+  const para = new Paragraph({
     ...paragraphProps(node, opts),
     ...(format && !noForm ? { revision: { ...paragraphProps({ ...node, ...format.old }, oldOpts), id: docRevisionId(format.id), author: format.author, date: format.date } } : {}),
     // The paragraph mark's own run properties; the language there formats the mark alone.
@@ -5293,6 +5300,9 @@ function paragraphToDocx(node: TiptapNode, opts: ParaOpts = {}): Paragraph {
       ...(attrs.docxSdt ? runsFromXml(heldMarker(attrs.docxSdt)) : []),
     ],
   });
+  const counts = opts.numbering || opts.further ? listedNumLevel(node) : '';
+  if (counts) addProperty(para, counts, ['w:numPr', 'w:ind']);
+  return para;
 }
 
 // A drop cap goes out as Word writes one: its letters in a paragraph of their own, framed
@@ -5880,7 +5890,7 @@ function lookAttrs(look: ReturnType<typeof parseTableLook>): Record<string, stri
 // What follows w:tcFitText in a cell's properties.
 const AFTER_FIT = ['w:vAlign', 'w:hideMark', 'w:cellIns', 'w:cellDel', 'w:cellMerge', 'w:tcPrChange'];
 // A property the library has no option for, put before those the schema wants after it.
-function addProperty(owner: Table | TableCell, xml: string, followers: string[] = []): void {
+function addProperty(owner: Table | TableCell | Paragraph, xml: string, followers: string[] = []): void {
   const props = (owner as any).root[0].root as any[];
   const at = props.findIndex((p) => followers.includes(p?.rootKey));
   props.splice(at < 0 ? props.length : at, 0, (ImportedXmlComponent.fromXmlString(xml) as any).root[0]);

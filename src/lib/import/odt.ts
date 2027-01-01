@@ -3462,6 +3462,10 @@ function headingCountsOn(h: Element, level: number, resolver: StyleResolver): nu
   return own === def ? level : at;
 }
 
+// The same for a heading the list around it labels, were it taken out.
+const countsInItem = (h: Element, level: number, resolver: StyleResolver): number =>
+  (resolver.nearestList(h.getAttributeNS(NS.text, 'style-name')) === '' ? 0 : level);
+
 // The lists apart from the chapters' whose style headings bring along, behind the chapter levels.
 function addFurtherLists(resolver: StyleResolver, body: Element): void {
   const levels = resolver.chapterLevels;
@@ -3727,7 +3731,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (isHeading) {
     const raw = parseInt(el.getAttributeNS(NS.text, 'outline-level') ?? '1', 10);
     level = Math.min(MAX_HEADING_LEVEL, Math.max(1, Number.isFinite(raw) ? raw : 1));
-    counts = kind === 'list' ? level : headingCountsOn(el, level, resolver);
+    counts = kind === 'list' ? countsInItem(el, level, resolver) : headingCountsOn(el, level, resolver);
     level = Math.min(MAX_HEADING_LEVEL, parseInt(el.getAttributeNS(EDENTEXT_NS, 'heading-level') ?? '', 10) || level);
   }
 
@@ -3930,7 +3934,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   const node: Node = { type: isHeading ? 'heading' : 'paragraph' };
   if (isHeading) {
     attrs.level = level;
-    const numLevel = kind === 'list' ? null : numLevelFor(ctx.outline, level, counts);
+    const numLevel = numLevelFor(ctx.outline, level, counts);
     if (numLevel != null) attrs.numLevel = numLevel;
   }
   if (former) attrs.revFormat = former;

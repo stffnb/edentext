@@ -277,6 +277,22 @@ describe('chapter numbering', () => {
     }
   });
 
+  it('keeps what a heading in a list item counts on for when it is taken out, the list labelling it', async () => {
+    const styles = { ...builtinStyleSheet(), outline: decimalOutline() };
+    const list = (...content: object[]) => ({ type: 'bulletList', content: [{ type: 'listItem', content }] });
+    const box = (...content: object[]) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content }] });
+    const heads = mixed([[1, 0], [1, null], [2, 0], [2, 3]]).content, blocks = [list(...heads, list(...heads)), ...heads];
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] };
+    const source = { type: 'doc', content: [...blocks, cell, box(...blocks), list(box(...heads)), ...heads] }, zone = { type: 'doc', content: [blocks[0], box(blocks[0])] };
+    const places = (json: any): unknown[] => [...(json.type === 'heading' ? [[json.attrs.level, json.attrs.numLevel ?? null]] : []), ...(json.content ?? []).flatMap(places)];
+    for (const read of [importOdt(await buildOdt(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, null, 'A4', styles)),
+      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles))] as any[]) {
+      expect(labelsOf(read.content, read.styles.outline)).toEqual(labelsOf(source, styles.outline));
+      expect(places(read.content)).toEqual(places(source));
+      for (const z of [read.header, read.footer]) expect(places(z)).toEqual(places(zone));
+    }
+  });
+
   it('leaves a numbered chapter indented to the text of the item above it beside the list', async () => {
     const styles = { ...builtinStyleSheet(), outline: decimalOutline() }, chapter = mixed([[1, null]]).content[0];
     const source = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }, { ...chapter, attrs: { level: 1, indent: 1.27 } }] };

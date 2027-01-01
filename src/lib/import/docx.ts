@@ -35,7 +35,7 @@ import { isAllowedUri } from '@tiptap/extension-link';
 import { linkedPicture } from '../utils/linkedPicture';
 import { FOLD_MARK_NAME } from '../storage/foldMarks';
 import { builtinStyleSheet, DEFAULT_STYLE, HEADING_PARENT, lineMarkAttrs, lineValue, nameFontClass, screenFontName, styleLine, type FontClass, type ParaProps, type Style, type StyleLine, type StyleSheet, type TextProps } from '../styles/styleSheet';
-import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelsFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
+import { chainLook, bulletLabel, DEFAULT_OUTLINE_LEVEL, joinOutline, MAX_FURTHER_LISTS, MAX_OUTLINE_LEVELS, numLevelFor, numLevelsFor, showsLabel, type OutlineNumbering } from '../styles/outlineNumbering';
 import { markerFormatFromText, pruneImportedMarkers } from '../editor/extensions/listMarker';
 import { MAX_LIST_LEVELS, type ListLevelStyle, type ListStyle } from '../styles/listStyles';
 import { HEADER_SHADE } from '../editor/extensions/tableHeaderRow';
@@ -2893,8 +2893,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const node: Node = { type: level ? 'heading' : 'paragraph' };
   if (level) {
     attrs.level = level;
-    // In a list item it shows the item's label alone, whatever the numId 0 of a further paragraph says.
-    const counts = kind === 'list' ? null : ctx.numLevels.get(el);
+    // In a list item w:numPr is the item's, numId 0 that of a further paragraph (export: listedNumLevel).
+    const own = kind === 'list' ? fcAll(ppr!, 'numLevel', EDENTEXT_NS)[0] : null;
+    const counts = kind === 'list' ? own && numLevelFor(ctx.outline, level, Math.min(MAX_OUTLINE_LEVELS, intAttr(own, W, 'val') ?? level)) : ctx.numLevels.get(el);
     if (counts != null) attrs.numLevel = counts;
   }
   const dropCap = DROP_CAPS.get(el);

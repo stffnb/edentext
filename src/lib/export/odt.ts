@@ -3382,13 +3382,15 @@ function applyHeadingNumbers(odtBytes: Uint8Array, sheet: StyleSheet): Uint8Arra
     else {
       edits.push({ at: m.index, to: m.index + m[0].length, text: '' });
       const h = open[open.length - 1];
-      if (!h?.tag.startsWith('<text:h') || h.item) continue;
+      if (!h?.tag.startsWith('<text:h')) continue;
       const level = /text:outline-level="(\d+)"/.exec(h.tag)?.[1] ?? '1';
       const worn = /text:style-name="([^"]*)"/.exec(h.tag)?.[1] ?? `Heading_20_${level}`;
       // The further list the style itself counts in.
       const named = furtherListName(sheet, exportListedStyles.get(/style:parent-style-name="([^"]*)"/.exec(findAutoStyle(content, worn) ?? '')?.[1] ?? worn) ?? 1);
       // A chapter in such a style has to stand in the outline's list.
       const counts = Number(m[4]), further = furtherListName(sheet, counts), list = further ?? (counts && named ? 'Outline' : null), depth = counts - listBase(counts);
+      // An item's list labels it; its style and levels say what it counts on outside (import: countsInItem).
+      if (h.item && (list || m[4] === level)) continue;
       if (list) {
         // Each heading in a list of its own that goes on counting, as LibreOffice writes it.
         const id = !further ? ' text:continue-numbering="true"' : ` ${begun.has(list) ? 'text:continue-list' : 'xml:id'}="hl${listBase(counts) / MAX_OUTLINE_LEVELS}"`, end = content.indexOf('</text:h>', m.index) + '</text:h>'.length;
