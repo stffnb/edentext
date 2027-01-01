@@ -52,7 +52,7 @@ export async function wordKeys(browser, port, check, pageErrors) {
   for (const m of ['1)', '(1)', 'a)', '(a)']) {
     await fresh();
     await keys(`${m} First`, '>Enter', 'second', '>Enter', 'third', '>Tab');
-    await same(m, 'First / Second / third');
+    await same(m, 'First / Second / Third\t');
     labels[m] = await drawn();
     await page.click('.ribbon-tab[data-tab="home"]');
     await page.click('[data-cmd="numberingMenu"]');
