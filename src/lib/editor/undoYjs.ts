@@ -24,7 +24,7 @@ import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, type Copy, type Homeless, type Pop } from './yjsRestore';
+import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, written, type Copy, type Homeless, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -118,11 +118,6 @@ class Authors {
         }
       }
     });
-  }
-  // Where the copy an item starts in ends.
-  end(it: Y.Item): number {
-    const r = this.ranges.get(it.id.client)?.[this.from(it.id.client, it.id.clock)];
-    return r && r.clock <= it.id.clock ? r.end : Infinity;
   }
   // Counts an own item as another client's text from now on.
   adopt(it: Y.Item): void { this.add(it.id, it.length, true); }
@@ -338,9 +333,11 @@ export function attachYjsUndo(
   // Text this pop leaves in place: another client's, or any the step did not write (others moved it there).
   const theirs = (it: Y.Item) => (!pop ? authors.foreign(it) : pop.stay.has(it) || (!takes(it) && (!Y.isDeleted(pop.going, it.id) || authors.foreign(it))));
   const takes = (it: Y.Item) => !!pop && (pop.back.has(it) || (!!pop.again && Y.isDeleted(pop.again, it.id)));
-  // Where the text the popped step wrote ends, from an item's start on; `none` for an item it did not write.
+  // What the popped step wrote, where later undos and redos put it back.
+  let going: StackItem['insertions'] | null = null;
+  // Where that ends, from an item's start on; `none` for an item it did not write.
   const goingTo = (it: Y.Item, none = Infinity) => {
-    const r = (pop?.going ?? popping?.insertions)?.clients.get(it.id.client)?.find((d) => d.clock <= it.id.clock && it.id.clock < d.clock + d.len);
+    const r = going?.clients.get(it.id.client)?.find((d) => d.clock <= it.id.clock && it.id.clock < d.clock + d.len);
     return r ? r.clock + r.len : none;
   };
   let carried = false;
@@ -390,7 +387,7 @@ export function attachYjsUndo(
     if (holder && goingTo(holder, 0)) return false;
     if (!(item.content instanceof Y.ContentType)) {
       // Yjs merges what one client wrote side by side; only the step's own part goes.
-      const end = pop ? goingTo(item) : Math.max(authors.end(item), goingTo(item, 0));
+      const end = goingTo(item);
       if (end < item.id.clock + item.length) Y.getItemCleanStart(ydoc._transaction!, Y.createID(item.id.client, end));
       if (takes(item)) return true;
       if (authors.foreign(item)) return false;
@@ -551,6 +548,7 @@ export function attachYjsUndo(
         // One nobody else's change reached goes Yjs's way.
         pop = reached(t, step, authors.foreign) ? planPop(t, step, copies, (it) => keeps(it, authors.foreign), waits) : null;
         pop?.marks.push(...unchanged(t, step));
+        going = pop?.going ?? written(t, step.insertions);
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
         took = dropLost(t, step);
@@ -563,7 +561,7 @@ export function attachYjsUndo(
         if (out && current) for (const it of keptNow) kept.set(it, current);
         for (const items of noPlace) waiting.push({ items, step: out ? current : null });
         return out;
-      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; lost = null; took = null; joined = new Set(); }
+      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; going = null; lost = null; took = null; joined = new Set(); }
     };
   }
 

@@ -250,12 +250,16 @@ type Part = { from: Y.Item; src: Y.Item; after: Y.Item | null };
 
 const setOf = (items: Iterable<Y.Item>): Deletes => {
   const ds = Y.createDeleteSet();
-  for (const it of items) ds.clients.set(it.id.client, [...(ds.clients.get(it.id.client) ?? []), { clock: it.id.clock, len: it.length } as never]);
+  for (const it of items) {
+    const ranges = ds.clients.get(it.id.client) ?? [];
+    ranges.push({ clock: it.id.clock, len: it.length } as never);
+    ds.clients.set(it.id.client, ranges);
+  }
   return Y.mergeDeleteSets([ds]);
 };
 // What `ranges` became, each item down the chain cut to the part that comes from there: Yjs
 // merges copies side by side, and a pop takes a reached item whole.
-const written = (tr: Y.Transaction, ranges: Deletes): Deletes => {
+export const written = (tr: Y.Transaction, ranges: Deletes): Deletes => {
   const work: Y.Item[] = [], out = new Set<Y.Item>();
   Y.iterateDeletedStructs(tr, ranges, (s) => { if (s instanceof Y.Item) work.push(s); });
   for (let n = 0; work.length && n < 100_000; n++) {

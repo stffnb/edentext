@@ -190,6 +190,23 @@ it('one client alone undoes everything to the start and redoes it to the end', a
   expect(wrong).toEqual([]);
 });
 
+// Typing into a word and then over both its halves deletes it in parts, which an undo puts back
+// side by side as one item: a redo takes all of it out, also once the steps around it wrote it anew.
+it('redoes typing over a word typed into', async () => {
+  open(['abcdefgh', 'ijklmnop']);
+  const [{ ed, undo: { undoManager: um } }] = cs, states = [shown(ed)];
+  const step = async (...edits: (() => unknown)[]) => { um.lastChange = 0; for (const f of edits) f(); await relay(); states.push(shown(ed)); };
+  const over = (text: string, from: number, to: number) => () => ed.view.dispatch(ed.state.tr.insertText(text, from, to));
+  const split = (at: number) => () => ed.chain().setTextSelection(at).splitBlock().run();
+  await step(split(2));
+  await step(over('XYZW', 9, 9), over('UV', 7, 18));
+  await step(split(4));
+  await step(over('', 4, 17));
+  expect(um.undoStack.length).toBe(4);
+  for (const was of states.slice(0, -1).reverse()) { um.undo(); await relay(); expect(shown(ed)).toBe(was); }
+  for (const was of states.slice(1)) { um.redo(); await relay(); expect(cs.map((c) => shown(c.ed))).toEqual([was, was]); }
+});
+
 // A paragraph another client rewrites lives on as a copy; once that is deleted, Yjs may collect
 // it, and an undo follows the trail there. `d` deletes the word, `t` types before it, `b` bolds
 // it, `l` toggles a list, `h` makes a heading, `s` splits before it, `j` joins, `x` deletes its block.
