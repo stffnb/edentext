@@ -24,7 +24,7 @@ import { applyRemote, encodeState } from './yjsKnown';
 import { Moves, SETTLED, addDeleted, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
 import { made, reached, repaired, touch } from './yjsTouched';
-import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, written, type Copy, type Homeless, type Pop } from './yjsRestore';
+import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, restoreCopies, written, type Copy, type Homeless, type Pop } from './yjsRestore';
 import { isSplitPane } from './extensions/pageBreaks';
 
 // Origin of the side stores' writes into the shared doc (a `StateStep` mirrored).
@@ -551,6 +551,7 @@ export function attachYjsUndo(
         going = pop?.going ?? written(t, step.insertions);
         alignBeside(t, step.deletions);
         if (pop) placeRestored(t, step, pop);
+        else restoreCopies(t, step);
         took = dropLost(t, step);
         const wait = homeless(t, step, took, pop, copies);
         if (wait) noPlace.push(wait);

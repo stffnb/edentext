@@ -732,3 +732,31 @@ describe('undoing a mark on text the other parted', () => {
     for (const c of cs) expect(lines(c.ed)).toBe('abcd/[e]fXgh');
   });
 });
+
+// Text put back stands in front of the deleted letters it comes from, so a later undo has to
+// find the place between the copies, not between those letters.
+describe('undone after its text was put back', () => {
+  const sel = (ed: Editor, from: number, to = from) => ed.chain().setTextSelection({ from, to });
+  const undo = 'undo';
+  const heading = (ed: Editor) => sel(ed, 3).setHeading({ level: 1 }).run();
+  const SCRIPTS: Record<string, (typeof undo | ((ed: Editor) => void))[]> = {
+    'a deleted letter': [(ed) => ed.view.dispatch(ed.state.tr.delete(4, 5)), heading, undo, (ed) => sel(ed, 2).splitBlock().run()],
+    'bold made longer': [(ed) => sel(ed, 1, 3).setBold().run(), (ed) => sel(ed, 1, 9).setBold().run(), heading, undo, (ed) => ed.view.dispatch(ed.state.tr.delete(1, 9))],
+    'a word dragged, then typing and Enter': [
+      (ed) => ed.view.dispatch(ed.state.tr.delete(2, 4).insert(1, ed.schema.text('bc'))), undo,
+      (ed) => { ed.view.dispatch(ed.state.tr.insertText('XYZW', 2)); sel(ed, 5).splitBlock().run(); }, (ed) => ed.view.dispatch(ed.state.tr.delete(0, 6)),
+    ],
+  };
+  it.each(Object.entries(SCRIPTS))('%s', async (_name, script) => {
+    open(['abcdefgh', 'ijklmnop']);
+    const [a] = cs, um = a.undo.undoManager, states: string[] = [JSON.stringify(a.ed.getJSON())];
+    for (const act of script) {
+      um.lastChange = 0;
+      if (act === undo) { um.undo(); states.pop(); } else { act(a.ed); states.push(JSON.stringify(a.ed.getJSON())); }
+      await relay();
+    }
+    const same = (k: number) => { for (const c of cs) expect(JSON.stringify(c.ed.getJSON())).toBe(states[k]); };
+    for (let k = states.length - 2; k >= 0; k--) { um.undo(); await relay(); same(k); }
+    for (let k = 1; k < states.length; k++) { um.redo(); await relay(); same(k); }
+  });
+});

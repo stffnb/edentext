@@ -772,6 +772,31 @@ function insert(tr: Y.Transaction, from: Y.Item, parent: Y.AbstractType<any>, le
   return copy;
 }
 
+/** Yjs restores a step's text oldest first. Where what stood before a part comes back too, but as
+ *  a later copy, that copy goes in first: the part would else lose its place behind it. */
+export function restoreCopies(tr: Y.Transaction, step: Step): void {
+  const will = (it: Y.Item) => it.deleted && !it.redone && it.countable && Y.isDeleted(step.deletions, it.id) && !Y.isDeleted(step.insertions, it.id);
+  const first = new Set<Y.Item>();
+  Y.iterateDeletedStructs(tr, step.deletions, (s) => {
+    if (!(s instanceof Y.Item) || !(s.parent instanceof Y.XmlText) || !will(s)) return;
+    for (let l = s.left; l && l.deleted && !will(l); l = l.left) {
+      const now = l.redone ? follow(tr, l) : l;
+      if (now.deleted && !(now !== l && will(now))) continue;
+      if (now.deleted) first.add(now);
+      break;
+    }
+  });
+  for (const it of [...first].sort((a, b) => b.id.clock - a.id.clock)) {
+    const box = follow(tr, boxOf(it)!);
+    if (box.deleted) continue;
+    const parent = (box.content as Y.ContentType).type;
+    const there = (l: Y.Item): Y.Item | null => { let x: Y.Item | null = l; while (x && x.parent !== parent) x = x.redone && itemAt(tr, x.redone); return x; };
+    let left = it.left;
+    while (left && !there(left)) left = left.left;
+    insert(tr, it, parent, left && there(left));
+  }
+}
+
 /** Restores a step's text beside its neighbours where those have moved on since. */
 export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
   const todo: Y.Item[] = [], bounds: Y.Item[] = [], placed = new Set<Y.Item>();
