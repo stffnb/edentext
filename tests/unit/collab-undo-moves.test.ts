@@ -207,6 +207,24 @@ it('redoes typing over a word typed into', async () => {
   for (const was of states.slice(1)) { um.redo(); await relay(); expect(cs.map((c) => shown(c.ed))).toEqual([was, was]); }
 });
 
+it('opens a step of its own for an edit right after an undo or redo', async () => {
+  for (const redo of [false, true]) {
+    open(['abcdefgh', 'ijklmnop']);
+    const [{ ed, undo: { undoManager: um } }] = cs, states = [shown(ed)];
+    const list = () => ed.chain().setTextSelection({ from: 2, to: 10 }).toggleBulletList().run();
+    ed.chain().setTextSelection(11).joinBackward().run();
+    states.push(shown(ed));
+    list();
+    um.undo();
+    if (redo) { um.undo(); um.redo(); }
+    list();
+    await relay();
+    for (const was of states.reverse()) { um.undo(); await relay(); expect(cs.map((c) => shown(c.ed))).toEqual([was, was]); }
+    expect(um.undoStack.length).toBe(0);
+    for (const c of cs.splice(0)) { c.undo.detach(); c.ed.destroy(); }
+  }
+});
+
 // A paragraph another client rewrites lives on as a copy; once that is deleted, Yjs may collect
 // it, and an undo follows the trail there. `d` deletes the word, `t` types before it, `b` bolds
 // it, `l` toggles a list, `h` makes a heading, `s` splits before it, `j` joins, `x` deletes its block.

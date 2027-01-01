@@ -561,7 +561,12 @@ export function attachYjsUndo(
         if (out && current) for (const it of keptNow) kept.set(it, current);
         for (const items of noPlace) waiting.push({ items, step: out ? current : null });
         return out;
-      } finally { delete (stack as { pop?: unknown }).pop; popping = null; pop = null; going = null; lost = null; took = null; joined = new Set(); }
+      } finally {
+        delete (stack as { pop?: unknown }).pop; popping = null; pop = null; going = null; lost = null; took = null; joined = new Set();
+        // The next edit opens a step of its own, however soon it comes: one reaching over an
+        // undo would hold the text before it and its restored copy, and put both back.
+        stop(); prev = null; composition = null;
+      }
     };
   }
 
