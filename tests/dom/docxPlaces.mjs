@@ -78,6 +78,8 @@ const SPACED = '<w:spacing w:after="200" w:line="283" w:lineRule="exact"/>';
 const freeBox = (id, t, fromX, x, fromY, y) => placedBox(id, t, 'none', fromX, x).replace(/<wp:positionV.*?<\/wp:positionV>/, `<wp:positionV relativeFrom="${fromY}"><wp:posOffset>${y * 36000}</wp:posOffset></wp:positionV>`);
 const COLUMN_BREAK = '<w:r><w:br w:type="column"/></w:r>';
 
+const MAGENTA = 'R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
+
 // `at`: word → [page, x, y], null where it is not held.
 export const CASES = {
   'a side frame a column has no room for opens the next with its paragraph, under the heading kept with the section': {
@@ -106,12 +108,22 @@ export const CASES = {
     at: { Head: [1, 25, 25], R1: [1, null, 29.5], R24: [1, null, 259.5], R25: [2, null, 25], End: [2, 25, 85] },
   },
   'a picture in the bottom margin takes no line of the text, and the numbers after it stand at their items': {
-    docx: { body: p(pageBand(275, 12) + run('Head')) + [...Array(60)].map((_, i) => item(`N${i + 1}`)).join(''), numbering: NUMBERS, picture: 'R0lGODlhAQABAIAAAP8A/wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==' },
+    docx: { body: p(pageBand(275, 12) + run('Head')) + [...Array(60)].map((_, i) => item(`N${i + 1}`)).join(''), numbering: NUMBERS, picture: MAGENTA },
     at: { Head: [1, 25, 25], N1: [1, 31.3, null], N54: [1, 31.3, null], N55: [2, 31.3, 25] },
     async then(page, check) {
-      const html = await vectorHtml(page), art = [...html.matchAll(/url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => decodeURIComponent(m[1]).match(/<image x="([\d.-]+)" y="([\d.-]+)"/)).filter(Boolean);
-      const mm = (px) => px / 96 * 25.4;
-      check(art.length === 1 && Math.abs(mm(art[0][1])) < 0.6 && Math.abs(mm(art[0][2]) - 275) < 0.6, `DOCX places: the vector PDF draws it there once (${art.map((m) => m.slice(1).map((v) => mm(v).toFixed(1)))})`);
+      const html = await vectorHtml(page);
+      // The page's own art laid out as the printer does; an engine without page margin boxes keeps the picture in the text.
+      const drawn = await page.evaluate(([html, file]) => {
+        const arts = [...html.matchAll(/url\("data:image\/svg\+xml,([^"]*)"/g)].map((m) => decodeURIComponent(m[1])).filter((svg) => svg.includes(file));
+        if (!('CSSMarginRule' in window)) return { arts: arts.length, text: html.split(file).length - 1 };
+        return { at: arts.flatMap((svg) => {
+          const host = document.body.appendChild(Object.assign(document.createElement('div'), { innerHTML: svg })), from = host.firstElementChild.getBoundingClientRect();
+          const boxes = [...host.querySelectorAll('img')].map((i) => i.getBoundingClientRect()).map((r) => [r.left - from.left, r.top - from.top]);
+          host.remove();
+          return boxes;
+        }).map((xy) => xy.map((v) => v / 96 * 25.4)) };
+      }, [html, MAGENTA]);
+      check(drawn.at ? drawn.at.length === 1 && Math.abs(drawn.at[0][0]) < 0.6 && Math.abs(drawn.at[0][1] - 275) < 0.6 : !drawn.arts && drawn.text === 1, `DOCX places: the vector PDF draws it there once (${JSON.stringify(drawn)})`);
       // Only Chromium prints to a file.
       if (page.context().browser().browserType().name() !== 'chromium') return;
       const sheet = await page.context().browser().newPage();
