@@ -2,7 +2,7 @@
 
 // A part that uses a well-known prefix without declaring it opens with nothing lost: this
 // editor itself wrote a picture bullet's xlink: undeclared into the styles.xml of an ODT.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { buildDocx } from '../../src/lib/export/docx';
 import { buildOdt } from '../../src/lib/export/odt';
@@ -27,6 +27,10 @@ const kitchen = [kitchenSinkDoc(), undefined, 'portrait', opts.hf, opts.language
   opts.notesSettings, opts.props, true, opts.pageNumbering, opts.decor, opts.lineNumbering, true, true] as unknown as Parameters<typeof buildOdt>;
 
 describe('a part with an undeclared well-known prefix', () => {
+  // A date field that follows the clock takes the moment of its import.
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterAll(() => { vi.useRealTimers(); });
+
   it('opens as the released editor wrote it: a picture bullet in a header', async () => {
     const list = { type: 'bulletList', attrs: { bulletImage: { src: PNG, width: 12, height: 12 } }, content: [{ type: 'listItem', content: [text('in the header')] }] };
     const zone = { type: 'doc', content: [list, text('a link', [{ type: 'link', attrs: { href: 'https://example.org/' } }])] };
