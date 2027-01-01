@@ -31,6 +31,8 @@ type PageEnd = { spacer: El; page: number; open: number; beside: El[]; heights?:
 type Item = { copy: El; height: number; page: number; late?: boolean; on?: boolean };
 
 const SPACER = 'data-page-break-spacer';
+// How much of a page stays free below its notes' place in the flow, px.
+const SHORT = 6;
 // Measured places differ in the last digits from one layout of a page to the next; never above the room.
 const cut2 = (v: number) => Math.floor(v * 100 + 0.05) / 100;
 const BREAKS = '[data-page-break-before], [data-opens-page]';
@@ -788,12 +790,13 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
         if (opened) begin = at(opened).start;
         [pages, reach] = [layPages(), heldTo()];
       }
-      // A little short of the page, as the engine's own line heights come out a pixel or two apart.
+      // A little short of the page, as the engine's own line heights come out a pixel or two apart; the foot is
+      // drawn that much lower: a `top` would make the last page overflow into one more.
       const own = pages.findIndex((p) => p.from !== null && Math.abs(p.from - begin) <= 1), tall = own < 0 ? 0 : grid.contentBottomOf(ends[own]) - grid.contentTopOf(ends[own]);
       onPage = own < 0 ? onPage + 1 : ends[own];
       const height: number = (first ? sheets[sheet].first : sheets[sheet].height)[side(onPage)] - repeated - lead;
       // Notes stand above the page's own footer, which may reach further than the section's.
-      const clear = Math.min(height, own < 0 ? height - sheets[sheet].spare : tall - repeated - lead), bottom = begin + clear - 6;
+      const clear = Math.min(height, own < 0 ? height - sheets[sheet].spare : tall - repeated - lead), bottom = begin + clear - SHORT;
       // A page that begins where the editor's does may be as full as the editor's, half a px of measuring aside.
       const full = own >= 0 ? begin + height + over + 0.5 : bottom;
       const fits = (s: Spot | null, limit = bottom): s is Spot => {
@@ -858,7 +861,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       const room = notes.length ? Math.max(bottom - (clears ? below : under), roomOf(notes)) : 0;
       const foot = document.createElement('div');
       foot.className = `print-foot${spot.before === section ? '' : ' print-foot-breaks'}`;
-      foot.style.cssText = `${look};height:${cut2(room)}px${clears ? ';clear:both' : ''}`;
+      foot.style.cssText = `${look};height:${cut2(room)}px;translate:0 ${notes.length ? cut2(Math.max(0, begin + clear - (clears ? below : under) - room)) : 0}px${clears ? ';clear:both' : ''}`;
       const holder = spot.text ? spot.before.parentElement! : spot.before.tagName === 'TR' ? topChild(spot.before).parentElement! : spot.before.parentElement!;
       const h = holder.getBoundingClientRect(), cs = getComputedStyle(holder), page = topChild(spot.before).parentElement!.getBoundingClientRect();
       const inset = page.left - h.left - parseFloat(cs.paddingLeft) - parseFloat(cs.borderLeftWidth);
@@ -891,14 +894,14 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (spot.before === section) {
         // The rest of a note below the text's end has pages of its own.
         for (const page of new Set(left.filter((n) => n.late).map((n) => n.page))) {
-          const more = foot.cloneNode(false) as El, own = left.filter((n) => n.late && n.page === page), high = sheets[sheet].height[side(page)] - 6;
+          const more = foot.cloneNode(false) as El, own = left.filter((n) => n.late && n.page === page), high = sheets[sheet].height[side(page)] - SHORT;
           let y = high;
           for (const { copy, height: tall } of [...own].reverse()) {
             copy.style.cssText += `;margin-block:0;top:${cut2(y -= tall)}px;left:0;width:${sheets[sheet].width}px`;
             more.prepend(copy.cloneNode(true));
           }
           Object.assign((more.firstElementChild as El).dataset, { notePageFirst: 'true', ...(own[0].on ? { noteGoesOn: '' } : {}) });
-          more.style.height = `${cut2(high)}px`;
+          Object.assign(more.style, { height: `${cut2(high)}px`, translate: `0 ${SHORT}px` });
           (further.at(-1) ?? foot).classList.add('print-foot-breaks');
           further.push(more);
           left = left.filter((n) => !own.includes(n));
@@ -913,7 +916,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       // A head that leaves no room for the row below it is not repeated (pageBreaks.ts).
       if (repeated && !spot.before.matches('.print-rest, .print-parts')) {
         const row = spot.before, own = left.filter(({ copy }) => row.contains(anchors.get(copy.dataset.noteId) ?? null));
-        if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height[side(onPage + 1)] - 6) [repeated, put.repeats] = [0, false];
+        if (repeated + row.offsetHeight + roomOf(own) > sheets[sheet].height[side(onPage + 1)] - SHORT) [repeated, put.repeats] = [0, false];
       }
       if (spot.before.tagName === 'TR') {
         const gap = (gaps[spots.indexOf(spot)] ?? 0) - repeated;

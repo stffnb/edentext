@@ -1630,6 +1630,10 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
   // A link's own text is not its frame's: what the margins' picture shows stays told and linked in the text.
   const linked = (id, more) => ({ ...picture, attrs: { ...picture.attrs, anchorPage: null, wrap: 'through', wrapFromPage: true, alt: id, ...more }, marks: [{ type: 'link', attrs: { href: `https://${id}.example/` } }] });
   upright['linked frames in them and in the text'] = about([linked('top'), linked('bottom', { wrapOffsetY: 28 }), linked('within', { wrapOffsetY: 15 }), linked('bound', { anchorPage: 2, wrapOffset: 15 }), inMargin(0.4, 'boxed')]);
+  // The notes end where the page does, their last line on it.
+  const noted = (t, id) => ({ type: 'paragraph', content: [{ type: 'text', text: t }, { type: 'noteRef', attrs: { id, kind: 'footnote' } }] });
+  const noteOf = (id, n) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: Array.from({ length: n }, (_, i) => [{ type: 'text', text: `${id}${i}x` }, { type: 'hardBreak' }]).flat().slice(0, -1) });
+  upright['footnotes, one over three pages'] = [at(2, 2), null, [noted('refa', 'n'), noted('refb', 'm'), ...rows('a', 90), { type: 'noteSection', content: [noteOf('n', 2), noteOf('m', 110)] }]];
   const told = { 'linked frames in them and in the text': { alts: 'bottom,bound,boxed,top,within', links: 'bottom 2 dot,bound 2 dot,top 2 dot,within 2 whole' } };
   for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin, ...upright })) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
@@ -1650,7 +1654,7 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
           const r = range.getBoundingClientRect(), on = sheets.findLastIndex((s) => r.top >= s.top);
           if (r.left >= sheets[on].right) continue;
           const turned = !!walker.currentNode.parentElement.closest('.textbox-rotor[style*="rotate("]:not([style*="rotate(0deg)"])');
-          found.push({ text, on, x: (r.left - sheets[on].left) * 0.75, y: (r.top - sheets[on].top) * 0.75, turned });
+          found.push({ text, on, x: (r.left - sheets[on].left) * 0.75, y: (r.top - sheets[on].top) * 0.75, size: parseFloat(getComputedStyle(walker.currentNode.parentElement).fontSize) * 0.75, turned });
         }
         return found;
       });
@@ -1668,7 +1672,7 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
         check(String(alts.sort()) === told[name].alts && String(links.sort()) === told[name].links, `the vector PDF tags and links ${name} (${alts}; ${links})`);
         check(Math.abs(high - 0.5) < 0.05, `a linked picture bound to a page stands on it at its height (${high.toFixed(2)} cm)`);
       }
-      const off = words.flatMap(({ text, on, x, y, turned }) => {
+      const off = words.flatMap(({ text, on, x, y, size, turned }) => {
         // A kerned word is drawn in several runs.
         const run = printed[on]?.runs.find((r, i, all) => r.text.trim() && all.slice(i, i + 8).filter((o) => Math.abs(o.y - r.y) < 1).map((o) => o.text).join('').trim().startsWith(text));
         if (name in upright) {
@@ -1676,8 +1680,8 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
           const beside = fill ? printed.flatMap(({ paints }, i) => (i !== on && new RegExp(fill).test(paints) ? [i + 1] : [])) : [];
           if (beside.length) return [`${text} also on page ${beside}`];
           if (turned) return printed[on]?.text.replace(/\s/g, '').includes(text) ? [] : [`${text} missing on page ${on + 1}`];
-          // A line's baseline stands 10.8 pt below its top.
-          if (run && Math.abs(run.y - y - 10.8) > 1.5) return [`${text} ${(run.y - y - 10.8).toFixed(1)} pt off its height`];
+          // A line's baseline stands 0.9 of the font's size below its top.
+          if (run && Math.abs(run.y - y - 0.9 * size) > 1.5) return [`${text} ${(run.y - y - 0.9 * size).toFixed(1)} pt off its height`];
         }
         return !run ? [`${text} missing on page ${on + 1}`] : Math.abs(run.x - x) > 1 ? [`${text} at ${run.x.toFixed(1)} for ${x.toFixed(1)} pt`] : [];
       });
