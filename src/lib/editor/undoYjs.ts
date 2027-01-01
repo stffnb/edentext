@@ -479,7 +479,7 @@ export function attachYjsUndo(
     } else if (t.origin === um || (!rescuing && t.meta.get('addToHistory') !== false)) {
       if (body) lastOwn = true;
       if (pop) touch(t);
-      if (fresh && popping) notePop(t, pop ? [...movedBack(t.doc.store, pop), ...pop.along] : copies.returned(t.doc.store, popping), popping, fresh, copies);
+      if (fresh && popping) notePop(t, pop ? [...movedBack(t.doc.store, pop), ...pop.along] : copies.returned(t, popping), popping, fresh, copies);
       else if (body && fresh) copies.add(fresh, linkMoves(t, frag, leaf, null, authors.copied), ydoc.store, t);
       if (fresh && popping) turnFormats(popping, fresh);
       else if (fresh) noteFormats(t, fresh);

@@ -760,3 +760,34 @@ describe('undone after its text was put back', () => {
     for (let k = 1; k < states.length; k++) { um.redo(); await relay(); same(k); }
   });
 });
+
+// The other types between the steps and is idle while all of them are undone and redone: the
+// redos give back the document as it was, an undo shows what each step had made.
+describe('undone and redone after the other typed between', () => {
+  const sel = (ed: Editor, from: number, to = from) => ed.chain().setTextSelection({ from, to });
+  const table = (at: number) => (ed: Editor) => sel(ed, at).insertTable({ rows: 2, cols: 2, withHeaderRow: false }).run();
+  const type = (text: string, at: string) => (ed: Editor) => {
+    let pos = 0;
+    ed.state.doc.descendants((n, p) => { if (!pos && (at === 'cell' ? n.type.name === 'paragraph' && ed.state.doc.resolve(p).parent.type.name === 'tableCell' : n.isText && n.text!.includes(at))) pos = p + (at === 'cell' ? 1 : n.text!.indexOf(at)); });
+    ed.view.dispatch(ed.state.tr.insertText(text, pos));
+  };
+  const SCRIPTS: Record<string, { steps: ['A' | 'B', (ed: Editor) => void][]; undone: string[] }> = {
+    'text made a heading and deleted in one step': {
+      steps: [['B', type('0', 'c')], ['A', (ed) => sel(ed, 3).splitBlock().run()], ['A', (ed) => {
+        sel(ed, 18).setHeading({ level: 1 }).run();
+        ed.view.dispatch(ed.state.tr.delete(12, 18));
+      }]], undone: ['ab¶0cdefgh¶ijklmnop', 'ab0cdefgh¶ijklmnop'],
+    },
+  };
+  it.each(Object.entries(SCRIPTS))('%s', async (_name, { steps, undone }) => {
+    open(['abcdefgh', 'ijklmnop']);
+    const [a] = cs, um = a.undo.undoManager;
+    for (const [who, act] of steps) { um.lastChange = 0; act(cs[who === 'A' ? 0 : 1].ed); await relay(); }
+    const last = JSON.stringify(a.ed.getJSON());
+    for (let n = 0; n < 2; n++) {
+      for (const text of undone) { um.undo(); await relay(); for (const c of cs) expect(shown(c.ed)).toBe(text); }
+      for (const _ of undone) { um.redo(); await relay(); }
+      for (const c of cs) expect(JSON.stringify(c.ed.getJSON())).toBe(last);
+    }
+  });
+});

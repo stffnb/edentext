@@ -92,8 +92,10 @@ export class Copies {
     this.of.set(step, out);
   }
 
-  /** What a pop left to Yjs moved back, as the step it made knows it. Cuts nothing. */
-  returned(store: Y.Doc['store'], step: Step): Copy[] {
+  /** What a pop left to Yjs moved back, as the step it made knows it: a copy the step itself had
+   *  deleted again is none, as no later pop puts it back. Cuts nothing. */
+  returned(tr: Y.Transaction, step: Step): Copy[] {
+    const { store } = tr.doc;
     const out: Copy[] = [];
     for (const c of this.of.get(step) ?? []) {
       for (let k = 0; k < c.len;) {
@@ -105,7 +107,7 @@ export class Copies {
           end = Y.getItem(store, id) as Y.Item | Y.GC;
           len = Math.min(len, end.id.clock + end.length - id.clock);
         }
-        if (end.deleted && src instanceof Y.Item && src.redone) out.push({ from: id, to: at(src.redone, off), len });
+        if (Y.isDeleted(tr.deleteSet, id) && src instanceof Y.Item && src.redone) out.push({ from: id, to: at(src.redone, off), len });
         k += len;
       }
     }
