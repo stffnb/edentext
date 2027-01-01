@@ -2210,8 +2210,10 @@ function nestedBoxes(node: TiptapNode): TiptapNode {
   return node.content?.length && node.type !== 'table' ? { ...node, content: node.content.map(nestedBoxes) } : node;
 }
 
+// A tab or line break goes as a reference: written as itself in an attribute it reads as a space.
 function escapeXml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/[\t\n\r]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 // Run properties for the hand-serialized txbxContent, in CT_RPr schema order
@@ -4684,13 +4686,10 @@ function watermarkVml(wm: Watermark, widthPt: number, heightPt: number): string 
     + `<v:shape id="${WATERMARK_NAME}" o:spid="_x0000_s2049" type="#_x0000_t136" adj="10800"`
     + ` fillcolor="${wm.color}" stroked="f" o:allowincell="f" style="${style}">`
     + '<v:path textpathok="t"/>'
-    + `<v:textpath on="t" fitshape="t" string="${escapeXmlAttr(wm.text)}"`
-    + ` style="font-family:&quot;${escapeXmlAttr(wm.font)}&quot;;font-size:1pt"${wm.trim ? ' trim="t"' : ''}/>`
+    + `<v:textpath on="t" fitshape="t" string="${escapeXml(wm.text)}"`
+    + ` style="font-family:&quot;${escapeXml(wm.font)}&quot;;font-size:1pt"${wm.trim ? ' trim="t"' : ''}/>`
     + `<v:fill type="solid" opacity="${opacity}"/><w10:wrap type="none"/></v:shape></w:pict>`;
 }
-
-const escapeXmlAttr = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Word's num-format ids for the five ODF ones.
 const DOCX_NUM_FMT: Record<string, string> = {
