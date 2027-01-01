@@ -400,13 +400,15 @@ describe('a list on a heading', () => {
 describe('outline level apart from the style', () => {
   const sheet = builtinStyleSheet();
   sheet.outline = decimalOutline();
+  sheet.paragraph['Appendix 2'] = { name: 'Appendix 2', parent: 'Heading 2', next: null, para: {}, text: {} } as N;
   const doc: N = { type: 'doc', content: [
     { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Chapter' }] },
     { type: 'heading', attrs: { level: 2, styleName: 'Quotations' }, content: [{ type: 'text', text: 'Quote with level' }] },
     { type: 'paragraph', attrs: { styleName: 'Heading 1' }, content: [{ type: 'text', text: 'Heading style, body text' }] },
+    { type: 'paragraph', attrs: { styleName: 'Appendix 2' }, content: [{ type: 'text', text: 'Derived style, body text' }] },
   ] };
   const blocks = (d: N) => d.content.map((b: N) => [b.type, b.attrs?.level ?? null, b.attrs?.styleName ?? null]);
-  const want = [['heading', 1, null], ['heading', 2, 'Quotations'], ['paragraph', null, 'Heading 1']];
+  const want = [['heading', 1, null], ['heading', 2, 'Quotations'], ['paragraph', null, 'Heading 1'], ['paragraph', null, 'Appendix 2']];
 
   it('round-trips through ODT and DOCX', async () => {
     expect(blocks(importOdt(await buildOdt(doc, undefined, undefined, undefined, undefined, undefined, sheet)).content)).toEqual(want);
@@ -417,6 +419,10 @@ describe('outline level apart from the style', () => {
     const quote = /<w:p\b(?:(?!<\/w:p>).)*Quote with level/s.exec(xml)![0];
     expect(quote).toMatch(/<w:numPr><w:ilvl w:val="1"\/>/);
     expect(/<w:p\b(?:(?!<\/w:p>).)*Heading style, body text/s.exec(xml)![0]).toMatch(/<w:outlineLvl w:val="9"\/>/);
+    // Body text takes no number from the heading style it or its style's parent is.
+    for (const text of ['Heading style', 'Derived style']) {
+      expect(new RegExp(`<w:p\\b(?:(?!</w:p>).)*${text}, body text`, 's').exec(xml)![0]).toMatch(/<w:numId w:val="0"\/>/);
+    }
   });
 });
 

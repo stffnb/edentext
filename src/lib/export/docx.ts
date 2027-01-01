@@ -2501,9 +2501,9 @@ function boxPictureRow(content: TiptapNode[]): TiptapNode[] {
 
 const txbxNumPr = (num: Numbering, reference: string, level: number) =>
   `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${TXBX_NUM}${num.config.findIndex((c) => c.reference === reference)}${TXBX_NUM}"/></w:numPr>`;
-// A box's heading that carries no number, or another level's, as `outlineItemOf` in the body.
+// A box's block that carries no number, or another level's, as `outlineItemOf` in the body.
 function txbxHeadingNum(node: TiptapNode): string {
-  const item = node.type === 'heading' ? headingItemOf(node) : undefined;
+  const item = outlineItemOf(node, {});
   return item ? `<w:numPr><w:ilvl w:val="${item.level}"/><w:numId w:val="${outlineNumIds.get(item.reference) ?? 0}"/></w:numPr>` : item === false ? FURTHER_NUMPR : '';
 }
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
@@ -5138,7 +5138,19 @@ function paraBordersOf(attrs: TiptapNode['attrs'], above?: ParaProps) {
 // is still numbered with the chapters, as the editor and LibreOffice number it; the
 // numbering's style binding cannot reach it, so it names the list itself.
 function outlineItemOf(node: TiptapNode, opts: ParaOpts): ParaOpts['numbering'] {
-  return opts.further || node.type !== 'heading' ? undefined : headingItemOf(node);
+  return opts.further ? undefined : node.type === 'heading' ? headingItemOf(node) : numberedByStyle(node) ? false : undefined;
+}
+// Whether a paragraph's style, or one it is based on, would number it with the chapters:
+// body text in such a style shows no number here.
+function numberedByStyle(node: TiptapNode): boolean {
+  if (!exportOutline || node.type !== 'paragraph') return false;
+  const seen = new Set<string>();
+  for (let name: string | null | undefined = styleOf(node); name && !seen.has(name); name = exportSheet.paragraph[name]?.parent) {
+    seen.add(name);
+    const style = exportSheet.paragraph[name];
+    if (style?.numLevel || style?.outlineLevel) return true;
+  }
+  return false;
 }
 // Undefined where the heading's style says it already.
 function headingItemOf(node: TiptapNode): { reference: string; level: number } | false | undefined {
