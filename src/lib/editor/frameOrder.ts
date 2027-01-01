@@ -3,7 +3,7 @@
 // Which frame lies over which (docs/architecture/frames.md, "Stacking order"): a frame's rank
 // `zIndex` within its layer, ties in document order.
 import { Fragment, type Node as PMNode, type ResolvedPos, type Slice } from '@tiptap/pm/model';
-import { NodeSelection, Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { FrameSelection } from './frameSelection';
@@ -21,6 +21,28 @@ export const FRAME_PLACED = 'framePlaced';
 // A picture, a text box or shape, or a group of them: what is placed as one frame.
 export const isFrame = (type: string | undefined): boolean => type === 'image' || type === 'textBox' || type === 'frameGroup';
 const rankOf = (n: PMNode | null): number => (typeof n?.attrs.zIndex === 'number' ? n.attrs.zIndex : 0);
+
+/** Where the frames right after `$at` end that the text wraps round at a place counted from the
+ *  page or its margins (not in a cell, box or note): a paragraph further down could not reach it. */
+export function placedFramesEnd($at: ResolvedPos): number {
+  let end = $at.pos;
+  for (let d = $at.depth; d > 0; d--) if ($at.node(d).type.spec.isolating) return end;
+  if ($at.textOffset) return end;
+  for (let i = $at.index(), at = end; i < $at.parent.childCount; i++) {
+    const { type, attrs, nodeSize } = $at.parent.child(i), paged = typeof attrs.anchorPage === 'number';
+    if (!isFrame(type.name) || !(paged || attrs.wrapFromPage || attrs.wrapFromBody)) break;
+    at += nodeSize;
+    if (!paged && attrs.wrap !== 'through') end = at;
+  }
+  return end;
+}
+
+// Blocks pasted ahead of such a frame go in behind it, as Enter leaves it where it stands.
+function passPlacedFrames(view: EditorView, slice: Slice): boolean {
+  const { tr, selection } = view.state, end = placedFramesEnd(selection.$from);
+  if (selection.empty && slice.content.childCount > 1 && end > selection.from) view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end)));
+  return false;
+}
 
 // The layer a frame is stacked in, null in the line. One the text wraps round lies among those
 // in front of the text, as both formats number it; behind the text pictures lie over shapes.
@@ -165,7 +187,7 @@ export function frameOrderPlugin(): Plugin {
   let shown: EditorView | null = null;
   return new Plugin({
     view(view) { shown = view; return { destroy() { shown = null; } }; },
-    props: { handlePaste: (view, _event, slice) => pasteBeside(view, slice) },
+    props: { handlePaste: (view, _event, slice) => pasteBeside(view, slice) || passPlacedFrames(view, slice) },
     appendTransaction(trs, old, state) {
       if (!trs.some((t) => t.docChanged && (t.getMeta(FRAME_PLACED) || ['drop', 'paste'].includes(t.getMeta('uiEvent') as string)))) return null;
       const mapping = new Mapping(trs.flatMap((t) => t.mapping.maps));

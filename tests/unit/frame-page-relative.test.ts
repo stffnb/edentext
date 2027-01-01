@@ -4,6 +4,8 @@
 // positionV relativeFrom="page", ODF's style:vertical-rel="page") keeps that relation
 // through both formats — read as paragraph-relative it would move on every re-open.
 import { describe, it, expect } from 'vitest';
+import { Editor } from '@tiptap/core';
+import { extensions } from '../../src/lib/editor/extensions';
 import { buildOdt } from '../../src/lib/export/odt';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
@@ -364,5 +366,52 @@ describe('a wrapped frame above its paragraph', () => {
       if (place === 'header') hf = { ...EMPTY_HF_SET, ...back.hfSections[0] };
       expect(offsets(place === 'header' ? hf.header : content), `save ${round}`).toEqual(WRAPS.map((w) => [...w]));
     }
+  });
+});
+
+// A wrapped frame cannot stand above its anchor, so a paragraph split ahead of one placed from the page leaves it up.
+describe('a paragraph split right ahead of a wrapped frame', () => {
+  const split = (wrapper: string, attrs: N, run: (e: Editor) => void, before = '') => {
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+    const text = (t: string) => (t ? [{ type: 'text', text: t }] : []);
+    const block = { type: wrapper === 'heading' ? 'heading' : 'paragraph', content: [...text(before), { type: 'textBox', attrs: { width: 90, height: 40, wrapOffsetY: 4, ...attrs }, content: [{ type: 'paragraph' }] }, ...text('Dear')] };
+    const inner = wrapper === 'bulletList' ? { type: wrapper, content: [{ type: 'listItem', content: [block] }] }
+      : wrapper === 'table' ? { type: wrapper, content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [block] }] }] } : block;
+    const editor = new Editor({ element: document.createElement('div'), extensions, content: { type: 'doc', content: [inner] } });
+    let at = 0;
+    editor.state.doc.descendants((n, pos) => { if (n.type.name === 'textBox') at = pos; });
+    editor.commands.setTextSelection(at);
+    const start = editor.state.doc;
+    run(editor);
+    editor.state.doc.check();
+    const out: string[] = [];
+    editor.state.doc.descendants((n) => {
+      if (!n.isTextblock) return true;
+      let s = '';
+      n.forEach((c) => { s += c.isText ? c.text : '#'; });
+      out.push(s);
+      return false;
+    });
+    editor.commands.undo();
+    expect(editor.state.doc.eq(start)).toBe(true);
+    return out.filter((s, i) => s || i < out.length - 1);
+  };
+  const enter = (e: Editor) => { e.commands.splitListItem('listItem') || e.commands.splitBlock(); };
+  const page = { wrap: 'topBottom', wrapFromPage: true };
+
+  it.each([
+    ['from the page', 'paragraph', page, ['#', 'Dear']],
+    ['from the margin, in a heading', 'heading', { wrap: 'left', wrapFromBody: true }, ['#', 'Dear']],
+    ['from the page, in a list', 'bulletList', page, ['#', 'Dear']],
+    // These move with their text, as their place counts from it.
+    ['from its paragraph', 'paragraph', { wrap: 'topBottom' }, ['', '#Dear']],
+    ['from the page, in a cell', 'table', page, ['', '#Dear']],
+  ] as const)('placed %s', (_name, wrapper, attrs, want) => {
+    expect(split(wrapper, attrs, enter)).toEqual(want);
+  });
+
+  it('by text pasted in several lines, but not by a page break, which takes it along', () => {
+    expect(split('paragraph', page, (e) => e.view.pasteText('A\nB', new Event('paste') as ClipboardEvent))).toEqual(['#A', 'BDear']);
+    expect(split('paragraph', page, (e) => e.commands.insertPageBreak(), 'ab')).toEqual(['ab', '#Dear']);
   });
 });

@@ -8,6 +8,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from '../undo';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { changedRanges } from '../changedRanges';
+import { placedFramesEnd } from '../frameOrder';
 import { canOpenSection } from '../../utils/sectionOpener';
 import { isInTable } from './tableSelection';
 import { headerRowAttr, headerRowCount } from '../../utils/headerRows';
@@ -71,7 +72,20 @@ declare module '@tiptap/core' {
 // TipTap checks the split before it deletes the selection, whose delete takes a block the
 // selection only enters whole, and the split then lands between blocks. A plain delete
 // keeps the selection's start where the split goes.
+const BREAKS = 'splitsForBreak';
 type SplitProps = Parameters<ReturnType<typeof core.splitBlock>>[0];
+// A frame placed from the page stays up when its paragraph is split ahead of it. A break of a
+// page or column takes it along, as it does the text.
+function passPlacedFrames({ tr, state, dispatch }: SplitProps): void {
+  const { selection, storedMarks } = tr;
+  if (!dispatch || tr.getMeta(BREAKS) || !(selection instanceof TextSelection) || !selection.empty) return;
+  const end = placedFramesEnd(selection.$from);
+  if (end <= selection.from) return;
+  tr.setSelection(TextSelection.create(tr.doc, end)).setStoredMarks(storedMarks);
+  // The command's state takes the new selection over as its tr is read.
+  void state.tr;
+}
+
 // Enter at a block's end opens the block its style names as the next one (applyNextStyle).
 function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], props: SplitProps): boolean {
   const sel = props.tr.selection;
@@ -92,6 +106,7 @@ function splitOverSelection(options: Parameters<typeof core.splitBlock>[0], prop
 
 // Enter in a list item carries the paragraph mark as a split block does.
 function splitItemCarryingMark(typeOrName: Parameters<typeof core.splitListItem>[0], attrs: Parameters<typeof core.splitListItem>[1], props: SplitProps): boolean {
+  passPlacedFrames(props);
   const sel = props.tr.selection;
   const atEnd = sel.$to.parentOffset === sel.$to.parent.content.size && !(sel instanceof NodeSelection);
   const mark = markSplit(props);
@@ -256,7 +271,7 @@ function insertBreak({ state, chain }: CommandProps, kind: 'page' | 'column'): b
       return true;
     }).scrollIntoView().run();
   }
-  const c = chain();
+  const c = chain().setMeta(BREAKS, true);
   // A later paragraph of an item splits only itself: it carries no label to repeat.
   if (!atBlockStart) {
     if ($from.node(-1).type.name === 'listItem' && $from.index(-1) === 0) c.splitListItem('listItem');
@@ -418,7 +433,8 @@ export const PageBreak = Extension.create({
       // formatting a successor inherits, so the block below the cut gives it up again, as it
       // does being the rest of a block a page end cut (joinPrev): the flow joined it back.
       splitBlock: (options) => (props) => {
-        const { $from } = props.state.selection, start = props.tr.steps.length;
+        passPlacedFrames(props);
+        const { $from } = props.tr.selection, start = props.tr.steps.length;
         const carried = !!breakKind($from.parent.attrs?.breakBefore), rest = !!$from.parent.attrs?.joinPrev, atStart = !$from.parentOffset && !!$from.parent.content.size;
         const split = splitOverSelection(options, props);
         if (!(carried || rest) || !split || !props.dispatch) return split;

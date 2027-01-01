@@ -327,6 +327,22 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!bad.length, `the ribbon's Position menu applies each field as one undo step, a new anchor or reference keeps a picture or box in place, and a page anchor holds when text moves (${bad.join('; ') || 'all held'})`);
   }
 
+  // Enter ahead of a wrapped box counted from the page leaves it where it stands.
+  {
+    const seen = [];
+    for (const wrap of ['left', 'topBottom']) {
+      await load({ type: 'doc', content: [{ type: 'paragraph', content: [
+        { type: 'textBox', attrs: { width: 150, height: 90, wrap, wrapOffsetY: 4.5, wrapFromPage: true }, content: [para('inside')] }] }, para('End')] });
+      await ed('ed.chain().focus().setTextSelection(1).run();');
+      for (let i = 0; i < 7; i++) await page.keyboard.press('Enter');
+      await page.keyboard.type('Dear');
+      await quiet(900);
+      seen.push(await ed(`const b = ed.view.dom.querySelector('.textbox-rotor').getBoundingClientRect(), h = ed.view.dom.getBoundingClientRect();
+        return ((b.top - h.top) / (h.width / ed.view.dom.offsetWidth)) * 2.54 / 96;`));
+    }
+    check(seen.every((v) => Math.abs(v - 4.5) < 0.1), `a box placed from the page stays there as Enter is pressed ahead of it (${seen.map((v) => v.toFixed(2)).join(', ')} cm)`);
+  }
+
   // A wrapped box counted from the page: there on its anchor's page as text above moves it on, a
   // paragraph split over the break included; a new reference keeps it; a click lands in its text.
   {
