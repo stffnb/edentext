@@ -228,6 +228,12 @@ describe('the space above a block opening a page', () => {
     for (const read of [importOdt(await buildOdt(cut as any, undefined, 'portrait', hf, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(cut as any, at[0], 'portrait', hf, ...at.slice(3) as any, 'sections'))]) {
       expect(read.hfSections.map((set: any) => set.differentFirstPage)).toEqual([true, false]);
     }
+    // Nor that one's page number start or the side it opens on.
+    const sided = { ...titled, pageNumberStart: 7, startsOn: 'odd' }, twice = { type: 'doc', content: [...(cut as any).content, ...(cut as any).content.slice(-1)] };
+    const sides = { ...titled, sections: [titled, sided] } as any;
+    for (const read of [importOdt(await buildOdt(twice as any, undefined, 'portrait', sides, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(twice as any, at[0], 'portrait', sides, ...at.slice(3) as any, 'sections'))]) {
+      expect(read.hfSections.map((set: any) => [set.pageNumberStart ?? null, set.startsOn ?? null])).toEqual([[null, null], [7, 'odd'], [null, null]]);
+    }
     // RTF has no such switch: the value itself says it.
     const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } };
     const rtf = (mode: 'sections' | true) => rtfDocument(getSchema(fullExtensions).nodeFromJSON(doc), { ...page, spacingAtPageStart: mode }, { title: '' });

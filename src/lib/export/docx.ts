@@ -7039,7 +7039,9 @@ async function writeDocx(
     headerEven: hf?.headerEven ?? null, footerEven: hf?.footerEven ?? null,
     differentOddEven: !!hf?.differentOddEven,
   }];
-  const setAt = (i: number) => hfSets[Math.min(i, hfSets.length - 1)];
+  // A section past the sets goes on as the last one, which alone restarts the numbering or picks a side.
+  const running: HfSet = { ...hfSets[hfSets.length - 1], pageNumberStart: null, startsOn: null };
+  const setAt = (i: number) => hfSets[i] ?? running;
   // Each group's border and line numbers, its section's own or the document's.
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
   const looks = groups.map((g, i): Look & { counting: LineNumbering } => {
