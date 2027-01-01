@@ -84,10 +84,19 @@ describe('page setup scope', () => {
     expect(lefts(applySetup(bound.sections, bound.doc, 0, 2, 'document', { gutter: 0 }))).toEqual([5, 3, 5, 3]);
   });
 
-  it('a section created by the change shows the first-page setting the document had', () => {
-    const doc = { ...base, differentFirstPage: true };
-    const out = applySetup([], doc, 1, 2, 'section', { margins: { left: 3 } });
-    expect(setupOf(out.sections, 1, out.doc).differentFirstPage).toBe(true);
+  it('a section without a set shows no first page of its own, and a change to something else adds none', () => {
+    const doc = { ...base, differentFirstPage: true, differentOddEven: true };
+    const titled = { ...EMPTY_HF_SET, differentFirstPage: true, differentOddEven: true };
+    for (const sets of [[], [titled]]) {
+      const section = sets.length + 1, count = section + 1;
+      expect(setupOf(sets, section, doc).differentFirstPage).toBe(false);
+      const made = [applySetup(sets, doc, section, count, 'section', { margins: { left: 3 } }).sections,
+        applySetup(sets, doc, 0, count, 'section', { distances: { header: 2 } }).sections, ...(sets.length ? [withSectionProps(sets, section, { orientation: 'landscape' }, count)] : [])];
+      for (const all of made) {
+        expect([all[section - 1].differentFirstPage, all[section - 1].differentOddEven]).toEqual([false, true]);
+        expect(all.slice(0, sets.length).every((s) => s.differentFirstPage)).toBe(true);
+      }
+    }
   });
 
   it('round-trips a section with its own margins, distances and first page', async () => {

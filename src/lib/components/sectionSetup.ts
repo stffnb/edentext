@@ -140,10 +140,10 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 
 // A section without a set of its own shows the last one there is (the layers and the pass
 // clamp to it), so its new set copies that page setup, its zones linked; after the first
-// section, what the layout holds, but for the first page, which only the document's shows.
+// section, what the layout holds. Only the set's own first page shows its first-page zones.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  const from = prev ?? { ...firstSectionOwn(), differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null };
-  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect), pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  const from = prev ?? { ...firstSectionOwn(), marginsFirst: null, distancesFirst: null, framesFirst: null };
+  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect), differentFirstPage: false, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */
@@ -200,9 +200,11 @@ export type DocSetup = { margins: PageMargins; distances: HfDistances; different
 /** `gutter`: moves the text edge of every pair of margins by its own difference (`gutterPatch`). */
 export type SetupPatch = { margins?: Partial<PageMargins>; gutter?: number; distances?: Partial<HfDistances>; differentFirstPage?: boolean; differentOddEven?: boolean };
 
-/** What section `section` shows of the scoped page setup. */
-export function setupOf(sections: HfSet[], section: number, doc: DocSetup): DocSetup {
+/** What section `section` shows of the scoped page setup. Without a set of its own it has no
+ *  first page apart; for the whole document it says what the set it goes on with does. */
+export function setupOf(sections: HfSet[], section: number, doc: DocSetup, scope: SetupScope = 'section'): DocSetup {
   const s = shownSet(sections, section);
+  if (scope === 'section' && section > sections.length) return { ...setupOf(sections, section, doc, 'document'), differentFirstPage: false };
   if (!s) return doc;
   return {
     margins: s.margins ?? doc.margins, distances: s.distances ?? doc.distances,
@@ -211,11 +213,11 @@ export function setupOf(sections: HfSet[], section: number, doc: DocSetup): DocS
 }
 
 // A set for each of `count` sections, so a change to one never reaches a section that
-// only showed its set; the first made takes the document's flags, as its pages did.
+// only showed its set; the first made takes the document's left pages, as its pages did.
 function everySection(sections: HfSet[], count: number, doc: DocSetup): HfSet[] {
   if (sections.length >= count - 1) return sections;
   const out = sections.slice();
-  if (!out.length) out.push({ ...linkedAfter(undefined), differentFirstPage: doc.differentFirstPage, differentOddEven: doc.differentOddEven });
+  if (!out.length) out.push({ ...linkedAfter(undefined), differentOddEven: doc.differentOddEven });
   return withSection(out, count - 1);
 }
 

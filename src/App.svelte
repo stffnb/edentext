@@ -646,7 +646,7 @@
     differentFirstPage: layout.differentFirstPage, differentOddEven: layout.differentOddEven,
     marginsFirst: layout.hfFrames.marginsFirst, distancesFirst: layout.hfFrames.distancesFirst,
   });
-  $effect(() => { pageSetup.shown = setupOf(extraHfSections, pageSetup.section, docSetup); });
+  $effect(() => { pageSetup.shown = setupOf(extraHfSections, pageSetup.section, docSetup, pageSetup.scope); });
   // A distance field hands over both values; only the one that changed is the change.
   const changedDistances = (v: HfDistances): Partial<HfDistances> =>
     Object.fromEntries((['header', 'footer'] as const).filter((k) => v[k] !== pageSetup.shown.distances[k]).map((k) => [k, v[k]]));
