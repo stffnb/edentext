@@ -116,7 +116,7 @@ export async function touchUi(browser, port, check, pageErrors) {
         ['text box', para({ type: 'textBox', attrs: { width: 200, height: 70 }, content: [para('box')] }), '.textbox-node p', '.textbox-node p', 't'],
       ]) {
         const expect = async (step, want) => { const got = await look(); if (got !== want) bad.push(`${what}, ${step}: ${got}`); };
-        await load([para('Words above the object'), object, para('Words below'), object, para('last')], 'end');
+        await load([para('Words above the object'), object, ...Array(12).fill(para('Words below')), object, para('last')], 'end');
         await page.evaluate(() => window.__keyboard(innerHeight - 470));
         await page.evaluate(() => { document.querySelector('.editor').scrollTop = 0; });
         await wait(300);
@@ -131,7 +131,6 @@ export async function touchUi(browser, port, check, pageErrors) {
         await arrow();
         await page.locator(bars).locator('button').nth(what === 'picture' ? 2 : 1).tap();
         await wait(300);
-        if (what === 'picture') await page.keyboard.press('Escape');
         if (!(await look()).startsWith('1 true')) bad.push(`${what}, a command: ${await look()}`);
         if (key) { await page.keyboard.type(key); await expect('typed', '0 false'); await arrow(); await wait(300); }
         await page.evaluate((sel) => { const n = [...document.querySelectorAll(`.tiptap-host .tiptap ${sel}`)].pop(); n.scrollIntoView({ block: 'center' }); }, other);
@@ -141,6 +140,7 @@ export async function touchUi(browser, port, check, pageErrors) {
         await expect('another one', '0 false');
         await page.evaluate(() => window.__keyboard(0));
       }
+      await page.evaluate(() => { document.querySelector('.editor').scrollTop = 0; });
       say('the bar of a table, picture or text box opens and closes by its arrow alone', !bad.length, bad);
     }
     await page.click('.sb-view');

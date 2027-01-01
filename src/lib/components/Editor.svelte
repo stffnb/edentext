@@ -1414,7 +1414,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   let phoneBars = $state<Partial<Record<BarKind, { tab: Spot; bar: Spot }>> | null>(null);
   const BARS: Record<BarKind, string> = { table: '.table-toolbar', image: '.image-toolbar', box: '.tb-toolbar' };
   const KINDS = ['image', 'table', 'box'] as const;
-  const barSize: Record<BarKind, { w: number; h: number }> = { table: { w: 368, h: 76 }, image: { w: 260, h: 40 }, box: { w: 368, h: 76 } };
+  const barSize: Record<BarKind, { w: number; h: number }> = { table: { w: 368, h: 64 }, image: { w: 368, h: 64 }, box: { w: 368, h: 64 } };
   let tableBarH = 40;
   let boxBarH = 40;
   const covering = (kind: BarKind) => (kind === 'table' ? tableUi.visible && !!tableUi.covers : kind === 'box' && textBoxUi.visible && !!textBoxUi.covers);
