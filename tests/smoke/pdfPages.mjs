@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // A PDF's pages as the smoke test checks them: each page's size in points and the text
-// it shows, and where its links lead (`jumps`: name and page) (a space between text objects; Chromium sets a margin box glyph by glyph). Enough
+// it shows, its drawing operators (`paints`), and where its links lead (`jumps`: name and page) (a space between text objects; Chromium sets a margin box glyph by glyph). Enough
 // of the format for jsPDF's and Chromium's output: plain objects, Flate streams, literal
 // strings, and hex glyph strings mapped back through a ToUnicode CMap.
 import { inflateSync, constants } from 'node:zlib';
@@ -103,7 +103,7 @@ export function pdfPages(bytes) {
         text += put(t);
       } else text += ' ';
     }
-    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' '), runs, own: o });
+    pages.push({ w: box[2] - box[0], h: box[3] - box[1], text: text.replace(/\s+/g, ' '), runs, paints: stream, own: o });
     order.push(+id);
   };
   const catalog = [...objs.values()].find((o) => /\/Type\s*\/Catalog\b/.test(o.dict));

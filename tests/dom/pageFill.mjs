@@ -1572,6 +1572,50 @@ export async function continuedSection(browser, port, check, pageErrors) {
       await context.close();
     }
   }
+  // Only Chromium prints to a file.
+  if (browser.browserType().name() === 'chromium') await continuedPrint(browser, port, check, pageErrors);
+}
+
+// The same in the vector PDF: a first section of one page, then one of two pages without a page
+// setup of its own, or beginning on that page. Also: text wider than the page's own is not cut.
+async function continuedPrint(browser, port, check, pageErrors) {
+  const text = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+  const zone = (t) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+  const border = { widthPt: 3, color: '#0000ff', paddingCm: 0.3, pages: 'first' }, next = { breakBefore: 'page' };
+  const [margins, marginsFirst] = [{ top: 2, bottom: 2, left: 3, right: 2 }, { top: 5, bottom: 2, left: 5, right: 4 }];
+  const stored = { 'edentext-page-margins': { top: 2, bottom: 2, left: 2, right: 2 }, 'edentext-hf-sections': [{ header: zone('running'), headerFirst: zone('opening'), differentFirstPage: true, margins, marginsFirst, border }] };
+  const own = { 'edentext-page-margins': margins, 'edentext-hf-frames': { marginsFirst }, 'edentext-hf-different-first': true,
+    'edentext-header': zone('running'), 'edentext-header-first': zone('opening'), 'edentext-page-decor': { background: null, border, watermark: null } };
+  const pages = [text('three', opens), text('four', next)], onPage = [text('three', { sectionBreak: true }), text('four', next)];
+  const first = 'opening 5.0 one 5.0/5.0 border', three = 'running 3.0 three 3.0/2.0', four = 'running 3.0 four 3.0/2.0';
+  const cases = {
+    "the document's setup": [[text('one'), ...pages], own, [first, three, four]],
+    'the setup of the section before': [[text('zero'), text('one', opens), ...pages], stored, [first, three, four]],
+    'that setup from the middle of its page': [[text('zero'), text('one', opens), ...onPage], stored, ['opening 5.0 one 5.0/5.0 three 3.0/5.5 border', four]],
+  };
+  for (const [name, [content, kept, want]] of Object.entries(cases)) {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    collectErrors(page, pageErrors, 'continued print: ');
+    await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, JSON.stringify(v)); }, { ...kept, 'edentext-doc': { type: 'doc', content } });
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await settle(page, true, 60_000, 800);
+      const html = await vectorHtml(page), sheet = await context.newPage();
+      await sheet.setContent(html, { waitUntil: 'load' });
+      const cm = (pt) => pt / 72 * 2.54;
+      // A line's baseline stands 0.38 cm below its top.
+      const printed = pdfPages(await sheet.pdf({ preferCSSPageSize: true })).slice(-want.length).map(({ runs, paints }) => {
+        const lines = new Map();
+        for (const { text: t, x, y } of runs) if (t.trim()) { const k = Math.round(y), l = lines.get(k); lines.set(k, l ? { ...l, t: l.t + t } : { t, x, y }); }
+        const said = [...lines.values()].sort((a, b) => a.y - b.y).map(({ t, x, y }) => `${t} ${cm(x).toFixed(1)}${/ing$/.test(t) ? '' : `/${(cm(y) - 0.38).toFixed(1)}`}`);
+        return said.concat(/\b0 0 1 RG\b/.test(paints) ? 'border' : []).join(' ');
+      });
+      check(printed.join('; ') === want.join('; '), `the vector PDF goes on with ${name}, not its first page (${printed.join('; ')})`);
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 // The paper stays unpainted until the editor is in it: Chromium pays for one first painted

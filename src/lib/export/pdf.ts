@@ -1872,6 +1872,20 @@ function hangsOut(): boolean {
   });
 }
 
+// Whether a section beginning mid-page has other side margins than the page, where the engine would cut its text too.
+function sidesMeet(host: HTMLElement, o: PrintPdfOptions): boolean {
+  let index = 0;
+  return (Array.from(host.children) as HTMLElement[]).some((el) => {
+    const head = sectionOpenerEl(el);
+    if (!head || index >= (o.sections?.length ?? 0)) return false;
+    index++;
+    return !breaksPage(head, el) && new Set([index - 1, index].flatMap((i) => {
+      const { margins, first } = zoneSection(o, i);
+      return [margins, first?.margins ?? margins].map((m) => `${m.left} ${m.right}`);
+    })).size > 1;
+  });
+}
+
 // Where each page's print ends, px from its sheet's left; undefined where one text width
 // holds for all pages, whose sheet clips there. Frames take the side margins along (`printCss`).
 function printEdges(o: PrintPdfOptions): ((page: number) => number) | undefined {
@@ -1996,7 +2010,7 @@ async function printHtml(opts: PrintPdfOptions): Promise<{ html: string; title: 
   const review = markup && markReviewBlocks(host);
   const list = comments.length ? commentListHtml(comments, o.commentLabels ?? DEFAULT_COMMENT_LABELS) : '';
   // Before the body is read: the section pages tag its blocks.
-  const plain = printCss(o, review, host, placed, placed || numbered || hangsOut(), numbered, noted, drawn, ends, spare.map((v) => fill.over + v), widths);
+  const plain = printCss(o, review, host, placed, placed || numbered || hangsOut() || sidesMeet(host, o), numbered, noted, drawn, ends, spare.map((v) => fill.over + v), widths);
   const art = drawn.size ? loadArt(plain, drawn) : null, css = art?.css ?? plain;
 
   // The print engine writes the page title as the PDF's and tags the text in the page's language.
