@@ -15,7 +15,7 @@ import { MOVING } from './trackChanges';
 import { HeldNode, editorOf } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
 import { holdPaper } from './scrollAnchor';
-import { FORCE_PAGE_RECALC, bandRise, isPaginating, isPageless, readVerticalMargins, topInEditor } from './pageBreaks';
+import { FORCE_PAGE_RECALC, bandRise, isPageless, readVerticalMargins, topInEditor, whenPaged } from './pageBreaks';
 
 type Point = { left: number; top: number };
 type Landing = Point & { at: number; attrs: Record<string, unknown> };
@@ -232,18 +232,6 @@ export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: 
     pos = putFrame(view, pos, land, group, false, false, whole && !i, select);
   }
   return pos;
-}
-
-// Calls `then` once the pages stand, with false when the document changed before.
-function whenPaged(view: EditorView, then: (same: boolean) => void): void {
-  const { doc } = view.state;
-  let frames = 0;
-  const wait = (): void => {
-    if (view.isDestroyed || !view.state.doc.eq(doc)) return then(false);
-    if (++frames < 120 && (frames < 3 || isPaginating(view))) requestAnimationFrame(wait);
-    else then(true);
-  };
-  requestAnimationFrame(wait);
 }
 
 // A band dropped on another page moves the page breaks its place was read by: once the pages

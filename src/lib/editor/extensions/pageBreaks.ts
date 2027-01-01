@@ -149,6 +149,18 @@ export function isPaginating(view: EditorView): boolean {
   return paginating.get(view)?.() ?? false;
 }
 
+/** Calls `then` once the pages stand, with false when the document changed before. */
+export function whenPaged(view: EditorView, then: (same: boolean) => void): void {
+  const { doc } = view.state;
+  let frames = 0;
+  const wait = (): void => {
+    if (view.isDestroyed || !view.state.doc.eq(doc)) return then(false);
+    if (++frames < 120 && (frames < 3 || isPaginating(view))) requestAnimationFrame(wait);
+    else then(true);
+  };
+  requestAnimationFrame(wait);
+}
+
 const frameResized = new Set<EditorView>();
 // A frame that grew after a pass had measured it (its observer reports later than the pass
 // runs) needs another. A pass still due reads it as it is by then.

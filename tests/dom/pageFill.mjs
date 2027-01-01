@@ -1005,6 +1005,58 @@ export async function picturesAtTextFoot(browser, port, check, pageErrors) {
   }
 }
 
+// The reader's line may stand below a border or handle that moves it: the page does not follow it then.
+export async function draggedEdges(browser, port, check, pageErrors) {
+  const src = PNG, text = 'Some words of a paragraph long enough to wrap over several lines of the page. '.repeat(3), ran = [];
+  const some = (n) => Array.from({ length: n }, (_, i) => p(`${i}. ${text}`));
+  const row = (rowHeight) => ({ type: 'tableRow', attrs: { rowHeight }, content: [{ type: 'tableCell', content: [p('a')] }, { type: 'tableCell', content: [p('b')] }] });
+  const held = (frame) => [...some(3), p([frame], { breakBefore: 'page' }), ...some(30)];
+  const table = [...some(12), { type: 'table', content: [row(30), row(850), row(30)] }, ...some(30)];
+  for (const [name, content, by, edge] of [
+    ['row border up', table, -150], ['row border down', table, 60], ['table corner', table, 90, '.table-scale-handle'],
+    ['picture in the line', held({ type: 'image', attrs: { src, width: 400, height: 850 } }), -150, '.image-node .image-resize-s'],
+    ['text box band', held({ type: 'textBox', attrs: { width: 400, height: 850, fixedHeight: true, wrap: 'topBottom' }, content: [p('box')] }), -150, '.textbox-node .image-resize-s'],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, `${name} dragged`, content);
+    const stand = () => page.evaluate((edge) => {
+      const drawn = document.querySelector(edge ?? 'none')?.getBoundingClientRect(), sc = document.querySelector('.editor');
+      const tall = [...document.querySelectorAll('.tiptap-host .tiptap tr')].filter((r) => r.querySelector('p'))[1]?.getBoundingClientRect();
+      const at = drawn ? { x: drawn.left + drawn.width / 2, y: drawn.top + drawn.height / 2 } : { x: tall.left + 60, y: tall.bottom };
+      return { ...at, scroll: sc.scrollTop, top: sc.getBoundingClientRect().top };
+    }, edge);
+    try {
+      await page.evaluate(() => {
+        const { editor } = document.querySelector('.tiptap-host .tiptap');
+        editor.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name)) editor.commands.setNodeSelection(pos); });
+      });
+      await page.evaluate((d) => { document.querySelector('.editor').scrollTop += d; }, await stand().then((s) => s.y - s.top - 480));
+      await page.waitForTimeout(400);
+      let was = await stand();
+      await page.mouse.move(was.x, was.y - 4);
+      await page.mouse.move(was.x, was.y);
+      await page.waitForTimeout(200);
+      was = await stand();
+      await page.mouse.move(was.x, was.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i++) {
+        await page.mouse.move(was.x, was.y + (by * i) / 6);
+        await page.waitForTimeout(60);
+      }
+      const during = await stand();
+      await page.mouse.up();
+      await settle(page, true, 20_000, 500);
+      for (const [when, s] of [['during', during], ['after', await stand()]]) {
+        // The table's corner is drawn while the pointer is over it only: there the page alone tells.
+        const off = edge?.startsWith('.table') ? 0 : s.y - was.y - by;
+        if (Math.abs(s.scroll - was.scroll) > 1 || Math.abs(off) > 3) ran.push(`${name} ${when}: ${Math.round(off)} px off, scrolled ${Math.round(s.scroll - was.scroll)}`);
+      }
+    } finally {
+      await close();
+    }
+  }
+  check(!ran.length, `an edge that starts above the view stays at the pointer as it is dragged, the page too (${ran.join('; ') || 'all'})`);
+}
+
 // Dragged, a frame aligned in the text area moves by the pointer's way from where it shows; resized it stays
 // aligned, cropped its kept part stays. One undo each, on a right and a left page of other header and footer.
 export async function framesHeldInTextArea(browser, port, check, pageErrors) {

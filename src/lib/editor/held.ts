@@ -7,6 +7,8 @@ import type { EditorView } from '@tiptap/pm/view';
 import * as Y from 'yjs';
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables';
 import { FrameSelection } from './frameSelection';
+import { whenPaged } from './extensions/pageBreaks';
+import { holdPaper } from './extensions/scrollAnchor';
 import { tellGone } from '../collab/gone.svelte';
 import { sectionOpeners } from '../utils/sectionOpener';
 import { followed, partsLost } from './yjsGone';
@@ -118,9 +120,10 @@ export class HeldNode extends Held {
 }
 
 /** A mouse drag that changes the node at `pos`, held while others edit: `move` for each step,
- *  `end` once, with where the node is at the release; null if it was deleted, which ends the drag. */
+ *  `end` once, with where the node is at the release; null if it was deleted, which ends the drag.
+ *  The page stands still under the pointer until its new layout does. */
 export function dragHeld(view: EditorView, pos: number, move: (e: MouseEvent) => void, end: (pos: number | null) => void) {
-  const win = view.dom.ownerDocument.defaultView ?? window;
+  const win = view.dom.ownerDocument.defaultView ?? window, free = holdPaper(view.dom);
   const hold = (at: number) => new HeldNode(editorOf(view), at, (theirs) => { stop(); if (theirs) tellGone(); });
   let held = hold(pos);
   const step = (e: MouseEvent) => { if (e.buttons) move(e); else stop(); };
@@ -129,6 +132,7 @@ export function dragHeld(view: EditorView, pos: number, move: (e: MouseEvent) =>
     win.removeEventListener('mouseup', stop);
     end(held.pos);
     held.release();
+    whenPaged(view, free);
   };
   win.addEventListener('mousemove', step);
   win.addEventListener('mouseup', stop);

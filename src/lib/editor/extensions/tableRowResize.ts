@@ -8,6 +8,8 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
 import { HeldNode } from '../held';
+import { whenPaged } from './pageBreaks';
+import { holdPaper } from './scrollAnchor';
 import { tellGone } from '../../collab/gone.svelte';
 import { DRAG_SLOP, caretAtClick, cellOfDOM, domCellAround, grabZone, tableColumnResizeKey } from './tableColumnResize';
 
@@ -118,6 +120,8 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
   let moved = false;
   let rafPending = false;
   const win = view.dom.ownerDocument.defaultView ?? window;
+  // Held on a line below the border, the page would scroll away under the pointer.
+  const free = holdPaper(view.dom);
 
   view.dispatch(view.state.tr.setMeta(tableRowResizeKey, { setDragging: true } as RowResizeAction));
 
@@ -156,7 +160,7 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
     const st = tableRowResizeKey.getState(view.state);
     const at = row.pos, node = at === null ? null : view.state.doc.nodeAt(at);
     row.release();
-    if (!st?.dragging) return;
+    if (!st?.dragging) return free();
     if (moved && node) {
       const tx = view.state.tr.setNodeMarkup(at!, undefined, { ...node.attrs, rowHeight: Math.max(MIN_ROW_PX, Math.round(lastHeight - padPx)) });
       tx.setMeta(tableRowResizeKey, { setDragging: false, setPreview: null } as RowResizeAction);
@@ -167,13 +171,17 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
       );
       if (!moved) caretAtClick(view, event);
     }
+    whenPaged(view, free);
   }
 
   win.addEventListener('mouseup', finish);
   win.addEventListener('mousemove', move);
   event.preventDefault();
   // The press is taken from the browser, so the keys come to the text: Ctrl+Z undoes the drag.
+  // WebKit scrolls to the caret as the text takes the focus.
+  const pane = view.dom.closest('.editor'), scroll = pane?.scrollTop ?? 0;
   view.focus();
+  if (pane) pane.scrollTop = scroll;
   return true;
 }
 

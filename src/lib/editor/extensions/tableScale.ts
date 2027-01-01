@@ -7,6 +7,8 @@ import type { Editor } from '@tiptap/core';
 import { HeldNode } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
 import { onInnerScroll, placeOver } from './overlay';
+import { whenPaged } from './pageBreaks';
+import { holdPaper } from './scrollAnchor';
 import { onWholeTable } from './tableParts';
 import { selectedTable, tableOf } from './tableMove';
 import { PX_PER_CM } from '../../storage/pageMargins';
@@ -134,7 +136,10 @@ export function tableScalePlugin(editor: Editor): Plugin {
           // Web view shows the table in another width than the page's: the drag's px count.
           const across = 1 + ((fx - 1) * box.width) / k / PX_PER_CM / widthCm;
           onWholeTable(tr, pos, (whole) => { scaleTable(whole.tr, whole.pos, widthCm, across, fy, rtl); });
+          // The corner stays where it was released, the page with it.
+          const free = holdPaper(view.dom);
           if (tr.docChanged) view.dispatch(tr);
+          whenPaged(view, free);
         }
         place();
       };
