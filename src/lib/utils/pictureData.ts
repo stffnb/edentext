@@ -7,7 +7,7 @@
 export const PICTURE_MAX_SIDE = 3000;
 
 // Raster formats a canvas writes back as the same kind; GIF (animation) and SVG stay as they are.
-const RESAMPLED: Record<string, string> = { 'image/jpeg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp', 'image/bmp': 'image/png' };
+const RESAMPLED: Record<string, string> = { 'image/jpeg': 'image/jpeg', 'image/jpg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp', 'image/bmp': 'image/png' };
 
 /** The size a picture of w × h keeps: its longest side at most `max`, the ratio unchanged. */
 export function downscaledSize(w: number, h: number, max = PICTURE_MAX_SIDE): { width: number; height: number } {
@@ -43,29 +43,63 @@ async function converted(file: Blob): Promise<string | null> {
  *  null where the file cannot be read or neither the browser nor a decoder here knows it. */
 export async function readPicture(file: Blob): Promise<{ src: string; width: number; height: number } | null> {
   try {
-    const src = await asDataUrl(file);
-    const img = await loaded(src);
-    if (img?.naturalWidth && img.naturalHeight) return keptPicture(src, img, file.type);
-    const other = await converted(file);
-    const drawn = other && await loaded(other);
-    return drawn && drawn.naturalWidth && drawn.naturalHeight ? keptPicture(other, drawn, /^data:([^;,]+)/.exec(other)![1]) : null;
+    const img = await drawable(file);
+    if (img) return await keptPicture(file, img);
+    const src = await converted(file);
+    const other = src && await (await fetch(src)).blob(), drawn = other && await drawable(other);
+    return drawn ? await keptPicture(other, drawn, src) : null;
   } catch { return null; }
 }
 
-function keptPicture(src: string, img: HTMLImageElement, mime: string): { src: string; width: number; height: number } {
-  const natural = { src, width: img.naturalWidth, height: img.naturalHeight };
-  const redrawn = REDRAWN[mime];
-  const type = redrawn ?? RESAMPLED[mime];
-  const size = downscaledSize(natural.width, natural.height);
-  if (!type || (!redrawn && size.width === natural.width)) return natural;
+// Drawn from the file itself: a photo as a data-URI is a string of many megabytes to parse.
+async function drawable(file: Blob): Promise<HTMLImageElement | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loaded(url);
+    if (!img?.naturalWidth || !img.naturalHeight) return null;
+    await img.decode().catch(() => {});
+    return img;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+const PHOTO_MAX_EVEN = 0.4;
+const FAR_SMALLER = 3;
+
+// A photo repeats its left neighbour in hardly any pixel (measured up to 0.27), a page, chart
+// or screenshot in more than half, one with a photo in it too; see-through pixels need PNG.
+function isPhoto(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
+  const px = new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
+  let even = 0, seen = 0, all = 0xffffffff;
+  for (let y = 0; y < h; y += 8) {
+    for (let i = y * w + 1; i < (y + 1) * w; i++, seen++) if (px[i] === px[i - 1]) even++;
+  }
+  if (even >= seen * PHOTO_MAX_EVEN) return false;
+  for (let i = 0; i < px.length; i++) all &= px[i];
+  return all >>> 24 === 255;
+}
+
+async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | null): Promise<{ src: string; width: number; height: number }> {
+  const natural = async () => ({ src: own ?? await asDataUrl(file), width: img.naturalWidth, height: img.naturalHeight });
+  const redrawn = REDRAWN[file.type];
+  const type = redrawn ?? RESAMPLED[file.type];
+  const size = downscaledSize(img.naturalWidth, img.naturalHeight);
+  const smaller = size.width < img.naturalWidth || size.height < img.naturalHeight;
+  if (!type || (!redrawn && !smaller)) return natural();
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return natural;
+  if (!ctx) return natural();
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, size.width, size.height);
-  const smaller = canvas.toDataURL(type, 0.9);
+  const bytes = (src: string) => src.length * 0.75;
+  if (smaller && type === 'image/png' && isPhoto(ctx, size.width, size.height)) {
+    const jpeg = canvas.toDataURL('image/jpeg', 0.9);
+    // The file's own size stands in for the PNG's, which takes far longer to write.
+    const png = redrawn ? Infinity : file.size * (size.width / img.naturalWidth) ** 2;
+    if (jpeg.startsWith('data:image/jpeg') && bytes(jpeg) * FAR_SMALLER < png) return { src: jpeg, ...size };
+  }
+  const src = canvas.toDataURL(type, 0.9);
   // A browser that cannot write the type hands back PNG; keep whichever is shorter.
-  return redrawn || smaller.length < src.length ? { src: smaller, ...size } : natural;
+  return redrawn || bytes(src) < file.size ? { src, ...size } : natural();
 }

@@ -297,6 +297,35 @@ export async function pictureRoutes(main, check) {
       await button();
       await is('the menu names the format it cannot read', 'Here', /HEIC.*JPEG/);
     });
+    // Resampled past 3000 px, an opaque photo is kept as a JPEG; everything else stays a PNG, and
+    // one within the limit byte for byte.
+    await step('large', async () => {
+      const got = await page.evaluate(async () => {
+        const draw = async (w, photo, clear) => {
+          const c = Object.assign(document.createElement('canvas'), { width: w, height: 500 }), g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, w, 500);
+          g.fillStyle = '#222'; g.font = '20px Arial';
+          for (let y = 30; y < 500; y += 30) g.fillText('The quick brown fox jumps over the lazy dog. '.repeat(9), 20, y);
+          if (photo) {
+            const d = g.getImageData(0, 0, w, 500);
+            for (let i = 0; i < d.data.length; i++) if (i % 4 < 3) d.data[i] = 90 + (i / 4 % w) / 40 + Math.random() * 12;
+            g.putImageData(d, 0, 0);
+          }
+          if (clear) g.clearRect(1600, 250, 1, 1);
+          return new Promise((done) => c.toBlob(done, 'image/png'));
+        };
+        const files = { photo: await draw(3600, true), page: await draw(3600, false), clear: await draw(3600, true, true), small: await draw(900, true) };
+        const own = window.__file;
+        window.__file = (n) => new File([files[n]], `${n}.png`, { type: 'image/png' });
+        window.__fire('.tiptap-host .tiptap', 'paste', Object.keys(files));
+        window.__file = own;
+        const pics = () => { const o = []; document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (n.type.name === 'image') o.push(n.attrs.src); }); return o; };
+        for (let i = 0; i < 100 && pics().length < 4; i++) await new Promise((r) => setTimeout(r, 50));
+        const bytes = new Uint8Array(await files.small.arrayBuffer()), last = atob((pics()[3] ?? ',').split(',')[1]);
+        return { kinds: pics().map((s) => s.slice(5, s.indexOf(';'))).join(), same: last.length === bytes.length && bytes.every((b, i) => b === last.charCodeAt(i)) };
+      });
+      check(got.kinds === 'image/jpeg,image/png,image/png,image/png' && got.same, `picture routes: a large photo is kept as a JPEG, a page or see-through one as a PNG, a small one as it is (${JSON.stringify(got)})`);
+    });
     await step('drop', async () => {
       await set([para(text('Here')), para(text('There'))]);
       await fire('drop', ['a.heic', 'b.png', 'd.png'], BODY, await spot(`${BODY} p`));
