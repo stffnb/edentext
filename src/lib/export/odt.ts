@@ -64,6 +64,7 @@ import { contourOf, drawnLook, type DrawnLook, type PictureFill } from '../utils
 import { asWrapSide, sideGap, type WrapSide, colorModeOf, cropOf, wrapGap, wrapGapAttr, type ColorMode, type Crop, type WrapGap } from '../editor/extensions/image';
 import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '../import/imageFormats';
 import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
+import { signOfLanguage, withTabSigns } from './odtTabSigns';
 import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
@@ -2606,7 +2607,7 @@ function paraStyleKey(style: ParaStyle): string {
 // A minted paragraph override as one style element.
 function tabStopXml(s: TabStop): string {
   const leader = normalizeLeader(s.leader);
-  return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? 'char" style:char=".' : s.align}"`
+  return `<style:tab-stop style:position="${s.pos}cm" style:type="${s.align === 'decimal' ? `char" style:char="${escapeXml(s.sign ?? exportTabSign)}` : s.align}"`
     + `${leader ? ` style:leader-style="${ODF_LEADER_STYLE[leader]}" style:leader-text="${leader}"` : ''}/>`;
 }
 // A tab stop set as <style:tab-stops>; 'none' is an empty one, which clears a parent's.
@@ -5858,6 +5859,8 @@ let cellListLinks = new Map<TiptapNode, TiptapNode>();
 let exportWordLayout = false;
 // Whether the file says its tab stops count from the text margin, as the editor's do.
 let exportTabsFromMargin = false;
+// What a decimal stop names that no paragraph's amounts speak for, a style's or an index's.
+let exportTabSign = '.';
 // The page's direction, which the paragraph default-style carries with its edge.
 let exportPageRtl = false;
 let exportIndexDirs = new Map<string, 'ltr' | 'rtl'>();
@@ -6794,7 +6797,7 @@ function collapseRunWhitespace(odtBytes: Uint8Array): Uint8Array {
 // Rewrite the inline sentinels planted before serialization into real ODF elements:
 // LBR → <text:line-break/>, TAB → <text:tab/> (both valid as bare paragraph text and
 // inside <text:span>), and complete the decimal stop odf-kit only half-writes.
-const CHAR_TAB_STOP = 'style:type="char"';
+const CHAR_TAB_STOP = 'style:type="char=';
 
 // The ODF line kind that goes with a fill character.
 const ODF_LEADER_STYLE: Record<string, string> = { '.': 'dotted', '·': 'dotted', '-': 'dash', '_': 'solid' };
@@ -6809,7 +6812,7 @@ function applyTabLeaders(odtBytes: Uint8Array): Uint8Array {
   let content = strFromU8(contentBytes);
   if (!content.includes(LEAD)) return odtBytes;
   content = content.replace(new RegExp(`<style:tab-stops>\\s*<style:tab-stop style:position="0cm" style:type="${LEAD}"/>\\s*</style:tab-stops>`, 'g'), '<style:tab-stops/>');
-  content = content.replace(new RegExp(`style:type="([a-z]+)${LEAD}(.)"`, 'g'), (_m, type, ch) =>
+  content = content.replace(new RegExp(`style:type="([a-z]+(?:=[0-9a-f]+)?)${LEAD}(.)"`, 'g'), (_m, type, ch) =>
     `style:type="${type}" style:leader-style="${ODF_LEADER_STYLE[ch]}" style:leader-text="${ch}"`);
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
@@ -6831,7 +6834,7 @@ function applyInlineSentinels(odtBytes: Uint8Array): Uint8Array {
     .replace(new RegExp(`${CHP}(\\d)(?::(\\d))?${CHP}([\\s\\S]*?)${CHP}`, 'g'),
       (_m, level: string, display: string | undefined, name: string) =>
         `<text:chapter text:display="${CHAPTER_DISPLAYS[Number(display ?? 0)]}" text:outline-level="${level}">${name}</text:chapter>`);
-  content = content.replace(new RegExp(`${CHAR_TAB_STOP}(?! style:char)`, 'g'), `${CHAR_TAB_STOP} style:char="."`);
+  content = content.replace(new RegExp(`${CHAR_TAB_STOP}([0-9a-f]+)"`, 'g'), (_m, hex: string) => `style:type="char" style:char="${escapeXml(String.fromCodePoint(parseInt(hex, 16)))}"`);
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
@@ -8249,8 +8252,9 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
   }
   // The document-wide setting ODF has is the first numbered section's.
   const shownLines = looks.find((l) => l.lineNumbering.on)?.lineNumbering ?? lineNumbering;
-  docJson = withKeptStarts(symbolMarksToFonts(docJson), styles);
   const mainLang = language ? tagOfOdf(language) : null;
+  exportTabSign = signOfLanguage(mainLang, '.');
+  docJson = withTabSigns(withKeptStarts(symbolMarksToFonts(docJson), styles), styles, exportTabSign);
   exportDocLangs = { lang: westLang(mainLang) ?? westLang(language?.other), langAsian: asianLang(mainLang) ?? asianLang(language?.other) };
   const images: ImageExport[] = [];
   const tocs: TocExport[] = [];
@@ -8289,7 +8293,7 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
       if (!doc || hfIsEmpty(doc) || zoneIds.has(doc)) continue;
       const id = zoneIds.size;
       zoneIds.set(doc, id);
-      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneBlock(zoneParagraph(b, styles))), marker(`${HFZ}E${id}${HFZ}`));
+      zoneBlocks.push(marker(`${HFZ}S${id}${HFZ}`), ...symbolMarksToFonts((doc.content ?? []) as TiptapNode[]).map((b) => zoneBlock(zoneParagraph(withTabSigns(b, styles, exportTabSign), styles))), marker(`${HFZ}E${id}${HFZ}`));
     }
   }
   // Text width = the format's page width (orientation-swapped) minus the L/R
@@ -8412,7 +8416,7 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
         opts.indentFirst = `${node.attrs.indentFirst}cm`;
       }
       // Tab stops → <style:tab-stops>. odf-kit's type has no decimal stop, so it goes
-      // out as 'char' and applyInlineSentinels adds the style:char ODF requires.
+      // out as 'char=<hex>' and applyInlineSentinels writes the style:char ODF requires.
       const stops = parseTabStops(node.attrs?.tabStops);
       // 'none' (no stops over its style's) goes out as one stop of type LEAD alone, which
       // applyTabLeaders empties.
@@ -8422,7 +8426,7 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
           position: `${s.pos}cm`,
           // odf-kit writes style:type verbatim but types it without ODF's 'char'; a
           // LEAD suffix rides along so the leader reaches applyTabLeaders.
-          type: ((s.align === 'decimal' ? 'char' : s.align)
+          type: ((s.align === 'decimal' ? `char=${(s.sign ?? exportTabSign).codePointAt(0)!.toString(16)}` : s.align)
             + (normalizeLeader(s.leader) ? `${LEAD}${s.leader}` : '')) as 'left' | 'center' | 'right',
         }));
       }

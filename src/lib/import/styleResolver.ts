@@ -850,7 +850,9 @@ export class StyleResolver {
           // the file names only the line kind (LibreOffice writes both).
           const leader = stop.getAttributeNS(NS.style, 'leader-text')
             ?? ODF_LEADER[stop.getAttributeNS(NS.style, 'leader-style') ?? ''] ?? null;
-          out.push({ pos: pos + from, align, leader: normalizeLeader(leader) });
+          // Point and comma are read off the amounts; any other character is the stop's own.
+          const sign = align === 'decimal' ? [...stop.getAttributeNS(NS.style, 'char') ?? ''][0] : undefined;
+          out.push({ pos: pos + from, align, leader: normalizeLeader(leader), ...(sign && !/[.,]/.test(sign) ? { sign } : {}) });
         }
         return out;
       }

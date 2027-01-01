@@ -23,7 +23,8 @@ import { WORD_LAYOUT } from '../../storage/spacingModel';
 // resolves to a stop is measured and given the exact advance as an inline margin.
 
 export type TabAlign = 'left' | 'center' | 'right' | 'decimal';
-export type TabStop = { pos: number; align: TabAlign; leader?: string | null };
+// `sign`: the character a decimal stop lines up at where a file names another than point or comma.
+export type TabStop = { pos: number; align: TabAlign; leader?: string | null; sign?: string };
 
 const CODE: Record<TabAlign, string> = { left: 'l', center: 'c', right: 'r', decimal: 'd' };
 const ALIGN: Record<string, TabAlign> = { l: 'left', c: 'center', r: 'right', d: 'decimal' };
@@ -37,14 +38,14 @@ export function normalizeLeader(ch: unknown): string | null {
 }
 
 // Canonical attr form: one '<cm><align code><leader?>' per stop, ';'-separated
-// ('6c;12r.;16d'). Positions are cm from the text margin the block starts at (the right
+// ('6c;12r.;16d'), a decimal one's own sign behind it as '=<hex code>' ('16d=3a'). Positions are cm from the text margin the block starts at (the right
 // one of a right-to-left block), the origin of both formats; 'l' and 'r' are its start and end.
 export function parseTabStops(value: unknown): TabStop[] {
   if (typeof value !== 'string' || !value) return [];
   const out: TabStop[] = [];
   for (const part of value.split(';')) {
-    const m = /^(-?\d*\.?\d+)([lcrd])(\S)?$/.exec(part.trim());
-    if (m) out.push({ pos: parseFloat(m[1]), align: ALIGN[m[2]], leader: normalizeLeader(m[3]) });
+    const m = /^(-?\d*\.?\d+)([lcrd])([^\s=])?(?:=([0-9a-f]{1,5}))?$/.exec(part.trim());
+    if (m) out.push({ pos: parseFloat(m[1]), align: ALIGN[m[2]], leader: normalizeLeader(m[3]), ...(m[4] && m[2] === 'd' ? { sign: String.fromCodePoint(parseInt(m[4], 16)) } : {}) });
   }
   return out.sort((a, b) => a.pos - b.pos);
 }
@@ -56,7 +57,7 @@ export function formatTabStops(stops: TabStop[]): string | null {
     if (pos >= 0) byPos.set(pos, { ...s, pos });
   }
   const out = [...byPos.values()].sort((a, b) => a.pos - b.pos)
-    .map((s) => `${s.pos}${CODE[s.align]}${normalizeLeader(s.leader) ?? ''}`);
+    .map((s) => `${s.pos}${CODE[s.align]}${normalizeLeader(s.leader) ?? ''}${s.sign && s.align === 'decimal' ? `=${s.sign.codePointAt(0)!.toString(16)}` : ''}`);
   return out.length ? out.join(';') : null;
 }
 
@@ -537,7 +538,7 @@ function alignedSegment(view: EditorView, node: PmNode, pos: number, stop: TabSt
 }
 
 function alignedBack(view: EditorView, node: PmNode, pos: number, stop: TabStop, from: number, end: number, origin: Origin, scale: number): number {
-  const alignEnd = stop.align === 'decimal' ? decimalPos(node, pos, from, end) ?? end : end;
+  const alignEnd = stop.align === 'decimal' ? decimalPos(node, pos, from, end, stop.sign) ?? end : end;
   // A number reads left to right in either direction, so what lies before its
   // separator in the text need not lie before it on a right-to-left line.
   const back = origin.rtl && stop.align === 'decimal' && alignEnd < end ? rtlSeparatorInset(view, from, alignEnd, end) / scale
@@ -784,9 +785,10 @@ function rtlSeparatorInset(view: EditorView, from: number, sep: number, to: numb
   return row.length ? Math.max(0, Math.max(...row.map((r) => r.right)) - mark.right) : 0;
 }
 
-// Where `text` lines up at a decimal stop, -1 for nowhere: the stop names no character, so either
-// language's sign counts. In a number holding both, the later one; repeated, one groups digits.
-function decimalIndex(text: string): number {
+// Where `text` lines up at a decimal stop, -1 for nowhere: at the stop's own `sign`, else either
+// language's counts. In a number holding both, the later one; repeated, one groups digits.
+function decimalIndex(text: string, sign?: string): number {
+  if (sign) return text.indexOf(sign);
   const first = text.search(/[.,]/);
   if (first < 0) return -1;
   const start = first - /\d*$/.exec(text.slice(0, first))![0].length;
@@ -796,12 +798,12 @@ function decimalIndex(text: string): number {
   return start + (new Set(signs).size > 1 ? Math.max(number.lastIndexOf('.'), number.lastIndexOf(',')) : number.length);
 }
 
-function decimalPos(node: PmNode, blockPos: number, from: number, to: number): number | null {
+function decimalPos(node: PmNode, blockPos: number, from: number, to: number, sign?: string): number | null {
   let found: number | null = null;
   node.forEach((child, offset) => {
     if (found != null || !child.isText) return;
     const base = blockPos + 1 + offset, skip = Math.max(0, from - base);
-    const at = decimalIndex((child.text ?? '').slice(skip, Math.max(skip, to - base)));
+    const at = decimalIndex((child.text ?? '').slice(skip, Math.max(skip, to - base)), sign);
     if (at >= 0) found = base + skip + at;
   });
   return found;
@@ -846,13 +848,13 @@ function textsBehind(tab: HTMLElement): Text[] {
 }
 
 // Where the segment's decimal separator stands; a field's text holds none (decimalPos).
-function separatorRect(texts: Text[], rtl: boolean): DOMRect | null {
+function separatorRect(texts: Text[], rtl: boolean, sign?: string): DOMRect | null {
   for (const text of texts) {
-    const at = decimalIndex(text.data);
+    const at = decimalIndex(text.data, sign);
     if (at < 0 || text.parentElement?.closest(`[contenteditable="false"], ${BLOCKS}`)?.matches('[contenteditable="false"]')) continue;
     const range = document.createRange();
     // Behind a whole number the stop is its end, in the line's direction.
-    const behind = !/[.,]/.test(text.data[at] ?? '');
+    const behind = !sign && !/[.,]/.test(text.data[at] ?? '');
     range.setStart(text, behind ? 0 : at);
     range.setEnd(text, behind ? at : at + 1);
     const r = range.getBoundingClientRect();
@@ -1017,7 +1019,7 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     const line = extent();
     const seg = line ? (line.right - line.left) / scale : 0;
     let back = stop.align === 'center' ? seg / 2 : seg;
-    const mark = stop.align === 'decimal' && line ? separatorRect(texts, origin.rtl) : null;
+    const mark = stop.align === 'decimal' && line ? separatorRect(texts, origin.rtl, stop.sign) : null;
     if (mark && line) back = Math.max(0, origin.rtl ? line.right - mark.right : mark.left - line.left) / scale;
     width -= back;
     // What the stop leaves past the line end, as the plugin above has it.

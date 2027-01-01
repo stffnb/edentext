@@ -951,7 +951,7 @@ class RtfWriter {
     }
     // Tab stops ('6c;12r.', `tabStops.ts`): from the text margin in both, as RTF counts them.
     for (const part of typeof a.tabStops === 'string' ? a.tabStops.split(';') : []) {
-      const m = /^(-?\d*\.?\d+)([lcrd])(\S)?$/.exec(part.trim());
+      const m = /^(-?\d*\.?\d+)([lcrd])([^\s=])?(?:=\w+)?$/.exec(part.trim());
       if (!m || parseFloat(m[1]) < 0) continue;
       out += (({ c: '\\tqc', r: '\\tqr', d: '\\tqdec' } as Record<string, string>)[m[2]] ?? '')
         + (TAB_LEADERS[m[3]] ?? '') + `\\tx${twips(parseFloat(m[1]))}`;

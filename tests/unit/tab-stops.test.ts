@@ -82,6 +82,37 @@ describe('tab stops', () => {
     expect(stopsOf(back, 3)).toBe('5l;10r');
   });
 
+  // A file names one character for a decimal stop: the one the amounts use, else the language's.
+  it('names the decimal sign of the amounts in an ODT', async () => {
+    const de = { language: 'de', country: 'DE' }, en = { language: 'en', country: 'US' };
+    const sheet = { ...styleSheet(), paragraph: { ...styleSheet().paragraph, Sum: { name: 'Sum', family: 'paragraph', parent: 'Standard', para: { tabStops: '9d' }, text: {} } } } as N;
+    const signs = async (texts: string[], language: N, attrs: N = { tabStops: '9d.' }) => {
+      const files = unzipSync(await buildOdt({ type: 'doc', content: texts.map((t) => P(`Sum\t${t}`, attrs)) } as N, margins, 'portrait',
+        { footer: { type: 'doc', content: [P('Sum\t12.480,00', attrs)] } } as N, language, 'A4', sheet));
+      const xml = strFromU8(files['content.xml']) + strFromU8(files['styles.xml']);
+      const charOf = (name: string): string | undefined => {
+        const def = new RegExp(`<style:style style:name="${name}"[\\s\\S]*?</style:style>`).exec(xml)?.[0] ?? '';
+        return /style:char="([^"]*)"/.exec(def)?.[1] ?? (/parent-style-name="([^"]*)"/.exec(def) ? charOf(/parent-style-name="([^"]*)"/.exec(def)![1]) : undefined);
+      };
+      return [...texts, '12.480,00'].map((t) => charOf(new RegExp(`<text:p text:style-name="([^"]*)"[^>]*>(?:(?!</text:p>).)*<text:tab/>${t}<`).exec(xml)![1]));
+    };
+    const texts = ['12.480,00 €', '396,84', '12,480.00', '12.5', '1.234.567', '12.480', '100', '31.12.2026'];
+    expect(await signs(texts, de)).toEqual([',', ',', '.', '.', ',', ',', ',', ',', ',']);
+    expect(await signs(texts, en)).toEqual([',', ',', '.', '.', ',', '.', '.', '.', ',']);
+    expect((await signs(['12.480', '100'], en, { tabStops: '9d', lang: 'fr-FR' })).slice(0, 2)).toEqual([',', ',']);
+    // From a style: its own stop has the document's sign, a paragraph of another one its own.
+    expect(await signs(texts, de, { styleName: 'Sum' })).toEqual([',', ',', '.', '.', ',', ',', ',', ',', ',']);
+  });
+
+  it('keeps any other character a file lines up at', async () => {
+    const files = unzipSync(await buildOdt({ type: 'doc', content: [P('a\t9:30', { tabStops: '9d-' })] } as N, margins, 'portrait'));
+    for (const char of [':', 'x', ';', '&amp;']) {
+      const xml = strFromU8(files['content.xml']).replace(/style:char="[^"]*"/, `style:char="${char}"`);
+      const again = await buildOdt(importOdt(zipSync({ ...files, 'content.xml': strToU8(xml) })).content as N, margins, 'portrait');
+      expect(strFromU8(unzipSync(again)['content.xml'])).toMatch(new RegExp(`style:type="char" style:char="${char}" style:leader-style="dash"`));
+    }
+  });
+
   // LibreOffice counts from the indent unless the file says otherwise; ours always counts from
   // the margin, which its files written before the setting do not say.
   it('counts ODF stops from where the file does', async () => {
