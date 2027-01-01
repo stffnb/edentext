@@ -6323,9 +6323,10 @@ function buildTable(el: Element, ctx: Ctx): Node | null {
       } finally { ctx.cellWidthCm = outerCellCm; ctx.tableRtl = outerRtl; ctx.shadeBold = outerShade; }
       if (paint?.text.color) unbakeRegionColor(blocks, paint.text.color);
       // LibreOffice writes the formula in its own language behind an `ooow:` prefix;
-      // the cached result is the cell's text and needs nothing here.
+      // the cached result is the cell's text and needs nothing here. Its range for ABOVE
+      // stands beside the word itself.
       const rawFormula = cellEl.getAttributeNS(NS.table, 'formula');
-      const formula = rawFormula ? fromWriterFormula(rawFormula, writerSigns(ctx.resolver.documentLanguage().main ?? 'en')) : '';
+      const formula = rawFormula ? cellEl.getAttributeNS(EDENTEXT_NS, 'formula') || fromWriterFormula(rawFormula, writerSigns(ctx.resolver.documentLanguage().main ?? 'en')) : '';
       // The number format is on the cell's style, as a reference to a data style; a plain
       // cell has one where it holds a value or, waiting for one, nothing
       // (a recorded row's empty cell holds a joiner).

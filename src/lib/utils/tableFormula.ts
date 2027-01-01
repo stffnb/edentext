@@ -187,6 +187,9 @@ export function movedRefs(formula: string, { rows, cols, moved = () => false }: 
 const DIRECTIONS = ['ABOVE', 'BELOW', 'LEFT', 'RIGHT'] as const;
 type Direction = (typeof DIRECTIONS)[number];
 
+/** Whether the formula names cells by where they lie (`ABOVE`), which an ODF range does not say. */
+export const namesDirection = (formula: string): boolean => new RegExp(`\\b(?:${DIRECTIONS.join('|')})\\b`, 'i').test(formula);
+
 /** The rows a formula in `row` reads, one span for each reference, and its form: the
  *  formula without the rows, alike in a row and in one that goes on with it. */
 export function rowsRead(formula: string, row: number, rows: number): { form: string; reads: { top: number; bottom: number; named: boolean }[] } {

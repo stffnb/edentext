@@ -3116,7 +3116,7 @@ describe('Leg 28: a cell formula (ODT + DOCX)', () => {
     check('and the result is cached as the cell value', /office:value-type="float" office:value="19.5"/.test(cell), cell);
 
     const res = importOdt(bytes);
-    check('it comes back as the stored formula', formulaOf(res) === 'SUM(A1:A3)', formulaOf(res));
+    check('it comes back as the stored formula', formulaOf(res) === 'SUM(ABOVE)', formulaOf(res));
   });
 
   it('DOCX: the cell holds a formula field', async () => {

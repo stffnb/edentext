@@ -66,7 +66,7 @@ import { contourSize, imageSizeCm, isPlaceholderImage, keptPictureFor } from '..
 import { linkedPicture, odfPictureHref } from '../utils/linkedPicture';
 import { withTabSigns } from './odtTabSigns';
 import { signOfLanguage } from '../utils/decimalSign';
-import { numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
+import { namesDirection, numberLocale, toWriterFormula, writerSigns, type CellRef, type NumberLocale } from '../utils/tableFormula';
 import { presetOdfGeometry } from '../utils/shapePresets';
 import { CHAPTER_DISPLAYS, type ChapterDisplay } from '../utils/chapterField';
 import { SHAPES, boxColor, shapeWidthPx, asStrokeDash, dashBorder, ODF_DASH, asFillGradient, asOpacity, foldAngle, type FillGradient, asShapeShadow, type ShapeShadow, type StrokeDash, arrowHeadCm, boxHeads, isShapeKind, isLineKind, holdsNoText, odfEnhancedGeometry, odfEnhancedPath, asShapePreset, asTextArea, type PathHeads, type ShapeKind, type DrawingMlPreset, type TextArea } from '../utils/shapes';
@@ -6540,8 +6540,9 @@ function withOwnDir(node: TiptapNode): TiptapNode {
 }
 
 // A formula cell as ODF writes it: LibreOffice's own formula language behind its
-// `ooow:` prefix, plus the cached result as the cell's value.
-type CellFormulaExport = { formula: string; value: number | null; format: CellFormat | null };
+// `ooow:` prefix, plus the cached result as the cell's value. `own` is the stored formula
+// where that language says less: a row added under the last one still counts in ABOVE.
+type CellFormulaExport = { formula: string; own?: string; value: number | null; format: CellFormat | null };
 
 function ensureOoowNamespace(content: string): string {
   if (content.includes('xmlns:ooow=')) return content;
@@ -6590,9 +6591,13 @@ function applyCellFormulas(odtBytes: Uint8Array, cells: (CellFormulaExport | nul
         ? attrs.replace(`table:style-name="${base}"`, `table:style-name="${styleFor(base, cell.format)}"`)
         : attrs;
       const formula = cell.formula ? ` table:formula="ooow:${escapeXml(cell.formula)}"` : '';
-      return `<table:table-cell${styled}${formula}${value}${selfClose}>`;
+      const own = cell.own ? ` edentext:formula="${escapeXml(cell.own)}"` : '';
+      return `<table:table-cell${styled}${formula}${own}${value}${selfClose}>`;
     },
   );
+  if (cells.some((c) => c?.own) && !content.includes('xmlns:edentext=')) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
   if (minted.length) content = ensureNumberNamespace(injectAutomaticStyles(content, minted.join('')));
   // `ooow:` in the value is a namespace prefix, so the reader resolves it against the
   // declarations: undeclared, LibreOffice reads the prefix as part of the formula and
@@ -6704,7 +6709,7 @@ function cellFormulaOf(cell: TiptapNode, grid: CellGridJson, loc: NumberLocale, 
   // A formatted text (a currency, a date) reads back as its value.
   const value = cellValue(grid.text(self), format, loc, lang);
   if (!formula && !format && value == null) return null;
-  return { formula: formula ? toWriterFormula(formula, ctx, writerSigns(lang)) : '', value, format };
+  return { formula: formula ? toWriterFormula(formula, ctx, writerSigns(lang)) : '', ...(namesDirection(formula) ? { own: formula } : {}), value, format };
 }
 
 // Build an ODF table from a CUST_TABLE node, bypassing odf-kit's native walkTable to

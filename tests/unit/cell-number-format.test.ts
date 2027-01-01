@@ -75,8 +75,8 @@ describe('a cell number format', () => {
     expect(xml).toContain('number:grouping="true"');
     expect(xml).toContain('style:data-style-name="Ncell1"');
     const back = formulaCell(importOdt(bytes));
-    // ODF has no ABOVE: the export resolves it to the range it covers.
-    expect(back.attrs.formula).toBe('SUM(A1)');
+    // ODF has no ABOVE: it stands beside the range it covers.
+    expect(back.attrs.formula).toBe('SUM(ABOVE)');
     expect(back.attrs.cellFormat).toBe('group2');
   });
 
@@ -359,10 +359,10 @@ describe('the format a formula takes from the cells it reads', () => {
     expect(strFromU8(unzipSync(odt)['content.xml'])).toContain('office:value="2470"');
     const docx = await buildDocx(editor.getJSON(), margins, 'portrait', undefined, DE);
     editor.destroy();
-    for (const [read, formula] of [[importOdt(odt), 'SUM(A1:A2)'], [importDocx(docx), sum]] as [N, string][]) {
+    for (const read of [importOdt(odt), importDocx(docx)] as N[]) {
       const back = new Editor({ element: document.createElement('div'), extensions, content: read.content });
       const last = cellsOf(back).at(-1)!.node;
-      expect([last.textContent, last.attrs.formula, last.attrs.cellFormat]).toEqual([shown.textContent, formula, shown.attrs.cellFormat]);
+      expect([last.textContent, last.attrs.formula, last.attrs.cellFormat]).toEqual([shown.textContent, sum, shown.attrs.cellFormat]);
       const at = cellsOf(back)[1].pos + 2;
       back.commands.insertContentAt({ from: at, to: at + 6 }, '1.000,00');
       expect(plain(cellsOf(back).at(-1)!.node.textContent)).toBe(plain(shown.textContent).replace('2.470', '2.850'));

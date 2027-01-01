@@ -5,6 +5,10 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
+import { buildDocx } from '../../src/lib/export/docx';
+import { buildOdt } from '../../src/lib/export/odt';
+import { importDocx } from '../../src/lib/import/docx';
+import { importOdt } from '../../src/lib/import/odt';
 import { closeEditors } from '../openEditors';
 
 afterEach(closeEditors);
@@ -159,4 +163,30 @@ it('a table split and joined again', () => {
   const [upper, lower] = tables(editor.state.doc);
   expect(texts(upper).at(-1)![3]).toBe('140');
   expect(texts(lower).every((r) => !/\d/.test(r[3]))).toBe(true);
+});
+
+// A direction counts what is added at its end, which the range it stands for does not.
+const FILES: Record<string, (doc: any) => Promise<any>> = {
+  ODT: async (doc) => importOdt(await buildOdt(doc)).content,
+  DOCX: async (doc) => importDocx(await buildDocx(doc)).content,
+};
+const FEES = `<table><tr>${td('Fee')}${td('10')}</tr><tr>${td('Hire')}${td('20')}</tr><tr>${td('Sum')}${td('', 'SUM(ABOVE)')}</tr></table><p>after</p>`;
+const MONTHS = `<table><tr>${td('10')}${td('20')}${td('', 'SUM(LEFT)*2')}</tr></table><p>after</p>`;
+describe.each(Object.keys(FILES))('a total reopened from %s', (file) => {
+  it.each<[string, string, string, (e: Editor) => boolean, string, string]>([
+    ['a row below the last', FEES, 'Hire', (e) => e.commands.addRowAfter(), '30', '35'],
+    ['a row above the total', FEES, 'Sum', (e) => e.commands.addRowBefore(), '30', '35'],
+    ['a column after the last', MONTHS, '20', (e) => e.commands.addColumnAfter(), '60', '70'],
+  ])('counts %s', async (_, html, at, edit, before, after) => {
+    const editor = open(extensions, html);
+    editor.commands.setContent(await FILES[file](editor.getJSON()));
+    const total = () => texts(tables(editor.state.doc)[0]).at(-1)!.at(-1);
+    expect(total()).toBe(before);
+    caret(editor, at);
+    expect(edit(editor)).toBe(true);
+    const empty: number[] = [];
+    tables(editor.state.doc)[0].descendants((n, pos) => { if (n.isTextblock && !n.content.size) empty.push(pos + 2); });
+    for (const pos of empty.reverse()) editor.view.dispatch(editor.state.tr.insertText('5', pos));
+    expect(total()).toBe(after);
+  });
 });
