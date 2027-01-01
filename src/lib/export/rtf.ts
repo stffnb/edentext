@@ -1552,12 +1552,23 @@ class RtfWriter {
   }
 }
 
+// A section past the sets there are goes on as the last one, without its first page, page
+// number start or side; its header and footer are the ones before it.
+function setPerSection(hf: RtfPage['hf'], doc: PMNode): RtfPage['hf'] {
+  const sets = hf?.sections, last = sets?.at(-1);
+  if (!last) return hf;
+  let count = 1;
+  doc.forEach((node, _pos, i) => { if (i > 0 && opensSection(node)) count++; });
+  const next: HfSet = { ...last, differentFirstPage: false, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  return count > sets!.length ? { ...hf!, sections: [...sets!, ...Array<HfSet>(count - sets!.length).fill(next)] } : hf;
+}
+
 const facingPages = (page: RtfPage) => [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
 const docLookOf = (page: RtfPage): Look => ({ border: page.decor?.border ?? null, marks: documentMarks(page.decor ?? EMPTY_PAGE_DECOR), lineNumbering: page.lineNumbering ?? DEFAULT_LINE_NUMBERING, rtl: page.rtl === true });
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
-  page = { ...page, hf: setsInUse(page.hf, doc.toJSON()) };
+  page = { ...page, hf: setPerSection(setsInUse(page.hf, doc.toJSON()), doc) };
   if (!page.rulesOutside && sheet) {
     const [[json, hf], styles] = moveRuledIndents([doc.toJSON(), page.hf], sheet, page.rtl);
     doc = doc.type.schema.nodeFromJSON(json);

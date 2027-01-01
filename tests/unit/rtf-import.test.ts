@@ -10,7 +10,7 @@ import { rtfDocument } from '../../src/lib/export/rtf';
 import { noteParaAttrs } from '../../src/lib/utils/noteParagraph';
 import { builtinStyleSheet } from '../../src/lib/styles/styleSheet';
 import en from '../../src/lib/i18n/locales/en';
-import { EMPTY_HF_SET } from '../../src/lib/storage/headerFooter';
+import { EMPTY_HF_SET, type HfSet } from '../../src/lib/storage/headerFooter';
 import { docNameOfFile } from '../../src/lib/storage/documentName';
 
 const schema = getSchema(extensions);
@@ -623,8 +623,8 @@ describe('sections in RTF', () => {
   const mark = { text: 'DRAFT', font: 'Liberation Sans', color: '#c0c0c0', angle: 45, transparency: 50 };
   const lineNumbering = { on: true, interval: 3, distanceCm: 0.8, restart: 'page', countEmpty: true } as const;
   const body = [p('one'), p('two', { sectionBreak: true, breakBefore: 'page' }), { type: 'columns', attrs: { count: 3, gapCm: 0.8, separator: true }, content: [p('a'), p('b')] }, p('three')];
-  const back = (first: object, second: object, page: object = {}) => {
-    const sections = [{ ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...first }, { ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...second }];
+  const back = (first: object, second: object | null, page: object = {}) => {
+    const sections = [{ ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...first }, ...(second ? [{ ...EMPTY_HF_SET, header: z('H1'), footer: z('F1'), ...second }] : [])];
     const hf = { ...sections[0], pageCount: 2, headerDistanceCm: 1.25, footerDistanceCm: 1.25, sections };
     return importRtf(bytes(rtfDocument(schema.nodeFromJSON({ type: 'doc', content: body }), { widthCm: 21, heightCm: 29.7, margins: base, hf, ...page } as never, { title: 'T' }, builtinStyleSheet())));
   };
@@ -650,6 +650,17 @@ describe('sections in RTF', () => {
     expect(plain).not.toMatchObject(own);
     expect(read[0].header).toMatchObject(z('H1'));
     if ('differentOddEven' in own) expect(read[0].headerEven).toMatchObject(z('H1'));
+  });
+
+  it('without a page setup of its own goes on as the one before, but for its first page', () => {
+    const first = { differentFirstPage: true, headerFirst: z('HF'), footerFirst: z('FF'), differentOddEven: true, headerEven: z('HE'), footerEven: z('FE'), vAlign: 'center' };
+    for (const own of [{}, first]) {
+      const [one, two] = back(own, null).hfSections;
+      const running = ({ header, footer, headerEven, footerEven, vAlign }: HfSet) => ({ header, footer, headerEven, footerEven, vAlign });
+      expect(one).toMatchObject({ header: z('H1'), ...own });
+      expect(running(two)).toEqual(running(one));
+      expect(two.differentFirstPage).toBe(false);
+    }
   });
 
   it('carry the document’s own page settings', () => {
