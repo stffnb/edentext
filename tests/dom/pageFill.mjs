@@ -467,6 +467,38 @@ export async function belowFrames(browser, port, check, pageErrors) {
   }
 }
 
+// No line stands in the rows a frame above and below the text takes, an empty one neither.
+export async function bandsBeside(browser, port, check, pageErrors) {
+  const cm = 96 / 2.54, page = { wrapFromPage: true };
+  const box = (x, y, w, h, own = page) => ({ type: 'textBox', attrs: { width: w * cm, height: h * cm, wrap: 'topBottom', wrapOffset: x, wrapOffsetY: y, ...own }, content: [p('box')] });
+  const blank = (n) => Array.from({ length: n }, () => p());
+  // `tops`: where the frames stand, in cm from the sheet; the text begins at 2 cm.
+  for (const [name, content, tops] of [
+    ['one alone', [p([box(0, 4.5, 8, 2), t('one')]), ...blank(8), p('end')], [4.5]],
+  ]) {
+    const { page: tab, close } = await opened(browser, port, pageErrors, `bands ${name}`, content);
+    try {
+      const got = await tab.evaluate((px) => {
+        const host = document.querySelector('.tiptap-host .tiptap'), sheet = document.querySelector('.page-sheet').getBoundingClientRect();
+        const frames = [...host.querySelectorAll('.textbox-rotor')].map((f) => f.getBoundingClientRect()), lines = [];
+        for (const block of host.querySelectorAll(':scope > p')) {
+          for (const n of block.childNodes) {
+            if (n.nodeType !== 3 && !n.matches('br:last-child')) continue;
+            const r = document.createRange();
+            r.selectNode(n);
+            lines.push(...(n.nodeType === 3 ? r.getClientRects() : [n.getBoundingClientRect()]));
+          }
+        }
+        return { tops: frames.map((f) => Math.round(((f.top - sheet.top) / px) * 20) / 20), lines: lines.length,
+          inside: lines.filter((l) => frames.some((f) => (l.top + l.bottom) / 2 > f.top && (l.top + l.bottom) / 2 < f.bottom)).length };
+      }, cm);
+      check(got.lines > 1 && !got.inside && got.tops.every((y, i) => Math.abs(y - tops[i]) < 0.06), `bands side by side, ${name}: each at its place, no line beside them (${JSON.stringify(got)})`);
+    } finally {
+      await close();
+    }
+  }
+}
+
 // Text a box clips, at its fixed height or where its page ends, is marked at the edge on the
 // screen and not in print; empty lines past the edge are no text; a header's box ends with its sheet.
 export async function hiddenBoxText(browser, port, check, pageErrors) {
@@ -1388,6 +1420,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await cellLinesAtPageEnd(browser, port, check, pageErrors);
     await ownZoneHeights(browser, port, check, pageErrors);
     await switchedZones(browser, port, check, pageErrors);
+    await bandsBeside(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);

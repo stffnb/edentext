@@ -1054,8 +1054,10 @@
   width: 0.1px;
 }
 /* Only full-width bands open no gap beside them, so the next block runs in the room above
-   one; an empty line needs no width and would sit beside it, so it is given a hair. */
-.paper .tiptap [data-wrap-band='open'] + :has(> br.ProseMirror-trailingBreak:only-child)::before {
+   one; an empty line needs no width and would sit beside it, so it is given a hair. So is
+   every later one where a band is set down by an offset, over blocks after its anchor. */
+.paper .tiptap [data-wrap-band='open'] + :has(> br.ProseMirror-trailingBreak:only-child)::before,
+.paper .tiptap [data-band-over] ~ :has(> br.ProseMirror-trailingBreak:only-child)::before {
   content: '\200b';
   padding-left: 0.1px;
 }
