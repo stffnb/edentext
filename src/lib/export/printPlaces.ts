@@ -253,7 +253,9 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
     // One cut off at its page's text area (cutTallFrames) ends with it below its paragraph's first line too.
     const whole = el.dataset.frameCut === undefined, y = topOf(el);
     const high = whole ? el.offsetHeight : Math.min(el.offsetHeight, grid.contentBottomOf(grid.pageAt(y + 1)) - y);
-    const move = !whole || inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
+    let move = !whole || inMembers(el) || cs.display === 'inline-block' ? 0 : inText(el);
+    // What takes it off its lines' shift (editor.css --line-shift), which the copy's rules know only on the page.
+    const shift = cs.position === 'relative' ? parseFloat(cs.top) || 0 : 0;
     out.className = 'print-frame';
     // Its lines are the page's (printWrap.ts), as long as it stands at their height.
     if (el.hasAttribute('data-wrap-both') && !move) out.setAttribute('data-wrap-both', '');
@@ -267,9 +269,11 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
       if (el.matches('div')) s.display = 'block';
       // Moved into the text's area, which it stands beside on the page, it runs under the text.
       if (cs.position !== 'absolute') s.zIndex = '-1';
+      move += shift;
     }
     else if (cs.float !== 'none') { s.cssFloat = cs.float; s.clear = cs.clear; }
     else { s.display = 'inline-block'; s.verticalAlign = cs.verticalAlign; }
+    if (shift && s.position !== 'absolute') s.top = `${shift}px`;
     s.margin = [parseFloat(cs.marginTop) + move, ...[cs.marginRight, cs.marginBottom, cs.marginLeft].map(parseFloat)].map(px).join(' ');
     s.shapeOutside = el.style.shapeOutside.replace(/inset\(([\d.]+)px/, (_, v) => `inset(${Math.max(0, +v + move)}px`);
     if (inner) {

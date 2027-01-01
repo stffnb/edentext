@@ -590,6 +590,14 @@ export async function spacedAnchors(browser, port, check, pageErrors) {
     }, cm);
     if (!(Math.abs(inHeader - 1) < 0.06)) off.push(`header: ${inHeader?.toFixed(2)}`);
     check(got.length === want.length && !off.length, `a frame stands its offset below the top of a spaced paragraph (${off.join(', ') || 'all'})`);
+    // So it does on the vector PDF's page, against its paragraph's place before the lines' shift.
+    await page.setContent(`${await vectorHtml(page)}<style>.tiptap > p { display: flow-root; }</style>`, { waitUntil: 'load' });
+    const printed = await page.evaluate((cm) => [...document.querySelectorAll('.tiptap .print-frame')].map((f) => {
+      const block = f.closest('p');
+      return (f.getBoundingClientRect().top - block.getBoundingClientRect().top + (parseFloat(getComputedStyle(block).top) || 0)) / cm;
+    }), cm);
+    const moved = want.flatMap((w, i) => (Math.abs(printed[i] - w[2]) < 0.04 ? [] : [`${w.join(' ')}: ${printed[i]?.toFixed(2)}`]));
+    check(printed.length === want.length && !moved.length, `the vector PDF's page too (${moved.join(', ') || 'all'})`);
   } finally {
     await close();
   }
