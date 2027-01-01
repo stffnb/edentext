@@ -108,10 +108,10 @@ function pageSideCm(props: Element, name: 'page-width' | 'page-height'): number 
   return cm != null && cm > 0 ? cm : null;
 }
 
-/** A font size in pt; a negative one, which no size can be, states nothing. */
+/** A font size in pt; zero or a negative one, which no size can be, states nothing. */
 export function fontSizeToPt(s: string | null | undefined): number | null {
   const pt = lengthToPt(s);
-  return pt == null || pt < 0 ? null : pt;
+  return pt == null || pt <= 0 ? null : pt;
 }
 
 export function lengthToCm(s: string | null | undefined): number | null {

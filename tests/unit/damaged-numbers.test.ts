@@ -57,6 +57,13 @@ describe('an absurd number in a file', () => {
     await saves(importRtf(strToU8('{\\rtf1\\paperh-9 a}')));
   });
 
+  it('shows text of size 0 at the size of its style', async () => {
+    const small = doc({ type: 'paragraph', attrs: { fontSize: '20pt' }, content: [{ type: 'text', text: 'a', marks: [{ type: 'textStyle', attrs: { fontSize: '20pt' } }] }] });
+    const reads = [importDocx(patched(await buildDocx(small), 'word/document.xml', /(w:szC?s? w:val=)"40"/g, '$1"0"')),
+      importOdt(patched(await buildOdt(small), 'content.xml', /="20pt"/g, '="0pt"'))];
+    for (const { content } of reads) expect(JSON.stringify(content)).not.toMatch(/"fontSize":"/);
+  });
+
   it('gives a check box its own symbol where the file names none XML can hold', async () => {
     const tabbed = doc({ type: 'paragraph', content: [{ type: 'contentControl', attrs: { kind: 'checkbox', checkedChar: '☒', uncheckedChar: '☐' } }, { type: 'text', text: 'a' }] });
     const docx = await buildDocx(tabbed);
