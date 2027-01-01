@@ -2504,7 +2504,7 @@ const txbxNumPr = (num: Numbering, reference: string, level: number) =>
 // A box's block that carries no number, or another level's, as `outlineItemOf` in the body.
 function txbxHeadingNum(node: TiptapNode): string {
   const item = outlineItemOf(node, {});
-  return item ? `<w:numPr><w:ilvl w:val="${item.level}"/><w:numId w:val="${outlineNumIds.get(item.reference) ?? 0}"/></w:numPr>` : item === false ? FURTHER_NUMPR : '';
+  return item ? `<w:numPr><w:ilvl w:val="${item.level}"/><w:numId w:val="${outlineNumIds.get(item.reference) ?? 0}"/></w:numPr>` : item === false ? NO_NUMPR : '';
 }
 function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, numPr = '', lists: OpenLevel[] = []): string {
   node = heldAlignmentTabs(node, paraRawTabs(node.attrs?.docxParaRaw));
@@ -2711,7 +2711,7 @@ function txbxListXml(
         out += txbxListXml(sub, depth + 1, parts, ref, indentCm, cChild, style, open);
       } else if (child.type === 'paragraph' || child.type === 'heading') {
         // A further paragraph stands at the item's text, unnumbered, as in the body.
-        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), FURTHER_NUMPR, open)
+        out += numbered ? txbxParagraphXml(child, parts, cmToTwip((depth + 1) * LIST_LEFT_STEP_CM + indentCm), TXBX_FURTHER, open)
           : txbxParagraphXml(own ? { ...child, attrs: { ...child.attrs, ...own } } : child, parts, 0, numPr, open);
         numbered = true;
       }
@@ -4847,6 +4847,11 @@ function indentCharsOff(node: TiptapNode): string {
 }
 
 const FURTHER_NUMPR = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>';
+// The same in a text box, whose paragraphs are in the package before applyParagraphFlagsDocx.
+const TXBX_FURTHER = `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${FURTHER}"/></w:numPr>`;
+// A block that turns its style's number off names no level, which tells it from an item's
+// further paragraph where it stands at the item's text (import: continuedLevel).
+const NO_NUMPR = '<w:numPr><w:numId w:val="0"/></w:numPr>';
 
 // Paragraph flags the docx package does not expose, each with the w:pPr children that
 // follow it in CT_PPrBase — Word's schema is a sequence, so it goes in before the first.
@@ -4879,9 +4884,10 @@ function applyParagraphFlagsDocx(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   let changed = false;
   for (const part of textParts(files)) {
-    let xml = strFromU8(files[part]);
+    const written = strFromU8(files[part]);
+    let xml = written.replaceAll(FURTHER_NUMPR, NO_NUMPR).replaceAll(TXBX_FURTHER, FURTHER_NUMPR);
     const flags = PPR_FLAGS.filter((f) => xml.includes(f.mark));
-    if (!flags.length && !xml.includes(INDC) && !xml.includes(DCAP) && !xml.includes(PRAW)) continue;
+    if (xml === written && !flags.length && !xml.includes(INDC) && !xml.includes(DCAP) && !xml.includes(PRAW)) continue;
     changed = true;
     xml = xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (para) => {
       let p = para;

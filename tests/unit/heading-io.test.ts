@@ -424,6 +424,21 @@ describe('outline level apart from the style', () => {
       expect(new RegExp(`<w:p\\b(?:(?!</w:p>).)*${text}, body text`, 's').exec(xml)![0]).toMatch(/<w:numId w:val="0"\/>/);
     }
   });
+
+  it('stays beside a list whose text it lines up with, an item\'s own paragraph in it', async () => {
+    const say = (t: string, attrs: N = {}, type = 'paragraph'): N => ({ type, attrs, content: [{ type: 'text', text: t }] });
+    const list = (...content: N[]): N => ({ type: 'bulletList', content: [{ type: 'listItem', content }] });
+    const styled = say('beside', { styleName: 'Heading 1', indent: 1.27 }), off = say('beside', { level: 2, numLevel: 0, indent: 1.27 }, 'heading');
+    const blocks = [list(say('item')), styled, list(say('item'), say('within', { styleName: 'Heading 1' })), off];
+    const places = (d: N): string => JSON.stringify(d.content.map((b: N) => [b.type, b.content[0].content?.length ?? 0]));
+    const body = { type: 'doc', content: [...blocks,
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] },
+      { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 300, height: 100 }, content: blocks }] }] } as N;
+    const zone = { type: 'doc', content: blocks } as N;
+    const back = importDocx(await buildDocx(body, margins, 'portrait', { header: zone, footer: zone } as N, undefined, undefined, sheet)) as N;
+    const at = back.content.content.findIndex((b: N) => b.type === 'table'), [table, holder] = back.content.content.slice(at), want = places(zone);
+    for (const read of [{ content: back.content.content.slice(0, at) }, table.content[0].content[0], holder.content[0], back.header, back.footer]) expect(places(read)).toBe(want);
+  });
 });
 
 describe('which style of a DOCX is a heading', () => {

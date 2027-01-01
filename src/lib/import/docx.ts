@@ -1645,10 +1645,11 @@ function nextListNumber(ctx: Ctx, numId: number, ilvl: number): number {
 
 // The open list level whose item text a paragraph's own left indent lines up with, as
 // LibreOffice and this editor write an item's further paragraphs; -1 = none. Both also
-// give it numId 0, so from them a plain paragraph indented alike stays out (`marked`).
+// give it level 0 of numId 0, so from them a plain paragraph indented alike stays out
+// (`marked`), as does one that only turns its style's number off, without a level.
 function continuedLevel(el: Element, stack: { textTwip: number | null }[], marked: boolean): number {
-  const numId = fc(fc(fc(el, 'pPr'), 'numPr'), 'numId');
-  if (marked && !(numId && wVal(numId) === '0')) return -1;
+  const numPr = fc(fc(el, 'pPr'), 'numPr'), numId = fc(numPr, 'numId');
+  if (marked && !(numId && wVal(numId) === '0' && fc(numPr, 'ilvl'))) return -1;
   const ind = fc(fc(el, 'pPr'), 'ind');
   const left = ind ? intAttr(ind, W, 'left') ?? intAttr(ind, W, 'start') : null;
   if (left == null || (intAttr(ind!, W, 'hanging') ?? 0) !== 0 || (intAttr(ind!, W, 'firstLine') ?? 0) !== 0) return -1;

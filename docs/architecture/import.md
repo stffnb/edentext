@@ -107,7 +107,9 @@ DOCX has no further paragraph of a list item. LibreOffice and this editor write 
 `w:numId="0"`, indented to the item's text; other producers indent it alone. A paragraph whose
 left indent meets an open level's text start (±10 twips, no hang) joins that level's last item
 (`continuedLevel`); from the first two only with numId 0, since both write a body paragraph
-that happens to stand there plainly (`furtherMarked`, told by docProps/app.xml).
+that happens to stand there plainly (`furtherMarked`, told by docProps/app.xml). This editor
+writes a block that only turns its style's number off without `w:ilvl`, so it stays out of the
+item; LibreOffice writes both alike.
 
 A nonzero `w:beforeLines`/`w:afterLines` wins over `w:before`/`w:after`, as in Word, at 12pt a
 line. LibreOffice keeps the twips when both are written, which WPS does (`w:after="0"
