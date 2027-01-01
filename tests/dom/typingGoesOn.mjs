@@ -289,6 +289,7 @@ async function formTyping(page, is, check) {
     await caret(page, 1);
     for (const k of ['Tab', 'x', 'Tab', 'Enter', 'ArrowDown']) await page.keyboard.press(k);
     await page.waitForTimeout(50);
+    check(await page.locator('.cc-popover').count() === 1 && await page.locator('.cc-props').count() === 0, 'a form’s list opens without its properties, which are held');
     for (const k of ['Enter', 'Tab', 'y', 'Shift+Tab', 'Enter', 'ArrowUp', 'Tab', 'z', 'Enter']) await page.keyboard.press(k);
     await is('A [x] B [Bb] C [z]', 'a form’s list is chosen from and left by the keys');
   } finally {

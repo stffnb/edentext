@@ -8,6 +8,7 @@ import { atomAttrTr } from './image';
 import { closeGroup } from '../undo';
 import { typingMoves } from '../typingMoves';
 import { restrictionMode } from '../../storage/editRestriction.svelte';
+import { editsHeld, refusesEdit } from '../../collab/reading.svelte';
 import { stepToControl } from './editRestriction';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { focusInPlace } from './overlay';
@@ -147,6 +148,7 @@ function giveValue(editor: Editor, pos: number, attrs: Partial<ContentControlAtt
 
 // Opens the properties dialog (EventDialogs.svelte) for the control at `pos`.
 export function openControlProperties(pos: number): void {
+  if (refusesEdit()) return;
   window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos } }));
 }
 
@@ -482,10 +484,13 @@ class ContentControlView {
       pop.append(input);
       queueMicrotask(() => input.focus());
     }
-    pop.append(button(m.properties, 'cc-props', () => {
-      this.close();
-      window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos: this.getPos() } }));
-    }));
+    if (!editsHeld()) {
+      pop.append(button(m.properties, 'cc-props', () => {
+        this.close();
+        const pos = this.getPos();
+        if (pos !== undefined) openControlProperties(pos);
+      }));
+    }
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); this.close(); focusInPlace(this.editor.view); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;

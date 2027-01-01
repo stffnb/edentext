@@ -7,6 +7,7 @@ only one kind of change, as Word's pane of that name and LibreOffice's form prot
   included) change. A press outside a control selects the control at or after it, Tab and
   Shift+Tab step through them, wrapping round (`stepToControl`), out of an open field too, whose
   value they give; a key typed at a selected text or combo box opens its field (`contentControl.ts`).
+  A control's properties are held (`openControlProperties`).
 - **Comments** — only comment marks are added, answered, resolved or removed.
 - **Tracked changes** — the record lock (`docs/architecture/review.md`): recording stays on and
   accepting or rejecting asks for the password.
