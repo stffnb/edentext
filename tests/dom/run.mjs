@@ -72,7 +72,7 @@ import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
 import { recordedGestures } from './recordedGestures.mjs';
 import { navigatorViews, revisionCards } from './recordedNames.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, bandsBeside, spacedAnchors, framesSharingParagraph, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, mixedZoneLooks, hiddenBoxText, emptyPaper, continuedSection, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, draggedEdges, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, switchedZones, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, bandsBeside, spacedAnchors, framesSharingParagraph, bandsBelowHangingFrame, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, mixedZoneLooks, hiddenBoxText, emptyPaper, continuedSection, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, draggedEdges, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, switchedZones, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4840,6 +4840,7 @@ try {
     await bandsBeside(browser, PORT, check, pageErrors).catch((err) => check(false, `bands side by side threw: ${err.message ?? err}`));
     await spacedAnchors(browser, PORT, check, pageErrors).catch((err) => check(false, `frames of spaced paragraphs threw: ${err.message ?? err}`));
     await framesSharingParagraph(browser, PORT, check, pageErrors).catch((err) => check(false, `frames sharing a paragraph threw: ${err.message ?? err}`));
+    await bandsBelowHangingFrame(browser, PORT, check, pageErrors).catch((err) => check(false, `bands below a hanging frame threw: ${err.message ?? err}`));
     await picturesAtTextFoot(browser, PORT, check, pageErrors).catch((err) => check(false, `pictures at the text foot threw: ${err.message ?? err}`));
     await framesHeldInTextArea(browser, PORT, check, pageErrors).catch((err) => check(false, `frames held in the text area threw: ${err.message ?? err}`));
     await draggedEdges(browser, PORT, check, pageErrors).catch((err) => check(false, `dragged edges threw: ${err.message ?? err}`));

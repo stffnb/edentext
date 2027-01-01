@@ -612,7 +612,7 @@ export async function framesSharingParagraph(browser, port, check, pageErrors) {
     [['left', 1], ['right', 1.5]], [['right', 0], ['left', 1.5]], [['left', 1.5], ['left', 3]], [['right', 1.5], ['right', 1.5]],
     ['text', ['left', 2]], [['left', 1.5], 'text', ['right', 3]], ['text', ['right', 1.5], ['left', 0]],
     [['topBottom', 0], ['left', 3]], [['left', 3], ['topBottom', 0]], ['text', ['right', 0], ['topBottom', 3]],
-    [['topBottom', 0], ['left', 1, 2]], [['topBottom', 0], ['left', 3.5], ['right', 4]],
+    [['topBottom', 0], ['left', 1, 2]], [['topBottom', 0], ['left', 3.5], ['right', 4]], [['topBottom', 0.1], ['right', 0, 2]],
   ];
   const content = rows.map((row, i) => ({ type: 'paragraph', attrs: { breakBefore: i ? 'page' : null }, content: [...row.map((f) => (f === 'text' ? text : box(f))), t(words(5))] }));
   const { page, close } = await opened(browser, port, pageErrors, 'frames sharing a paragraph', [p('')]);
@@ -652,6 +652,39 @@ export async function framesSharingParagraph(browser, port, check, pageErrors) {
     const now = [await at('left 3.5'), await at('right 4')];
     const by = now.map((b, i) => [b.x - was[i].x, b.y - was[i].y].map(Math.round));
     check(Math.abs(by[0][1] - 1.5 * cm) < 8 && !by[1][0] && !by[1][1], `a frame dragged past another under a band leaves it in place (${by.join(' | ')})`);
+  } finally {
+    await close();
+  }
+}
+
+// Two bands beside each other stay level where a frame hanging over from the block before pushes the
+// first down, and no frame's margin comes back to a value a pass took from it (a rest of half a pixel).
+export async function bandsBelowHangingFrame(browser, port, check, pageErrors) {
+  const cm = 96 / 2.54;
+  const box = (name, wrap, y, x, h) => ({ type: 'textBox', attrs: { width: 4 * cm, height: h * cm, wrap, wrapOffsetY: y, wrapOffset: x }, content: [p(name)] });
+  const { page, close } = await opened(browser, port, pageErrors, 'bands below a hanging frame', [p('')]);
+  const load = async (content) => {
+    await page.evaluate((c) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: c }), content);
+    await settle(page, true, 30_000, 1000);
+  };
+  try {
+    await load([p([box('hanging', 'right', 0, 2, 3), t(words(4))]), p([box('first', 'topBottom', 0.1, 0, 4), box('second', 'topBottom', 0.1, 8, 4), t(words(40))])]);
+    const top = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.tiptap-host .tiptap .textbox-rotor')].map((f) => [f.textContent.trim(), f.getBoundingClientRect()]).map(([n, r]) => [n, [r.top, r.bottom]])));
+    check(top.first[0] >= top.hanging[1] - 1 && Math.abs(top.first[0] - top.second[0]) < 1.5, `two bands below a hanging frame stand level (${JSON.stringify(top)})`);
+
+    await page.evaluate(() => {
+      window.__margins = new Map();
+      new MutationObserver((list) => {
+        for (const { target: f } of list) {
+          if (f.dataset?.restY == null) continue;
+          const seen = window.__margins.get(f) ?? window.__margins.set(f, []).get(f);
+          if (seen.at(-1) !== f.style.marginTop) seen.push(f.style.marginTop);
+        }
+      }).observe(document.querySelector('.tiptap-host .tiptap'), { subtree: true, attributes: true, attributeFilter: ['style'] });
+    });
+    await load(Array.from({ length: 30 }, (_, i) => p([box(`lead ${i}`, 'left', 2.6, 8.9, 3), t('some words in a line '.repeat(9)), box(`${i}`, 'right', 2.1 + i / 1000, null, 4), t(words(60))], { spaceAfter: i % 7 })));
+    const back = await page.evaluate(() => [...window.__margins.values()].filter((m) => m.some((v, i) => m.indexOf(v) < i)).map((m) => m.join(' ')));
+    check(!back.length, `each pass leaves a frame the offset it has (${back.slice(0, 3).join(', ') || 'all'})`);
   } finally {
     await close();
   }
@@ -1582,6 +1615,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await bandsBeside(browser, port, check, pageErrors);
     await spacedAnchors(browser, port, check, pageErrors);
     await framesSharingParagraph(browser, port, check, pageErrors);
+    await bandsBelowHangingFrame(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);

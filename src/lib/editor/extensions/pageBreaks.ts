@@ -1018,7 +1018,9 @@ export function sinkRest(el: HTMLElement): number {
   const p = el.parentElement!, band = el.dataset.wrap === 'topBottom';
   const line = belowBlock(el, p) - (parseFloat(getComputedStyle(el).marginTop) || 0);
   // Only a band has to clear the line before it; any other frame may stand at its anchor's.
-  const gap = Math.max(band ? 6 : 0, Math.round(Number(el.dataset.restY) - bandRise(p) - line));
+  // A rest near half a pixel would round to either side by turns, each pass asking for another.
+  const rest = Math.max(band ? 6 : 0, Number(el.dataset.restY) - bandRise(p) - line), was = parseFloat(el.style.marginTop);
+  const gap = Math.abs(rest - was) < 0.75 ? was : Math.round(rest);
   if (!band) el.dataset.sinkGap = String(gap);
   el.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in
@@ -1072,19 +1074,20 @@ function besideBands(el: HTMLElement, by: number): number | null {
   const rotorOf = (f: HTMLElement) => (f.querySelector<HTMLElement>('.image-rotor, .textbox-rotor') ?? f).getBoundingClientRect();
   const root = floatContext(el), r = el.getBoundingClientRect(), s = r.width / (el.offsetWidth || 1) || 1, own = rotorOf(el);
   const top = r.top - (parseFloat(getComputedStyle(el).marginTop) || 0) * s;
-  let want = top + by * s, highest = Infinity;
+  let want = top + by * s, highest = Infinity, covered = -Infinity;
   const passed: { f: HTMLElement; top: number; gap: number }[] = [];
   for (const f of root?.querySelectorAll<HTMLElement>('.image-node, .textbox-node') ?? []) {
     if (!f.style.float || !(f.compareDocumentPosition(el) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) || f.contains(el) || floatContext(f) !== root) continue;
     const b = f.getBoundingClientRect(), cs = getComputedStyle(f), gap = parseFloat(cs.marginTop) || 0;
-    if (b.bottom + (parseFloat(cs.marginBottom) || 0) * s <= want + 0.5) continue;
+    const end = b.bottom + (parseFloat(cs.marginBottom) || 0) * s;
+    if (end <= want + 0.5) continue;
     const at = rotorOf(f);
-    if (f.dataset.wrap !== 'topBottom' || (at.left < own.right - 0.5 && at.right > own.left + 0.5)) return null;
+    if (f.dataset.wrap !== 'topBottom' || (at.left < own.right - 0.5 && at.right > own.left + 0.5)) { covered = Math.max(covered, end); continue; }
     passed.push({ f, top: b.top, gap });
     highest = Math.min(highest, b.top - Math.max(0, gap) * s);
   }
   want = Math.max(want, highest);
-  if (!passed.length || want > top - 1) return null;
+  if (!passed.length || want > top - 1 || covered > want + 0.5) return null;
   for (const p of passed) {
     if (p.top > want) p.f.style.shapeOutside = `inset(${Math.min(gapAbove(p.f, p.gap), gapAbove(el, Math.round(p.gap - (p.top - want) / s)))}px 0 0 0) margin-box`;
     p.f.dataset.bandBeside = '';
@@ -1180,15 +1183,18 @@ export function shiftToOffset(el: HTMLElement): void {
   el.style.marginRight = `${-w}px`;
   const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
   [el.style.marginLeft, el.style.marginRight] = keep;
-  const before = queuedBehind(el, side, top, s);
+  // Over a band it has no width to hold lines off, so a right frame ending below one stays under it.
+  const foot = Math.max(top, b.top + (Number(el.dataset.restY ?? 0) - bandRise(block)) * s) + el.offsetHeight * s;
+  const before = queuedBehind(el, side, top, s, foot);
   // The outer edge it lines up against, and the near side's gap, cut at the block's edge, over
   // which one beside another may reach (half a pixel to spare, or WebKit drops it). One reaching no
   // further in keeps a pixel there: a float of no width excludes no text, which would run under it.
   const reach = (room: number, far: number, on: number) => Math.max(before ? (on >= s ? 1 : 0) - far - w : 0, Math.min(gap, room < 0 ? room - 0.5 : room));
   if (side === 'right') {
-    const edge = before ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * s : right;
+    const band = before != null && before.style.float !== side;
+    const edge = before && !band ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * s : right;
     const far = (edge - x1) / s;
-    setFloatMargins(el, reach((x0 - left) / s, far, edge - left), far);
+    setFloatMargins(el, band ? -far - w : reach((x0 - left) / s, far, edge - left), far);
   } else {
     const edge = before ? before.getBoundingClientRect().right + parseFloat(getComputedStyle(before).marginRight) * s : left;
     const far = (x0 - edge) / s;
@@ -1271,15 +1277,17 @@ function floatColumn(el: HTMLElement): number | null {
 
 // The earlier float of that side in the same formatting context whose band the frame's
 // top falls in, and of those the one reaching furthest in: the one CSS lines it up behind.
-function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: number): HTMLElement | null {
+// A band floats left over the whole column: a right frame ending (`foot`) within it lies over it.
+function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: number, foot: number): HTMLElement | null {
   const root = floatContext(el);
   let best: HTMLElement | null = null, reach = 0;
-  for (const f of root?.querySelectorAll<HTMLElement>(`[style*="float: ${side}"]`) ?? []) {
+  for (const f of root?.querySelectorAll<HTMLElement>(`[style*="float: ${side}"], [data-wrap="topBottom"][style*="clear: both"]`) ?? []) {
     if (f === el || !(f.compareDocumentPosition(el) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     if (f.contains(el) || el.contains(f) || floatContext(f) !== root) continue;
     const p = f.getBoundingClientRect(), pm = getComputedStyle(f);
     if (top < p.top - parseFloat(pm.marginTop) * s - 0.5 || top >= p.bottom + parseFloat(pm.marginBottom) * s - 0.5) continue;
-    const edge = side === 'left' ? p.right + parseFloat(pm.marginRight) * s : -(p.left - parseFloat(pm.marginLeft) * s);
+    if (f.style.float !== side && foot > p.bottom + 1) continue;
+    const edge = side === 'left' || f.style.float !== side ? p.right + parseFloat(pm.marginRight) * s : -(p.left - parseFloat(pm.marginLeft) * s);
     if (!best || edge > reach) { best = f; reach = edge; }
   }
   return best;
