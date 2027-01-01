@@ -8,7 +8,7 @@ import { asPictureOpacity } from '../utils/pictureLook';
 import { featuresBeyondDocx } from '../utils/fontFeatures';
 import { strandedTableSpace } from './tableSpace';
 
-// What a save format cannot carry of a document, so the app can say so once. Each
+// What a save format cannot carry of a document, so the app can say so. Each
 // feature is one rule: the formats that lose it and the run formatting or node that shows it.
 export type FormatLoss = 'textEffects' | 'charts' | 'objects' | 'smartArt' | 'fontFeatures' | 'hiddenParagraphs' | 'boxDropCaps' | 'boxWrap' | 'pageVAlign'
   | UnkeptPart;
@@ -106,4 +106,11 @@ export function formatLosses(doc: Json, format: string, sheet?: StyleSheet, zone
   };
   for (const part of [doc, ...zones]) if (part) walk(part);
   return keys.filter((k) => found.has(k));
+}
+
+/** The `losses` of a save as `format` that `named` does not hold yet, which it then does: each is
+ *  said once for a document and kind of file, a template's being its document's. */
+export function unnamedLosses(losses: FormatLoss[], format: string, named: Set<string>): FormatLoss[] {
+  const kind = [DOCX, ODT, RTF].find((formats) => formats.includes(format))?.[0] ?? format;
+  return losses.filter((loss) => named.size < named.add(`${kind} ${loss}`).size);
 }

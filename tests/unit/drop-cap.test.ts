@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildOdt } from '../../src/lib/export/odt';
-import { formatLosses } from '../../src/lib/export/formatLosses';
+import { formatLosses, unnamedLosses } from '../../src/lib/export/formatLosses';
 import { importOdt } from '../../src/lib/import/odt';
 import { buildDocx } from '../../src/lib/export/docx';
 import { importDocx } from '../../src/lib/import/docx';
@@ -70,6 +70,19 @@ describe('drop caps', () => {
       expect(formatLosses(empty, 'docx', undefined, [source])).toEqual(lost ? ['boxDropCaps'] : []);
       expect(JSON.stringify(importOdt(await buildOdt(empty, margins, 'portrait', { header: source } as N))).includes('"lines":')).toBe(true);
     }
+  });
+
+  it('is named by the save that first drops it, once for each kind of file', () => {
+    const boxed = (n: N): N => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 100 }, content: [n] }] });
+    const wrapped = boxed({ type: 'paragraph', content: [{ type: 'image', attrs: { wrap: 'left' } }] });
+    const named = new Set<string>();
+    const save = (format: string, ...content: N[]) => unnamedLosses(formatLosses({ type: 'doc', content }, format), format, named);
+    expect(save('docx', wrapped)).toEqual(['boxWrap']);
+    expect(save('docx', wrapped)).toEqual([]);
+    expect(save('docx', wrapped, boxed(doc.content[0]))).toEqual(['boxDropCaps']);
+    for (const format of ['docx', 'dotx', 'odt']) expect(save(format, wrapped, boxed(doc.content[0]))).toEqual([]);
+    expect(save('rtf', wrapped)).toEqual(['boxWrap']);
+    expect(save('rtf', wrapped)).toEqual([]);
   });
 
   it('floats the cap letters in the editor', () => {
