@@ -12,7 +12,7 @@
   import CharGrid from './CharGrid.svelte';
   import { pickPictureBullet } from './pickPictureBullet';
   import { chapterNumbered, inChapterHeading, shownNumberingAt } from '../editor/extensions/orderedList';
-  import { listShows, listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
+  import { inLists, listShows, listStyleNameAt, numberingAt } from '../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../editor/numberingValue';
   import { sampleDir } from '../utils/orderedListTypes';
   import { listLevelMarker, type ListStyle } from '../styles/listStyles';
@@ -146,7 +146,7 @@
     if (!editor) return;
     closeMenu();
     const chain = editor.chain().focus();
-    if (!editor.isActive('bulletList') && !editor.isActive('orderedList')) {
+    if (!inLists(editor.state)) {
       if (kind === 'bulletList') chain.toggleBulletList();
       else if (!chapterNumbered(editor.state, sheet.outline)) chain.toggleOrderedList();
     }

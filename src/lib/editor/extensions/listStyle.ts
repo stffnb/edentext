@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Fragment, Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { numAffixes, chainNumFormat, chainParts, childCycle, defaultOrderedType, defaultOrderedTypeAt, formatOrdinal, listStart, NO_NUMBER, numberingLook, orderedTypeDef, ownStart, ROOT_ORDERED_CYCLE, type OrderedCycle, type OrderedListType } from '../../utils/orderedListTypes';
 import { bulletCharAttr, defaultBulletChar } from '../../utils/bulletListTypes';
+import { everyCell } from '../selectedCells';
 import { sinkListItem } from '@tiptap/pm/schema-list';
 import { DOCX_LIST_LEVELS, effectiveListLevel } from '../../styles/listStyles';
 import type { ListStyle as ListStyleDef } from '../../styles/listStyles';
@@ -549,9 +550,12 @@ export function listLevelAt(state: EditorState): { node: ProseMirrorNode; pos: n
 /** Whether the selection stands in lists and its level shows this kind of marker, for the
  *  list buttons and for the pickers, which make such a list first. */
 export function listShows(state: EditorState, kind: 'bullet' | 'number'): boolean {
-  const at = listLevelAt(state);
-  return at?.shows === kind && (isNodeActive(state, 'bulletList') || isNodeActive(state, 'orderedList'));
+  return everyCell(state, (cell) => listLevelAt(cell)?.shows === kind && inLists(cell));
 }
+
+/** Whether all that is selected stands in lists. */
+export const inLists = (state: EditorState): boolean =>
+  everyCell(state, (cell) => isNodeActive(cell, 'bulletList') || isNodeActive(cell, 'orderedList'));
 
 /** Gives the list at the cursor the node type its named style's level shows, so a command
  *  on that type takes the list the user sees. */

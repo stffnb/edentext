@@ -33,7 +33,8 @@ import { BulletList } from './extensions/bulletList';
 import { OrderedList } from './extensions/orderedList';
 import ListItem from '@tiptap/extension-list-item';
 import { ListMarker } from './extensions/listMarker';
-import { ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
+import { withListsOverCells } from './selectedCells';
+import { listShows, ListStyle, sinkListItemWithin, splitListAt } from './extensions/listStyle';
 import { Table, TableHeader, TableCell, createTable } from '@tiptap/extension-table';
 import { cellSpan } from '../import/importLimits';
 import { tableRepair } from './extensions/tableRepair';
@@ -266,7 +267,7 @@ export const extensions = [
       return {
         ...this.parent?.(),
         removeEmptyTextStyle: () => ({ tr }) => {
-          tr.doc.nodesBetween(tr.selection.from, tr.selection.to, (node, pos) => {
+          for (const { $from, $to } of tr.selection.ranges) tr.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
             if (!node.isInline || !node.isLeaf) return true;
             if (!node.marks.some((m) => m.type === this.type && Object.values(m.attrs).some((v) => !!v))) {
               tr.removeMark(pos, pos + node.nodeSize, this.type);
@@ -652,7 +653,7 @@ export const extensions = [
   SearchReplace.configure({ sheet: styleSheet }),
   // Word/LibreOffice key bindings that aren't TipTap defaults.
   Shortcuts,
-].map(withFormatsOverParts).map(withListParts);
+].map((e) => withListsOverCells(e, listShows)).map(withFormatsOverParts).map(withListParts);
 
 // What a header or footer has no use for: the page flow, notes, generated indexes,
 // comments, and the typing aids that watch the body.

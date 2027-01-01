@@ -4,6 +4,7 @@ import { Extension } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { AUTHORED } from './trackChanges';
+import { selectedBlocks } from '../selectedBlocks';
 
 // A checklist: paragraphs (list items' too) that open with a checkbox form control and a
 // space, as both word processors build one, so the box is a `w14:checkbox` content control
@@ -28,18 +29,7 @@ export function isChecklistBlock(node: PMNode | null | undefined): boolean {
 }
 
 // The paragraphs and headings the selection touches, with their positions.
-function blocksOf(state: EditorState): { node: PMNode; pos: number }[] {
-  const out: { node: PMNode; pos: number }[] = [];
-  const { from, to } = state.selection;
-  state.doc.nodesBetween(from, to, (node, pos) => {
-    if (node.isTextblock) {
-      if (BLOCKS.has(node.type.name)) out.push({ node, pos });
-      return false;
-    }
-    return true;
-  });
-  return out;
-}
+const blocksOf = (state: EditorState) => selectedBlocks(state).filter(({ node }) => BLOCKS.has(node.type.name));
 
 // What a box takes up at a block's start: the control and one space after it.
 function boxSize(block: PMNode): number {
@@ -76,7 +66,7 @@ export const Checklist = Extension.create({
         if (!dispatch) return true;
         const off = blocks.every(({ node }) => isChecklistBlock(node));
         // From the end, so the positions before stay where they were.
-        for (const { node, pos } of [...blocks].reverse()) {
+        for (const { node, pos } of blocks.sort((a, b) => b.pos - a.pos)) {
           if (off) tr.delete(pos + 1, pos + 1 + boxSize(node));
           else if (!isChecklistBlock(node)) addBox(tr, pos);
         }

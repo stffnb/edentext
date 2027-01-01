@@ -45,22 +45,22 @@ function langOf(node: PmNode): string | undefined {
 /** The change as one transaction, or null where nothing changes. Each run keeps its marks;
  *  only the letters that differ are replaced, so recording strikes and inserts just those. */
 export function caseTransaction(state: EditorState, mode: CaseChange | 'cycle'): Transaction | null {
-  const sel = state.selection.empty ? wordAround(state) : { from: state.selection.from, to: state.selection.to };
-  if (!sel) return null;
-  const blocks: { node: PmNode; text: string; pieces: Piece[] }[] = [];
-  state.doc.nodesBetween(sel.from, sel.to, (node, pos) => {
+  const word = state.selection.empty ? wordAround(state) : null;
+  const ranges = word ? [word] : state.selection.empty ? [] : state.selection.ranges.map(({ $from, $to }) => ({ from: $from.pos, to: $to.pos })).sort((a, b) => a.from - b.from);
+  const blocks: { node: PmNode; text: string; pieces: Piece[]; sel: { from: number; to: number } }[] = [];
+  for (const sel of ranges) state.doc.nodesBetween(sel.from, sel.to, (node, pos) => {
     if (!node.isTextblock) return true;
-    blocks.push({ node, ...blockText(node, pos + 1) });
+    blocks.push({ node, ...blockText(node, pos + 1), sel });
     return false;
   });
-  const within = (p: Piece) => ({ lo: Math.max(sel.from, p.pos) - p.pos, hi: Math.min(sel.to, p.pos + p.len) - p.pos });
+  const within = (p: Piece, sel: { from: number; to: number }) => ({ lo: Math.max(sel.from, p.pos) - p.pos, hi: Math.min(sel.to, p.pos + p.len) - p.pos });
   let resolved: CaseChange;
   if (mode === 'cycle') {
     let sample = '';
     for (const b of blocks) {
       let at = 0;
       for (const p of b.pieces) {
-        const { lo, hi } = within(p);
+        const { lo, hi } = within(p, b.sel);
         if (p.pos >= 0 && hi > lo) sample += b.text.slice(at + lo, at + hi);
         at += p.len;
       }
@@ -76,7 +76,7 @@ export function caseTransaction(state: EditorState, mode: CaseChange | 'cycle'):
       const base = at;
       at += p.len;
       if (p.pos < 0) continue;
-      const { lo, hi } = within(p);
+      const { lo, hi } = within(p, b.sel);
       if (hi <= lo) continue;
       const old = b.text.slice(base + lo, base + hi);
       const now = changeCase(b.text, base + lo, base + hi, resolved, lang);
@@ -95,7 +95,8 @@ export function caseTransaction(state: EditorState, mode: CaseChange | 'cycle'):
     if (e.text) tr.replaceWith(e.from, e.to, state.schema.text(e.text, e.marks));
     else tr.delete(e.from, e.to);
   }
-  if (!state.selection.empty) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(sel.from, -1), tr.mapping.map(sel.to, 1)));
+  const sel = ranges[0];
+  if (state.selection instanceof TextSelection && !state.selection.empty) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(sel.from, -1), tr.mapping.map(sel.to, 1)));
   return tr;
 }
 

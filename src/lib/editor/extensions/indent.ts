@@ -311,7 +311,8 @@ export const Indent = Extension.create({
       indentListLess: () => stepList(-INDENT_STEP_CM),
       indentListForward: () => ({ state, chain, commands }) => {
         const ctx = listContext(state);
-        if (!ctx.inList) return false;
+        // A selected cell without a list, beside one with.
+        if (!ctx.inList) return commands.indentMore();
         if (ctx.wholeList && !ctx.nested) return commands.indentListMore();
         const beforeDepth0 = innermostList(state.selection.$from)?.depth0 ?? -1;
         return chain()
@@ -321,7 +322,7 @@ export const Indent = Extension.create({
       },
       indentListBackward: () => ({ state, commands }) => {
         const ctx = listContext(state);
-        if (!ctx.inList) return false;
+        if (!ctx.inList) return commands.indentLess();
         // A sub-list's item moves up a level whatever its list's indent, as in LibreOffice.
         if (ctx.nested) return commands.liftListItem('listItem');
         return ctx.listIndent > 0 && commands.indentListLess();

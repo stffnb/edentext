@@ -236,6 +236,7 @@ const FORMATS = new Set(`setMark unsetMark toggleMark unsetAllMarks setNode togg
   setParagraph setHeading toggleHeading setParagraphStyle setCharacterStyle unsetCharacterStyle setLineHeight unsetLineHeight
   setSpaceBefore setSpaceAfter setIndent unsetIndent setIndentChars setIndentFirst setIndentFirstChars setIndentRight setIndentRightChars
   indentMore indentLess setTabStops setParagraphBackground setParagraphBorders setLinesBetween setPageBreakBefore unsetPageBreakBefore togglePageBreakBefore
+  toggleBulletList toggleOrderedList setBulletChar setBulletImage setOrderedListType setListStyle toggleChecklist indentListForward indentListBackward
   setOutlineLevel shiftOutlineLevel setTextDirection unsetTextDirection setDropCap setHiddenParagraph setHiddenText toggleHiddenText
   setBold toggleBold unsetBold setItalic toggleItalic unsetItalic setUnderline toggleUnderline unsetUnderline setStrike toggleStrike unsetStrike
   setSubscript toggleSubscript unsetSubscript setSuperscript toggleSuperscript unsetSuperscript setHighlight toggleHighlight unsetHighlight

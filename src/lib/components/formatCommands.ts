@@ -2,6 +2,7 @@
 
 import type { Editor } from '@tiptap/core';
 import { listContext } from '../editor/extensions/indent';
+import { someCell } from '../editor/selectedCells';
 import type { LineStyle } from '../editor/extensions/textEffects';
 import { setShownUnderline } from '../editor/shownFormat';
 
@@ -42,7 +43,7 @@ function setLineAttrs(editor: Editor, mark: 'underline' | 'strike', attrs: Recor
  *  paragraph's left indent steps. */
 export function changeIndent(editor: Editor, dir: 1 | -1): void {
   const chain = editor.chain().focus();
-  if (listContext(editor.state).inList) (dir > 0 ? chain.indentListForward() : chain.indentListBackward()).run();
+  if (someCell(editor.state, (s) => listContext(s).inList)) (dir > 0 ? chain.indentListForward() : chain.indentListBackward()).run();
   else (dir > 0 ? chain.indentMore() : chain.indentLess()).run();
 }
 
@@ -50,6 +51,6 @@ export function changeIndent(editor: Editor, dir: 1 | -1): void {
 export function canChangeIndent(editor: Editor | null, dir: 1 | -1): boolean {
   if (!editor) return false;
   const can = editor.can();
-  if (listContext(editor.state).inList) return dir > 0 ? can.indentListForward() : can.indentListBackward();
+  if (someCell(editor.state, (s) => listContext(s).inList)) return dir > 0 ? can.indentListForward() : can.indentListBackward();
   return dir > 0 ? can.indentMore() : can.indentLess();
 }

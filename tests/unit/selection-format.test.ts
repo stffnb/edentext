@@ -12,6 +12,11 @@ import { shownEffect, shownEffects, shownRun, shownUnderline } from '../../src/l
 import type { EditorView } from '@tiptap/pm/view';
 import { FrameSelection } from '../../src/lib/editor/frameSelection';
 import { MultiRangeSelection } from '../../src/lib/editor/multiSelection';
+import { CellSelection } from '@tiptap/pm/tables';
+import { changeIndent } from '../../src/lib/components/formatCommands';
+import { applyCase } from '../../src/lib/editor/changeCase';
+import { listShows } from '../../src/lib/editor/extensions/listStyle';
+import { closeGroup } from '../../src/lib/editor/undo';
 import { shownColor } from '../../src/lib/editor/styleToggle';
 
 type N = any;
@@ -328,6 +333,88 @@ describe('several ranges selected', () => {
       if (n.attrs.lang) got.lang.push(n.textContent);
     });
     for (const [key, texts] of Object.entries(got)) expect(texts.join(), key).toBe(WANT[what]);
+    editor.destroy();
+  });
+
+  const J = (n: unknown) => JSON.stringify(n);
+  const COMMANDS: [string, (e: Editor) => unknown][] = [
+    ['alignment', (e) => e.commands.setTextAlign('center')],
+    ['paragraph style', (e) => e.commands.setParagraphStyle('Quotations')],
+    ['heading style', (e) => e.commands.setParagraphStyle('Heading 2')],
+    ['character style', (e) => e.commands.setCharacterStyle('Emphasis')],
+    ['line spacing', (e) => e.commands.setLineHeight('2')],
+    ['space before', (e) => e.commands.setSpaceBefore(6)],
+    ['space after', (e) => e.commands.setSpaceAfter(6)],
+    ['indent step', (e) => changeIndent(e, 1)],
+    ['indent left', (e) => e.commands.setIndent(2)],
+    ['indent right', (e) => e.commands.setIndentRight(2)],
+    ['first line', (e) => e.commands.setIndentFirst(1)],
+    ['text direction', (e) => e.commands.setTextDirection('rtl')],
+    ['drop cap', (e) => e.commands.setDropCap({ lines: 2 })],
+    ['case', (e) => applyCase(e, 'upper')],
+    ['clear formatting', (e) => e.commands.clearDirectFormatting()],
+    ['bullets', (e) => e.commands.toggleBulletList()],
+    ['numbering', (e) => e.commands.toggleOrderedList()],
+    ['checklist', (e) => e.commands.toggleChecklist()],
+  ];
+  it.each(COMMANDS)('%s reaches every selected cell and no other', (_name, run) => {
+    const drawn = (t: string): N => ({ type: 'tableCell', content: [para({ indentFirst: 0.5 }, { type: 'text', text: t, marks: [{ type: 'bold' }] }), para({}, { type: 'text', text: 'more' })] });
+    const rows = ['a', 'b', 'c'].map((r) => ({ type: 'tableRow', content: [drawn(`${r}1`), drawn(`${r}2`)] }));
+    const editor = makeEditor(doc(para({}, { type: 'text', text: 'xx' }), { type: 'table', content: rows }, para({}, { type: 'text', text: 'zz' })));
+    const cells = () => { const out: string[] = []; editor.state.doc.descendants((n) => { if (n.type.name === 'tableCell') out.push(J(n.content.toJSON())); }); return out; };
+    const was = cells(), whole = J(editor.getJSON());
+    PICK['a column'](editor);
+    run(editor);
+    expect(cells().map((c, i) => c !== was[i])).toEqual([true, false, true, false, true, false]);
+    expect(editor.state.selection).toBeInstanceOf(CellSelection);
+    expect(editor.state.selection.ranges).toHaveLength(3);
+    editor.commands.undo();
+    expect(J(editor.getJSON())).toBe(whole);
+    editor.destroy();
+  });
+
+  // Two rows of two cells and a third column nobody selects; one cell is empty, one has two paragraphs.
+  it('lists over a block of cells: made, changed, styled, moved and taken off as one', () => {
+    const plain = (...texts: string[]): N => ({ type: 'tableCell', content: texts.map((t) => (t ? para({}, { type: 'text', text: t }) : { type: 'paragraph' })) });
+    const editor = makeEditor(doc({ type: 'table', content: [[plain('a'), plain(''), plain('n')], [plain('b', 'c'), plain('d'), plain('n')]].map((content) => ({ type: 'tableRow', content })) }, para({})));
+    const c = at(editor, 'tableCell');
+    editor.commands.setCellSelection({ anchorCell: c[0], headCell: c[4] });
+    const lists = () => {
+      const out: string[] = [];
+      editor.state.doc.descendants((n) => {
+        if (n.type.name !== 'tableCell') return true;
+        const l = n.firstChild!, a = l.attrs;
+        out.push(l.type.name === 'orderedList' ? `${a.start ?? 1}+${l.childCount}${a.listStyleType ?? ''}${a.indent ? '>' : ''}` : l.type.name === 'bulletList' ? `${a.bulletChar ?? '*'}${l.childCount}` : '-');
+        return false;
+      });
+      return out.join(' ');
+    };
+    const undone = (run: () => unknown, want: string) => {
+      const was = lists();
+      run();
+      expect(lists()).toBe(want);
+      expect(editor.state.selection.ranges).toHaveLength(4);
+      editor.commands.undo();
+      expect(lists()).toBe(was);
+      editor.commands.redo();
+      expect(lists()).toBe(want);
+      editor.commands.setCellSelection({ anchorCell: at(editor, 'tableCell')[0], headCell: at(editor, 'tableCell')[4] });
+    };
+    undone(() => editor.commands.toggleOrderedList(), '1+1 2+1 - 3+2 5+1 -');
+    expect(listShows(editor.state, 'number')).toBe(true);
+    undone(() => editor.commands.setOrderedListType('lower-alpha'), '1+1lower-alpha 2+1lower-alpha - 3+2lower-alpha 5+1lower-alpha -');
+    undone(() => changeIndent(editor, 1), '1+1lower-alpha> 2+1lower-alpha> - 3+2lower-alpha> 5+1lower-alpha> -');
+    undone(() => changeIndent(editor, -1), '1+1lower-alpha 2+1lower-alpha - 3+2lower-alpha 5+1lower-alpha -');
+    undone(() => editor.chain().toggleBulletList().setBulletChar('–').run(), '–1 –1 - –2 –1 -');
+    // One cell without a list: the button gives it one and leaves the others theirs.
+    editor.commands.setCellSelection({ anchorCell: at(editor, 'tableCell')[1], headCell: at(editor, 'tableCell')[1] });
+    { const { tr } = editor.state; closeGroup(tr); editor.view.dispatch(tr); }
+    editor.commands.toggleBulletList();
+    editor.commands.setCellSelection({ anchorCell: at(editor, 'tableCell')[0], headCell: at(editor, 'tableCell')[4] });
+    expect(listShows(editor.state, 'bullet')).toBe(false);
+    { const { tr } = editor.state; closeGroup(tr); editor.view.dispatch(tr); }
+    undone(() => editor.commands.toggleBulletList(), '–1 *1 - –2 –1 -');
+    undone(() => editor.commands.toggleBulletList(), '- - - - - -');
     editor.destroy();
   });
 });

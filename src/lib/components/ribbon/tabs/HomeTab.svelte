@@ -30,7 +30,7 @@
   import { pickPictureBullet } from '../../pickPictureBullet';
   import { orderedMenuRows, sampleDir, type OrderedMenuRow, type ShownNumbering } from '../../../utils/orderedListTypes';
   import { chapterNumbered, inChapterHeading, shownNumberingAt } from '../../../editor/extensions/orderedList';
-  import { listShows, listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
+  import { inLists, listShows, listStyleNameAt, numberingAt } from '../../../editor/extensions/listStyle';
   import { askNumberingValue, askNumberFormat, orderedListAt } from '../../../editor/numberingValue';
   import { listLevelMarker, type ListStyle } from '../../../styles/listStyles';
   import { formatActive, shownColor, type FormatKind } from '../../../editor/styleToggle';
@@ -189,7 +189,7 @@
     closeMenu();
     if (!editor) return;
     const chain = editor.chain().focus();
-    if (!editor.isActive('bulletList') && !editor.isActive('orderedList')) {
+    if (!inLists(editor.state)) {
       if (kind === 'bulletList') chain.toggleBulletList();
       else if (!chapterNumbered(editor.state, sheet.outline)) chain.toggleOrderedList();
     }
