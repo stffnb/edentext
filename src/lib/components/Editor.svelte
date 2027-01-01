@@ -1500,7 +1500,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       if (a && b && Math.abs(a.left - b.left) < apart && Math.abs(a.top - b.top) < apart) a.top = b.top + apart;
       for (const kind of ['table', 'box'] as const) {
         const object = barObjects[kind]?.getBoundingClientRect(), bar = document.querySelector(BARS[kind])?.getBoundingClientRect();
-        if (object) up[kind] = bar ? (bar.top + bar.bottom) / 2 < object.top + 12 : !(kind === 'table' && tableUi.below) && object.top - barSize[kind].h - 6 >= pane.top;
+        if (object) up[kind] = bar ? (bar.top + bar.bottom) / 2 < object.top + 12 : !(kind === 'table' && tableUi.below) && (kind === 'box' ? textBoxUi.top + c.top - container.scrollTop : object.top) - barSize[kind].h - 6 >= pane.top;
       }
       barUp = up;
       return;

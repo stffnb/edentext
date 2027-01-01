@@ -621,7 +621,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         say(`click on ${line}`, await ed('return ed.state.selection.$head.parent.textContent'), line);
       }
       await inside.click();
-      if (!await tab.count()) continue;
+      say('pressed once more', await shown(), [0, 1]);
       await tab.hover();
       say('on the tab', await shown(), [1, 1]);
       // On to the bar and into a menu of it, which stays with the pointer elsewhere.
