@@ -33,7 +33,7 @@
 
 ---
 
-EdenText ist eine leistungsstarke Textverarbeitung im Browser, für alles von der schnellen Notiz bis zum ganzen Buch. Kein Server, kein Konto: Alles wird lokal verarbeitet, die Dokumente verlassen nie den eigenen Rechner. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 3 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Indonesisch, Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
+EdenText ist eine kostenlose, quelloffene Textverarbeitung im Browser. Sie öffnet und speichert Word- und OpenDocument-Dateien, und über einen Ende-zu-Ende-verschlüsselten Link schreiben mehrere Personen in Echtzeit am selben Dokument. Ein Konto ist nicht nötig, und Dokumente bleiben auf dem eigenen Rechner, solange man sie nicht teilt. Einfach den Link öffnen oder EdenText als App installieren und offline nutzen. Der erste Download ist für die meisten Sprachen etwa 3 MB groß; Wörterbücher und Schriften werden erst bei Bedarf geladen[^1]. Die Oberfläche gibt es auf Indonesisch, Deutsch, Englisch, Spanisch, Französisch, Italienisch, Niederländisch, Polnisch, Portugiesisch, Griechisch, Russisch, Ukrainisch, Arabisch, Persisch, Japanisch, Koreanisch und Chinesisch (vereinfacht und traditionell).
 
 > [!NOTE]
 > EdenText ist noch in der **Beta**-Phase und wird laufend weiterentwickelt. Tests und

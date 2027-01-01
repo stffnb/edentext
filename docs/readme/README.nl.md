@@ -33,7 +33,7 @@
 
 ---
 
-EdenText is een krachtige tekstverwerker in de browser, voor alles van een snelle notitie tot een heel boek. Geen server, geen account: alles wordt lokaal verwerkt en je documenten verlaten nooit je eigen computer. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 3 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Indonesisch, Duits, Engels, Spaans, Frans, Italiaans, Nederlands, Pools, Portugees, Grieks, Russisch, Oekraïens, Arabisch, Perzisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
+EdenText is een gratis, opensource tekstverwerker die in de browser draait. Open en bewaar Word- en OpenDocument-bestanden en schrijf samen in realtime via een end-to-end versleutelde link. Een account is niet nodig, en je documenten blijven op je eigen computer zolang je ze niet deelt. Open de link, of installeer EdenText als app en werk offline. Voor de meeste talen is de eerste download ongeveer 3 MB; woordenlijsten en lettertypen worden pas geladen als ze nodig zijn[^1]. De interface is beschikbaar in het Indonesisch, Duits, Engels, Spaans, Frans, Italiaans, Nederlands, Pools, Portugees, Grieks, Russisch, Oekraïens, Arabisch, Perzisch, Japans, Koreaans en Chinees (vereenvoudigd en traditioneel).
 
 > [!NOTE]
 > EdenText is nog in **bèta** en wordt actief verder ontwikkeld. Tests en

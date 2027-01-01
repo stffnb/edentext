@@ -33,7 +33,7 @@
 
 ---
 
-EdenText to rozbudowany edytor tekstu działający w przeglądarce – do wszystkiego, od krótkiej notatki po całą książkę. Bez serwera i bez konta: wszystko jest przetwarzane lokalnie, a dokumenty nigdy nie opuszczają komputera. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 3 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: indonezyjskim, niemieckim, angielskim, hiszpańskim, francuskim, włoskim, niderlandzkim, polskim, portugalskim, greckim, rosyjskim, ukraińskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
+EdenText to darmowy edytor tekstu o otwartym kodzie źródłowym, działający w przeglądarce. Otwiera i zapisuje pliki Word i OpenDocument, a dzięki linkowi szyfrowanemu end-to-end kilka osób może pisać razem w czasie rzeczywistym. Konto nie jest potrzebne, a dokumenty pozostają na komputerze, dopóki ich nie udostępnisz. Wystarczy otworzyć link albo zainstalować EdenText jako aplikację i pracować offline. Dla większości języków pierwsze pobieranie to około 3 MB; słowniki i czcionki są wczytywane dopiero wtedy, gdy są potrzebne[^1]. Interfejs jest dostępny w językach: indonezyjskim, niemieckim, angielskim, hiszpańskim, francuskim, włoskim, niderlandzkim, polskim, portugalskim, greckim, rosyjskim, ukraińskim, arabskim, perskim, japońskim, koreańskim i chińskim (uproszczonym i tradycyjnym).
 
 > [!NOTE]
 > EdenText jest wciąż w fazie **beta** i jest aktywnie rozwijany. Testy i kontrole

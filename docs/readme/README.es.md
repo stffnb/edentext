@@ -33,7 +33,7 @@
 
 ---
 
-EdenText es un potente procesador de textos que funciona en el navegador y sirve para todo: desde notas rápidas hasta libros completos. Sin servidor ni cuenta: todo se procesa en local y tus documentos nunca salen de tu equipo. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 3 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en indonesio, alemán, inglés, español, francés, italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
+EdenText es un procesador de textos gratuito y de código abierto que funciona en el navegador. Abre y guarda archivos de Word y OpenDocument, y permite escribir con otras personas en tiempo real mediante un enlace cifrado de extremo a extremo. No hace falta ninguna cuenta, y tus documentos se quedan en tu equipo a menos que los compartas. Basta con abrir el enlace, o instalar EdenText como app y usarlo sin conexión. En la mayoría de los idiomas, la primera descarga ocupa unos 3 MB; los diccionarios y los tipos de letra se cargan cuando hacen falta[^1]. La interfaz está disponible en indonesio, alemán, inglés, español, francés, italiano, neerlandés, polaco, portugués, griego, ruso, ucraniano, árabe, persa, japonés, coreano y chino (simplificado y tradicional).
 
 > [!NOTE]
 > EdenText todavía está en **beta** y en pleno desarrollo. Las pruebas y las

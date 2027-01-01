@@ -33,7 +33,7 @@
 
 ---
 
-EdenText è un elaboratore di testi potente che funziona nel browser, adatto a tutto: dagli appunti veloci ai libri interi. Niente server, niente account: l'elaborazione avviene in locale e i tuoi documenti non lasciano mai il computer. Basta aprire il link, oppure installarlo come app e lavorare offline. Per la maggior parte delle lingue il primo download è di circa 3 MB; dizionari e caratteri vengono caricati quando servono[^1]. L'interfaccia è disponibile in indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano, giapponese, coreano e cinese (semplificato e tradizionale).
+EdenText è un elaboratore di testi gratuito e open source che funziona nel browser. Apre e salva file Word e OpenDocument e permette di scrivere insieme in tempo reale tramite un link con crittografia end-to-end. Non serve un account, e i tuoi documenti restano sul tuo computer finché non li condividi. Basta aprire il link, oppure installarlo come app e lavorare offline. Per la maggior parte delle lingue il primo download è di circa 3 MB; dizionari e caratteri vengono caricati quando servono[^1]. L'interfaccia è disponibile in indonesiano, tedesco, inglese, spagnolo, francese, italiano, olandese, polacco, portoghese, greco, russo, ucraino, arabo, persiano, giapponese, coreano e cinese (semplificato e tradizionale).
 
 > [!NOTE]
 > EdenText è ancora in **beta** ed è in pieno sviluppo. Test automatici e prove di

@@ -33,7 +33,7 @@
 
 ---
 
-EdenText is a web-based, powerful word processor for everything from quick notes to full-length books. No server, no account — processing runs locally and your documents never leave your computer. Open the link, or install it as an app and work offline. For most languages the first download is about 3 MB; dictionaries and fonts load as needed[^1]. The interface comes in Indonesian, German, English, Spanish, French, Italian, Dutch, Polish, Portuguese, Greek, Russian, Ukrainian, Arabic, Persian, Japanese, Korean and Chinese (simplified and traditional).
+EdenText is a free, open-source word processor that runs in your browser. Open and save Word and OpenDocument files, and write together in real time over an end-to-end encrypted link. No account needed, and your documents stay on your computer unless you share them. Open the link, or install it as an app and work offline. For most languages the first download is about 3 MB; dictionaries and fonts load as needed[^1]. The interface comes in Indonesian, German, English, Spanish, French, Italian, Dutch, Polish, Portuguese, Greek, Russian, Ukrainian, Arabic, Persian, Japanese, Korean and Chinese (simplified and traditional).
 
 > [!NOTE]
 > EdenText is still in **beta** and actively developed. Tests and round-trip

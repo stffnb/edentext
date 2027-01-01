@@ -33,7 +33,7 @@
 
 ---
 
-EdenText est un traitement de texte puissant qui s’utilise dans le navigateur, pour tout écrire, de la note rapide au livre entier. Ni serveur ni compte : tout est traité en local et vos documents ne quittent jamais votre ordinateur. Il suffit d’ouvrir le lien, ou d’installer EdenText comme application pour l’utiliser hors ligne. Pour la plupart des langues, le premier téléchargement fait environ 3 Mo ; les dictionnaires et les polices sont chargés au besoin[^1]. L’interface est disponible en indonésien, allemand, anglais, espagnol, français, italien, néerlandais, polonais, portugais, grec, russe, ukrainien, arabe, persan, japonais, coréen et chinois (simplifié et traditionnel).
+EdenText est un traitement de texte gratuit et open source qui s’utilise dans le navigateur. Il ouvre et enregistre les fichiers Word et OpenDocument, et permet d’écrire à plusieurs en temps réel grâce à un lien chiffré de bout en bout. Aucun compte n’est nécessaire, et vos documents restent sur votre ordinateur tant que vous ne les partagez pas. Il suffit d’ouvrir le lien, ou d’installer EdenText comme application pour l’utiliser hors ligne. Pour la plupart des langues, le premier téléchargement fait environ 3 Mo ; les dictionnaires et les polices sont chargés au besoin[^1]. L’interface est disponible en indonésien, allemand, anglais, espagnol, français, italien, néerlandais, polonais, portugais, grec, russe, ukrainien, arabe, persan, japonais, coréen et chinois (simplifié et traditionnel).
 
 > [!NOTE]
 > EdenText est encore en **bêta** et en développement actif. Des tests et des

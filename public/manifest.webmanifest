@@ -1,7 +1,7 @@
 {
   "name": "EdenText",
   "short_name": "EdenText",
-  "description": "A word processor that runs in the browser and saves .odt and .docx. No account, no server: the document never leaves the machine.",
+  "description": "A word processor that runs in the browser, saves .odt and .docx and lets several people write together in real time. No account needed; documents stay on the computer unless they are shared.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

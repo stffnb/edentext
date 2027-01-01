@@ -33,7 +33,7 @@
 
 ---
 
-EdenText adalah pengolah kata berbasis web yang tangguh untuk segala keperluan, dari catatan singkat hingga buku utuh. Tanpa server, tanpa akun: semuanya diproses secara lokal dan dokumen Anda tidak pernah keluar dari komputer. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 3 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis, Italia, Belanda, Polandia, Portugis, Yunani, Rusia, Ukraina, Arab, Persia, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
+EdenText adalah pengolah kata gratis dan sumber terbuka yang berjalan di browser. Buka dan simpan file Word dan OpenDocument, lalu menulislah bersama secara real time melalui tautan terenkripsi ujung ke ujung. Tidak perlu akun, dan dokumen Anda tetap di komputer Anda kecuali Anda membagikannya. Cukup buka tautannya, atau instal EdenText sebagai aplikasi dan bekerja secara offline. Untuk sebagian besar bahasa, unduhan pertamanya sekitar 3 MB; kamus dan font dimuat saat dibutuhkan[^1]. Antarmukanya tersedia dalam bahasa Indonesia, Jerman, Inggris, Spanyol, Prancis, Italia, Belanda, Polandia, Portugis, Yunani, Rusia, Ukraina, Arab, Persia, Jepang, Korea, dan Tionghoa (sederhana dan tradisional).
 
 > [!NOTE]
 > EdenText masih dalam tahap **beta** dan terus dikembangkan. Pengujian dan pemeriksaan

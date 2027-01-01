@@ -55,9 +55,9 @@ cpSync(MIT, join(app, 'LICENSE.MIT'));
 write(app, 'package.json', {
   name: '@edentext/app',
   ...common,
-  description: 'The EdenText editor, built: a word processor for .odt and .docx to serve from your own server',
+  description: 'The EdenText editor, built: a word processor for .odt and .docx to serve from your own server, with real-time collaboration through your own relay',
   license: root.license,
-  keywords: ['editor', 'word-processor', 'odt', 'docx', 'embed'],
+  keywords: ['editor', 'word-processor', 'odt', 'docx', 'embed', 'collaboration'],
   bin: { 'edentext-copy': './bin.mjs' },
   exports: {
     '.': './copy.mjs',
