@@ -248,7 +248,7 @@ export const ContentControl = Node.create({
       'Alt-ArrowDown': () => {
         const c = selectedControl(this.editor);
         if (!c || !hasChoices(c.node.attrs.kind) || controlFixed(c.node) || !this.editor.isEditable) return false;
-        this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
+        this.editor.view.nodeDOM(c.pos)?.dispatchEvent(new CustomEvent(OPEN_EDITOR, { detail: 'list' }));
         return true;
       },
     };
@@ -281,6 +281,7 @@ export const ContentControl = Node.create({
   },
 });
 
+// Opens the value editor by key; with the detail 'list' a combo box's keys go to its items.
 const OPEN_EDITOR = 'cc-open';
 const REPAINT = 'cc-repaint';
 
@@ -313,6 +314,30 @@ function arrowButton(kind: ControlKind): HTMLElement {
   }
   b.append(svg);
   return b;
+}
+
+// The keys of an open list: the arrows walk its buttons, Home, End and a letter its items.
+function walkItems(pop: HTMLElement, e: KeyboardEvent): void {
+  const all = [...pop.querySelectorAll<HTMLButtonElement>('button')];
+  const items = all.filter((b) => b.classList.contains('cc-item'));
+  const at = document.activeElement as HTMLElement;
+  const i = all.indexOf(at as HTMLButtonElement);
+  let next: HTMLButtonElement | undefined;
+  if (e.key === 'ArrowDown') next = all[(i + 1) % all.length];
+  else if (e.key === 'ArrowUp') next = all[(i > 0 ? i : all.length) - 1];
+  else if (at instanceof HTMLInputElement) return;
+  else if (e.key === 'Home') next = items[0];
+  else if (e.key === 'End') next = items[items.length - 1];
+  else if (e.key === 'Enter' || e.key === ' ') {
+    // A key still held from opening the list chooses nothing.
+    if (e.repeat) e.preventDefault();
+    return;
+  } else if (e.key.length === 1) {
+    const key = e.key.toLocaleLowerCase();
+    next = [...items.slice(i + 1), ...items].find((b) => b.textContent!.trim().toLocaleLowerCase().startsWith(key));
+  } else return;
+  e.preventDefault();
+  next?.focus();
 }
 
 class ContentControlView {
@@ -351,7 +376,7 @@ class ContentControlView {
       this.editor.chain().focus().setNodeSelection(pos).run();
       if (!controlFixed(this.node)) this.toggle();
     });
-    this.dom.addEventListener(OPEN_EDITOR, () => this.open());
+    this.dom.addEventListener(OPEN_EDITOR, (e) => this.open((e as CustomEvent).detail ?? 'value'));
     this.dom.addEventListener(REPAINT, () => this.paint());
   }
 
@@ -400,7 +425,8 @@ class ContentControlView {
     focusInPlace(this.editor.view);
   }
 
-  private open(): void {
+  // `byKey`: what the keys go to; opened by the mouse, a list leaves them in the text.
+  private open(byKey?: 'value' | 'list'): void {
     this.close();
     const a = this.node.attrs as ContentControlAttrs;
     const m = t().formControl;
@@ -438,7 +464,7 @@ class ContentControlView {
       });
       input.addEventListener('change', () => this.set({ text: input.value }));
       pop.append(input);
-      queueMicrotask(() => input.focus());
+      if (byKey !== 'list' || !a.items.length) queueMicrotask(() => input.focus());
     }
     if (a.kind === 'date') {
       const input = document.createElement('input');
@@ -461,15 +487,22 @@ class ContentControlView {
       window.dispatchEvent(new CustomEvent(OPEN_FORM_CONTROL_DIALOG_EVENT, { detail: { pos: this.getPos() } }));
     }));
     pop.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); this.close(); this.editor.commands.focus(); }
-      // Filling in a form, Tab gives the value and goes on to the next control.
-      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && restrictionMode() === 'forms') {
+      if (e.key === 'Escape') { e.preventDefault(); this.close(); focusInPlace(this.editor.view); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Filling in a form, Tab gives the field's value and goes on to the next control; a
+      // drop-down, which has no field, it leaves as it is.
+      if (e.key === 'Tab') {
+        const forms = restrictionMode() === 'forms';
+        if (!forms && a.kind !== 'dropdown') return;
         e.preventDefault();
         const field = pop.querySelector('input');
         this.choose(field ? { [a.kind === 'date' ? 'date' : 'text']: field.value } : {});
+        if (!forms) return;
         const tr = stepToControl(this.editor.state, e.shiftKey ? -1 : 1);
         if (tr) this.editor.view.dispatch(tr);
+        return;
       }
+      if (a.kind === 'dropdown' || a.kind === 'combobox') walkItems(pop, e);
     });
     // A manual popover: the top layer gives it the window frame and the interface zoom,
     // so the viewport coordinates are divided by that zoom.
@@ -480,6 +513,10 @@ class ContentControlView {
     const z = zoomOf(pop);
     pop.style.left = `${Math.round(r.left / z)}px`;
     pop.style.top = `${Math.round((r.bottom + 2) / z)}px`;
+    if (byKey && (a.kind === 'dropdown' || (byKey === 'list' && a.kind === 'combobox' && a.items.length))) {
+      pop.tabIndex = -1;
+      (pop.querySelector<HTMLElement>('.cc-current') ?? pop.querySelector<HTMLElement>('.cc-item') ?? pop).focus();
+    }
     this.popover = pop;
     this.closed = backLayer(() => this.close());
     document.addEventListener('mousedown', this.closeOnOutside, true);

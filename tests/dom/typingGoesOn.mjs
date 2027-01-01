@@ -205,6 +205,48 @@ export async function controlTyping(page, check) {
   await is('Go [x] tail', 'Space ticks a selected box');
   await page.keyboard.press('Space');
   await is('Go [] tail', 'and unticks it again');
+  // A list opened by key has the keys: the arrows, Home, End and a letter walk it, Enter takes one.
+  const choices = ['Aa', 'Bb', 'Ba', 'Cc'].map((x) => ({ display: x, value: x }));
+  const list = async (kind, text = '', of = choices) => {
+    await load(page, [para('Go ', { type: 'contentControl', attrs: { kind, items: of, text, placeholder: 'choose' } }, ' tail')]);
+    await select();
+  };
+  const keys = async (...all) => { for (const k of all) { await page.keyboard.press(k); await page.waitForTimeout(30); } };
+  const closed = async (label) => check(await until(async () => await page.locator('.cc-popover').count() === 0, 1000), label);
+  for (const [kind, text, pressed, want] of [
+    ['dropdown', '', ['Enter', 'ArrowDown', 'Enter'], 'Bb'],
+    ['dropdown', 'Ba', ['Alt+ArrowDown', 'ArrowUp', 'Enter'], 'Bb'],
+    ['dropdown', 'Aa', ['Enter', 'End', 'Space'], 'Cc'],
+    ['dropdown', 'Cc', ['Enter', 'Home', 'b', 'b', 'Enter'], 'Ba'],
+    ['combobox', 'Bb', ['Alt+ArrowDown', 'ArrowDown', 'Enter'], 'Ba'],
+    ['combobox', '', ['Enter', 'ArrowDown', 'Enter'], 'Aa'],
+  ]) {
+    await list(kind, text);
+    await keys(...pressed);
+    await closed(`${pressed.join(' ')} closes the ${kind}`);
+    await page.keyboard.type('zz');
+    await is(`Go [${want}] zztail`, `${pressed.join(' ')} chooses from the ${kind} holding "${text}"`);
+  }
+  await list('dropdown', 'Bb');
+  await keys('Enter', 'ArrowDown', 'Escape');
+  await closed('Escape closes a list opened by key');
+  await keys('Backspace');
+  await is('Go  tail', 'and leaves the control selected');
+  await list('dropdown', 'Bb');
+  await keys('Enter', 'ArrowDown', 'Tab');
+  await closed('Tab closes the list');
+  await page.keyboard.type('zz');
+  await is('Go [Bb] zztail', 'and chooses nothing');
+  await list('dropdown', '', []);
+  await keys('Enter', 'Escape');
+  await closed('Escape closes a list without items');
+  await list('dropdown');
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(50);
+  check(await page.locator('.cc-popover').count() === 1 && await shown() === 'Go [] tail', 'an Enter held down opens the list and chooses nothing');
+  await page.keyboard.up('Enter');
+  await keys('Escape');
   // One a file leaves with nothing to show can still be pressed where it stands.
   for (const attrs of [{ kind: 'text' }, { kind: 'text', legacy: true }, { kind: 'dropdown', items }]) {
     await load(page, [para('Go ', { type: 'contentControl', attrs }, ' tail')]);
@@ -215,17 +257,17 @@ export async function controlTyping(page, check) {
     check(open === 1, `an empty ${attrs.legacy ? 'legacy ' : ''}${attrs.kind} control without a placeholder opens under the mouse`);
     await page.keyboard.press('Escape');
   }
-  await formTyping(page, is);
+  await formTyping(page, is, check);
 }
 
 // A form held to its controls is filled in by the keys alone: Tab, what is typed, Tab.
-async function formTyping(page, is) {
+async function formTyping(page, is, check) {
   const dialog = async () => {
     await page.evaluate(() => window.dispatchEvent(new Event('edentext-open-restrict-editing')));
     await page.locator('dialog[open] button[type="submit"]').click();
     await page.waitForTimeout(150);
   };
-  const field = (kind) => ({ type: 'contentControl', attrs: { kind, placeholder: 'fill in', dateFormat: 'yyyy-MM-dd' } });
+  const field = (kind) => ({ type: 'contentControl', attrs: { kind, items: [{ display: 'Aa', value: 'Aa' }, { display: 'Bb', value: 'Bb' }], placeholder: 'fill in', dateFormat: 'yyyy-MM-dd' } });
   await load(page, [para('A ', field('text'), ' B ', field('combobox'), ' C ', field('text'))]);
   await caret(page, 1);
   await dialog();
@@ -240,6 +282,15 @@ async function formTyping(page, is) {
     await page.keyboard.type('new');
     await page.keyboard.press('Tab');
     await is('A [Ann Lee] B [new] C [three]', 'and Shift+Tab goes back to one to type it anew');
+    // The form is locked against new content too.
+    await dialog();
+    await load(page, [para('A ', field('text'), ' B ', field('dropdown'), ' C ', field('text'))]);
+    await dialog();
+    await caret(page, 1);
+    for (const k of ['Tab', 'x', 'Tab', 'Enter', 'ArrowDown']) await page.keyboard.press(k);
+    await page.waitForTimeout(50);
+    for (const k of ['Enter', 'Tab', 'y', 'Shift+Tab', 'Enter', 'ArrowUp', 'Tab', 'z', 'Enter']) await page.keyboard.press(k);
+    await is('A [x] B [Bb] C [z]', 'a form’s list is chosen from and left by the keys');
   } finally {
     await page.keyboard.press('Escape');
     await dialog();
