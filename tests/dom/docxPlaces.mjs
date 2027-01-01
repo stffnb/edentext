@@ -364,7 +364,7 @@ const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABA
 const bandDoc = (type, place) => {
   const onPage = place !== 'hung', attrs = { lineHeight: '1.5', spaceBefore: place === 'top' ? 0 : 8, spaceAfter: 0 }, text = (t, n) => ({ type: 'text', text: t.repeat(n) });
   const p = (...content) => ({ type: 'paragraph', attrs, content });
-  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: type === 'image' ? 120 : 24, wrap: place === 'beside' ? 'through' : 'topBottom', wrapOffset: 3, wrapOffsetY: { hung: 3.6, placed: 22, top: 0, beside: 16 }[place], wrapFromBody: onPage && place !== 'beside' },
+  const band = { type, attrs: { ...(type === 'image' ? { src: DOT } : {}), width: 160, height: type === 'image' ? 120 : place === 'hung' ? 118 : 24, wrap: place === 'beside' ? 'through' : 'topBottom', wrapOffset: 3, wrapOffsetY: { hung: 3.6, placed: 22, top: 0, beside: 16 }[place], wrapFromBody: onPage && place !== 'beside' },
     ...(type === 'image' ? {} : { content: [{ type: 'paragraph', content: [text('Box ', 20)] }] }) };
   if (place === 'top') return { type: 'doc', content: [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(text('Beside the frame ', 66), band, text('Beside the frame ', 94))] };
   if (place === 'beside') return { type: 'doc', content: [...Array(18).fill(p(text('x', 1))), p(text('Lorem ipsum dolor sit amet ', 16)), p(band, text('Beside the frame ', 300)), p(text('Lorem ipsum dolor sit amet ', 16))] };
@@ -384,7 +384,8 @@ const bandLayout = () => {
     for (const r of range.getClientRects()) if (r.width > 1) lines.push(of(r));
   }
   const starts = sheets.map((_, i) => Math.min(...lines.filter((l) => l[0] === i + 1).map((l) => l[2])));
-  return { places: [of(host.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect()), ...lines], pages: sheets.length,
+  const frame = of(host.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect());
+  return { places: [frame, ...lines], pages: sheets.length, past: frame[3] - foot,
     out: lines.filter((l) => l[2] < head - 3 || l[3] > foot + 5).length + starts.slice(2).filter((y) => y > head + 5).length };
 };
 function filing(page, port) {
@@ -413,7 +414,7 @@ function filing(page, port) {
 }
 async function bandsReopened(page, port, check) {
   const { fresh, save, calm, open } = filing(page, port);
-  for (const [type, place, model] of [['image', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add'], ['image', 'beside', 'max']]) {
+  for (const [type, place, model] of [['image', 'hung', 'max'], ['textBox', 'hung', 'max'], ['image', 'placed', 'max'], ['textBox', 'placed', 'add'], ['image', 'top', 'add'], ['image', 'beside', 'max']]) {
     await fresh(model);
     await page.evaluate((d) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent(d), bandDoc(type, place));
     await calm();
@@ -430,7 +431,7 @@ async function bandsReopened(page, port, check) {
       await calm();
     }
     const was = await page.evaluate(bandLayout), files = { docx: await save('docx'), odt: await save('odt') }, off = [];
-    if (was.out || was.places[0][0] !== 2) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}`);
+    if (was.out || was.places[0][0] !== 2 || was.past > 0.6) off.push(`${was.out} lines out of place, frame on page ${was.places[0][0]}, ${was.past.toFixed(1)}px past its text`);
     for (const format of ['docx', 'odt']) for (const round of [1, 2]) {
       await open(format, files[format], 'Lorem');
       const now = await page.evaluate(bandLayout);

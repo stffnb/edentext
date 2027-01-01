@@ -1401,9 +1401,44 @@ export function liftBand(el: HTMLElement): void {
   el.style.shapeOutside = `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
 }
 
+// A wrapped frame may reach past its page's text by half its block's extra leading, which hangs
+// there too; it is drawn that much higher, to end with the text (probed in LibreOffice). Paint
+// only: a pass measures without it (unraised).
+function raiseAtFoot(view: EditorView, grid: PageGrid, notes?: ReadonlyMap<number, number>): void {
+  const raise: [HTMLElement, number][] = [], origin = view.dom.getBoundingClientRect().top, zoom = drawnZoom(view.dom);
+  for (const el of (view.dom as HTMLElement).querySelectorAll<HTMLElement>('.image-node, .textbox-node')) {
+    const p = el.parentElement;
+    if (!p || !el.style.float || el.dataset.pageFloat != null || p.closest('.textbox-node, td, th, .columns-node')) continue;
+    const lift = -lineShift(p);
+    if (lift <= 0) continue;
+    const box = el.getBoundingClientRect(), page = grid.pageAt((box.top - origin) / zoom);
+    const over = (box.bottom - origin) / zoom - grid.contentBottomOf(page) + (notes?.get(page) ?? 0);
+    if (over > 0 && over <= lift + LINE_FIT_SLACK_PX) raise.push([el, Math.max(0, lift - over)]);
+  }
+  for (const [el, top] of raise) {
+    el.style.top = `${top}px`;
+    el.dataset.footRaised = '';
+  }
+}
+// Takes those rises off; the function returned puts them back, once.
+function unraised(root: HTMLElement): () => void {
+  const raised = Array.from(root.querySelectorAll<HTMLElement>('[data-foot-raised]'), (el) => [el, el.style.top] as const);
+  for (const [el] of raised) {
+    el.style.top = '';
+    delete el.dataset.footRaised;
+  }
+  return () => {
+    for (const [el, top] of raised.splice(0)) {
+      el.style.top = top;
+      el.dataset.footRaised = '';
+    }
+  };
+}
+
 // Pagination moves the page grid under those frames, so every pass re-places them.
-// True where a float of the text moved, which wraps the text anew.
-export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
+// True where a float of the text moved, which wraps the text anew. `notes`: each page's height of them.
+export function placePageFrames(view: EditorView, grid: PageGrid, notes?: ReadonlyMap<number, number>): boolean {
+  unraised(view.dom as HTMLElement);
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-sink-gap]'))) {
     sinkSideFloat(el);
   }
@@ -1414,6 +1449,7 @@ export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-float-x]'))) shiftToOffset(el);
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-x]'))) bandInColumn(el);
   placeFrames(Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]), grid);
+  raiseAtFoot(view, grid, notes);
   return moved;
 }
 
@@ -1457,11 +1493,11 @@ export function placeZoneFrames(root: HTMLElement): void {
 
 // A pane lays out exactly as the view it mirrors, so its frames take that view's
 // margins instead of each measuring them again; one whose frames differ is measured.
-function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void {
+function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid, notes?: ReadonlyMap<number, number>): void {
   const sel = `[data-sink-gap], [data-page-float], [data-band-lift], [data-x-from], ${PLACED}`;
   const src = (from.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   const dst = (to.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
-  if (src.length !== dst.length) { placePageFrames(to, grid); return; }
+  if (src.length !== dst.length) { placePageFrames(to, grid, notes); return; }
   src.forEach((el, i) => {
     const twin = dst[i].style;
     if (twin.marginTop !== el.style.marginTop) twin.marginTop = el.style.marginTop;
@@ -1471,6 +1507,8 @@ function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void 
     if (el.dataset.offColumn != null) [dst[i].dataset.offColumn, twin.left, twin.top] = ['', el.style.left, el.style.top]; else setDown(dst[i]);
     if (twin.shapeOutside !== el.style.shapeOutside) twin.shapeOutside = el.style.shapeOutside;
   });
+  unraised(to.dom as HTMLElement);
+  raiseAtFoot(to, grid, notes);
 }
 
 // Every frame is read before any is written: a write between two reads lays the
@@ -1998,7 +2036,7 @@ export const PageBreaks = Extension.create({
     let isUpdating = false;
     // The last pass's frame margins, which a grid cell that catches up later still takes
     // (Editor.svelte updates a cell off the caret's page only after a pause).
-    let framesOf: { view: EditorView; doc: PMNode; grid: PageGrid } | null = null;
+    let framesOf: { view: EditorView; doc: PMNode; grid: PageGrid; notes: ReadonlyMap<number, number> } | null = null;
     const framesCopied = new WeakMap<EditorView, object>();
     let rafId: number | null = null;
     // A long document paginates slower than keys come, so an edit's pass waits for this
@@ -2130,7 +2168,7 @@ export const PageBreaks = Extension.create({
               const f = framesOf;
               if (!f || view.state.doc !== f.doc || framesCopied.get(view) === f) return;
               framesCopied.set(view, f);
-              copyPageFrames(f.view, view, f.grid);
+              copyPageFrames(f.view, view, f.grid, f.notes);
             },
             destroy: () => panes.delete(editorView),
           };
@@ -2825,10 +2863,10 @@ export const PageBreaks = Extension.create({
           if (!next) return { h: whole, box: true };
           // To the next line's box top: the line box is what the split holds against the page
           // end, and it ends below its glyphs.
-          const { toNatural, boxTop } = naturalLines(el, scale);
+          const { toNatural, boxTop, lift, cs } = naturalLines(el, scale);
           let end = boxTop(next);
           // A float beside those lines has to fit with them (findLineSplit).
-          for (const { rect } of movingFloats(el, room)) if (rect.top < next.top - 1) end = Math.max(end, toNatural(rect.bottom));
+          for (const { rect } of movingFloats(el, room)) if (rect.top < next.top - 1) end = Math.max(end, toNatural(rect.bottom) + lineShift(el, cs) - lift);
           return { h: end - boxTop(lines[0]), box: false };
         }
 
@@ -2854,8 +2892,10 @@ export const PageBreaks = Extension.create({
           // ends where the next one's box begins, the last one with the block.
           // `lift`: how far above its flow place the block is drawn (editor.css), its atoms too.
           const { cs, lift, toNatural, boxTop, height: leafNaturalHeight } = naturalLines(el, scale);
-          // A float's place: the block's shift leaves it where it is.
+          // A float's place: the block's shift leaves it where it is. At the page end it may hang as far
+          // as that lift, as the leading does (raiseAtFoot).
           const shift = lineShift(el, cs), floatY = (viewportY: number) => toNatural(viewportY) + shift;
+          const floatOver = (foot: number) => floatY(foot) - lift > overflowDistance + LINE_FIT_SLACK_PX;
           const lineTop = (l: LineRect) => l.atom ? toNatural(l.top) - lift : boxTop(l);
 
           // Where a frame across the column begins, its gap included but for the lines in it. The gap that
@@ -2883,7 +2923,7 @@ export const PageBreaks = Extension.create({
             // still counts to the block's end where one under it misses the page.
             const between = bands.filter((b) => b.top > mid && (!next || b.foot + b.below <= next.top + 1));
             if (next) return between.reduce((y, b) => y - (b.foot + b.below - b.top) / scale, end);
-            if (between.some((b) => floatY(b.foot) > overflowDistance + LINE_FIT_SLACK_PX)) return end;
+            if (between.some((b) => floatOver(b.foot))) return end;
             return Math.min(end, ...between.map((b) => floatY(b.top)));
           }
 
@@ -2921,7 +2961,7 @@ export const PageBreaks = Extension.create({
           let k = -1;
           for (let i = floor + 1; i < lines.length && k < 0; i++) if (misses(i)) k = i;
           for (const f of movingFloats(el, room)) {
-            if (floatY(f.rect.bottom) <= overflowDistance + LINE_FIT_SLACK_PX) continue;
+            if (!floatOver(f.rect.bottom)) continue;
             const pos = docPosBeforeElement(f.el);
             if (pos === null) continue;
             const top = topOf(pos);
@@ -3000,12 +3040,12 @@ export const PageBreaks = Extension.create({
             const f = editorView.nodeDOM(lo) as HTMLElement;
             const r = f.getBoundingClientRect();
             const band = f.dataset.wrap === 'topBottom' ? bandAt(f) : null;
-            if (band && floatY(band.foot) > overflowDistance + LINE_FIT_SLACK_PX) {
+            if (band && floatOver(band.foot)) {
               naturalLineTop = Math.min(naturalLineTop, floatY(band.top));
               opensBand = true;
               break;
             }
-            if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || floatY(r.bottom) > overflowDistance + LINE_FIT_SLACK_PX)) break;
+            if (f.dataset.pageFloat == null && (r.top >= lines[k].top - 1 || floatOver(r.bottom))) break;
             lo += editorView.state.doc.nodeAt(lo)!.nodeSize;
           }
           // The spacer ends the line by force, so the hyphen the automatic break drew
@@ -3692,12 +3732,12 @@ export const PageBreaks = Extension.create({
         function calculate() {
           // Read with the rows as the breaks and the text of now grow them, not as of the last frame.
           if (breaksSpan && !isUpdating) growRows(editorView);
-          const restore = hideLineSpacers(editorView.dom as HTMLElement), restoreGaps = hideGaps(editorView.dom);
+          const restore = hideLineSpacers(editorView.dom as HTMLElement), restoreGaps = hideGaps(editorView.dom), raise = unraised(editorView.dom as HTMLElement);
           // A page's vertical alignment is the pass's own answer: measured without it.
           const host = editorView.dom as HTMLElement;
           const aligned = !!host.querySelector(':scope > .pb-valign');
           if (aligned) host.dataset.pbMeasuring = '';
-          const show = () => { restore(); restoreGaps(); if (aligned) delete host.dataset.pbMeasuring; };
+          const show = () => { restore(); restoreGaps(); raise(); if (aligned) delete host.dataset.pbMeasuring; };
           try { layoutPass(show); } catch (err) { isUpdating = false; throw err; } finally { show(); }
         }
 
@@ -5591,12 +5631,12 @@ export const PageBreaks = Extension.create({
           // Draft view has no page to place a frame on: it keeps its last place.
           let floatsMoved = false;
           if (!draft) {
-            floatsMoved = placePageFrames(editorView, vm.grid);
-            framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid };
+            floatsMoved = placePageFrames(editorView, vm.grid, reserved);
+            framesOf = { view: editorView, doc: editorView.state.doc, grid: vm.grid, notes: reserved };
             for (const pane of panes) {
               if (pane.state.doc !== editorView.state.doc) continue;
               framesCopied.set(pane, framesOf);
-              copyPageFrames(editorView, pane, vm.grid);
+              copyPageFrames(editorView, pane, vm.grid, reserved);
             }
           }
 
