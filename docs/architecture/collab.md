@@ -58,7 +58,7 @@ undo stack starts empty from there. An undo scrolls only if it moves the body's 
   state, which would rebuild the sync plugin's binding.
 
 Registering the sync plugins rebuilds every plugin view; `pageBreaks.ts`'s `destroy`
-resets its timers, so the next view paginates.
+resets its timers, so the next view paginates. y-tiptap writes nothing while the document looks like a new one and never looked otherwise, which keeps a client from writing before it has the text; `sharesEmptied` writes such an edit (all text deleted) where the shared text is there.
 
 ### Checks
 

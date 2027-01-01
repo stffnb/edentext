@@ -793,3 +793,41 @@ describe('undone and redone after the other typed between', () => {
     }
   });
 });
+
+// Nobody has touched the text before, not even to move the caret.
+describe('a first edit that leaves a document like a new one', () => {
+  const clear = (ed: Editor) => ed.view.dispatch(ed.state.tr.delete(0, ed.state.doc.content.size));
+  const P = (text = '') => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] });
+  const TABLE = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [P('cell')] }] }] };
+  const EDITS: Record<string, { from: object[]; act: (ed: Editor) => void }> = {
+    'all of the text deleted': { from: [P('abc'), P('def')], act: clear },
+    'all of it selected and cut in one go': { from: [P('abc'), TABLE, P()], act: (ed) => ed.chain().selectAll().deleteSelection().run() },
+    'the only paragraph emptied': { from: [P('abc')], act: (ed) => ed.view.dispatch(ed.state.tr.delete(1, 4)) },
+    'one of two empty paragraphs deleted': { from: [P(), P()], act: (ed) => ed.view.dispatch(ed.state.tr.delete(0, 2)) },
+    'a heading made plain': { from: [{ type: 'heading', attrs: { level: 1 } }], act: (ed) => ed.commands.setParagraph() },
+    'an empty document put in its place': { from: [P('abc'), P('def')], act: (ed) => ed.commands.setContent({ type: 'doc', content: [P()] }, { emitUpdate: true }) },
+  };
+  const CASES = Object.entries(EDITS).flatMap(([name, e]) => ['opened', 'joined'].map((by, who) => ({ name, by, who, ...e })));
+  it.each(CASES)('reaches the other and can be undone: $name by the one who $by', async ({ from, act, who }) => {
+    open([], { type: 'doc', content: from });
+    const json = (c: Client) => JSON.stringify(c.ed.getJSON()), was = json(cs[0]), um = cs[who].undo.undoManager;
+    act(cs[who].ed);
+    const now = json(cs[who]);
+    expect(now).not.toBe(was);
+    await relay();
+    expect(json(cs[1 - who])).toBe(now);
+    for (const [step, want] of [['undo', was], ['redo', now]] as const) {
+      um[step]();
+      await relay();
+      for (const c of cs) expect(json(c)).toBe(want);
+    }
+  });
+
+  it.each([['text', [P('abc')]], ['an empty paragraph', [P()]], ['empty paragraphs', [P(), P()]]])('opening and joining writes nothing: %s', async (_name, content) => {
+    open([], { type: 'doc', content });
+    const states = cs.map((c) => Y.encodeStateVector(c.ydoc));
+    for (const c of cs) c.ed.commands.setTextSelection(1);
+    await relay();
+    cs.forEach((c, i) => { expect(Y.encodeStateVector(c.ydoc)).toEqual(states[i]); expect(c.undo.undoManager.undoStack).toHaveLength(0); });
+  });
+});

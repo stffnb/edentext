@@ -14,7 +14,7 @@ import { StateStep, commitState, flushPending, stateValues } from './extensions/
 import { pmUndo, setUndoBackend, STATE_RESTORED, STATE_THEIRS, type UndoBackend } from './undo';
 import { changesText } from './shownChange';
 import { describeTransaction, resetHistoryLog, syncHistoryLog } from '../utils/historyLog.svelte';
-import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey } from './yjsRepair';
+import { REPAIR_ORIGIN, attachRepair, bindingOf, repairKey, type Binding } from './yjsRepair';
 import { RESCUED, attachRescue } from './yjsRescue';
 import { withMarks } from './yjsMarks';
 import './yjsRedo';
@@ -295,6 +295,33 @@ const PLAIN: StoreCodec = { pack: (v) => v, unpack: (v) => v };
 function editorViewOnly(plugin: Plugin): Plugin {
   const view = plugin.spec.view;
   if (view) plugin.spec.view = (v) => (isSplitPane(v) ? {} : view(v));
+  return plugin;
+}
+
+/**
+ * The sync plugin writes nothing while the document looks like a new one and never looked
+ * otherwise, so a client does not write before it has the text. With shared text there, such
+ * a document is an edit (all text deleted) and goes out; a view without one still writes nothing.
+ */
+function sharesEmptied(plugin: Plugin, binding: Binding, frag: Y.XmlFragment): Plugin {
+  const view = plugin.spec.view!;
+  plugin.spec.view = (v) => {
+    const inner = view(v);
+    return {
+      ...inner,
+      update(now, was) {
+        inner.update?.(now, was);
+        const { doc } = now.state, blank = doc.type.createAndFill();
+        if (doc === was.doc || !frag.length || !blank || doc.content.findDiffStart(blank.content) !== null) return;
+        const { addToHistory } = ySyncPluginKey.getState(now.state)!;
+        // Nothing differs any more where the plugin wrote it itself.
+        binding.mux(() => frag.doc!.transact((t) => {
+          t.meta.set('addToHistory', addToHistory);
+          binding._prosemirrorChanged(doc);
+        }, ySyncPluginKey));
+      },
+    };
+  };
   return plugin;
 }
 
@@ -759,8 +786,9 @@ export function attachYjsUndo(
     heard(!!e);
   };
   let invalid: (e: Error) => void = paused;
-  const sync = editorViewOnly(ySyncPlugin(frag, { onInvalidContent: (e) => invalid(e) }));
+  const sync = ySyncPlugin(frag, { onInvalidContent: (e) => invalid(e) });
   const binding = bindingOf(sync);
+  editorViewOnly(sharesEmptied(sync, binding, frag));
   let dropped: () => void = () => {}, gone: () => void = () => {};
   const repair = attachRepair(editor, ydoc, binding, paused, () => dropped(), () => gone());
   invalid = repair.pause;
