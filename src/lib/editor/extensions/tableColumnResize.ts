@@ -7,6 +7,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap, cellAround, pointsAtCell } from '@tiptap/pm/tables';
 import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
+import { focusInPlace } from './overlay';
 import { pageTableWidth, setSideMargins } from './webColumn';
 import { columnWeightsFromRow, columnPercents } from './tableView';
 import { onWholeTable, partsAt } from './tableParts';
@@ -361,7 +362,7 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
   if (!state || state.activeHandle === -1 || state.dragging) return false;
   // The press is taken from the browser, so the keys come to the text here: Ctrl+Z after
   // the drag undoes it even where nothing in the page had the focus before.
-  view.focus();
+  focusInPlace(view);
   if (state.edge !== 'inner') return startEdgeDrag(editor, view, event, state.activeHandle, state.edge);
 
   const activeHandle = state.activeHandle;
@@ -442,7 +443,7 @@ function fitOnDoubleClick(editor: Editor, view: EditorView, event: MouseEvent): 
   const map = TableMap.get($cell.node(-1));
   const col = map.colCount($cell.pos - $cell.start(-1)) + (($cell.nodeAfter?.attrs.colspan as number) ?? 1) - 1;
   event.preventDefault();
-  view.focus();
+  focusInPlace(view);
   view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(state.activeHandle + 1))));
   editor.commands.fitColumn(col);
   return true;

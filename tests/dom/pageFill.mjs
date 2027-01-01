@@ -1103,6 +1103,36 @@ export async function draggedEdges(browser, port, check, pageErrors) {
       await close();
     }
   }
+  // Pressed while the text has no focus, a border does not take the page to the caret far above.
+  const jumped = [];
+  const { page, close } = await opened(browser, port, pageErrors, 'borders without focus', [...some(40), { type: 'table', content: [row(60), row(60)] }, ...some(20)]);
+  try {
+    for (const edge of ['column', 'outer', 'row']) {
+      const at = await page.evaluate((edge) => {
+        document.querySelector('.tiptap-host .tiptap').editor.commands.setTextSelection(3);
+        document.activeElement?.blur();
+        const table = document.querySelector('.tiptap-host .tiptap table');
+        table.scrollIntoView({ block: 'center' });
+        const b = table.querySelectorAll('td')[edge === 'outer' ? 1 : 0].getBoundingClientRect();
+        return edge === 'row' ? [b.left + 60, b.bottom - 1] : [b.right - 1, b.top + 30];
+      }, edge);
+      await page.waitForTimeout(600);
+      const scroll = () => page.evaluate(() => document.querySelector('.editor').scrollTop);
+      await page.mouse.move(at[0] - 20, at[1] - 10);
+      await page.mouse.move(...at);
+      await page.waitForTimeout(200);
+      const was = await scroll();
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      const by = (await scroll()) - was;
+      await page.mouse.move(at[0] - 20, at[1], { steps: 3 });
+      await page.mouse.up();
+      if (Math.abs(by) > 1) jumped.push(`${edge} ${Math.round(by)}`);
+    }
+  } finally {
+    await close();
+  }
+  check(!jumped.length, `a table border pressed without the focus in the text leaves the page where it is (${jumped.join(', ') || 'all'})`);
   check(!grew.length, `a height dragged or shared out over a page end is the one on paper (${grew.join('; ') || 'all'})`);
   check(!ran.length, `an edge that starts above the view stays at the pointer as it is dragged, the page too (${ran.join('; ') || 'all'})`);
 }
