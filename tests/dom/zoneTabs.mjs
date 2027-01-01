@@ -12,7 +12,9 @@ const CASES = [
   [8.5, 'center', 'Mid'], [8.5, 'center', LONG], [15.8, 'center', LONG], [16.8, 'center', LONG], [17, 'right', LONG],
   [16, 'decimal', '1.5'], [16, 'decimal', '1234.56'], [16.8, 'decimal', '1234.567891'], [8, 'decimal', '1234.56'], [8, 'decimal', 'no number'], [16, 'decimal', LONG],
   [18, 'right', 'past'], [18.5, 'center', 'past'], [16, 'right', LONG.repeat(3)], [8.5, 'center', LONG.repeat(3)],
+  [8, 'decimal', '1.234,56'], [8, 'decimal', '1,234.56'], [8, 'decimal', '1.234.567'],
 ];
+const endOf = (rows, text) => rows[CASES.findIndex((c) => c[0] === 8 && c[2] === text)]?.[1];
 const para = (t, pr) => `<w:p><w:pPr>${pr}</w:pPr><w:r><w:t>L</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>${t}</w:t></w:r></w:p>`;
 const header = (more = '') => CASES.map(([cm, kind, t]) => para(t, `${more}<w:tabs><w:tab w:val="${kind}" w:pos="${Math.round(cm * 567)}"/></w:tabs>`)).join('');
 
@@ -62,6 +64,9 @@ export async function zoneTabs(browser, port, check, pageErrors) {
       const open = await page.evaluate(read, OPEN);
       const off = CASES.flatMap((c, i) => (shown[i]?.every((v, j) => Math.abs(v - open[i][j]) < 0.05) ? [] : [[...c, shown[i], open[i]]]));
       check(shown.length === CASES.length && !off.length, `${name}: a shown header's tabs stand as the opened one's (off: ${JSON.stringify(off)})`);
+      // Cents end at one place however the thousands are grouped; a grouped whole number ends at the stop.
+      const ends = [shown, open].map((rows) => ['1234.56', '1.234,56', '1,234.56', '1.234.567'].map((t) => endOf(rows, t)));
+      check(ends.every(([plain, de, en, whole]) => Math.abs(de - plain) < 0.05 && Math.abs(en - plain) < 0.05 && (name.includes('right to left') || Math.abs(whole - 8) < 0.05)), `${name}: grouped numbers line up at a decimal stop (${JSON.stringify(ends)})`);
       await page.keyboard.press('Escape');
     };
     // The table ends its header: opening it, WebKit's focus came between a command and its transaction.

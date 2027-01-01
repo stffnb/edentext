@@ -761,19 +761,25 @@ function rtlSeparatorInset(view: EditorView, from: number, sep: number, to: numb
   return row.length ? Math.max(0, Math.max(...row.map((r) => r.right)) - mark.right) : 0;
 }
 
-// Position of the segment's decimal separator ('.' or ',' — the attr carries no
-// style:char, so both locales' separators are accepted).
+// Where `text` lines up at a decimal stop, -1 for nowhere: the stop names no character, so either
+// language's sign counts. In a number holding both, the later one; repeated, one groups digits.
+function decimalIndex(text: string): number {
+  const first = text.search(/[.,]/);
+  if (first < 0) return -1;
+  const start = first - /\d*$/.exec(text.slice(0, first))![0].length;
+  const number = /^\d+(?:[.,]\d+)+/.exec(text.slice(start))?.[0] ?? '';
+  const signs = number.replace(/\d/g, '');
+  if (signs.length < 2) return first;
+  return start + (new Set(signs).size > 1 ? Math.max(number.lastIndexOf('.'), number.lastIndexOf(',')) : number.length);
+}
+
 function decimalPos(node: PmNode, blockPos: number, from: number, to: number): number | null {
   let found: number | null = null;
   node.forEach((child, offset) => {
     if (found != null || !child.isText) return;
-    const base = blockPos + 1 + offset;
-    const text = child.text ?? '';
-    for (let i = 0; i < text.length; i++) {
-      const at = base + i;
-      if (at < from || at >= to) continue;
-      if (text[i] === '.' || text[i] === ',') { found = at; return; }
-    }
+    const base = blockPos + 1 + offset, skip = Math.max(0, from - base);
+    const at = decimalIndex((child.text ?? '').slice(skip, Math.max(skip, to - base)));
+    if (at >= 0) found = base + skip + at;
   });
   return found;
 }
@@ -817,14 +823,17 @@ function textsBehind(tab: HTMLElement): Text[] {
 }
 
 // Where the segment's decimal separator stands; a field's text holds none (decimalPos).
-function separatorRect(texts: Text[]): DOMRect | null {
+function separatorRect(texts: Text[], rtl: boolean): DOMRect | null {
   for (const text of texts) {
-    const at = text.data.search(/[.,]/);
+    const at = decimalIndex(text.data);
     if (at < 0 || text.parentElement?.closest(`[contenteditable="false"], ${BLOCKS}`)?.matches('[contenteditable="false"]')) continue;
     const range = document.createRange();
-    range.setStart(text, at);
-    range.setEnd(text, at + 1);
-    return range.getBoundingClientRect();
+    // Behind a whole number the stop is its end, in the line's direction.
+    const behind = !/[.,]/.test(text.data[at] ?? '');
+    range.setStart(text, behind ? 0 : at);
+    range.setEnd(text, behind ? at : at + 1);
+    const r = range.getBoundingClientRect();
+    return behind ? new DOMRect(rtl ? r.left : r.right, r.top, 0, r.height) : r;
   }
   return null;
 }
@@ -979,7 +988,7 @@ function zoneTabAdvance(job: ZoneJob, i: number): ZoneAdvance | null {
     const line = extent();
     const seg = line ? (line.right - line.left) / scale : 0;
     let back = stop.align === 'center' ? seg / 2 : seg;
-    const mark = stop.align === 'decimal' && line ? separatorRect(texts) : null;
+    const mark = stop.align === 'decimal' && line ? separatorRect(texts, origin.rtl) : null;
     if (mark && line) back = Math.max(0, origin.rtl ? line.right - mark.right : mark.left - line.left) / scale;
     width -= back;
     // What the stop leaves past the line end, as the plugin above has it.
