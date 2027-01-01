@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { inCaretFormat } from '../caretFormat';
 
 // A ruby annotation: the small reading printed over a run of text (LibreOffice's
 // Format ▸ Asian Phonetic Guide, Word's Phonetic Guide). An inline **atom** carrying
@@ -51,10 +52,10 @@ export const Ruby = Node.create({
 
   addCommands() {
     return {
-      insertRuby: (attrs) => ({ commands }) => {
+      insertRuby: (attrs) => ({ commands, state }) => {
         const base = attrs.base.trim();
         if (!base) return false;
-        return commands.insertContent({ type: this.name, attrs: { base, text: attrs.text.trim() } });
+        return commands.insertContent(inCaretFormat(state, { type: this.name, attrs: { base, text: attrs.text.trim() } }));
       },
     };
   },

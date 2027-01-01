@@ -7,7 +7,8 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
 import { deleteCellSelection } from '@tiptap/pm/tables';
-import { extensions } from '../../src/lib/editor/extensions';
+import { extensions, zoneExtensions } from '../../src/lib/editor/extensions';
+import { insertPageField, placePageNumber } from '../../src/lib/components/toolbar/pageNumber';
 import { attachYjsUndo } from '../../src/lib/editor/undoYjs';
 import { importDocx } from '../../src/lib/import/docx';
 import { importOdt } from '../../src/lib/import/odt';
@@ -707,4 +708,87 @@ it('keeps a line\'s mark beside a box holding a formatted empty line', async () 
 
 it.each(['<w:vanish/>', '<w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"/>'])('reads no look from a mark that is only %s', (mark) => {
   expect((open(marked(mark, 28, '')).content as N).content[0].attrs.markRun ?? null).toBeNull();
+});
+
+describe('what goes in at the caret is in the format chosen there, and typing goes on in it', () => {
+  const type = (e: Editor, text: string) => {
+    const { from, to } = e.state.selection;
+    if (!e.view.someProp('handleTextInput', (f) => f(e.view, from, to, text, () => e.state.tr.insertText(text, from, to)))) e.view.dispatch(e.state.tr.insertText(text, from, to));
+  };
+  const look = (marks: readonly N[] = []) => `${ts(marks).fontSize} ${ts(marks).fontFamily} ${marks.some((m) => (m.type.name ?? m.type) === 'bold')}`;
+  const nine = (e: Editor) => e.chain().setFontSize('9pt').setFontFamily('Arial').setMark('bold').run();
+  const NINE = '9pt Arial true';
+  const openZone = (zone: boolean) => new Editor({ element: document.createElement('div'), extensions: zone ? zoneExtensions('', true) : extensions, content: '<p></p>' });
+  const marksOf = (e: Editor, hit: (n: N) => boolean) => {
+    let marks: readonly N[] | null = null;
+    e.state.doc.descendants((n) => { if (hit(n)) marks = n.marks; });
+    return marks ?? [];
+  };
+  const PLACES: [string, (e: Editor) => void][] = [
+    ['an empty paragraph', nine],
+    ['plain text', (e) => { e.commands.insertContent('abc'); nine(e); }],
+    ['text in it', (e) => { nine(e); type(e, 'a'); }],
+    ['a selection', (e) => { e.commands.insertContent('abcdef'); e.commands.setTextSelection({ from: 3, to: 5 }); nine(e); }],
+  ];
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+  // The node that goes in; null for an object that shows no format of its own.
+  const INSERTS: [string, string | null, (e: Editor) => unknown, zoneOnly?: boolean][] = [
+    ['page number', 'pageNumber', (e) => insertPageField(e, 'pageNumber')],
+    ['page count', 'pageCount', (e) => insertPageField(e, 'pageCount')],
+    ['chapter', 'chapterField', (e) => insertPageField(e, 'chapterField'), true],
+    ['date', 'dateTimeField', (e) => e.commands.insertDateTimeField({ kind: 'date', format: 'D', fixed: false } as N)],
+    ['citation', 'bibliographyEntry', (e) => e.commands.insertBibliographyEntry({ identifier: 'A', type: 'book', fields: {} } as N)],
+    ['ruby', 'ruby', (e) => e.commands.insertRuby({ base: 'x', text: 'y' })],
+    ['check box', 'contentControl', (e) => e.commands.insertContentControl('checkbox')],
+    ['line break', 'hardBreak', (e) => e.commands.setHardBreak()],
+    ['index entry', null, (e) => e.commands.insertIndexEntry('x')],
+    ['picture', null, (e) => e.commands.setImage({ src: PNG } as N)],
+    ['bookmark', null, (e) => e.state.selection.empty && e.commands.setBookmark('b')],
+    ['hidden paragraph', null, (e) => e.commands.setHiddenParagraph('a == 1')],
+  ];
+  it.each(INSERTS)('%s', (_name, node, insert, zoneOnly) => {
+    for (const zone of zoneOnly ? [true] : [false, true]) for (const [place, at] of PLACES) {
+      const e = openZone(zone);
+      at(e);
+      insert(e);
+      if (node) expect(look(marksOf(e, (n) => n.type.name === node)), place).toBe(NINE);
+      type(e, 'Z');
+      expect(look(marksOf(e, (n) => !!n.text?.includes('Z'))), place).toBe(NINE);
+      e.destroy();
+    }
+  });
+  it('typing behind a footnote reference goes on in the text before it, a link aside', () => {
+    const e = openZone(false);
+    nine(e);
+    type(e, 'a');
+    e.commands.insertNote('footnote');
+    e.commands.setTextSelection(3);
+    type(e, 'Z');
+    expect(look(marksOf(e, (n) => n.text === 'Z'))).toBe(NINE);
+    e.commands.setContent(`<p><a href="https://a.example">link</a><img src="${PNG}"></p>`);
+    e.commands.setTextSelection(6);
+    type(e, 'Z');
+    expect(marksOf(e, (n) => n.text === 'Z')).toEqual([]);
+    e.destroy();
+  });
+  it('a footer\'s page numbers keep it in both files, and where another preset moves them', async () => {
+    const e = openZone(true);
+    nine(e);
+    type(e, 'P');
+    insertPageField(e, 'pageNumber');
+    type(e, '/');
+    insertPageField(e, 'pageCount');
+    const hf = { ...EMPTY_HF_SET, footer: e.getJSON() } as N;
+    const body = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const files = [importDocx(await save(body, builtinStyleSheet(), hf)), await importOdt(await buildOdt(body as N, MARGINS, 'portrait', hf, null, 'A4', builtinStyleSheet()))] as N[];
+    for (const { footer } of files) {
+      const line = (footer.content as N[])[0];
+      const size = (n: N) => ts(n.marks).fontSize ?? line.attrs?.fontSize;
+      expect(line.content.map((n: N) => [n.type, size(n), !!n.marks?.some((m: N) => m.type === 'bold')]))
+        .toEqual(['text', 'pageNumber', 'text', 'pageCount'].map((t) => [t, '9pt', true]));
+    }
+    placePageNumber(e, 'right', false);
+    expect(look(marksOf(e, (n) => n.type.name === 'pageNumber'))).toBe(NINE);
+    e.destroy();
+  });
 });

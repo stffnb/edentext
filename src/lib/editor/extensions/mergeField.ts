@@ -8,6 +8,7 @@ import { dropEmptyMergeLines, emptyMergeLines, goneBlocks, type MergePiece } fro
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { columnOutcome, shownVariables } from './userFields';
 import { mergeFieldInstr, mergeFieldOf } from '../../utils/fieldCondition';
+import { inCaretFormat } from '../caretFormat';
 
 // A mail-merge field: a column of the data source by name, «Name» on the page, the column's
 // value in the open record while the preview is on (`setMergeRecord`, docs/architecture/mail-merge.md).
@@ -200,8 +201,7 @@ export const MergeField = Node.create({
     return {
       insertMergeField: (name) => ({ commands, state }) => {
         if (!name.trim()) return false;
-        const marks = (state.storedMarks ?? state.selection.$to.marks()).map((m) => ({ type: m.type.name, attrs: m.attrs }));
-        return commands.insertContent({ type: this.name, attrs: { name: name.trim() }, ...(marks.length ? { marks } : {}) });
+        return commands.insertContent(inCaretFormat(state, { type: this.name, attrs: { name: name.trim() } }));
       },
     };
   },

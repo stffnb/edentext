@@ -4,6 +4,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { citationLabel, formatBibRow, isCitationStyle, SQUARE_BRACKETS, type CitationStyle, type CiteBrackets } from '../../utils/citationStyle';
+import { inCaretFormat } from '../caretFormat';
 
 // One citation: an inline atom carrying the whole source record, which is what ODF
 // writes (every field is an attribute of text:bibliography-mark) and what lets the
@@ -177,13 +178,13 @@ export const BibliographyEntry = Node.create({
 
   addCommands() {
     return {
-      insertBibliographyEntry: (source) => ({ commands }) => {
+      insertBibliographyEntry: (source) => ({ commands, state }) => {
         const identifier = source.identifier.trim();
         if (!identifier) return false;
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { identifier, type: source.type, fields: source.fields },
-        });
+        }));
       },
       updateBibSource: (identifier, source) => ({ tr, dispatch }) => {
         const next = source.identifier.trim();

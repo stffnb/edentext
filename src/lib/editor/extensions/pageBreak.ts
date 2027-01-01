@@ -20,6 +20,7 @@ import { RECORDING } from './trackChanges';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { emptyMarkRun, markRunAsBlock, type MarkJson } from '../../utils/markRun';
 import { applyMarkChange, emptyMarkOf, setEmptyMark } from '../emptyMark';
+import { typingMarks } from '../caretFormat';
 
 const RANGED = [ReplaceStep, ReplaceAroundStep, AddMarkStep, RemoveMarkStep];
 const LIST_PARTS = ['bulletList', 'orderedList', 'listItem'];
@@ -131,7 +132,7 @@ function markSplit({ tr, state, editor }: SplitProps): ((atEnd: boolean) => void
   const run = $from.parent.attrs.markRun as MarkJson[] | null;
   const set = empty && $from.parentOffset ? state.storedMarks : null;
   if (!(run || set) || $from.depth < 1) return null;
-  const start = tr.steps.length, blockPos = $from.before(), before = $from.marks();
+  const start = tr.steps.length, blockPos = $from.before(), before = typingMarks($from);
   return (atEnd) => {
     const $at = tr.selection.$from;
     if (!$at.parent.isTextblock || $at.depth < 1) return;

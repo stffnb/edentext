@@ -10,6 +10,7 @@ import { astToLatex, parseLatex } from '../../math/latex';
 import { mathmlDocument, parseMathml, type FormulaSpacing } from '../../math/mathml';
 import { fitWhenPlaced, lowerAccents } from '../../math/engineFit';
 import { applyFormulaFonts, formulaFonts, type FormulaFonts } from '../../math/formulaFonts';
+import { inCaretFormat } from '../caretFormat';
 
 // Inline atom for a mathematical formula. It stores only the LaTeX source; the MathML
 // the browser typesets, the ODF formula object and the DOCX OMML are all derived from
@@ -157,15 +158,10 @@ export const Formula = Node.create({
         const { $from, empty } = state.selection;
         const lone = attrs.display && empty && $from.parent.content.size === 0 && 'textAlign' in $from.parent.attrs;
         const textAlign = lone ? $from.parent.attrs.textAlign ?? '' : null;
-        // Adopt the cursor's marks so the formula sits in the run's font, as the
-        // date/time field does.
-        const marks = (state.storedMarks ?? state.selection.$to.marks())
-          .map((m) => ({ type: m.type.name, attrs: m.attrs }));
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { ...attrs, textAlign },
-          ...(marks.length ? { marks } : {}),
-        }) && (!lone || !!tr.setNodeAttribute(tr.selection.$from.before(), 'textAlign', 'center'));
+        })) && (!lone || !!tr.setNodeAttribute(tr.selection.$from.before(), 'textAlign', 'center'));
       },
       updateFormula: (pos, attrs) => ({ state, dispatch }) => {
         const node = state.doc.nodeAt(pos);

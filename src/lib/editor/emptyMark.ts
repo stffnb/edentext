@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import { Mark, type MarkType, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model';
-import type { EditorState, Selection, Transaction } from '@tiptap/pm/state';
+import { TextSelection, type EditorState, type Selection, type Transaction } from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { isUndoRedo } from './undo';
 import { placeIn } from './selectedBlocks';
+import { atomMarks, beforeObjects, typingMarks } from './caretFormat';
 import { emptyMarkRun, inMarkOrder, MARK_FONT_KEYS, type MarkJson } from '../utils/markRun';
 
 // The paragraph mark of a block without text is all the block holds, so formatting set
@@ -178,8 +179,21 @@ function typedBeforeMark(trs: readonly Transaction[], old: EditorState, state: E
   if ($old.parentOffset !== $old.parent.content.size || !$old.parentOffset || $c.parentOffset !== size || size <= $old.parentOffset) return null;
   if (trs.reduce((p, t) => t.mapping.map(p, -1), $old.start()) !== $c.start()) return null;
   const tr = state.tr;
-  changeOwnMark(tr, $c.before(), (marks) => applyMarkChange(marks, $old.marks(), old.storedMarks!));
+  changeOwnMark(tr, $c.before(), (marks) => applyMarkChange(marks, typingMarks($old), old.storedMarks!));
   return tr.docChanged ? tr.setStoredMarks(state.storedMarks) : null;
+}
+
+// A caret behind an object without a format types on in the one before it: what was chosen
+// where the object went in, or held by the text it replaced, else the text's beside it.
+function pastObjects(trs: readonly Transaction[], old: EditorState, state: EditorState, $c: ResolvedPos): Transaction | null {
+  if (state.storedMarks || trs.some((t) => t.storedMarksSet) || !trs.some((t) => t.selectionSet || t.docChanged)) return null;
+  const from = beforeObjects($c);
+  if (from === $c.pos) return null;
+  const { selection } = old;
+  const inserted = selection instanceof TextSelection && trs.some((t) => t.docChanged)
+    && trs.reduce((p, t) => t.mapping.map(p, -1), selection.from) >= from && trs.reduce((p, t) => t.mapping.map(p, 1), selection.to) === $c.pos;
+  const marks = inserted && (old.storedMarks || !selection.empty) ? atomMarks(old) : typingMarks($c);
+  return Mark.sameSet(marks, $c.marks()) ? null : state.tr.setStoredMarks(marks);
 }
 
 /** A transaction batch that changed the stored marks at a caret staying in an empty block
@@ -188,7 +202,7 @@ function typedBeforeMark(trs: readonly Transaction[], old: EditorState, state: E
 export function emptyMarkTransaction(trs: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
   const sel = state.selection, $c = (sel as { $cursor?: ResolvedPos | null }).$cursor;
   if (!$c || $c.depth < 1) return null;
-  if (!isEmptyMarkBlock($c.parent)) return typedBeforeMark(trs, old, state, $c);
+  if (!isEmptyMarkBlock($c.parent)) return typedBeforeMark(trs, old, state, $c) ?? pastObjects(trs, old, state, $c);
   const setMarks = trs.some((t) => t.storedMarksSet);
   const oldC = (old.selection as { $cursor?: ResolvedPos | null }).$cursor;
   let mapped = oldC?.pos ?? -1;

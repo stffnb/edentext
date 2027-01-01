@@ -255,7 +255,7 @@ export const Bookmark = Mark.create({
           const at = bookmarkPlace(state);
           if (!at) return false;
           commands.removeBookmark(clean);
-          if (dispatch) tr.addMark(at.from, at.to, state.schema.marks.bookmark.create({ name: clean }));
+          if (dispatch) tr.addMark(at.from, at.to, state.schema.marks.bookmark.create({ name: clean })).setStoredMarks(state.storedMarks);
           return true;
         },
       unsetBookmark:

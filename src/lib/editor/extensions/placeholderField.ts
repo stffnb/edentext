@@ -2,6 +2,7 @@
 
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
+import { inCaretFormat } from '../caretFormat';
 
 // Inline atom for a template placeholder (LibreOffice's Insert ▸ Field ▸ Placeholder):
 // gray ‹label› text; a click selects the whole field and typing replaces it.
@@ -98,14 +99,10 @@ export const PlaceholderField = Node.create({
   addCommands() {
     return {
       insertPlaceholderField: (text) => ({ commands, state }) => {
-        // Adopt the cursor's marks so the field renders like the surrounding text.
-        const marks = (state.storedMarks ?? state.selection.$to.marks())
-          .map((m) => ({ type: m.type.name, attrs: m.attrs }));
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { text },
-          ...(marks.length ? { marks } : {}),
-        });
+        }));
       },
     };
   },

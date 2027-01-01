@@ -6,6 +6,7 @@ import {
   findFormat, renderFormat, toDateValue, localeTag,
   DEFAULT_DATE_FORMAT, DEFAULT_TIME_FORMAT, type FieldKind,
 } from '../../utils/dateTime';
+import { inCaretFormat } from '../caretFormat';
 
 // Inline atom for an inserted date/time field (Word's "Insert Date and Time"). A
 // `fixed` field shows its stored `value`; an auto field renders the current time on
@@ -81,15 +82,10 @@ export const DateTimeField = Node.create({
   addCommands() {
     return {
       insertDateTimeField: (opts) => ({ commands, state }) => {
-        // Adopt the cursor's marks (font, size, …) so the atom renders like the
-        // surrounding text instead of falling back to the editor's default font.
-        const marks = (state.storedMarks ?? state.selection.$to.marks())
-          .map((m) => ({ type: m.type.name, attrs: m.attrs }));
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { kind: opts.kind, format: opts.format, fixed: opts.fixed, value: toDateValue(new Date()) },
-          ...(marks.length ? { marks } : {}),
-        });
+        }));
       },
     };
   },

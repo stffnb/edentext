@@ -3,6 +3,7 @@
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { FORCE_PAGE_RECALC } from './pageBreaks';
 import { LOCKED_ATTR } from './fieldLock';
+import { inCaretFormat } from '../caretFormat';
 
 // A document-information field: the title, author, subject, keywords or comments of File ▸
 // Properties, or the file name. It shows the document's current value (`setDocInfo`, kept
@@ -154,12 +155,10 @@ export const DocInfoField = Node.create({
   addCommands() {
     return {
       insertDocInfoField: (kind) => ({ commands, state }) => {
-        const marks = (state.storedMarks ?? state.selection.$to.marks()).map((m) => ({ type: m.type.name, attrs: m.attrs }));
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { kind, text: current?.[kind] ?? '' },
-          ...(marks.length ? { marks } : {}),
-        });
+        }));
       },
     };
   },

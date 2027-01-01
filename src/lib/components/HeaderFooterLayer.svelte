@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { insertPageField } from './toolbar/pageNumber';
   import { cutZoneFrames, markHiddenText } from '../editor/extensions/boxOverflow';
   import { tick, untrack } from 'svelte';
   import { Editor, type Content } from '@tiptap/core';
@@ -1235,7 +1236,7 @@
   });
 
   function insertField(kind: 'pageNumber' | 'pageCount' | 'chapterField') {
-    hfEditor?.chain().focus().insertContent({ type: kind }).run();
+    insertPageField(hfEditor, kind);
   }
 
   // Word's Remove Header/Footer: the open zone emptied, one undo step, and closed.

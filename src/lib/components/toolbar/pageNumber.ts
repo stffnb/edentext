@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 import type { Editor, JSONContent } from '@tiptap/core';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import type { HfZone } from '../../storage/headerFooter';
+import { inCaretFormat } from '../../editor/caretFormat';
+import { emptyMarkOf } from '../../editor/emptyMark';
 import { whenZoneOpens } from '../../editor/extensions/pageField';
 import { t } from '../../i18n/i18n.svelte';
 
@@ -20,20 +22,28 @@ export function pageNumberLine(ofTotal: boolean): JSONContent[] {
 }
 
 // Into an open zone: over the paragraph that already shows a page number (picking another
-// preset moves it rather than adding a second), else an empty zone's paragraph, else a new
+// preset moves it, in its format, rather than adding a second), else an empty zone's paragraph, else a new
 // last paragraph — the zone's own text stays.
 export function placePageNumber(zone: Editor, align: PageNumberAlign, ofTotal: boolean): void {
   const { state } = zone;
   let target: { pos: number; node: PMNode } | null = null;
+  let marks: readonly Mark[] = [];
   state.doc.forEach((block, pos) => {
     if (target || !block.isTextblock) return;
     let numbered = false;
-    block.descendants((n) => { numbered ||= n.type.name === 'pageNumber' || n.type.name === 'pageCount'; });
+    block.descendants((n) => {
+      if (numbered || (n.type.name !== 'pageNumber' && n.type.name !== 'pageCount')) return;
+      numbered = true;
+      marks = n.marks.filter((m) => m.type.spec.inclusive !== false);
+    });
     if (numbered) target = { pos, node: block };
   });
   const only = state.doc.childCount === 1 ? state.doc.firstChild : null;
-  if (!target && only?.isTextblock && !only.content.size) target = { pos: 0, node: only };
-  const content = pageNumberLine(ofTotal).map((json) => state.schema.nodeFromJSON(json));
+  if (!target && only?.isTextblock && !only.content.size) {
+    target = { pos: 0, node: only };
+    marks = emptyMarkOf(only);
+  }
+  const content = pageNumberLine(ofTotal).map((json) => state.schema.nodeFromJSON(json).mark(marks));
   const tr = state.tr;
   if (target) {
     const { pos, node } = target as { pos: number; node: PMNode };
@@ -58,7 +68,7 @@ export function pageNumberPreset(
   openZone?.(zone);
 }
 
-// A page number or count where the cursor is, in the body or in the open zone alike.
-export function insertPageField(editor: Editor | null, type: 'pageNumber' | 'pageCount'): void {
-  editor?.chain().focus().insertContent({ type }).run();
+// A page number, count or chapter where the cursor is, in the body or in the open zone alike.
+export function insertPageField(editor: Editor | null, type: 'pageNumber' | 'pageCount' | 'chapterField'): void {
+  editor?.chain().focus().command(({ state, commands }) => commands.insertContent(inCaretFormat(state, { type }))).run();
 }

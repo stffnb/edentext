@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { insertPageField } from '../../toolbar/pageNumber';
   import SetupScopeChoice from '../../SetupScopeChoice.svelte';
   import type { Editor } from '@tiptap/core';
   import RibbonGroup from '../RibbonGroup.svelte';
@@ -43,7 +44,7 @@
 
   // The same three atoms the bar at the zone's edge inserts.
   function insertField(type: 'pageNumber' | 'pageCount' | 'chapterField') {
-    editor?.chain().focus().insertContent({ type }).run();
+    insertPageField(editor, type);
   }
 </script>
 

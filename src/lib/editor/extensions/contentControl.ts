@@ -15,6 +15,7 @@ import { locale, t } from '../../i18n/i18n.svelte';
 import {
   defaultDateFormat, docxPicture, findFormat, localeTag, parsePicture, renderFormat,
 } from '../../utils/dateTime';
+import { inCaretFormat } from '../caretFormat';
 
 // An inline form control (Word's content control, LibreOffice's loext:content-control):
 // a checkbox, a drop-down or combo box, a date picker or a plain text field. An atom
@@ -198,18 +199,15 @@ export const ContentControl = Node.create({
   addCommands() {
     return {
       insertContentControl: (kind, attrs = {}) => ({ commands, state }) => {
-        const marks = (state.storedMarks ?? state.selection.$to.marks())
-          .map((m) => ({ type: m.type.name, attrs: m.attrs }));
         const m = t().formControl;
         const base: Partial<ContentControlAttrs> = kind === 'checkbox' ? {}
           : kind === 'date' ? { placeholder: m.datePlaceholder, dateFormat: defaultPicture(), dateLang: localeTag(locale()) }
           : kind === 'text' ? { placeholder: m.textPlaceholder }
           : { placeholder: m.listPlaceholder };
-        return commands.insertContent({
+        return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { ...base, ...attrs, kind },
-          ...(marks.length ? { marks } : {}),
-        });
+        }));
       },
       updateContentControl: (attrs, at) => ({ state, dispatch }) => {
         const pos = at ?? (state.selection instanceof NodeSelection ? state.selection.from : -1);

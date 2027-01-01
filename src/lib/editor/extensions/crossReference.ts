@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { Node, mergeAttributes } from '@tiptap/core';
+import { Node, mergeAttributes, type JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
@@ -20,6 +20,7 @@ import { t } from '../../i18n/i18n.svelte';
 import { noteSettings } from '../../storage/notes.svelte';
 import type { StyleSheet } from '../../styles/styleSheet';
 import type { NoteSettings } from '../../storage/noteSettings';
+import { inCaretFormat } from '../caretFormat';
 
 // A cross-reference: an inline atom showing something about a target elsewhere in the
 // document — its text, the page it sits on, its chapter or list number, or whether it
@@ -146,10 +147,7 @@ export const CrossReference = Node.create({
           const name = opts.name || existing?.name || (range ? freshRefName(state.doc) : '');
           if (!name) return false;
           // Adopt the cursor's marks so the atom renders like the surrounding text.
-          const marks = (state.storedMarks ?? state.selection.$to.marks())
-            .filter((m) => m.type.name !== 'bookmark')
-            .map((m) => ({ type: m.type.name, attrs: m.attrs }));
-          const withMarks = <T extends object>(node: T) => (marks.length ? { ...node, marks } : node);
+          const withMarks = (node: JSONContent) => inCaretFormat(state, node, (m) => m.type.name === 'bookmark');
           const named = range ? null : findBookmark(state.doc, name);
           const shown = range ? rangeText(state.doc, range.from, range.to) : named?.text ?? name;
           // The second field's word, resolved here as well: a field round settles it, but
@@ -162,7 +160,7 @@ export const CrossReference = Node.create({
             kind: opts.kind ?? 'bookmark',
             sep: opts.sep || null,
           };
-          const content: object[] = [withMarks({
+          const content: JSONContent[] = [withMarks({
             type: this.name,
             attrs: { ...attrs, format: opts.format, text: opts.format === 'page' ? '1' : shown },
           })];
