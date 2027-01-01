@@ -21,7 +21,7 @@ import './yjsRedo';
 import { attachFormulas } from './yjsFormulas';
 import { SECTIONS, sectionEntries, sectionsIn, zoneEntry, zonesFrom, zoneWrites, type SectionSet } from './yjsSections';
 import { applyRemote, encodeState } from './yjsKnown';
-import { Moves, SETTLED, addDeleted, addsEnd, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
+import { Moves, SETTLED, addDeleted, addsFill, alignBeside, alignLinks, joinStep, keepOwn, keepSteps, linkMoves, linkRestored, madeEmptied } from './yjsMoves';
 import { carryFormats, keepFormats, noteFormats, turnFormats, unchanged } from './yjsFormats';
 import { made, reached, repaired, touch } from './yjsTouched';
 import { Copies, bringHome, carryAlong, dropLost, forget, homeless, isBack, keepAttributes, moveFilled, moveParted, moveSplit, moveTurned, movedBack, notePop, originOf, placeRestored, planPop, restoreCopies, written, type Copy, type Homeless, type Pop } from './yjsRestore';
@@ -513,7 +513,10 @@ export function attachYjsUndo(
     }
     const body = t.changedParentTypes.has(frag as unknown as Y.AbstractType<Y.YEvent<any>>);
     if (!t.local) {
-      if (body) lastOwn = false;
+      // The repairer's filling after this client's undo is a part of it, as its own would be.
+      const fills = body && lastOwn && !!current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current) && addsFill(t, true);
+      if (fills) joinStep(current!, t);
+      else if (body) lastOwn = false;
       if (body) touch(t);
       restoreDropped(t);
       if (body && waiting.length && !returning) { returning = true; queueMicrotask(bringBack); }
@@ -533,7 +536,7 @@ export function attachYjsUndo(
     if (!t.local) return;
     if (rescuing || !lastOwn) touch(t);
     const joins = !rescuing && lastOwn && current && (um.undoStack.at(-1) === current || um.redoStack.at(-1) === current);
-    if (joins && addsEnd(t, frag)) return joinStep(current!, t);
+    if (joins && addsFill(t, false)) return joinStep(current!, t);
     const own = joins && (um.undoStack.at(-1) === current || !repaired(current!));
     if (own) {
       const runs = linkMoves(t, frag, leaf, null, authors.copied);

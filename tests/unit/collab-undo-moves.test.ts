@@ -781,8 +781,11 @@ describe('undone and redone after the other typed between', () => {
       }]], undone: ['ab¶0cdefgh¶ijklmnop', 'ab0cdefgh¶ijklmnop'],
     },
   };
-  it.each(Object.entries(SCRIPTS))('%s', async (_name, { steps, undone }) => {
+  // Whichever client writes the repairs: the paragraph under the table is one.
+  const CASES = Object.entries(SCRIPTS).flatMap(([name, s]) => [0, 1].map((repairer) => ({ name, repairer, ...s })));
+  it.each(CASES)('$name, client $repairer repairing', async ({ steps, undone, repairer }) => {
     open(['abcdefgh', 'ijklmnop']);
+    cs.forEach((c, i) => c.undo.setRepairer(() => i === repairer));
     const [a] = cs, um = a.undo.undoManager;
     for (const [who, act] of steps) { um.lastChange = 0; act(cs[who === 'A' ? 0 : 1].ed); await relay(); }
     const last = JSON.stringify(a.ed.getJSON());
@@ -818,6 +821,30 @@ it('an undo keeps what the other typed in the middle of the step it takes back',
   um.redo();
   await relay();
   for (const c of cs) expect(letters(c)).toBe(made);
+});
+
+// An undo leaves a row short; the cell filled in belongs to that undo, whichever client writes it.
+it.each([0, 1])('a redo leaves no extra column where the undo had a cell filled in by client %i', async (repairer) => {
+  open(['abcdefgh', 'ijklmnop']);
+  const [a, b] = cs, um = a.undo.undoManager;
+  cs.forEach((c, i) => c.undo.setRepairer(() => i === repairer));
+  a.ed.chain().setTextSelection(3).insertTable({ rows: 2, cols: 2, withHeaderRow: false }).run();
+  await relay();
+  for (const [cell, digit] of [[0, '0'], [2, '1'], [3, '2']] as const) {
+    const at: number[] = [];
+    b.ed.state.doc.descendants((n, p) => { if (n.type.name === 'tableCell') at.push(p + 2); });
+    b.ed.view.dispatch(b.ed.state.tr.insertText(digit, at[cell]));
+    await relay();
+  }
+  const rows = (c: Client) => { const out: string[] = []; c.ed.state.doc.descendants((n) => { if (n.type.name === 'tableRow') out.push(Array.from({ length: n.childCount }, (_, i) => n.child(i).textContent).join('|')); }); return out; };
+  for (let n = 0; n < 2; n++) {
+    um.undo();
+    await relay();
+    for (const c of cs) expect(rows(c)[1]).toBe('1|2');
+    um.redo();
+    await relay();
+    for (const c of cs) expect(rows(c)).toEqual(['0|', '1|2']);
+  }
 });
 
 // Nobody has touched the text before, not even to move the caret.

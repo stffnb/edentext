@@ -10,7 +10,7 @@ const trailingNodeKey = new PluginKey('trailingNode');
 
 // Block types that can't sit at the document end without trapping the cursor: an index
 // is an atom with no caret position after it, and it gets there by a move or a paste.
-const NEEDS_TRAILING_AFTER = new Set(['table', 'columns', 'tableOfContents']);
+export const NEEDS_TRAILING_AFTER = new Set(['table', 'columns', 'tableOfContents']);
 
 export const TrailingNode = Extension.create({
   name: 'trailingNode',

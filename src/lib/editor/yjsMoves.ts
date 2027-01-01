@@ -3,6 +3,7 @@
 import * as Y from 'yjs';
 import { unseenBy } from './yjsKnown';
 import type { Copy } from './yjsRestore';
+import { NEEDS_TRAILING_AFTER } from './extensions/trailingNode';
 
 // A rewrite outside the undo stack (the columns flow splitting a section or a paragraph at a
 // page, a repair) deletes text and writes it again as new items; Yjs's undo knows items, not
@@ -211,16 +212,45 @@ export function joinStep(step: Step, tr: Y.Transaction): void {
   Y.iterateDeletedStructs(tr, tr.deleteSet, (s) => { if (s instanceof Y.Item) markKept(s); });
 }
 
-/** Whether `tr` only put an empty paragraph under a table at the document's end (trailingNode.ts). */
-export function addsEnd(tr: Y.Transaction, body: Y.XmlFragment): boolean {
-  const live = (it: Y.Item | null) => { while (it?.deleted) it = it.left; return it; };
-  let last = body._start;
-  while (last?.right) last = last.right;
+// Whether an element stands last in the body, before its notes, under one that needs a paragraph after it.
+function endsBody(it: Y.Item): boolean {
+  let l = it.left, r = it.right;
+  while (l?.deleted) l = l.left;
+  while (r && (r.deleted || nameOf(r) === 'noteSection')) r = r.right;
+  return !r && !!l && NEEDS_TRAILING_AFTER.has(nameOf(l));
+}
+
+/**
+ * Whether `tr` only filled up what an undo or redo left short: an empty paragraph under a table at
+ * the end, a cell in a short row. Another's (`theirs`) counts only where nobody's own edit puts
+ * these: under a table that stood last, into some rows of a table and not into all.
+ */
+export function addsFill(tr: Y.Transaction, theirs: boolean): boolean {
   const isNew = (it: Y.Item | null) => !!it && it.id.clock >= (tr.beforeState.get(it.id.client) ?? 0);
-  const el = (it: Y.Item | null) => (it?.content instanceof Y.ContentType && it.content.type instanceof Y.XmlElement ? it.content.type : null);
-  last = live(last);
-  if (el(last)?.nodeName === 'noteSection') last = live(last!.left);
-  return isNew(last) && el(last)?.nodeName === 'paragraph' && !el(last)!._start && !isNew(live(last!.left)) && !tr.deleteSet.clients.size;
+  if (tr.deleteSet.clients.size) return false;
+  const rows = new Set<Y.Item>();
+  let fills = false;
+  for (const [client, clock] of tr.afterState) {
+    const from = tr.beforeState.get(client) ?? 0;
+    if (clock === from) continue;
+    const structs = tr.doc.store.clients.get(client)!;
+    for (let i = Y.findIndexSS(structs, from); i < structs.length; i++) {
+      const it = structs[i];
+      if (!(it instanceof Y.Item)) return false;
+      const box = (it.parent as Y.AbstractType<any>)._item;
+      if (it.parentSub !== null) { if (isNew(box)) continue; return false; }
+      const type = it.content instanceof Y.ContentType ? it.content.type : null;
+      if (type instanceof Y.XmlText) { if (isNew(box)) continue; return false; }
+      if (!(type instanceof Y.XmlElement) || !/^(paragraph|listItem|tableRow|tableCell|tableHeader)$/.test(type.nodeName)) return false;
+      fills = true;
+      if (isNew(box)) continue;
+      if (box && /^table(Cell|Header)$/.test(type.nodeName)) rows.add(box);
+      else if (theirs && !(type.nodeName === 'paragraph' && !type._start && !box && endsBody(it))) return false;
+    }
+  }
+  if (!theirs) return fills;
+  const short = (row: Y.Item) => { for (let r = (row.parent as Y.AbstractType<any>)._start; r; r = r.right) if (!r.deleted && !rows.has(r)) return true; return false; };
+  return fills && [...rows].every(short);
 }
 
 /** Counts `item` among what `step` deleted, so popping it restores the item. */
