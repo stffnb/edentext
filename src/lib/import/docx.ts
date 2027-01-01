@@ -28,7 +28,7 @@ import { alignmentTabs } from '../utils/docxPtab';
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { addLinkDetails } from '../utils/linkDetails';
 import { docsWithin, formatSdt, formValue, plainForm, readSdtPr, sdtSigns, signOf } from '../utils/docxSdt';
-import { boundDataShower, controlPartEntries } from '../utils/docxControlParts';
+import { boundDataShower, controlPartEntries, hintLine, placeholderTexts } from '../utils/docxControlParts';
 import { FILE_SPACING, settleListSpacing, type FileSpacing } from '../editor/listSpacing';
 import { ownControlAttrs } from '../editor/extensions/contentControl';
 import { isAllowedUri } from '@tiptap/extension-link';
@@ -368,6 +368,8 @@ let docSdts: (Element | null)[] = [];
 // Those of form controls, which stand alone: their key need not tell equal ones apart.
 let docForms = new Set<number>();
 let showBoundData: ReturnType<typeof boundDataShower> = () => {};
+// The glossary's text for a control's placeholder, which a filled-in one shows once emptied.
+let hintNamed: (name: string) => string = () => '';
 const sdtRef = (el: Element): string => el.getAttributeNS(IMPORT_NS, 'sdt') ?? '';
 
 // A content control is unwrapped where it stands, in reading order, and named on what it
@@ -506,6 +508,8 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   docSdts = [];
   docForms = new Set();
   showBoundData = boundDataShower(files);
+  let hints: ReturnType<typeof placeholderTexts> | null = null;
+  hintNamed = (name) => hintLine((hints ??= placeholderTexts(files)).get(name)?.text ?? '');
   const themeDoc = files['word/theme/theme1.xml'] ? parseXml(strFromU8(files['word/theme/theme1.xml'])) : null;
   const ownTheme = carriedTheme(themeDoc);
   // Read whole, also where it is too large or incomplete to travel with the document.
@@ -3466,7 +3470,8 @@ function sdtControl(sdt: Element): Record<string, unknown> | null {
     attrs.uncheckedChar = sym(w14('uncheckedState')) || '☐';
     return attrs;
   }
-  if (placeholder) attrs.placeholder = shown; else attrs.text = shown;
+  const hint = wv(fc(fc(pr, 'placeholder'), 'docPart'));
+  Object.assign(attrs, placeholder ? { placeholder: shown } : { text: shown, placeholder: hint ? hintNamed(hint) : '' });
   if (list) {
     attrs.items = fcAll(list, 'listItem').map((i) => ({ display: wv(i, 'displayText') || wv(i, 'value'), value: wv(i, 'value') || wv(i, 'displayText') }));
   }

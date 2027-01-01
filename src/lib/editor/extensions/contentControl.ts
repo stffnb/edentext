@@ -61,11 +61,17 @@ export const UNCHECKED_CHAR = '☐';
 // What the control shows, and what a print or an export without controls carries.
 export function controlText(a: Partial<ContentControlAttrs>): string {
   if (a.kind === 'checkbox') return a.checked ? (a.checkedChar || CHECKED_CHAR) : (a.uncheckedChar || UNCHECKED_CHAR);
-  return String(a.text || a.placeholder || '');
+  return String(a.text || a.placeholder || (isLegacyField(a) ? EMPTY_FORM_TEXT : ''));
 }
 
 export function showsPlaceholder(a: Partial<ContentControlAttrs>): boolean {
   return a.kind !== 'checkbox' && !a.text;
+}
+
+// The prompt of a control that has none of its own.
+function defaultPrompt(kind: ControlKind): string {
+  const m = t().formControl;
+  return kind === 'date' ? m.datePlaceholder : kind === 'text' ? m.textPlaceholder : m.listPlaceholder;
 }
 
 // A date in the control's picture; the ISO value itself where the picture names no date.
@@ -200,11 +206,8 @@ export const ContentControl = Node.create({
   addCommands() {
     return {
       insertContentControl: (kind, attrs = {}) => ({ commands, state }) => {
-        const m = t().formControl;
         const base: Partial<ContentControlAttrs> = kind === 'checkbox' ? {}
-          : kind === 'date' ? { placeholder: m.datePlaceholder, dateFormat: defaultPicture(), dateLang: localeTag(locale()) }
-          : kind === 'text' ? { placeholder: m.textPlaceholder }
-          : { placeholder: m.listPlaceholder };
+          : { placeholder: defaultPrompt(kind), ...(kind === 'date' ? { dateFormat: defaultPicture(), dateLang: localeTag(locale()) } : {}) };
         return commands.insertContent(inCaretFormat(state, {
           type: this.name,
           attrs: { ...base, ...attrs, kind },
@@ -219,6 +222,8 @@ export const ContentControl = Node.create({
         if (next.kind === 'date' && ('date' in attrs || 'dateFormat' in attrs)) {
           next.text = formatControlDate(next.date, next.dateFormat, next.dateLang);
         }
+        // Emptied, one without a prompt gets the usual one: nothing would be left to see or press.
+        if (node.attrs.text && !next.text && !next.placeholder && !next.legacy && next.kind !== 'checkbox') next.placeholder = defaultPrompt(next.kind);
         dispatch?.(atomAttrTr(state, pos, { ...next }, node.marks));
         return true;
       },
@@ -362,7 +367,9 @@ class ContentControlView {
     const look = lookOf(a);
     if (this.mark) this.dom.classList.remove(this.mark);
     if ((this.mark = look?.mark ?? '')) this.dom.classList.add(this.mark);
-    this.dom.textContent = look?.shows ?? controlText(a);
+    const shows = look?.shows ?? controlText(a);
+    this.dom.textContent = shows;
+    this.dom.classList.toggle('cc-blank', !shows.trim());
     if (hasChoices(a.kind) && !look?.fixed) this.dom.append(arrowButton(a.kind));
   }
 

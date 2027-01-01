@@ -2764,6 +2764,18 @@ tr[data-grown] {
 .paper .tiptap .pm-content-control[data-showing-placeholder] {
   color: #808080;
 }
+/* One with nothing to show is tinted on the screen, where it can be pressed; out of flow. */
+.paper .tiptap[contenteditable="true"] .pm-content-control.cc-blank::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  width: 100%;
+  min-width: 0.8em;
+  height: 100%;
+  min-height: 1em;
+  background: color-mix(in srgb, #808080 25%, transparent);
+}
 .paper .tiptap .pm-content-control.ProseMirror-selectednode {
   background: color-mix(in srgb, var(--color-primary) 25%, transparent);
   outline: none;
@@ -2801,7 +2813,8 @@ tr[data-grown] {
   display: flex;
 }
 @media print {
-  .paper .tiptap .pm-content-control .cc-arrow { display: none !important; }
+  .paper .tiptap .pm-content-control .cc-arrow,
+  .paper .tiptap .pm-content-control.cc-blank::before { display: none !important; }
 }
 
 /* Paragraph mark (¶). Out of flow at its static position — after the last character,

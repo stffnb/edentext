@@ -6602,7 +6602,7 @@ function odfControl(e: Element): Record<string, unknown> | null {
     attrs.uncheckedChar = a('unchecked-state') || '☐';
     return attrs;
   }
-  if (on('showing-place-holder')) attrs.placeholder = shown; else attrs.text = shown;
+  Object.assign(attrs, on('showing-place-holder') ? { placeholder: shown } : { text: shown, placeholder: e.getAttributeNS(NS.edentext, 'placeholder') ?? '' });
   if (items.length) attrs.items = items;
   if (kind === 'date') {
     attrs.date = /^\d{4}-\d{2}-\d{2}/.exec(a('current-date'))?.[0] ?? '';

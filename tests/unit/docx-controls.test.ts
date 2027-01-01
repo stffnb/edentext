@@ -275,3 +275,26 @@ it('shows the data a plain-text control is bound to, and keeps both across two s
     }
   }
 });
+
+it('a control filled in shows its placeholder again once emptied, after any number of saves', async () => {
+  const files = unzipSync(FILE);
+  const inline = (id: number, pr: string, text: string) => sdt(id, `${pr}<w:text/>`, `<w:r><w:t>${text}</w:t></w:r>`);
+  const named = (name: string) => `<w:placeholder><w:docPart w:val="${name}"/></w:placeholder>`;
+  files['word/document.xml'] = strToU8(part(docxOf(`<w:p>${inline(1, named('Hint'), 'Ada')}${inline(2, '', 'Bonn')}${inline(3, named('Gone'), 'Eve')}</w:p>`), 'word/document.xml'));
+  let doc = open(zipSync(files));
+  const shown = () => { const out: [string, string][] = []; doc.editor.state.doc.descendants((n) => { if (n.type.name === 'contentControl') out.push([n.attrs.text, n.attrs.placeholder]); }); return out; };
+  const fill = (text: string) => { const at: number[] = []; doc.editor.state.doc.descendants((n, i) => { if (n.type.name === 'contentControl') at.push(i); }); for (const i of at) doc.editor.commands.updateContentControl({ text }, i); };
+  expect(shown()).toEqual([['Ada', 'Type here'], ['Bonn', ''], ['Eve', '']]);
+  fill('');
+  const empty = shown();
+  // One without a placeholder of its own gets a prompt, so that something is left to press.
+  expect(empty.every(([text, hint]) => !text && hint)).toBe(true);
+  expect(empty[0][1]).toBe('Type here');
+  for (const text of ['Zoe', 'Max', '']) {
+    fill(text);
+    const file = await save(doc);
+    if (hasXmllint) expect(validateDocx(unzipSync(file))).toEqual([]);
+    doc = open(file);
+    expect(shown()).toEqual(empty.map(([, hint]) => [text, hint]));
+  }
+});

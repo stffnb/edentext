@@ -53,6 +53,23 @@ function dataItems(files: Record<string, Uint8Array>): { path: string; id: strin
   });
 }
 
+/** A placeholder's text as the one line a control shows. */
+export const hintLine = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+
+/** The placeholder texts of a file's glossary by name, its paragraphs a line each. */
+export function placeholderTexts(files: Record<string, Uint8Array>): Map<string, { guid: string; text: string }> {
+  const out = new Map<string, { guid: string; text: string }>();
+  const glossary = files['word/glossary/document.xml'] ? parseData(partText(files, 'word/glossary/document.xml')) : null;
+  for (const part of Array.from(glossary?.getElementsByTagNameNS(W, 'docPart') ?? [])) {
+    const val = (tag: string) => part.getElementsByTagNameNS(W, tag)[0]?.getAttributeNS(W, 'val') ?? '';
+    const name = val('name'), body = part.getElementsByTagNameNS(W, 'docPartBody')[0];
+    if (!body || out.has(name)) continue;
+    const shown = Array.from(body.getElementsByTagNameNS(W, 'p'), (p) => Array.from(p.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('')).join('\n');
+    out.set(name, { guid: GUID.test(val('guid')) ? val('guid') : '', text: shown.slice(0, 2048) });
+  }
+  return out;
+}
+
 /** The parts the controls of an opened file refer to, an entry each. */
 export function controlPartEntries(controls: Carried[][], files: Record<string, Uint8Array>): string[] {
   const text = (path: string) => partText(files, path);
@@ -68,13 +85,8 @@ export function controlPartEntries(controls: Carried[][], files: Record<string, 
     out.push(PREFIX + JSON.stringify({ kind: 'data', id, schemas, xml } satisfies DataPart));
   }
   const names = new Set(controls.map(placeholderOf).filter(Boolean));
-  const glossary = names.size ? parseData(text('word/glossary/document.xml')) : null;
-  for (const part of Array.from(glossary?.getElementsByTagNameNS(W, 'docPart') ?? [])) {
-    const val = (tag: string) => part.getElementsByTagNameNS(W, tag)[0]?.getAttributeNS(W, 'val') ?? '';
-    const name = val('name'), body = part.getElementsByTagNameNS(W, 'docPartBody')[0];
-    if (!body || !names.delete(name)) continue;
-    const shown = Array.from(body.getElementsByTagNameNS(W, 'p'), (p) => Array.from(p.getElementsByTagNameNS(W, 't'), (t) => t.textContent ?? '').join('')).join('\n');
-    out.push(PREFIX + JSON.stringify({ kind: 'placeholder', name, guid: GUID.test(val('guid')) ? val('guid') : '', text: shown.slice(0, 2048) } satisfies PlaceholderPart));
+  for (const [name, p] of names.size ? placeholderTexts(files) : []) {
+    if (names.has(name)) out.push(PREFIX + JSON.stringify({ kind: 'placeholder', name, ...p } satisfies PlaceholderPart));
   }
   return out;
 }

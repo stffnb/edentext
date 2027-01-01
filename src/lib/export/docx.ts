@@ -75,7 +75,7 @@ import { liveRunRaw } from '../utils/docxRunRaw';
 import { withTheme } from '../utils/docxTheme';
 import { boxesAfterTables } from './docxBoxFallback';
 import { controlPartEntry } from '../utils/docxControlParts';
-import { addCustomXml, applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker } from './docxControls';
+import { addCustomXml, applyControlsDocx, beginControls, controlMark, formMarker, fromMarker, heldMarker, hintPr } from './docxControls';
 import { carriedStyleIds, linkTableStyles, TABLE_STYLE_LINK } from './docxTableStyles';
 import { BREAK_CLEAR } from '../editor/extensions/hardBreak';
 import { docxLinkAttrs } from '../utils/linkDetails';
@@ -3583,7 +3583,7 @@ function legacyFieldDocx(a: ContentControlAttrs, rpr: string): string {
 }
 
 // The w:sdtPr body of a form control, in the schema's order: alias, tag, the placeholder
-// flag, then the element naming its kind.
+// and whether it shows, then the element naming its kind.
 function contentControlPr(a: ContentControlAttrs): string {
   const val = (v: string) => escapeXml(v);
   const hex = (c: string) => (c.codePointAt(0) ?? 0x2610).toString(16).toUpperCase();
@@ -3600,6 +3600,7 @@ function contentControlPr(a: ContentControlAttrs): string {
     : '<w:text/>';
   return (a.alias ? `<w:alias w:val="${val(a.alias)}"/>` : '')
     + (a.tag ? `<w:tag w:val="${val(a.tag)}"/>` : '')
+    + (a.kind !== 'checkbox' && a.placeholder ? hintPr(a.placeholder) : '')
     + (showsPlaceholder(a) ? '<w:showingPlcHdr/>' : '')
     + kind;
 }

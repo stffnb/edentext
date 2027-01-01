@@ -7329,11 +7329,14 @@ function applyContentControls(odtBytes: Uint8Array, controls: ContentControlAttr
   const contentBytes = files['content.xml'];
   if (!contentBytes) return odtBytes;
   // A space after an empty fieldmark folds into one before it (LibreOffice, probed): <text:s/>.
-  const content = strFromU8(contentBytes).replace(new RegExp(`${CCT}(\\d+)${CCT}( ?)`, 'g'), (_m, idx: string, space: string) => {
+  let content = strFromU8(contentBytes).replace(new RegExp(`${CCT}(\\d+)${CCT}( ?)`, 'g'), (_m, idx: string, space: string) => {
     const a = controls[Number(idx)];
     if (!a) return space;
     return contentControlXml(a) + (space && isLegacyField(a) && a.kind !== 'text' ? '<text:s/>' : space);
   });
+  if (content.includes(' edentext:placeholder=') && !content.includes('xmlns:edentext=')) {
+    content = content.replace('<office:document-content ', `<office:document-content xmlns:edentext="${EDENTEXT_NS}" `);
+  }
   files['content.xml'] = strToU8(content);
   return rezipOdt(files);
 }
@@ -7375,6 +7378,8 @@ function contentControlXml(a: ContentControlAttrs): string {
     attrs = at('plain-text', 'true');
   }
   if (showsPlaceholder(a)) attrs = at('showing-place-holder', 'true') + attrs;
+  // ODF has no place for the placeholder of a control that is filled in.
+  else if (a.kind !== 'checkbox' && a.placeholder) attrs += ` edentext:placeholder="${escapeXml(a.placeholder)}"`;
   if (a.alias) attrs += at('alias', a.alias);
   if (a.tag) attrs += at('tag', a.tag);
   return `<loext:content-control${attrs}>${items}${escapeXml(controlText(a))}</loext:content-control>`;

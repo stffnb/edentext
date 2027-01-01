@@ -9,7 +9,7 @@ import { unzipSync, passOn as zipSync } from './zipParts';
 import { carriedXml, type Carried } from '../utils/docxCarry';
 import { parseSdt, parseSdtPr, sdtSigns, docsWithin, formValue, isPasted, signOf, signWas, type SdtEntry } from '../utils/docxSdt';
 import {
-  APP_STORE, CORE_STORE, bindingsOf, boundNode, controlPartEntry, kidOf, parseData, placeholderOf, type DataPart, type PlaceholderPart,
+  APP_STORE, CORE_STORE, bindingsOf, boundNode, controlPartEntry, hintLine, kidOf, parseData, placeholderOf, type DataPart, type PlaceholderPart,
 } from '../utils/docxControlParts';
 import type { ContentControlAttrs } from '../editor/extensions/contentControl';
 
@@ -19,10 +19,16 @@ const HELD = 'w:edenHeld', FROM = 'w:edenFrom', FORM = 'w:edenForm';
 
 let refs: { value: string; form?: ContentControlAttrs }[] = [];
 let signs: Map<string, string>[] = [];
+// The placeholders no glossary part of the opened file holds, by the name made from the text.
+let hints = new Map<string, string>();
+const hintName = (text: string): string => { const name = `Placeholder_${signOf(text)}`; hints.set(name, text); return name; };
+/** The w:placeholder of a control of the editor's own, its text going into the glossary. */
+export const hintPr = (text: string): string => `<w:placeholder><w:docPart w:val="${hintName(text)}"/></w:placeholder>`;
 
 /** Starts a save: the signs of the controls as the document holds them now. */
 export function beginControls(...roots: unknown[]): void {
   refs = [];
+  hints = new Map();
   signs = docsWithin(roots).map((doc) => sdtSigns(doc as Parameters<typeof sdtSigns>[0]));
 }
 const marker = (tag: string, value: unknown): string =>
@@ -175,9 +181,14 @@ const without = (pr: Carried[], ...names: string[]): Carried[] => pr.filter((c) 
 const el = (name: string, attrs: Record<string, string> = {}, kids: Carried[] = []): Carried => ({ name, attrs, kids });
 const hexOf = (c: string) => (c.codePointAt(0) ?? 0x2610).toString(16).toUpperCase();
 
-// A form control's properties with what the editor has changed in them.
-function formPr(pr: Carried[], a: ContentControlAttrs): Carried[] {
+// A form control's properties with what the editor has changed in them; `hint` is the text its
+// placeholder's name stands for in the opened file's glossary.
+function formPr(pr: Carried[], a: ContentControlAttrs, hint: string | undefined): Carried[] {
   const next = without(pr, 'alias', 'tag', 'showingPlcHdr');
+  if (a.kind !== 'checkbox' && a.placeholder && (hint === undefined || hintLine(hint) !== a.placeholder)) {
+    const own = el('placeholder', {}, [el('docPart', { val: hintName(a.placeholder) })]);
+    next.splice(0, next.length, ...without(next, 'placeholder'), own);
+  }
   if (a.alias) next.push(el('alias', { val: a.alias }));
   if (a.tag) next.push(el('tag', { val: a.tag }));
   if (a.kind !== 'checkbox' && !a.text) next.push(el('showingPlcHdr'));
@@ -253,7 +264,7 @@ const DC = 'http://purl.org/dc/elements/1.1/';
 
 /** The pass: wraps every part's controls and brings their data and placeholder parts along. */
 export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[], parts: (files: Record<string, Uint8Array>) => string[], styleId: (name: string) => string): Uint8Array {
-  if (!refs.length) return bytes;
+  if (!refs.length && !hints.size) return bytes;
   const files = unzipSync(bytes);
   const read = parts(files).flatMap((path) => {
     const xml = strFromU8(files[path]);
@@ -261,6 +272,8 @@ export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[],
   });
   const wraps = read.flatMap((p) => p.wraps);
   const entries = carried.map((e) => controlPartEntry(e)?.part).filter((p) => p != null);
+
+  const hintOf = (pr: Carried[]) => entries.find((p): p is PlaceholderPart => p.kind === 'placeholder' && p.name === placeholderOf(pr))?.text;
 
   const stores = new Map<string, Store | null>();
   const storeOf = (id: string): Store | null => {
@@ -287,7 +300,7 @@ export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[],
   const rank = (w: Wrap, changed: boolean) => (isPasted(w.entry) ? 2 : changed ? 0 : 1);
   for (const [w, changed] of wraps.map((x) => [x, isChanged(x)] as const).sort((a, b) => rank(...a) - rank(...b))) {
     const pasted = isPasted(w.entry);
-    let pr = w.form ? formPr(w.pr, w.form) : w.pr;
+    let pr = w.form ? formPr(w.pr, w.form, hintOf(w.pr)) : w.pr;
     if (changed) pr = changedPr(pr, w);
     const drop: Carried[] = [];
     for (const b of bindingsOf(pr)) {
@@ -348,8 +361,9 @@ export function applyControlsDocx(bytes: Uint8Array, carried: readonly string[],
     if (s.part) rels.push(addDataPart(files, s.part, xml));
     else if (s.dirty) files[s.path] = strToU8(xml);
   }
-  const names = new Set(wraps.map((w) => placeholderOf(w.pr)));
+  const names = new Set([...settled.values()].map((s) => placeholderOf(s.pr)));
   const texts = entries.filter((p): p is PlaceholderPart => p.kind === 'placeholder' && names.has(p.name));
+  for (const [name, text] of hints) if (!texts.some((p) => p.name === name)) texts.push({ kind: 'placeholder', name, guid: '', text });
   if (texts.length) rels.push(addGlossary(files, texts));
   link(files, 'word/_rels/document.xml.rels', rels);
   const out: Record<string, [Uint8Array, { level: 6 }]> = {};

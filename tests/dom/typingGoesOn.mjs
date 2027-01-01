@@ -205,6 +205,16 @@ export async function controlTyping(page, check) {
   await is('Go [x] tail', 'Space ticks a selected box');
   await page.keyboard.press('Space');
   await is('Go [] tail', 'and unticks it again');
+  // One a file leaves with nothing to show can still be pressed where it stands.
+  for (const attrs of [{ kind: 'text' }, { kind: 'text', legacy: true }, { kind: 'dropdown', items }]) {
+    await load(page, [para('Go ', { type: 'contentControl', attrs }, ' tail')]);
+    await caret(page, 1);
+    const at = await control.evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left + 3, y: (r.top + r.bottom) / 2 }; });
+    await page.mouse.click(at.x, at.y);
+    const open = await page.locator('.cc-popover').count();
+    check(open === 1, `an empty ${attrs.legacy ? 'legacy ' : ''}${attrs.kind} control without a placeholder opens under the mouse`);
+    await page.keyboard.press('Escape');
+  }
   await formTyping(page, is);
 }
 

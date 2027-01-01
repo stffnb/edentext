@@ -3226,6 +3226,9 @@ describe('Leg 31b: form controls (ODT + DOCX)', () => {
     { kind: 'date', date: '2024-03-05', dateFormat: 'dd.MM.yyyy', dateLang: 'de-DE', text: '05.03.2024' },
     { kind: 'text', text: 'Alice', tag: 'name' },
     { kind: 'text', placeholder: 'Enter text here' },
+    { kind: 'text', text: 'Filled', placeholder: 'Enter & "see"' },
+    { kind: 'dropdown', items, text: 'Red', placeholder: 'Pick one' },
+    { kind: 'date', date: '2024-03-05', dateFormat: 'dd.MM.yyyy', text: '05.03.2024', placeholder: 'Pick a day' },
   ];
   const doc: N = { type: 'doc', content: [P(null, T('Form: '), ...controls.map((a, i) => CC(a, i === 5 ? [{ type: 'bold' }] : undefined)), T(' end'))] };
   const controlsOf = (res: N): N[] => {

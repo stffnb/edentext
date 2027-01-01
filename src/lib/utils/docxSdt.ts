@@ -57,7 +57,7 @@ export const parseSdtPr = (xml: unknown): Carried[] => parseCarried(xml, SDT_PR,
 /** Whether a form control says no more than its node holds, as the editor's own do. */
 export const plainForm = (pr: readonly Carried[]): boolean => pr.every((c) => {
   const said = (name: string, usual: string) => (c.kids.find((k) => k.name === name)?.attrs.val ?? usual) === usual;
-  return ['alias', 'tag', 'showingPlcHdr', 'text', 'date', 'comboBox', 'dropDownList', 'w14:checkbox'].includes(c.name)
+  return ['alias', 'tag', 'placeholder', 'showingPlcHdr', 'text', 'date', 'comboBox', 'dropDownList', 'w14:checkbox'].includes(c.name)
     && !c.attrs.lastValue && !c.attrs.multiLine && /^(?:.{10}T00:00:00Z)?$/.test(c.attrs.fullDate ?? '')
     && said('storeMappedDataAs', 'dateTime') && said('calendar', 'gregorian') && !c.kids.some((k) => k.attrs.font);
 });
