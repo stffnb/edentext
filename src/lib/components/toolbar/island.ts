@@ -109,8 +109,8 @@ function belowChrome(node: HTMLElement, r: { top: number; left: number; right: n
 
 /** A height range in the pane's scrolled content, px. */
 export type Span = { top: number; bottom: number };
-/** Where a toolbar is put, and what it stays off there: the first of `clear` it can. */
-export type Placing = { left: number; top: number; clear?: Span[]; frame?: Span };
+/** Where a toolbar is put, and what it stays off there: the first of `clear` it can. `placed`: it stands as it is. */
+export type Placing = { left: number; top: number; clear?: Span[]; frame?: Span; placed?: boolean };
 
 // How far down a frame's toolbar goes that has no room above the frame, or stands on the
 // header's or footer's bar there: past that bar, below the frame, else inside it under its grip.
@@ -154,7 +154,7 @@ export type Spot = { left: number; top: number };
 // of it, on the other side where text runs beside the object on that one alone. For a `finger`
 // clear of the handle at a low table's corner, which it takes from some way off.
 export function besideObject(r: DOMRect, right: boolean, finger: boolean): Spot {
-  const size = 20 * zoomOf(document.querySelector('.ui-zoom') ?? document.body);
+  const size = (finger ? 28 : 20) * zoomOf(document.querySelector('.ui-zoom') ?? document.body);
   const top = Math.min(r.top + 2, finger ? r.bottom - size - 22 : Infinity);
   const taken = (left: number) => document.elementsFromPoint(left + size / 2, top + size / 2).some((el) => {
     if (!el.matches('.tiptap :is(p, h1, h2, h3, h4, h5, h6, pre)')) return false;
@@ -175,6 +175,8 @@ export function keepInView(node: HTMLElement, at?: Placing) {
   let pushedAt: number | null = null;
   function place() {
     node.style.translate = '';
+    pushedAt = null;
+    if (at?.placed) return;
     const r = node.getBoundingClientRect();
     const over = r.right - (window.innerWidth - 8);
     const shift = over > 0 ? -Math.min(over, Math.max(0, r.left - 8)) : Math.max(0, 8 - r.left);

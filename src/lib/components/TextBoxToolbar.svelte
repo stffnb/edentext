@@ -20,6 +20,7 @@
     editor,
     top,
     left,
+    placed = false,
     clear,
     frame,
     wrap,
@@ -37,6 +38,8 @@
     editor: Editor | null;
     top: number;
     left: number;
+    /** `left` and `top` are its own corner, found in view already (a phone). */
+    placed?: boolean;
     /** The caret's line in the box, which the bar leaves free. */
     clear?: Span[];
     frame?: Span;
@@ -93,7 +96,8 @@
 
 <div
   class="tb-toolbar ui-zoom"
-  use:keepInView={{ left, top, clear, frame }}
+  class:placed
+  use:keepInView={{ left, top, clear, frame, placed }}
   style:top="calc({top}px / var(--zoomed, 1))"
   style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"
@@ -255,6 +259,7 @@
     border-radius: var(--radius);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   }
+  .tb-toolbar.placed { transform: none; }
 
   .tb-btn {
     display: inline-flex;

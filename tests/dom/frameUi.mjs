@@ -636,6 +636,20 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       await trigger.click();
       await page.mouse.move(...away);
       say('left', await shown(), [0, 1]);
+      // A press closes the bar the pointer opened, for as long as it rests there.
+      const arrow = async () => [...await shown(), await tab.getAttribute('aria-expanded'), await tab.evaluate((e) => getComputedStyle(e.querySelector('svg')).rotate)];
+      const closed = await arrow();
+      await tab.hover();
+      const open = await arrow();
+      await tab.click();
+      const spot = await tab.boundingBox();
+      await page.mouse.move(spot.x + spot.width / 2 + 2, spot.y + spot.height / 2);
+      say('pressed again', await arrow(), closed);
+      if (open[2] !== 'true' || open[3] === closed[3]) bad.push(`${name}, the arrow looks the same: ${open}`);
+      await tab.click();
+      say('a third press', await arrow(), open);
+      await page.mouse.move(...away);
+      say('left again', await shown(), [0, 1]);
       await ed(`let at = -1; ed.state.doc.descendants((n, pos) => { if (at < 0 && /tableCell|textBox/.test(n.type.name)) at = pos; });
         if (ed.state.doc.nodeAt(at).type.name === 'textBox') ed.commands.setNodeSelection(at); else ed.commands.setCellSelection({ anchorCell: at });`);
       say('selected', await shown(), [1, 0]);

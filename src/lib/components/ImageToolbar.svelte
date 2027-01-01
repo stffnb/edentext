@@ -19,6 +19,7 @@
     top,
     frame,
     left,
+    placed = false,
     wrap,
     inFront,
     wrapDist = null,
@@ -29,6 +30,8 @@
     top: number;
     frame?: Span;
     left: number;
+    /** `left` and `top` are its own corner, found in view already (a phone). */
+    placed?: boolean;
     wrap: WrapMode;
     inFront: boolean;
     wrapDist?: unknown;
@@ -41,7 +44,8 @@
 
 <div
   class="image-toolbar ui-zoom"
-  use:keepInView={{ left, top, frame }}
+  class:placed
+  use:keepInView={{ left, top, frame, placed }}
   style:top="calc({top}px / var(--zoomed, 1))"
   style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"
@@ -84,6 +88,7 @@
     border-radius: var(--radius);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   }
+  .image-toolbar.placed { transform: none; }
 
   .it-sep {
     width: 1px;

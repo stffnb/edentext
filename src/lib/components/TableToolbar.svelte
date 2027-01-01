@@ -21,6 +21,7 @@
     editor,
     top,
     left,
+    placed = false,
     below = false,
     clear,
     tick,
@@ -29,6 +30,8 @@
     editor: Editor | null;
     top: number;
     left: number;
+    /** `left` and `top` are its own corner, found in view already (a phone). */
+    placed?: boolean;
     /** Hangs under `top` instead of above it. */
     below?: boolean;
     /** The caret's cell and line, which the bar leaves free. */
@@ -111,7 +114,8 @@
 <div
   class="table-toolbar ui-zoom"
   class:below
-  use:keepInView={{ left, top, clear }}
+  class:placed
+  use:keepInView={{ left, top, clear, placed }}
   style:top="calc({top}px / var(--zoomed, 1))"
   style:left="calc({left}px / var(--zoomed, 1))"
   role="toolbar"
@@ -341,7 +345,7 @@
 
 <style>
   /* Under the table, where the line above it would be covered (Editor.svelte). */
-  .table-toolbar.below { transform: none; }
+  .table-toolbar:is(.below, .placed) { transform: none; }
   .table-toolbar {
     /* The island's menu triggers take the floating toolbars' button size. */
     --toolbar-btn-size: 1.7rem;

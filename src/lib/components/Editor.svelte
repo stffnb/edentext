@@ -30,6 +30,9 @@
   import TableToolbar from './TableToolbar.svelte';
   import BarTab from './BarTab.svelte';
   import { besideObject, type Span, type Spot } from './toolbar/island';
+  import { fingerGrips, phoneBar, phoneTab, shownPane, TAB_TOUCH, type Area } from './toolbar/phoneBar';
+  import { isPhone } from '../utils/phone';
+  import { zoomOf } from '../storage/uiScale.svelte';
   import { domCellAround } from '../editor/extensions/tableColumnResize';
   import TableSplitDialog from './TableSplitDialog.svelte';
   import TableSortDialog from './TableSortDialog.svelte';
@@ -1393,47 +1396,137 @@ import type { PageVAlign } from '../storage/pageVAlign';
     scheduleTableUi();
   }
 
-  // Where the bar of the caret's table or text box can only lie over lines of text (`covers`) a
-  // tab beside that object stands for it and leaves them free: the bar is there while the pointer
-  // is on the tab or the bar, until a key is typed. Selected cells and a selected frame keep it.
-  let barAimed = $state(false);
+  // Where the bar of the caret's table or text box can only lie over lines of text (`covers`) an
+  // arrow beside that object stands for it and leaves them free: the bar is there while the pointer
+  // is on the arrow or the bar, until a key is typed. Selected cells and a selected frame keep it.
+  type BarKind = 'table' | 'image' | 'box';
+  let barOpen = $state<BarKind | null>(null);
   let aimedAt: Element | null = null;
   let aimTimer: ReturnType<typeof setTimeout> | undefined;
+  // Closed by a press: it stays so until the pointer has left the arrow.
+  let barShut: BarKind | null = null;
+  let aimedOpen = 0;
+  let pressedBar: BarKind | null = null;
+  let openObject: HTMLElement | undefined;
+  let barObjects: Partial<Record<BarKind, HTMLElement>> = {};
+  let barUp = $state<Partial<Record<BarKind, boolean>>>({});
+  // On a phone no bar opens by itself: each object has its arrow, and a tap on it opens the bar.
+  let phoneBars = $state<Partial<Record<BarKind, { tab: Spot; bar: Spot }>> | null>(null);
+  const BARS: Record<BarKind, string> = { table: '.table-toolbar', image: '.image-toolbar', box: '.tb-toolbar' };
+  const KINDS = ['image', 'table', 'box'] as const;
+  const barSize: Record<BarKind, { w: number; h: number }> = { table: { w: 368, h: 76 }, image: { w: 260, h: 40 }, box: { w: 368, h: 76 } };
   let tableBarH = 40;
   let boxBarH = 40;
-  const coveringBar = () => (tableUi.visible && tableUi.covers) || (textBoxUi.visible && textBoxUi.covers);
-  function onBar(): boolean {
-    if (aimedAt?.closest('.bar-tab')) return true;
+  const covering = (kind: BarKind) => (kind === 'table' ? tableUi.visible && !!tableUi.covers : kind === 'box' && textBoxUi.visible && !!textBoxUi.covers);
+  const barOf = (el: Element | null): BarKind | null =>
+    (el?.closest<HTMLElement>('.bar-tab')?.dataset.bar as BarKind | undefined) ?? KINDS.find((kind) => el?.closest(BARS[kind])) ?? null;
+  function aimedBar(): BarKind | null {
+    const at = barOf(aimedAt);
+    if (at || !barOpen) return at;
     // An open menu or a field in use of the bar may reach past it.
-    return [...document.querySelectorAll('.table-toolbar, .tb-toolbar')].some((bar) =>
-      bar.contains(aimedAt) || !!bar.querySelector('[aria-expanded="true"], [popover], :is(input, select, textarea):focus'));
+    return document.querySelector(BARS[barOpen])?.querySelector('[aria-expanded="true"], [popover], :is(input, select, textarea):focus') ? barOpen : null;
   }
   function aimBar(): void {
-    if (onBar()) {
+    if (phoneBars) return;
+    const at = aimedBar();
+    if (at) {
       clearTimeout(aimTimer);
       aimTimer = undefined;
-      barAimed = true;
-    } else if (barAimed) aimTimer ??= setTimeout(() => { aimTimer = undefined; barAimed = onBar(); }, 300);
+      if (at === barOpen || at === barShut || !covering(at)) return;
+      setBar(at);
+      aimedOpen = performance.now();
+    } else if (barOpen) aimTimer ??= setTimeout(() => { aimTimer = undefined; if (!aimedBar()) setBar(null); }, 300);
+  }
+  function setBar(kind: BarKind | null): void {
+    barOpen = kind;
+    openObject = kind ? barObjects[kind] : undefined;
+    aimedOpen = 0;
+    scheduleTableUi();
   }
   function pointerAt(e: PointerEvent): void {
-    aimedAt = e.target instanceof Element ? e.target : null;
-    if (coveringBar()) aimBar();
+    const at = e.target instanceof Element ? e.target : null;
+    if (e.type === 'pointerdown') pressedBar = barOf(at);
+    if (barShut) {
+      const r = document.querySelector(`.bar-tab[data-bar="${barShut}"]`)?.getBoundingClientRect(), near = 16;
+      if (!r || e.clientX < r.left - near || e.clientX > r.right + near || e.clientY < r.top - near || e.clientY > r.bottom + near) barShut = null;
+    }
+    // A finger does not rest on the arrow: its click says what it wants.
+    if (e.pointerType === 'touch' && at?.closest('.bar-tab')) return;
+    aimedAt = at;
+    if (KINDS.some(covering)) aimBar();
   }
-  // Pressed by a key or a reader's software, no pointer is on the tab.
-  function openBar(e: MouseEvent): void {
+  // A mouse that comes for a press has opened the bar on its way: that press keeps it open.
+  function toggleBar(kind: BarKind, e: MouseEvent): void {
+    clearTimeout(aimTimer);
+    aimTimer = undefined;
+    const close = barOpen === kind && performance.now() - aimedOpen > 500;
+    barShut = close ? kind : null;
     aimedAt = e.currentTarget as Element;
-    aimBar();
+    setBar(close ? null : kind);
   }
+  const barShown = (kind: BarKind, covers = false) => (phoneBars ? barOpen === kind && !!phoneBars[kind] : !covers || barOpen === kind);
   // The tab's place in the pane's content. A finger's row grips stand at the object's start.
   function tabSpot(object: HTMLElement, container: HTMLElement): Spot {
     const c = container.getBoundingClientRect();
     const at = besideObject(object.getBoundingClientRect(), coarse.current && getComputedStyle(object).direction !== 'rtl', coarse.current);
     return { left: at.left - c.left - container.clientLeft + container.scrollLeft, top: at.top - c.top + container.scrollTop };
   }
-  function typedAt(e: KeyboardEvent): void {
-    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || !(e.target instanceof Element && e.target.closest('.tiptap'))) return;
+  // A phone's keyboard may name no key: there the text it puts in counts.
+  function typedAt(e: Event): void {
+    if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || !(e.target instanceof Element && e.target.closest('.tiptap'))) return;
     aimedAt = null;
-    barAimed = false;
+    if (barOpen) setBar(null);
+  }
+
+  // After the objects are measured: closes the bar of an object left for another, turns the
+  // arrows to where the bars stand, and on a phone finds both their places.
+  function placeBars(): void {
+    const container = paneScroller();
+    if (barOpen && barObjects[barOpen] !== openObject) {
+      // A command of the bar may have drawn its object anew.
+      if (barObjects[barOpen] && pressedBar === barOpen) openObject = barObjects[barOpen];
+      else { barOpen = null; barShut = null; }
+    }
+    if (!container || !KINDS.some((kind) => barObjects[kind])) { phoneBars = isPhone() ? {} : null; return; }
+    const c = container.getBoundingClientRect(), pane = shownPane(container), up: typeof barUp = {};
+    for (const kind of KINDS) {
+      const r = document.querySelector(BARS[kind])?.getBoundingClientRect();
+      if (r?.height) barSize[kind] = { w: r.width, h: r.height };
+    }
+    if (!isPhone()) {
+      phoneBars = null;
+      // A table at the top of a text box: both arrows would stand at one place.
+      const [a, b] = [tableUi.tab, textBoxUi.tab], apart = (coarse.current ? TAB_TOUCH : 20) + 4;
+      if (a && b && Math.abs(a.left - b.left) < apart && Math.abs(a.top - b.top) < apart) a.top = b.top + apart;
+      for (const kind of ['table', 'box'] as const) {
+        const object = barObjects[kind]?.getBoundingClientRect(), bar = document.querySelector(BARS[kind])?.getBoundingClientRect();
+        if (object) up[kind] = bar ? (bar.top + bar.bottom) / 2 < object.top + 12 : !(kind === 'table' && tableUi.below) && object.top - barSize[kind].h - 6 >= pane.top;
+      }
+      barUp = up;
+      return;
+    }
+    const spot = (a: { left: number; top: number }): Spot => ({ left: a.left - c.left - container.clientLeft + container.scrollLeft, top: a.top - c.top + container.scrollTop });
+    const view = uiView(), grips = fingerGrips(container), tabs: Partial<Record<BarKind, Area>> = {};
+    let caret: { left: number; top: number; bottom: number } | null = null;
+    try { if (view && !(view.state.selection instanceof NodeSelection)) caret = coordsAt(view, view.state.selection.head); } catch { /* no layout yet */ }
+    const keep = caret ? [{ left: caret.left - 12, right: caret.left + 12, top: caret.top, bottom: caret.bottom }] : [];
+    const size = TAB_TOUCH * zoomOf(document.querySelector('.ui-zoom'));
+    for (const kind of KINDS) {
+      const object = barObjects[kind];
+      const at = object && phoneTab(object.getBoundingClientRect(), getComputedStyle(object).direction === 'rtl', size, pane, [...grips, ...keep, ...Object.values(tabs)]);
+      if (at) tabs[kind] = at;
+    }
+    const next: NonNullable<typeof phoneBars> = {};
+    for (const kind of KINDS) {
+      const tab = tabs[kind];
+      if (!tab) continue;
+      const object = barObjects[kind]!.getBoundingClientRect(), { w, h } = barSize[kind];
+      const bar = phoneBar(w, h, object, pane, grips, Object.values(tabs), caret && { left: object.left, right: object.right, top: caret.top, bottom: caret.bottom });
+      up[kind] = bar.top + bar.bottom < tab.top + tab.bottom;
+      next[kind] = { tab: spot(tab), bar: spot(bar) };
+    }
+    phoneBars = next;
+    barUp = up;
   }
 
   function recomputeTableUi() {
@@ -1505,6 +1598,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 
     covers &&= st.selection instanceof TextSelection;
     tableUi = { visible: true, top, left, bottom: tRect.bottom - cRect.top + container.scrollTop, below, covers, tab: covers ? tabSpot(dom, container) : undefined, clear: caretSpans(view, container) };
+    barObjects.table = dom;
     if (tableUi.covers) aimBar();
   }
 
@@ -1542,6 +1636,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       if (imageUi.visible) imageUi = { ...imageUi, visible: false };
       return;
     }
+    barObjects.image = dom;
     const frame = frameSpan(dom, container);
     const r = dom.getBoundingClientRect();
     const cRect = container.getBoundingClientRect();
@@ -1607,6 +1702,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
       textVAlign: (a.textVAlign as TextVAlign) || 'top',
       wrapDist: a.wrapDist ?? null,
     };
+    barObjects.box = dom;
     if (covers) aimBar();
   }
 
@@ -1667,9 +1763,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   function scheduleTableUi() {
     cancelAnimationFrame(tableUiRaf);
     tableUiRaf = requestAnimationFrame(() => {
+      barObjects = {};
       recomputeTableUi();
       recomputeImageUi();
       recomputeTextBoxUi();
+      placeBars();
       recomputeBands();
     });
   }
@@ -2536,6 +2634,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
     ro.observe(box);
     return () => ro.disconnect();
   });
+  // A phone's keyboard or turning it leaves the floating bars another pane to stand in.
+  $effect(() => {
+    if (fitArea) scheduleTableUi();
+  });
   $effect(() => {
     const pane = scrollers[0];
     if (zoomFit === 'none' || multiPage || !pane || !onFitZoom || !fitArea) return;
@@ -2614,7 +2716,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
 </script>
 
 <svelte:window onfocusin={(e) => (inField = setupField(e.target))} onfocusout={() => (inField = false)} onclosecapture={redrawSelection} ondragstart={() => (dragging = true)} ondragend={() => (dragging = false)} ondropcapture={() => (dragging = false)} onpointerdown={() => (dragging = false)}
-  onkeydowncapture={(e) => { inputs++; typedAt(e); }} onpointerdowncapture={(e) => { inputs++; pointerAt(e); }} onpointermove={pointerAt} />
+  onkeydowncapture={(e) => { inputs++; typedAt(e); }} onbeforeinputcapture={typedAt} onpointerdowncapture={(e) => { inputs++; pointerAt(e); }} onpointermove={pointerAt} />
 
 <div class="editor-panes" class:grid={multiPage} bind:this={panesEl}>
   {#if multiPage}
@@ -2800,18 +2902,25 @@ import type { PageVAlign } from '../storage/pageVAlign';
 <!-- The floating chrome renders in the pane being worked in: it is positioned in that
      scroller's own space, and the selection it describes is drawn there. Settings ▸ View
      can drop the three object toolbars (`floatingToolbars`); the ribbon's tabs stay. -->
+{#snippet arrow(kind: BarKind, beside: Spot | undefined, label: string)}
+  {@const at = phoneBars ? phoneBars[kind]?.tab : beside}
+  {#if at}<BarTab {...at} {kind} {label} up={!!barUp[kind]} placed={!!phoneBars} open={barOpen === kind} onToggle={(e) => toggleBar(kind, e)} />{/if}
+{/snippet}
 {#snippet chrome(i: number)}
   {#if i === activePane}
   <ReadGate>
-  {#if tableUi.visible && tableUi.tab && !tableDialog && !dragging && floatingToolbars()}
-    <BarTab {...tableUi.tab} label={t().table.editing} open={barAimed} onOpen={openBar} />
+  {#if !dragging && floatingToolbars()}
+    {#if tableUi.visible && !tableDialog}{@render arrow('table', tableUi.tab, t().table.editing)}{/if}
+    {#if imageUi.visible}{@render arrow('image', undefined, t().image.wrapToolbar)}{/if}
+    {#if textBoxUi.visible}{@render arrow('box', textBoxUi.tab, t().textBox.toolbar)}{/if}
   {/if}
-  {#if tableUi.visible && (!tableUi.covers || barAimed) && !tableDialog && !dragging && floatingToolbars()}
+  {#if tableUi.visible && barShown('table', tableUi.covers) && !tableDialog && !dragging && floatingToolbars()}
     <TableToolbar
       editor={uiEditor}
       tick={uiTick}
-      top={tableUi.top}
-      left={tableUi.left}
+      top={phoneBars?.table?.bar.top ?? tableUi.top}
+      left={phoneBars?.table?.bar.left ?? tableUi.left}
+      placed={!!phoneBars}
       below={tableUi.below}
       clear={tableUi.clear}
       onDialog={(which) => (tableDialog = which)}
@@ -2851,17 +2960,15 @@ import type { PageVAlign } from '../storage/pageVAlign';
       {/if}
     </div>
   {/if}
-  {#if imageUi.visible && !dragging && floatingToolbars()}
-    <ImageToolbar editor={uiEditor} tick={uiTick} top={imageUi.top} frame={imageUi.frame} left={imageUi.left} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
+  {#if imageUi.visible && barShown('image') && !dragging && floatingToolbars()}
+    <ImageToolbar editor={uiEditor} tick={uiTick} top={phoneBars?.image?.bar.top ?? imageUi.top} frame={imageUi.frame} left={phoneBars?.image?.bar.left ?? imageUi.left} placed={!!phoneBars} wrap={imageUi.wrap} inFront={imageUi.inFront} wrapDist={imageUi.wrapDist} alt={imageUi.alt} />
   {/if}
-  {#if textBoxUi.visible && textBoxUi.tab && !dragging && floatingToolbars()}
-    <BarTab {...textBoxUi.tab} label={t().textBox.toolbar} open={barAimed} onOpen={openBar} />
-  {/if}
-  {#if textBoxUi.visible && (!textBoxUi.covers || barAimed) && !dragging && floatingToolbars()}
+  {#if textBoxUi.visible && barShown('box', textBoxUi.covers) && !dragging && floatingToolbars()}
     <TextBoxToolbar
       editor={uiEditor}
-      top={textBoxUi.top}
-      left={textBoxUi.left}
+      top={phoneBars?.box?.bar.top ?? textBoxUi.top}
+      left={phoneBars?.box?.bar.left ?? textBoxUi.left}
+      placed={!!phoneBars}
       clear={textBoxUi.clear}
       frame={textBoxUi.frame}
       wrap={textBoxUi.wrap}

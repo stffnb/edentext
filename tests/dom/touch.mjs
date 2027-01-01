@@ -95,6 +95,54 @@ export async function touchUi(browser, port, check, pageErrors) {
     await drag(await mid('.image-node img'), [0, 60]);
     const over = await page.evaluate(() => { const e = document.querySelector('.editor'); return e.scrollWidth - e.clientWidth; });
     say('web view, the toolbar of a moved picture stays on the screen', over <= 0, over);
+    // No bar opens by itself on a phone: the arrow beside the object opens and closes it, and
+    // with the keyboard up the open one leaves the arrow and what a finger drags free.
+    {
+      const bars = '.table-toolbar, .image-toolbar, .tb-toolbar';
+      const look = async () => { await wait(450); return page.evaluate((bars) => {
+        const shown = [...document.querySelectorAll(bars)].map((e) => e.getBoundingClientRect()), pane = document.querySelector('.editor').getBoundingClientRect();
+        const free = [...document.querySelectorAll('.bar-tab, .table-touch-grip, .table-move-handle, .table-scale-handle, .image-resize-handle, .image-rotate-handle')].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width && shown.some((b) => r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1);
+        });
+        const out = [...shown, ...[...document.querySelectorAll('.bar-tab')].map((e) => e.getBoundingClientRect())].filter((r) => r.top < pane.top - 1 || r.bottom > pane.bottom + 1 || r.left < 0 || r.right > innerWidth);
+        return [shown.length, [...document.querySelectorAll('.bar-tab')].map((e) => e.ariaExpanded).join(), ...free.map((e) => `over ${e.className}`), ...(out.length ? ['out of the pane'] : [])].join(' ');
+      }, bars); };
+      const arrow = () => page.locator('.bar-tab').first().tap();
+      const bad = [], turned = () => page.evaluate(() => getComputedStyle(document.querySelector('.bar-tab svg')).rotate);
+      for (const [what, object, at, other, key] of [
+        ['table', table(8, 3), 'td p', 'td p', 't'],
+        ['picture', picture({ width: 200, height: 90 }), '.image-node img', '.image-node img', null],
+        ['text box', para({ type: 'textBox', attrs: { width: 200, height: 70 }, content: [para('box')] }), '.textbox-node p', '.textbox-node p', 't'],
+      ]) {
+        const expect = async (step, want) => { const got = await look(); if (got !== want) bad.push(`${what}, ${step}: ${got}`); };
+        await load([para('Words above the object'), object, para('Words below'), object, para('last')], 'end');
+        await page.evaluate(() => window.__keyboard(innerHeight - 470));
+        await page.evaluate(() => { document.querySelector('.editor').scrollTop = 0; });
+        await wait(300);
+        await tap(at);
+        await expect('tapped', '0 false');
+        const closed = await turned();
+        await arrow();
+        await expect('arrow', '1 true');
+        if (await turned() === closed) bad.push(`${what}: the arrow does not turn`);
+        await arrow();
+        await expect('arrow again', '0 false');
+        await arrow();
+        await page.locator(bars).locator('button').nth(what === 'picture' ? 2 : 1).tap();
+        await wait(300);
+        if (what === 'picture') await page.keyboard.press('Escape');
+        if (!(await look()).startsWith('1 true')) bad.push(`${what}, a command: ${await look()}`);
+        if (key) { await page.keyboard.type(key); await expect('typed', '0 false'); await arrow(); await wait(300); }
+        await page.evaluate((sel) => { const n = [...document.querySelectorAll(`.tiptap-host .tiptap ${sel}`)].pop(); n.scrollIntoView({ block: 'center' }); }, other);
+        await wait(300);
+        const next = await page.evaluate((sel) => { const r = [...document.querySelectorAll(`.tiptap-host .tiptap ${sel}`)].pop().getBoundingClientRect(); return [r.x + r.width / 3, r.y + r.height / 2]; }, other);
+        await page.touchscreen.tap(...next);
+        await expect('another one', '0 false');
+        await page.evaluate(() => window.__keyboard(0));
+      }
+      say('the bar of a table, picture or text box opens and closes by its arrow alone', !bad.length, bad);
+    }
     await page.click('.sb-view');
     await wait(800);
 
