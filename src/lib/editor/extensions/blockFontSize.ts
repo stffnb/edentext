@@ -245,7 +245,7 @@ declare module '@tiptap/core' {
   }
 }
 
-const CSS_SIZE = /^\d*\.?\d+[a-z%]+$/i;
+const CSS_SIZE = /^(?=.*[1-9])\d*\.?\d+[a-z%]+$/i;
 
 export const BlockFontSize = Extension.create({
   name: 'blockFontSize',

@@ -188,9 +188,12 @@ function inheritRunFormat(outer: HTMLElement, within: Element = outer): void {
     for (const n of runFormatAttrs(outer)) if (!own.includes(n)) el.setAttribute(n, outer.getAttribute(n)!);
   }
 }
+// None is zero: text typed over a selection across a page end, the browser styles like the
+// page gap it took out, whose size is 0, and a web page hides text so.
 const pxToPt = (size: string): string | null => {
+  if (parseFloat(size) === 0) return null;
   const px = /^([\d.]+)px$/.exec(size)?.[1];
-  return px ? `${Math.round(Number(px) * 0.75 * 10) / 10}pt` : size || null;
+  return px ? `${Math.max(1, Math.round(Number(px) * 0.75 * 10) / 10)}pt` : size || null;
 };
 
 // A selection running over cells: dropped, its open rows would split the table it lands in.

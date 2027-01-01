@@ -510,11 +510,14 @@ describe('plainPastedSpaces', () => {
 describe('a pasted or browser-styled size', () => {
   it('reads a px size as the pt the model and both formats count in', async () => {
     const { DOMParser } = await import('@tiptap/pm/model');
-    const html = new window.DOMParser().parseFromString('<p><span style="font-size: 18.6667px">a</span><span style="font-size: 11pt">b</span></p>', 'text/html');
+    const html = new window.DOMParser().parseFromString('<p><span style="font-size: 18.6667px">a</span><span style="font-size: 11pt">b</span></p>'
+      + '<p data-block-font-size="0pt"><span style="font-size: 0px">c</span><span style="font-size: 0.01px">d</span></p>', 'text/html');
     const doc = DOMParser.fromSchema(schema).parse(html.body);
     const sizes: unknown[] = [];
     doc.descendants((n) => { if (n.isText) sizes.push(n.marks.find((m) => m.type.name === 'textStyle')?.attrs.fontSize); });
-    expect(sizes).toEqual(['14pt', '11pt']);
+    // No text is of size 0, as the browser styles what it joins out of a page gap.
+    expect(sizes.map((s) => s ?? null)).toEqual(['14pt', '11pt', null, '1pt']);
+    expect(doc.child(1).attrs.fontSize).toBeNull();
   });
 });
 
