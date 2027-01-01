@@ -128,6 +128,39 @@ describe('a heading in a table cell', () => {
   });
 });
 
+// Body text given an outline level stays body text in a list and a cell, where its style's
+// name is gone: nothing the level's style draws may show on it after a round trip.
+describe('a heading under another style than its level\'s, in a list or a cell', () => {
+  const sheet = structuredClone(builtinStyleSheet());
+  Object.assign(sheet.paragraph['Heading 3'].text, { color: '#1F4D78', underline: true, strike: true, highlight: '#FFFF00' });
+  Object.assign(sheet.paragraph['Heading 3'].para, { borderBottom: '1pt solid #1F4D78', spaceBefore: 20 });
+  const heading = (styleName: string | null, text: string) => ({ type: 'heading', attrs: { level: 3, styleName }, content: [{ type: 'text', text }] });
+  const held = { type: 'doc', content: [
+    heading(null, 'Chapter'),
+    { type: 'bulletList', content: [{ type: 'listItem', content: [heading('Standard', 'Item')] }] },
+    { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: [200] }, content: [heading('Standard', 'Cell')] }] }] },
+    { type: 'paragraph' },
+  ] };
+  it.each([
+    ['ODT', async () => importOdt(await buildOdt(held, margins, 'portrait', undefined, undefined, 'A4', sheet))],
+    ['DOCX', async () => importDocx(await buildDocx(held as N, margins, 'portrait', undefined, undefined, 'A4', sheet))],
+  ])('keeps its own look (%s)', async (_name, load) => {
+    const res: N = await load();
+    const headings: N[] = [];
+    const walk = (n: N) => { if (n.type === 'heading') headings.push(n); (n.content ?? []).forEach(walk); };
+    walk(res.content);
+    expect(res.styles.paragraph['Heading 3'].text.color).toBe('#1F4D78');
+    expect(headings.map((h) => [h.content[0].text, h.attrs.level])).toEqual([['Chapter', 3], ['Item', 3], ['Cell', 3]]);
+    expect(headings[0].content[0].marks ?? []).toEqual([]);
+    for (const h of headings.slice(1)) {
+      const marks = Object.fromEntries(h.content[0].marks.map((m: N) => [m.type, m.attrs]));
+      expect(marks.textStyle).toMatchObject({ color: 'auto', noUnderline: true, noStrike: true, fontWeight: 'normal' });
+      expect(marks.highlight).toEqual({ color: 'transparent' });
+      expect(h.attrs).toMatchObject({ borderBottom: 'none', spaceBefore: 0, spaceAfter: 0 });
+    }
+  });
+});
+
 // A heading's own bold run is only "what the style supplies" where the editor's bold
 // built-in still renders it — a file's own heading style is bold where it says so.
 describe('heading bold', () => {

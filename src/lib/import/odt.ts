@@ -3700,11 +3700,24 @@ function charDefaults(ctx: Ctx, base: BlockDefaults, odfName: string): BlockDefa
   };
 }
 
+// The file's own style of a heading level, null where it defines none.
+const levelStyleOf = (ctx: Ctx, level: number): string | null =>
+  [...ctx.styleNames].find(([, shown]) => shown === `Heading ${level}`)?.[0] ?? null;
+
+// What text that names none of them is: said outright by a heading under another style than
+// its level's, whose look would show otherwise.
+const TEXT_OFFS: PropMap = {
+  'style:use-window-font-color': 'true', 'style:text-underline-style': 'none', 'style:text-line-through-style': 'none',
+  'fo:text-transform': 'none', 'fo:font-variant': 'normal', 'style:text-outline': 'false', 'fo:text-shadow': 'none',
+  'style:font-relief': 'none', 'text:display': 'true', 'style:text-emphasize': 'none', 'style:text-combine': 'none',
+  'style:text-rotation-angle': '0', 'style:text-blinking': 'false',
+};
+
 function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault = false, listHeading = false): Node {
   const { resolver } = ctx;
   const styleName = el.getAttributeNS(NS.text, 'style-name');
   let paraProps = resolver.paraProps(styleName);
-  const baseTextProps = resolver.paraTextProps(styleName);
+  let baseTextProps = resolver.paraTextProps(styleName);
 
   // A <text:h> that *is* an item of chapter numbering — the numbered heading both word
   // processors write — stays a paragraph here; the editor numbers a chapter from its
@@ -3725,18 +3738,20 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   // box — the formatting has to become direct, so it is measured against the default
   // style instead: the one `p:not([data-style])` re-applies (styleSheet.ts). A heading
   // keeps its level's yardstick, which is what `hN:not([data-style])` re-applies: the
-  // file's style where the heading names it; under any other one it states its font itself.
+  // file's style of that level, which under any other one it states its look against.
   // A header/footer zone renders its paragraphs in the default style's text half alone
   // (styleSheet.ts), so that is what its formatting is measured against.
   const levelStyled = isHeading && !!named && (ctx.styleNames.get(named) ?? named) === `Heading ${level}`;
-  const yardstick = kind === 'body' || levelStyled ? named : isHeading ? null : DEFAULT_STYLE;
+  const otherStyled = isHeading && !!named && kind !== 'body' && !levelStyled;
+  const yardstick = kind === 'body' || levelStyled ? named : otherStyled ? levelStyleOf(ctx, level) : isHeading ? null : DEFAULT_STYLE;
   const defaults = blockDefaults(resolver, yardstick, isHeading ? level : null, boldByDefault);
   if (kind === 'zone' && !isHeading) Object.assign(defaults, NO_PARA_DEFAULTS);
   defaults.shadeBold = ctx.shadeBold;
-  if (isHeading && named && !yardstick) {
+  if (otherStyled) {
     if (fontSizeToPt(baseTextProps['fo:font-size']) != null) defaults.fontSizePt = 0;
     defaults.fonts = new Set();
     defaults.statesLook = true;
+    baseTextProps = { ...TEXT_OFFS, ...baseTextProps };
   }
   // A cell paragraph's spacing is the exception: editor.css zeroes it whatever the default
   // style declares (only that rule outranks the style's — not the `li p` one, and not for a
@@ -3865,7 +3880,7 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
   if (!isHeading && !keepOf('fo:keep-with-next') && namedKeeps('fo:keep-with-next')) attrs.keepNext = false;
   // Unless a heading style the file defines drops it; an undefined one is the built-in.
   if (isHeading && paraProps['fo:keep-with-next'] !== 'always' && resolver.namedAncestor(styleName)) attrs.keepNext = false;
-  const lent = named && (kind === 'body' || levelStyled) ? resolver.paraProps(named) : null;
+  const lent = yardstick && (kind === 'body' || isHeading) ? resolver.paraProps(yardstick) : null;
   if (paraProps['fo:keep-together'] === 'always' && lent?.['fo:keep-together'] !== 'always') attrs.keepLines = true;
   if (paraProps['fo:keep-together'] !== 'always' && lent?.['fo:keep-together'] === 'always') attrs.keepLines = false;
   const lines = (v: string | undefined) => Number(v ?? 0) > 0;
@@ -3926,9 +3941,9 @@ function convertParaLike(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault =
     ctx.usedStyles.add(named);
     if (display !== (isHeading ? `Heading ${level}` : DEFAULT_STYLE)) attrs.styleName = display;
     if (counts > MAX_OUTLINE_LEVELS && !ctx.numberedStyles.has(display)) ctx.numberedStyles.set(display, counts);
-  } else if (levelStyled) {
+  } else if (isHeading && yardstick) {
     // The level's style renders it, so the sheet needs the file's definition of it.
-    ctx.usedStyles.add(named!);
+    ctx.usedStyles.add(yardstick);
   } else if (isHeading) ctx.plainHeading = true;
   if (Object.keys(attrs).length) node.attrs = attrs;
   if (content.length) node.content = content;

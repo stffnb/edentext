@@ -448,7 +448,7 @@ export function monkeyOn(page) {
     const json = withFloatOffsets(editor.view, ext === 'docx' ? withRenderedBoxHeights(editor.view) : editor.getJSON());
     // What the importer suppresses as the style's own: a block attribute equal to what its
     // named style resolves to, and bold in a header cell.
-    const { resolveStyle } = await import('/src/lib/styles/styleSheet.ts');
+    const { resolveStyle, screenFontName } = await import('/src/lib/styles/styleSheet.ts');
     const { dropCapChars, letters, normalizeDropCap } = await import('/src/lib/editor/extensions/dropCap.ts');
     const { variableText, conditionalResult } = await import('/src/lib/editor/extensions/userFields.ts');
     const pageRtl = (await import('/src/lib/storage/writingMode.ts')).loadPageRtl();
@@ -623,8 +623,11 @@ export function monkeyOn(page) {
       ...(n.type === 'variableField' ? { attrs: { ...n.attrs, text: variableText(n.attrs) } } : {}),
       ...(n.type === 'conditionalText' ? { attrs: { ...n.attrs, text: conditionalResult(n.attrs) } } : {}),
       ...(n.content ? { content: n.content.map(drawnFields) } : {}) });
+    // By what each field draws: a font's metric twin is the font, a stated normal or automatic what its absence is.
+    const drawnMarker = (f) => f && { ...f, fontFamily: f.fontFamily && screenFontName(f.fontFamily),
+      ...Object.fromEntries(['fontWeight', 'fontStyle', 'color'].map((k) => [k, f[k] === 'normal' || f[k] === 'auto' ? null : f[k]])) };
     const drawnMarkers = (n) => {
-      if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? listMarkerFormat(n, charStyleProps(sheet), null, sheet) : n.attrs?.markerFormat ?? null };
+      if (n.type === 'bulletList' || n.type === 'orderedList') n.attrs = { ...(n.attrs ?? {}), markerFormat: sheet ? drawnMarker(listMarkerFormat(n, charStyleProps(sheet), null, sheet)) : n.attrs?.markerFormat ?? null };
       (n.content ?? []).forEach(drawnMarkers);
       return n;
     };

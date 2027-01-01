@@ -22,7 +22,7 @@ heading, list, table, frame, note, and field paths have separate constraints. A 
 DOCX behavior aligned unless the formats expose an unavoidable difference.
 A heading in a cell, a list or a header/footer carries no style name but renders by its level's `Heading N`,
 so a file style of that name is imported even where no top-level block uses it; under any
-other style its runs state font, size, weight and slant themselves (`statesLook`). A paragraph in a list or a cell loses its style's name to its effect, in both formats; the ODT export writes the style as its parent for that (and for LibreOffice).
+other style its runs state font, size, weight and slant themselves (`statesLook`), and an off for whatever else that `Heading N` draws (`TEXT_OFFS`). A paragraph in a list or a cell loses its style's name to its effect, in both formats; the ODT export writes the style as its parent for that (and for LibreOffice).
 `repairContent.ts` checks the imported body against the schema on open; content it rejects is
 refitted and reported as a warning. It is a safety net: an importer still emits valid structure.
 

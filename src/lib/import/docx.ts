@@ -2638,7 +2638,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A list item carries no style name either and renders the default style's spacing (a
   // heading item its heading style's), so its own style's spacing rides where they differ.
   if (kind === 'list') {
-    const base = level != null && styleId && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.base.defaultParagraphStyle();
+    const base = unnamedStyleOf(ctx, styleId, level);
     const def = blockAttrs(null, kind, level, null, ctx.styles.base.paragraphSpacing(base));
     for (const key of ['spaceBefore', 'spaceAfter', 'lineHeight']) if (attrs[key] === (def[key] ?? (level || key === 'lineHeight' ? undefined : 0))) delete attrs[key];
     for (const key of ['spaceBefore', 'spaceAfter'] as const) if (stated[key] === (def[key] ?? (level ? undefined : 0))) delete stated[key];
@@ -2679,7 +2679,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   // A side switched off takes away the rule of the style the block renders by.
   const ownRules = fc(ppr, 'pBdr');
   if (ownRules && (betweenGroup(ownRules, ctx)?.lines ?? true)) {
-    const under = baked || kind === 'list' ? stylePara({ ...ctx, styles: ctx.styles.base }, unnamedStyleOf(ctx, styleId ?? '', level)) : stylePara(ctx, styleId);
+    const under = baked || kind === 'list' ? stylePara({ ...ctx, styles: ctx.styles.base }, unnamedStyleOf(ctx, styleId, level)) : stylePara(ctx, styleId);
     for (const [wSide, attr] of PARA_BORDER_SIDES) {
       const side = fc(ownRules, wSide);
       if (side && !paraBorderAttr(side) && (under[attr] ?? 'none') !== 'none') attrs[attr] = 'none';
@@ -2734,7 +2734,7 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const styleWc = ctx.styles.paragraphWidowControl(styleId);
   const wc = directWc ? onOff(directWc) : styleWc;
   if (!wc && (!styled || styleWc)) attrs.widowControl = false;
-  if (wc && !(styled ? styleWc : ctx.styles.base.paragraphWidowControl(unnamedStyleOf(ctx, styleId ?? '', level)))) attrs.widowControl = true;
+  if (wc && !(styled ? styleWc : ctx.styles.base.paragraphWidowControl(unnamedStyleOf(ctx, styleId, level)))) attrs.widowControl = true;
   const directKn = fc(ppr, 'keepNext');
   const styleKn = ctx.styles.paragraphKeepNext(styleId);
   const kn = directKn ? onOff(directKn) : styleKn;
@@ -2779,23 +2779,25 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const raw = mergeParaRaw(paragraphRawOf(ppr, ctx, kind, styled ? styleId : null, styleId, attrs), kind === 'cell' ? hideSideRules(el, ppr, ctx, styleId, rtl, attrs) : null);
   if (raw) attrs.docxParaRaw = raw;
   if (sdtRef(el)) attrs.docxSdt = sdtRef(el);
-  const baseRun = ctx.styles.paragraphRun(styleId);
+  let baseRun = ctx.styles.paragraphRun(styleId);
   const name = styleId && kind === 'body' ? ctx.styleNames.get(styleId) : undefined;
   // A block that cannot carry its style's name — one in a cell or a text box — has to
   // carry the formatting instead, so it is measured against the default style: the only
   // thing re-applied on import. A caption's italic and colour live nowhere else.
   // A heading keeps its level in a cell, a box or a zone, where the editor re-applies the
-  // level's own style (`hN:not([data-style])`) — so it is measured against that one, which
-  // is the file's only where the paragraph names it.
-  const levelStyled = level != null && !!styleId && ctx.styleNames.get(styleId) === `Heading ${level}`;
-  const defaults = blockDefaults(themed(ctx.styles.base.paragraphRun(name || levelStyled ? styleId : null), ctx), level, boldByDefault, !name && !levelStyled);
+  // level's own style (`hN:not([data-style])`) — so it is measured against that one, the
+  // file's where it has one.
+  const levelStyle = name ? null : levelStyleOf(ctx, styleId, level);
+  const levelStyled = !!levelStyle && levelStyle === styleId;
+  const defaults = blockDefaults(themed(ctx.styles.base.paragraphRun(name ? styleId : levelStyle), ctx), level, boldByDefault, !name && !levelStyle);
   defaults.shadeBold = ctx.shadeBold;
-  // Under any other style the level's own is no yardstick, so the block and its runs state
-  // their font, size, weight and slant.
+  // Under any other style the block and its runs state their font, size, weight and slant,
+  // and what else the level's style draws and theirs does not.
   if (!name && !levelStyled && level != null) {
     defaults.fontSizePt = 0;
     defaults.fonts = new Set();
     defaults.statesLook = !styleId || ctx.styles.definesParagraphStyle(styleId);
+    baseRun = mergeRunProps(TEXT_OFFS, baseRun);
   }
   // A run inherits the block's own size, not the default style's, so that is what it is
   // measured against — else a size the block overrides is suppressed and lost (odt.ts).
@@ -2824,9 +2826,9 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   if (name) {
     ctx.usedStyles.add(styleId!);
     if (name !== (level ? `Heading ${level}` : DEFAULT_STYLE)) attrs.styleName = name;
-  } else if (levelStyled) {
+  } else if (levelStyle) {
     // The level's style renders it, so the sheet needs the file's definition of it.
-    ctx.usedStyles.add(styleId!);
+    ctx.usedStyles.add(levelStyle);
   } else if (level) ctx.plainHeading = true;
 
   // The block's size is the strut of every line. LibreOffice sets a line with text by its
@@ -2980,9 +2982,20 @@ function paragraphRawOf(ppr: Element | null, ctx: Ctx, kind: BlockKind, named: s
   return withoutUsualParaRaw(paraRawPayload(mergeParaRaw(styles, direct), attrs), base);
 }
 
+// The file's own style of a heading level (the block's where it is one), null where it has none.
+function levelStyleOf(ctx: Ctx, styleId: string | null, level: number | null): string | null {
+  const name = `Heading ${level}`;
+  if (level == null || (styleId && ctx.styleNames.get(styleId) === name)) return level == null ? null : styleId;
+  return [...ctx.styleNames].find(([id, shown]) => shown === name && ctx.styles.definesParagraphStyle(id))?.[0] ?? null;
+}
+
 // The style a block without its style's name renders by: its heading level's, else the default.
-const unnamedStyleOf = (ctx: Ctx, styleId: string, level: number | null): string | null =>
-  (level != null && ctx.styleNames.get(styleId) === `Heading ${level}` ? styleId : ctx.styles.base.defaultParagraphStyle());
+const unnamedStyleOf = (ctx: Ctx, styleId: string | null, level: number | null): string | null =>
+  levelStyleOf(ctx, styleId, level) ?? ctx.styles.base.defaultParagraphStyle();
+
+// What a run that names none of them is: said outright by a heading under another style than
+// its level's, whose look would show otherwise.
+const TEXT_OFFS: RunProps = { color: AUTO_COLOR, underline: false, strike: false, caps: false, textOutline: false, textShadow: false, textGlow: false };
 
 // The indents, colored field and rule lines a block without its style's name (a cell's, a
 // zone's, a box's) takes from its style or the table's: what the default style (or its
@@ -2997,7 +3010,9 @@ function unnamedStyleAttrs(ppr: Element | null, ctx: Ctx, styleId: string | null
   const ind = fc(ppr, 'ind'), pBdr = fc(ppr, 'pBdr');
   const says = (...names: string[]) => !!ind && names.some((n) => ind.hasAttributeNS(W, n));
   const take = (key: string, stated: boolean) => {
-    if (!stated && style[key] != null && style[key] !== (def[key] ?? (key.startsWith('indent') ? 0 : null))) out[key] = style[key];
+    const none = key.startsWith('indent') ? 0 : key.startsWith('border') ? 'none' : null;
+    const value = style[key] ?? (def[key] != null ? none : null);
+    if (!stated && value != null && value !== (def[key] ?? (none === 0 ? 0 : null))) out[key] = value;
   };
   take('indent', says('left', 'start', 'leftChars', 'startChars', 'hangingChars'));
   take('indentFirst', says('hanging', 'firstLine', 'hangingChars', 'firstLineChars'));
