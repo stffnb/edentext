@@ -482,11 +482,15 @@ const adjacent = (p: Y.Item, q: Y.Item, over = (it: Y.Item) => it.deleted): 'rig
   while (y && y !== p && over(y)) y = y.left;
   return x === p ? 'right' : y === p ? 'left' : null;
 };
-// Whether a live element that `old` knows stands between two: it parted them before, too.
-const apart = (p: Y.Item, q: Y.Item, old: (it: Y.Item) => boolean): boolean => {
-  const side = adjacent(p, q, () => true);
-  for (let x = side && q[side]; x && x !== p; x = x[side!]) if (!x.deleted && old(x)) return true;
-  return false;
+// Whether a live element stands between two that parted them before the step, too: itself, or
+// as the copy of one that stood between them.
+const apart = (tr: Y.Transaction, step: Step, p: Y.Item, q: Y.Item): boolean => {
+  const side = adjacent(p, q, () => true), live: Y.Item[] = [], old = new Set<Y.Item | null>();
+  for (let x = side && q[side]; x && x !== p; x = x[side!]) {
+    if (!x.deleted) live.push(x);
+    if (!cameAfter(step, x)) old.add(x.deleted ? standIn(tr, x) : x);
+  }
+  return live.some((x) => old.has(x));
 };
 // Whether the step wrote its copy where the original stood (a list, a heading): then another
 // moved it on since, else the step itself did (a sort).
@@ -531,7 +535,7 @@ const olderBlocks = (tr: Y.Transaction, step: Step) => {
 // An element the pop restores goes beside the one its text stands in now, where another
 // client's Enter or join has since put elements between them.
 function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
-  const seen = new Set<Y.Item>(), behind = new Map<Y.Item, Y.Item>(), wasThere = olderBlocks(tr, step);
+  const behind = new Map<Y.Item, Y.Item>(), wasThere = olderBlocks(tr, step);
   // Text another typed among copies goes back with them (`carryAlong`), so it does not stay.
   const along = new Set(pop.back.all().map((b) => b.end.parent));
   const stays = (it: Y.Item): boolean => {
@@ -545,10 +549,29 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     const side = adjacent(p, top);
     return !side || (top !== q && stays(top) && side !== (late ? 'right' : 'left'));
   };
-  for (const { end, src, prev, wrote } of pop.back.all()) {
-    const p = boxOf(src) && boxOf(boxOf(src)!), q = boxOf(end) && boxOf(boxOf(end)!);
-    if (!p || seen.has(p)) continue;
-    seen.add(p);
+  // Blocks with no text elsewhere to follow stay beside the one they stood by, on their side of it.
+  const own = new Map<Y.Item | null, Y.Item | null>();
+  for (const b of pop.back.all()) if (!own.has(blockOf(b.src))) own.set(blockOf(b.src), blockOf(b.end));
+  const elsewhere = (x: Y.Item, top: Y.Item) => { let q = own.get(x) ?? null; while (q && q !== top) q = boxOf(q); return own.has(x) && !q; };
+  const place = (p: Y.Item, top: Y.Item, parent: Y.AbstractType<any>, left: Y.Item | null, late: boolean): Y.Item => {
+    // Those it would pass on the way from where it stood.
+    let to: Y.Item | null = p;
+    while (to && to !== top) to = to.right;
+    const side = p.parent === top.parent ? (to ? 'right' : 'left') : late ? 'right' : 'left', along: Y.Item[] = [];
+    for (let x = p[side]; x?.deleted; x = x[side]) if (!x.redone && !elsewhere(x, top) && x.content instanceof Y.ContentType && Y.isDeleted(step.deletions, x.id) && !Y.isDeleted(step.insertions, x.id)) along.push(x);
+    for (const it of side === 'right' ? [p, ...along] : [...along.reverse(), p]) left = insert(tr, it, parent, left);
+    return left!;
+  };
+  // In the order they stood in, as several can go to one side of the same block.
+  const firsts = new Map<Y.Item, Back>(), order = new Map<Y.Item, number>();
+  for (const b of pop.back.all()) {
+    const p = boxOf(b.src) && boxOf(boxOf(b.src)!);
+    if (!p || firsts.has(p)) continue;
+    firsts.set(p, b);
+    if (!order.has(p)) for (let x = (p.parent as Y.AbstractType<any>)._start; x; x = x.right) order.set(x, order.size);
+  }
+  for (const [p, { end, src, prev, wrote }] of [...firsts].sort(([a], [b]) => order.get(a)! - order.get(b)!)) {
+    const q = boxOf(end) && boxOf(boxOf(end)!);
     if (prev === undefined || !p.deleted || p.redone || !Y.isDeleted(step.deletions, p.id) || !q || q.deleted) continue;
     const up = boxOf(p), over = up && follow(tr, up);
     if (Y.isDeleted(pop.going, q.id)) {
@@ -558,7 +581,7 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
       // A columns section holds whole blocks, which Yjs puts back in their order.
       if (!top || top.content instanceof Y.ContentType && (top.content.type as Y.XmlElement).nodeName === 'columns' || over?.deleted || (!over && top.parent !== p.parent) || !moves(p, q, top, late)) continue;
       if (!inPlace(tr, step, p, wrote) && !adjacent(p, top, (it) => it.deleted || (cameAfter(step, it) && !wasThere(it)))) continue;
-      const left: Y.Item | null = late ? behind.get(top) ?? top : top.left, copy = insert(tr, p, top.parent as Y.AbstractType<any>, left);
+      const left: Y.Item | null = late ? behind.get(top) ?? top : top.left, copy = place(p, top, top.parent as Y.AbstractType<any>, left, late);
       if (late) behind.set(top, copy);
       continue;
     }
@@ -566,14 +589,15 @@ function placeElements(tr: Y.Transaction, step: Step, pop: Pop): void {
     const homeless = !!over?.deleted && !Y.isDeleted(step.deletions, over.id) && isBlock(p) && isBlock(q);
     if (!homeless && (boxOf(q) !== over || (!over && p.parent !== q.parent))) continue;
     // With nothing live between the two, Yjs puts it back where it stood.
-    if (!homeless && (adjacent(p, q) || (!cameAfter(step, q) && apart(p, q, (it) => !cameAfter(step, it) || wasThere(it))))) continue;
+    if (!homeless && (adjacent(p, q) || (!cameAfter(step, q) && apart(tr, step, p, q)))) continue;
     // Moved by the step itself, its text only parted off since (Enter before it): the same.
     const into = blockOf(wrote);
     if (!homeless && into && into.parent === q.parent && adjacent(q, into) && !inPlace(tr, step, p, wrote)) continue;
     // Without a letter before it: on the side it stood on.
     let after = !!prev;
     for (let x = q.right; x && !after; x = x.right) after = x === p;
-    insert(tr, p, q.parent as Y.AbstractType<any>, after ? q : q.left);
+    const copy = place(p, q, q.parent as Y.AbstractType<any>, after ? behind.get(q) ?? q : q.left, after);
+    if (after) behind.set(q, copy);
   }
 }
 

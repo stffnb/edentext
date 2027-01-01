@@ -847,6 +847,42 @@ it.each([0, 1])('a redo leaves no extra column where the undo had a cell filled 
   }
 });
 
+// What the other typed keeps a list or table of an undone step; the paragraphs the step had taken
+// out come back on one side of it, in the order they stood in.
+describe('an undo puts paragraphs back in their order', () => {
+  type Act = (ed: Editor) => void;
+  const at = (ed: Editor, ch: string) => { let p = -1; ed.state.doc.descendants((n, pos) => { if (n.isText && p < 0 && n.text!.includes(ch)) p = pos + n.text!.indexOf(ch); }); return p; };
+  const cut = (from: string, to: string): Act => (ed) => ed.view.dispatch(ed.state.tr.delete(at(ed, from), at(ed, to)));
+  const table = (ch: string): Act => (ed) => { ed.chain().setTextSelection(at(ed, ch)).insertTable({ rows: 2, cols: 2, withHeaderRow: false }).run(); };
+  const inEmpty = (type: string): Act => (ed) => { let p = -1; ed.state.doc.descendants((n, pos) => { if (n.type.name === type && !n.textContent && p < 0) p = pos + 2; }); ed.view.dispatch(ed.state.tr.insertText('0', p)); };
+  const split = (ch: string): Act => (ed) => { ed.chain().setTextSelection(at(ed, ch)).splitBlock().run(); };
+  // `|` ends a step.
+  const SCRIPTS: Record<string, { steps: (['A' | 'B', Act] | '|')[]; undone: string[][] }> = {
+    'one with no text left beside one whose text stayed': {
+      steps: [['A', (ed) => { ed.chain().selectAll().toggleBulletList().run(); }], ['A', cut('a', 'k')], ['B', (ed) => ed.view.dispatch(ed.state.tr.insertText('0', ed.state.doc.content.size - 1))]],
+      undone: [['abcdefgh', 'ijklmnop']],
+    },
+    'one that stood between two whose text was joined': {
+      steps: [['A', split('k')], '|', ['A', cut('g', 'n')], ['A', table('f')], ['B', inEmpty('tableCell')]],
+      undone: [['abcdefnop'], ['abcdefgh', 'ij', 'klmnop'], ['abcdefgh', 'ijklmnop']],
+    },
+    'one before another put back by an undo before': {
+      steps: [['A', split('f')], '|', ['A', (ed) => { ed.chain().setTextSelection(at(ed, 'f')).joinBackward().run(); }], '|', ['A', cut('h', 'm')], '|', ['A', table('b')], ['B', inEmpty('tableCell')]],
+      undone: [['abcdefgmnop'], ['abcdefgh', 'ijklmnop'], ['abcde', 'fgh', 'ijklmnop'], ['abcdefgh', 'ijklmnop']],
+    },
+  };
+  it.each(Object.entries(SCRIPTS))('%s', async (_name, { steps, undone }) => {
+    open(['abcdefgh', 'ijklmnop']);
+    const um = cs[0].undo.undoManager;
+    for (const s of steps) { if (s === '|') um.lastChange = 0; else { s[1](cs[s[0] === 'A' ? 0 : 1].ed); await relay(); } }
+    for (const want of undone) {
+      um.undo();
+      await relay();
+      for (const c of cs) { const out: string[] = []; c.ed.state.doc.descendants((n) => { const t = n.isTextblock && n.textContent.replace('0', ''); if (t) out.push(t); }); expect(out).toEqual(want); }
+    }
+  });
+});
+
 // Nobody has touched the text before, not even to move the caret.
 describe('a first edit that leaves a document like a new one', () => {
   const clear = (ed: Editor) => ed.view.dispatch(ed.state.tr.delete(0, ed.state.doc.content.size));
