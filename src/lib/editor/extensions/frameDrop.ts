@@ -10,7 +10,7 @@ import { FRAME_PLACED, isFrame } from '../frameOrder';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
-import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, atomAttrTr, clamp, gapPx, liftCm, wrapGap, placeOf, shownRoomPx, type WrapMode } from './image';
+import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, atomAttrTr, clamp, gapPx, liftCm, wrapGap, placeOf, shownFloatY, shownRoomPx, type WrapMode } from './image';
 import { MOVING } from './trackChanges';
 import { HeldNode, editorOf } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
@@ -243,19 +243,35 @@ export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: 
 }
 
 // A band dropped on another page moves the page breaks its place was read by: once the pages
-// stand it is landed again at `to` (px in the editor), until it holds or the document changes; then `done`.
-function settleBand(view: EditorView, pos: number, to: Point, group: object, done: () => void, left = 4): void {
+// stand it is landed again at `to` (px in the editor), until it holds; then `done` with its
+// position, or null where the document changed meanwhile.
+function settleBand(view: EditorView, pos: number, to: Point, group: object, done: (pos: number | null) => void, left = 4): void {
   // At once, not after an edit's pause.
   view.dispatch(view.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
   whenPaged(view, (same) => {
-    if (!same) return done();
+    if (!same) return done(null);
     const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), at = { left: h.left + to.left * z, top: h.top + to.top * z };
     const land = inColumns(view, at, pos) ? null : landingAt(view, pos, at, true), a = view.state.doc.nodeAt(pos)?.attrs;
-    if (!land || !a || (land.at === pos && sameAttrs(a, land.attrs))) return done();
+    if (!land || !a || (land.at === pos && sameAttrs(a, land.attrs))) return done(pos);
     const next = putFrame(view, pos, land, group, false);
     if (left > 1) settleBand(view, next, to, group, done, left - 1);
-    else done();
+    else done(next);
   });
+}
+
+// A frame beside another of its paragraph can stand lower than it was dropped (docs/architecture/frames.md,
+// Overlapping side floats): what is saved is the height it shows at. True where that changed.
+function keepShown(view: EditorView, pos: number, group: object): boolean {
+  const a = view.state.doc.nodeAt(pos)?.attrs, el = view.nodeDOM(pos), dom = view.dom as HTMLElement;
+  if (!a || !(el instanceof HTMLElement) || !el.parentElement || typeof a.wrapOffsetY !== 'number' || !['left', 'right', 'topBottom'].includes(a.wrap)) return false;
+  const paged = a.wrapFromBody === true, block = el.parentElement;
+  const grid = paged || isPageless(view) || el.closest(HOMES) ? null : readVerticalMargins(dom).grid;
+  // On another page than its paragraph starts on, the gap between the pages is no offset.
+  if (grid && grid.pageAt(topInEditor(view, el) + 1) !== grid.pageAt(topInEditor(view, block) + 1)) return false;
+  const y = shownFloatY(view, el, paged ? 'margin' : 'paragraph') + (paged ? liftCm(el) : (bandRise(block) * 2.54) / 96);
+  if (Math.abs(y - a.wrapOffsetY) <= 2.54 / 96) return false;
+  putFrame(view, pos, { at: pos, left: 0, top: 0, attrs: { ...a, wrapOffsetY: Math.round(y * 1000) / 1000 } }, group, false);
+  return true;
 }
 
 /** Drags the wrapped frame at `pos` by the mouse: the text makes room as it goes, the frame
@@ -346,6 +362,10 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     pane?.removeEventListener('scroll', scroll);
     frame.release();
   };
+  const settled = (at: number | null): void => {
+    if (at !== null && keepShown(view, at, group)) whenPaged(view, free);
+    else free();
+  };
   const finish = (): void => {
     if (view.isDestroyed) { stop(); return free(); }
     const h = view.dom.getBoundingClientRect(), z = drawnZoom(view.dom), dx = last.x - from.x, dy = last.y - from.y + scrolled();
@@ -358,9 +378,9 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     pos = frame.pos;
     const { state } = view;
     if (state.selection.from !== pos) view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
-    if (!first && state.doc.nodeAt(pos)!.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group, free);
+    if (!first && state.doc.nodeAt(pos)!.attrs.wrap === 'topBottom' && !recordChanges()) settleBand(view, pos, held, group, settled);
     else if (first) free();
-    else whenPaged(view, free);
+    else whenPaged(view, (same) => settled(same ? pos : null));
   };
   win.addEventListener('mousemove', move);
   win.addEventListener('mouseup', finish);

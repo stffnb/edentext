@@ -697,6 +697,30 @@ export async function framesSharingParagraph(browser, port, check, pageErrors) {
     const now = [await at('left 3.5'), await at('right 4')];
     const by = now.map((b, i) => [b.x - was[i].x, b.y - was[i].y].map(Math.round));
     check(Math.abs(by[0][1] - 1.5 * cm) < 8 && !by[1][0] && !by[1][1], `a frame dragged past another under a band leaves it in place (${by.join(' | ')})`);
+
+    // Dropped where another frame of the paragraph is, a frame is saved at the height it shows at.
+    for (const pair of [[['topBottom', 1], ['left', 6]], [['topBottom', 1], ['right', 6]], [['left', 1], ['topBottom', 6]]]) {
+      await page.evaluate((c) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: [c] }), p([...pair.map(box), t(words(20))]));
+      await settle(page, true, 30_000, 1000);
+      const name = pair[1].join(' ');
+      await page.locator('.tiptap-host .tiptap .textbox-rotor', { hasText: pair[0].join(' ') }).first().scrollIntoViewIfNeeded();
+      const from = await at(name);
+      const saved = () => page.evaluate((n) => {
+        let y = null;
+        document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((d) => { if (d.type.name === 'textBox' && d.textContent === n) y = d.attrs.wrapOffsetY; });
+        return y;
+      }, name);
+      await page.mouse.move(from.x + 60, from.y + 1);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) { await page.mouse.move(from.x + 60, from.y + 1 - (i * 4.5 * cm) / 8); await page.waitForTimeout(40); }
+      await page.mouse.up();
+      await settle(page, true, 30_000, 1000);
+      const y = await saved(), shown = (await places()).find((f) => f.name === name).top;
+      await page.keyboard.press('ControlOrMeta+z');
+      await settle(page, true, 30_000, 500);
+      const back = await saved();
+      check(y < 5 && Math.abs(y - shown) < 0.05 && back === 6, `a ${pair[1][0]} frame dropped on a ${pair[0][0]} one is saved where it shows, one undo step (${y}, ${shown.toFixed(2)}, ${back})`);
+    }
   } finally {
     await close();
   }
