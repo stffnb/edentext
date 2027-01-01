@@ -1012,7 +1012,12 @@ class Reader {
         if (g.dest !== 'listtable') break;
         const levels: ListLevel[] = [];
         this.listLevels = levels;
-        g.close = () => this.lists.set(this.listId, levels);
+        this.listHybrid = false;
+        this.listTemplate = 0;
+        g.close = () => {
+          this.lists.set(this.listId, levels);
+          if (this.listHybrid) this.hybridLists.set(this.listId, this.listTemplate);
+        };
         return true;
       }
       case 'listlevel':
@@ -1057,9 +1062,15 @@ class Reader {
   }
 
   private listId = 0;
+  private listHybrid = false;
+  private listTemplate = 0;
+  // The lists marked `\listhybrid`, a plain list's word, with their template ids.
+  private hybridLists = new Map<number, number>();
 
   private listWord(name: string, n: number, on: boolean): void {
     if (name === 'listid') this.listId = n;
+    else if (name === 'listhybrid') this.listHybrid = true;
+    else if (name === 'listtemplateid') this.listTemplate = n;
     const lv = this.level;
     if (!lv) return;
     if (name === 'levelnfc') lv.nfc = n; // \levelnfcn after it wins
@@ -1801,14 +1812,15 @@ class Reader {
     if (cap) inline.unshift(...cap.inline);
     const { level, name } = this.styleOf(p);
     const inCell = p.intbl;
-    // A numbered heading stays a heading: its list is the document's chapter numbering.
+    // A numbered heading's list is the document's chapter numbering, unless it is a plain one.
     const heading = level > 0;
     const numbered = this.listOf(p);
-    const list = heading ? undefined : numbered;
+    const list = heading && numbered && !this.isPlainList(numbered) ? undefined : numbered;
     const resolved = resolveStyle(this.sheet, name ?? (heading ? `Heading ${level}` : null));
     const base = resolved.para;
     const attrs: Record<string, unknown> = {};
-    if (heading) { attrs.level = level; this.headings.push({ attrs, level, list: numbered ?? null }); }
+    if (heading) attrs.level = level;
+    if (heading && !list) this.headings.push({ attrs, level, list: numbered ?? null });
     if (name) attrs.styleName = name;
     // The sides are absolute; the one the text starts at is no formatting.
     const start = p.rtl ? 'right' : 'left';
@@ -1846,6 +1858,20 @@ class Reader {
       this.closeTable(sink);
       sink.entries.push(entry);
     }
+  }
+
+  // The lists the heading styles count in.
+  private styleLists: Set<number | undefined> | null = null;
+
+  /** Whether a heading in `list` is an item of it, as in DOCX (`paragraphNum`): one of bullets
+   *  or a hybrid one, which no heading style counts in. */
+  private isPlainList(list: ListRef): boolean {
+    this.styleLists ??= new Set([...this.styles].flatMap(([id, { para }]) => (para.ls && this.headingLevel(id) ? [this.overrides.get(para.ls)?.list] : [])));
+    if (list.base == null) return list.bullet;
+    if (this.styleLists.has(list.base)) return false;
+    // Files this editor wrote with the chapters' lists hybrid too (template and list id alike) leave numbers open.
+    const open = [...this.styleLists].some((id) => id != null && this.hybridLists.get(id) === id);
+    return (this.hybridLists.has(list.base) && !open) || (list.bullet && !!list.atLevel?.(0)?.bullet);
   }
 
   outline: OutlineNumbering = [];
@@ -2191,8 +2217,7 @@ function buildList(items: { node: Json; list: ListRef }[], pos: { k: number }, l
     const it = items[pos.k];
     if (level && it.list.level === level && it.list.key !== at.key) break;
     if (it.list.level === level) {
-      const node = it.node.type === 'heading' ? { ...it.node, type: 'paragraph', attrs: undefined } : it.node;
-      listItems.push({ type: 'listItem', content: [node] });
+      listItems.push({ type: 'listItem', content: [it.node] });
       count++;
       pos.k++;
     } else {

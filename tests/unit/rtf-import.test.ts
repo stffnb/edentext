@@ -3,6 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { DOMParser as PMDOMParser, Node as PMNode } from '@tiptap/pm/model';
+import { headingNumbers } from '../../src/lib/editor/extensions/outline';
+import { decimalOutline } from '../../src/lib/styles/outlineNumbering';
 import { extensions } from '../../src/lib/editor/extensions';
 import { formatLosses } from '../../src/lib/export/formatLosses';
 import { importRtf } from '../../src/lib/import/rtf';
@@ -409,6 +411,23 @@ describe('Word\'s own constructs', () => {
     expect(result.styles.outline?.map((l) => [l.format, l.suffix, l.displayLevels])).toEqual([['1', '. ', 1], ['1', '', 2]]);
   });
 
+  // The heading styles count in list 1. A heading in another is an item where that list is a plain
+  // one, and counts in further chapter numbering where it has levels of its own ("Appendix A").
+  it('reads a heading in a bullet or hybrid list as its item, one in a further chapter list as a chapter', () => {
+    const list = (id: number, words: string, level: string) => `{\\list\\listtemplateid${id}${words}{\\listlevel${level}}\\listid${id}}`;
+    const number = "\\levelnfc0{\\leveltext\\'02\\'00.;}", bullet = "\\levelnfc23{\\leveltext\\'01\\u8226 ?;}";
+    const shown = (chapters: string, ours = false) => {
+      const head = `${HEAD}{\\stylesheet{\\s0 Normal;}{\\s1\\ls1 heading 1;}{\\s2\\ls1\\ilvl1 heading 2;}}{\\*\\listtable${list(1, chapters, number)}${list(2, ours ? chapters : '', number)}${list(3, '\\listhybrid', number)}${list(4, '', bullet)}}`
+        + `{\\*\\listoverridetable${[1, 2, 3, 4].map((n) => `{\\listoverride\\listid${n}\\ls${n}}`).join('')}}`;
+      const { doc, result } = read([1, 2, 3, 4, 1].map((n) => `\\pard\\s1\\ls${n}\\ilvl0 in ${n}\\par`).join(''), head);
+      return [outline(doc).map((l) => l.replace('doc/', '')), [...headingNumbers(doc, result.styles.outline).values()].map((n) => n.label.trim()).filter(Boolean)];
+    };
+    const item = (kind: string, n: number) => `${kind}List/listItem/heading1:in ${n}`;
+    expect(shown('')).toEqual([['heading1:in 1', 'heading1:in 2', item('ordered', 3), item('bullet', 4), 'heading1:in 1'], ['1.', '1.', '2.']]);
+    // This editor once marked every list so, a further chapter list too: its numbers stay chapters.
+    expect(shown('\\listhybrid', true)).toEqual([['heading1:in 1', 'heading1:in 2', 'heading1:in 3', item('bullet', 4), 'heading1:in 1'], ['1.', '1.', '1.', '2.']]);
+  });
+
   // Truncated, spliced and garbled files, from a fixed seed: the reader never throws
   // or loops and always hands back a document the schema accepts.
   it('reads damaged input into a valid document', () => {
@@ -432,6 +451,21 @@ describe('Word\'s own constructs', () => {
       if (result.header) schema.nodeFromJSON(result.header).check();
     }
   });
+});
+
+// What an item holds beyond a paragraph, at two levels, with the chapters numbered or not.
+it('keeps the headings of list items in them through RTF, in the text and a cell', () => {
+  const block = (type: string, text: string, attrs = {}) => ({ type, attrs, content: [{ type: 'text', text }] });
+  const h = (level: number, text: string) => block('heading', text, { level }), p = (text: string) => block('paragraph', text);
+  const list = (type: string, ...items: object[][]) => ({ type, content: items.map((content) => ({ type: 'listItem', content })) });
+  const blocks = [h(1, 'chapter'), list('orderedList', [h(2, 'one')], [p('two'), list('bulletList', [h(3, 'sub')], [p('sub two')])], [p('three')]), p('between'), list('bulletList', [h(1, 'dot')], [p('dot two')]), h(1, 'chapter two')];
+  const doc = schema.nodeFromJSON({ type: 'doc', content: [...blocks, { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] }, p('end')] });
+  for (const numbering of [null, decimalOutline()]) {
+    const back = importRtf(bytes(rtfDocument(doc, { widthCm: 21, heightCm: 29.7, margins: { top: 2, bottom: 2, left: 2, right: 2 } }, { title: 'T' }, { ...builtinStyleSheet(), outline: numbering })));
+    const got = schema.nodeFromJSON(back.content), labels = (d: PMNode, n: typeof numbering | undefined) => [...headingNumbers(d, n).values()].map((v) => v.label.trim());
+    expect(outline(got)).toEqual(outline(doc));
+    expect(labels(got, back.styles.outline)).toEqual(labels(doc, numbering));
+  }
 });
 
 describe('our RTF export read back', () => {

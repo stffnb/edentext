@@ -1257,7 +1257,9 @@ class RtfWriter {
       // LibreOffice shows no number for 62 to 64 and passes \levelnfcn by, which readers of both prefer.
       return `{\\listlevel\\levelnfc${nfc >= 62 && nfc <= 64 ? 22 : nfc}\\levelnfcn${nfc}\\leveljc${jc}\\leveljcn${jc}\\levelfollow${follow}\\levelstartat${l.start}{\\leveltext${len}${rtfText(l.prefix)}${numbers}${rtfText(suffix)};}{\\levelnumbers${at};}${legal}${li}}`;
     };
-    const defs = this.lists.filter((l) => l.base === l.id).map((l) => `{\\list\\listtemplateid${l.id}\\listhybrid${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
+    // A hybrid list is a plain one, which the headings' are not.
+    const chapters = new Set(this.chapters?.levels.map((c) => c.look));
+    const defs = this.lists.filter((l) => l.base === l.id).map((l) => `{\\list\\listtemplateid${l.id}${chapters.has(l.levels[0]) ? '' : '\\listhybrid'}${l.levels.map(level).join('')}{\\listname ;}\\listid${l.id}}`);
     const overrides = this.lists.map((l) => {
       const base = this.lists[l.base - 1];
       const own = l === base ? '' : l.levels.map((x, d) => (sameLevel(x, base.levels[d]) ? '{\\lfolevel}'
