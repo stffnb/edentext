@@ -89,6 +89,12 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
       expect(r.lineNumbering).toEqual(lineNumbering);
     });
 
+    // LibreOffice's UseFormerTextWrapping; Word always wraps, so a DOCX says nothing of it.
+    it("keeps whether a zone's text runs through its frames, in an ODT", async () => {
+      const r = await Promise.all([false, true].map(async (on) => read(await (build as N)(doc, ...args, null, null, false, on)) as N));
+      expect(r.map((f) => !!f.zoneTextThrough)).toEqual([false, name === 'ODT']);
+    });
+
     it('keeps the page decoration', async () => {
       const r = await roundTrip();
       expect(r.decor.background).toBe('#eeddcc');

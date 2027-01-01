@@ -298,6 +298,9 @@
 .paper .tiptap :not(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) > [data-page-hole],
 .paper .tiptap > [data-page-hole] { display: block; height: 0; }
 
+/* LibreOffice's switch (storage/zoneTextThrough.ts): a zone's text runs through its frames. */
+.paper[data-zone-text-through] .tiptap > [data-wrap-gaps] { display: none !important; }
+
 /* Inside a paragraph it stands beside a float: a box of its own context would drop below. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10) div[data-page-break-spacer] {
   overflow: visible;

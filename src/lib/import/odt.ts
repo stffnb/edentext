@@ -152,6 +152,8 @@ export interface OdtImportResult {
   justifyBeforeBreak: boolean;
   // Side rules stand outside the text's indent (DOCX, RTF; storage/rulesOutside.ts).
   rulesOutside?: boolean;
+  // A zone's text runs through the frames in it (settings.xml UseFormerTextWrapping off).
+  zoneTextThrough?: boolean;
   // A DOCX's w:compat switches the editor does not model, for the next DOCX save.
   docxCompat?: string[];
   // A DOCX's w:documentProtection the editor does not enforce, its attributes, for the next DOCX save.
@@ -1968,6 +1970,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingAtPageStart: odfSpacingAtPageStart(files) && (odfBreakDropsSpace(files) ? 'sections' : true),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    zoneTextThrough: /UseFormerTextWrapping"[^>]*>false</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     rulesOutside: /InvertBorderSpacing"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     header,

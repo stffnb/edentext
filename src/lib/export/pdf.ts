@@ -1128,6 +1128,8 @@ export interface PrintPdfOptions {
   spacingModel?: SpacingModel;
   /** Side rules stand outside the text's indent (`storage/rulesOutside`). */
   rulesOutside?: boolean;
+  /** A zone's text runs through the frames in it (`storage/zoneTextThrough`). */
+  zoneTextThrough?: boolean;
   pageDecor?: PageDecor;
   hfDistances?: HfDistances;
   /** Bookmarks from the headings; only the desktop app's engine can make them (default on). */
@@ -2047,6 +2049,7 @@ async function printHtml(opts: PrintPdfOptions, barred = new Set<number>()): Pro
     markupAttrs: opts.markupAttrs,
     spacingModel: opts.spacingModel,
     rulesOutside: opts.rulesOutside,
+    zoneTextThrough: opts.zoneTextThrough,
   };
   const title = (o.fileName ?? deriveFilename(o.json)).replace(/\.(odt|pdf)$/i, '');
   // The layers are Svelte DOM and generateHTML knows nothing of them, so this path
@@ -2086,7 +2089,7 @@ async function printHtml(opts: PrintPdfOptions, barred = new Set<number>()): Pro
   const quote = (s: string) => esc(s).replace(/"/g, '&quot;'), text = livePage()?.parentElement;
   const spoken = `${text?.lang ? ` lang="${quote(text.lang)}"` : ''}${text?.style.hyphens === 'auto' ? ' style="hyphens: auto"' : ''}`;
   const tags = {
-    paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}${paperLooks(quote)}>`,
+    paper: `<div class="paper ${inkClass(o.pageDecor?.background)}"${o.markupAttrs ?? ''}${o.spacingModel ? ` data-spacing-model="${o.spacingModel}"` : ''}${o.rulesOutside ? ' data-rules-outside' : ''}${o.zoneTextThrough ? ' data-zone-text-through' : ''}${paperLooks(quote)}>`,
     host: `<div class="tiptap-host"${o.rtl ? ' dir="rtl"' : ''}${spoken}>`,
   };
   takePartHeads(host);

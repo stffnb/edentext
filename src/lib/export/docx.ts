@@ -6919,6 +6919,8 @@ async function writeDocx(
   restriction: EditRestriction | null = null,
   // false: the document keeps its side rules inside the indent, as ODF does.
   rulesOutside = true,
+  // ODT's alone: Word always wraps.
+  _zoneTextThrough = false,
 ): Promise<Uint8Array> {
   docJson = markBelowBreaks(joinCutSections(docJson));
   hf = setsInUse(hf, docJson);

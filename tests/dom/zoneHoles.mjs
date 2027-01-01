@@ -2,8 +2,9 @@
 
 // The page's text keeps clear of the frames anchored in its header or footer
 // (editor/extensions/zoneHoles.ts). run.mjs calls it; alone: `DOM_PORT=n node tests/dom/zoneHoles.mjs`.
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { checker, collectErrors, devServer, openApp, settle } from '../browser.mjs';
 import { pdfPages } from '../smoke/pdfPages.mjs';
 import { vectorHtml } from './rasterPdf.mjs';
@@ -130,6 +131,22 @@ const NONE = [
   ['in front of the text', box([2, 2, 6, 3], 'None')], ['behind the text', box([2, 2, 6, 3], 'None', 1)], ['above the text', box([2, 1, 6, 1.5])],
 ];
 
+// An ODT whose header has a 6 x 3 cm box at the right and its own text, and what its settings say of it.
+const odt = (former) => {
+  const ns = ['office', 'text', 'style', 'drawing:draw', 'xsl-fo-compatible:fo', 'svg-compatible:svg', 'config'].map((n) => n.split(':')).map(([uri, p = uri]) => `xmlns:${p}="urn:oasis:names:tc:opendocument:xmlns:${uri}:1.0"`).join(' ');
+  const box = '<draw:frame draw:style-name="F" text:anchor-type="paragraph" svg:x="11cm" svg:y="0cm" svg:width="6cm" svg:height="3cm"><draw:text-box><text:p>BOX</text:p></draw:text-box></draw:frame>';
+  const files = {
+    mimetype: 'application/vnd.oasis.opendocument.text',
+    'META-INF/manifest.xml': `${XML}<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>${['content', 'styles', 'settings'].map((n) => `<manifest:file-entry manifest:full-path="${n}.xml" manifest:media-type="text/xml"/>`).join('')}</manifest:manifest>`,
+    'content.xml': `${XML}<office:document-content ${ns} office:version="1.3"><office:body><office:text><text:p>P1 alpha</text:p></office:text></office:body></office:document-content>`,
+    'styles.xml': `${XML}<office:document-styles ${ns} office:version="1.3"><office:automatic-styles><style:style style:name="F" style:family="graphic"><style:graphic-properties style:wrap="parallel" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"/></style:style>`
+      + '<style:page-layout style:name="L"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/><style:header-style><style:header-footer-properties fo:min-height="1cm"/></style:header-style></style:page-layout></office:automatic-styles>'
+      + `<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="L"><style:header><text:p>${box}${'OWN words '.repeat(30)}</text:p></style:header></style:master-page></office:master-styles></office:document-styles>`,
+    'settings.xml': `${XML}<office:document-settings ${ns} office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings">${former == null ? '' : `<config:config-item config:name="UseFormerTextWrapping" config:type="boolean">${former}</config:config-item>`}</config:config-item-set></office:settings></office:document-settings>`,
+  };
+  return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+};
+
 const left = ['header', 'default', box([2, 2, 6, 3])];
 const PRINTED = [
   ['a box on each page', body(60), [left]],
@@ -152,7 +169,7 @@ export async function zoneHoles(browser, port, check, pageErrors) {
     collectErrors(page, pageErrors, 'header holes: ');
     await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.tiptap-host .tiptap')?.editor, null, { timeout: 60_000 });
-    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx(content, zones, mirror) });
+    await page.setInputFiles('input.file-input[accept*=".odt"]', { name: 'x.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: typeof content === 'string' ? docx(content, zones, mirror) : content });
     await page.waitForFunction(() => /^(P1|T0)/.test(document.querySelector('.tiptap-host .tiptap').textContent), null, { timeout: 30_000 });
     await settle(page, true);
   };
@@ -166,6 +183,36 @@ export async function zoneHoles(browser, port, check, pageErrors) {
       await open(body(3), [['header', 'default', xml]]);
       const r = await page.evaluate(read);
       check(near(r.lines[0][0][0], 2) && near(r.lines[0][0][1], 3) && !r.floats, `${name}: the text stays as it is (${r.floats} floats)`);
+    }
+    // An ODT decides itself whether its header's text keeps clear of the header's frames.
+    for (const [name, former] of [['off', false], ['on', true], ['missing', null]]) {
+      await open(odt(former));
+      const r = await page.evaluate(read), through = former === false;
+      // How far the header's first line reaches in the print page's picture of it, cm.
+      const printed = await page.evaluate((html) => {
+        const svg = /--page-art-\d+: url\("data:image\/svg\+xml,([^"]*)"/.exec(html)?.[1];
+        const art = document.body.appendChild(document.importNode(new DOMParser().parseFromString(decodeURIComponent(svg ?? '%3Csvg/%3E'), 'image/svg+xml').documentElement, true));
+        const text = document.evaluate('.//text()[contains(., "OWN") and not(ancestor::*[local-name() = "style"])]', art, null, 9).singleNodeValue, range = document.createRange();
+        if (text) range.selectNodeContents(text);
+        const rects = text ? [...range.getClientRects()] : [], x = Math.max(...rects.filter((q) => q.top < rects[0].top + 5).map((q) => q.right)) - art.getBoundingClientRect().left;
+        art.remove();
+        return x / 96 * 2.54;
+      }, await vectorHtml(page));
+      check(r.own.n && !!r.own.on === through && (through ? printed > 15 : printed < 13.1), `an ODT's former text wrapping ${name}: the header's text ${through ? 'runs through' : 'keeps clear of'} its box (${r.own.on} of ${r.own.n}, printed to ${printed.toFixed(1)} cm)`);
+      if (!through) continue;
+      await page.waitForTimeout(1500);
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => /^P1/.test(document.querySelector('.tiptap-host .tiptap')?.textContent ?? ''), null, { timeout: 30_000 });
+      await settle(page, true);
+      const again = await page.evaluate(read);
+      check(again.own.on === r.own.on, `after a reload it still does (${again.own.on} of ${again.own.n})`);
+      await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+      await page.click('.ribbon-tab-file');
+      await page.click('.ribbon-menu [data-cmd="saveAs"]');
+      await page.click('dialog[open] [data-format="odt"]');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-save]')]);
+      const settings = strFromU8(unzipSync(await readFile(await file.path()))['settings.xml']);
+      check(/UseFormerTextWrapping"[^>]*>false</.test(settings), 'saved as ODT the file says so again');
     }
     // Typed text moves the lines beside the box; the floats stay with the page, and undo brings all back.
     await open(body(20), [['header', 'default', box([2, 2, 6, 3])]]);

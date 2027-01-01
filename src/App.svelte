@@ -2521,7 +2521,7 @@
   }
   // Copies, as an export lets the window answer: what is changed meanwhile is not in the file.
   function exportArgs(fonts = embeddedFonts()) {
-    const args = [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction(), layout.rulesOutside] as const;
+    const args = [layout.pageMargins, layout.pageOrientation, hfOpts(), exportLanguage(), layout.pageFormat, styleSheet(), layout.tabIntervalCm, layout.spacingModel, layout.pageRtl, noteSettings(), docProps, layout.hyphenate, layout.pageNumbering, layout.pageDecor, layout.lineNumbering, recordChanges(), foldMarksOn, layout.spacingAtPageStart, fonts, layout.lineGrid, layout.balanceSpaces, recordLock(), layout.justifyShrink, layout.justifyBeforeBreak, layout.docxCompat, layout.docxProtection, editRestriction(), layout.rulesOutside, layout.zoneTextThrough] as const;
     return $state.snapshot(args) as typeof args;
   }
 
@@ -3575,6 +3575,7 @@
           markupAttrs: markupAttrs(view),
           spacingModel: layout.spacingModel,
           rulesOutside: layout.rulesOutside,
+          zoneTextThrough: layout.zoneTextThrough,
           bookmarks,
           info: pdfInfo(),
         });
@@ -4256,6 +4257,7 @@
     justifyShrink={layout.justifyShrink}
     justifyBeforeBreak={layout.justifyBeforeBreak}
     rulesOutside={layout.rulesOutside}
+    zoneTextThrough={layout.zoneTextThrough}
     foldMarks={foldMarksOn}
     commentAuthor={authorName()}
     bind:extraHfSections
