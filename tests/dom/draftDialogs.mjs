@@ -534,6 +534,26 @@ export async function draftDialogs(browser, port, check, pageErrors) {
     await undo();
     await undo();
     same('two undos', await json(), old);
+    // A large one is resampled at the size its own pixels and resolution give (300 dpi); OK waits.
+    await open(NAME, null);
+    const waited = await group(3).locator('input[type=file]').evaluate(async (e) => {
+      const c = Object.assign(document.createElement('canvas'), { width: 6000, height: 600 }), g = c.getContext('2d');
+      for (let x = 0; x < 6000; x += 20) { g.fillStyle = `hsl(${x % 360} 60% 50%)`; g.fillRect(x, 0, 20, 600); }
+      const bytes = new Uint8Array(await (await new Promise((done) => c.toBlob(done, 'image/jpeg', 1))).arrayBuffer());
+      bytes.set([1, 1, 44, 1, 44], 13);
+      const files = new DataTransfer();
+      files.items.add(new File([bytes], 'large.jpg', { type: 'image/jpeg' }));
+      e.files = files.files;
+      e.dispatchEvent(new Event('change', { bubbles: true }));
+      await Promise.resolve();
+      return e.closest('dialog').querySelector('.primary').disabled;
+    });
+    await group(3).getByText('Remove').and(page.locator(':enabled')).waitFor();
+    await ok();
+    const large = (await layout()).decor.picture;
+    const side = await page.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); return i.naturalWidth; }, large.src);
+    same('a large picture', `${waited}, ${side} px, ${Math.round(large.widthPt)} x ${Math.round(large.heightPt)} pt`, 'true, 3000 px, 1440 x 144 pt');
+    await undo();
     // One still being read as the dialog closes comes too late.
     await open(NAME, null);
     await group(3).locator('input[type=file]').evaluate((e, data) => {

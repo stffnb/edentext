@@ -6,13 +6,15 @@
 
   // The frame of a dialog whose changes wait in a draft: OK and Apply hand it over, OK
   // closing; Cancel, Escape and a click beside drop it. Enter in a typed field is OK.
-  let { open = $bindable(false), title, changed, edited = false, width = 'max-content', minWidth = '560px', onapply, onreset, children, extra }: {
+  let { open = $bindable(false), title, changed, edited = false, waiting = false, width = 'max-content', minWidth = '560px', onapply, onreset, children, extra }: {
     open?: boolean;
     title: string;
     /** Whether the draft would change anything. */
     changed: boolean;
     /** Whether the draft holds anything: it may no longer change what others changed or deleted. */
     edited?: boolean;
+    /** Something on its way into the draft: neither OK nor Apply until it is there. */
+    waiting?: boolean;
     width?: string;
     minWidth?: string;
     /** Writes the draft; `focus` hands the keys back to the text. False: nothing to write it to. */
@@ -56,7 +58,7 @@
     return true;
   }
   function ok() {
-    if (apply(true)) open = false;
+    if (!waiting && apply(true)) open = false;
   }
   // Enter in a field is OK, unless it ends an input method's composition.
   function onKeydown(e: KeyboardEvent) {
@@ -80,8 +82,8 @@
       {@render extra?.(ok)}
       <div class="closing">
         <button onclick={() => (open = false)}>{t().common.cancel}</button>
-        <button disabled={!changed && !typing} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
-        <button class="primary" bind:this={okEl} onclick={ok}>{t().common.ok}</button>
+        <button disabled={waiting || (!changed && !typing)} onclick={() => { apply(); okEl?.focus(); }}>{t().common.apply}</button>
+        <button class="primary" disabled={waiting} bind:this={okEl} onclick={ok}>{t().common.ok}</button>
       </div>
     </div>
   </div>

@@ -85,7 +85,7 @@ callout kind, so the gallery offers none (callouts and connectors still come onl
 ## A picture's file, scale and properties
 
 A picture file is read through `readPicture` (`utils/pictureData.ts`) on every insert (file,
-paste, drop, replace, web address): a JPEG, PNG, WebP or BMP longer than 3000 px on a side
+paste, drop, replace, web address, watermark): a JPEG, PNG, WebP or BMP longer than 3000 px on a side
 (`PICTURE_MAX_SIDE`, 300 dpi over 25 cm) is resampled to that, ratio kept, as the same type
 (BMP as PNG), and kept only where the result is shorter; GIF and SVG stay as they are. A
 PNG, BMP or TIFF so resampled becomes a JPEG where it is an opaque photo: fewer than 40 % of

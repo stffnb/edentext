@@ -41,9 +41,12 @@ async function converted(file: Blob): Promise<string | null> {
   return convertPictureFile(new Uint8Array(await file.arrayBuffer()), file instanceof File ? file.name : '');
 }
 
+/** A picture's data-URI and pixel size, and the pixels the file had before any resampling. */
+export type ReadPicture = { src: string; width: number; height: number; fileWidth: number; fileHeight: number };
+
 /** The picture as a data-URI and its pixel size, resampled where it is larger than the limit;
  *  null where the file cannot be read or neither the browser nor a decoder here knows it. */
-export async function readPicture(file: Blob): Promise<{ src: string; width: number; height: number } | null> {
+export async function readPicture(file: Blob): Promise<ReadPicture | null> {
   return whileInserting(() => read(file));
 }
 
@@ -84,8 +87,9 @@ function isPhoto(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
   return all >>> 24 === 255;
 }
 
-async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | null): Promise<{ src: string; width: number; height: number }> {
-  const natural = async () => ({ src: own ?? await asDataUrl(file), width: img.naturalWidth, height: img.naturalHeight });
+async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | null): Promise<ReadPicture> {
+  const was = { fileWidth: img.naturalWidth, fileHeight: img.naturalHeight };
+  const natural = async () => ({ src: own ?? await asDataUrl(file), width: img.naturalWidth, height: img.naturalHeight, ...was });
   const redrawn = REDRAWN[file.type];
   const type = redrawn ?? RESAMPLED[file.type];
   const size = downscaledSize(img.naturalWidth, img.naturalHeight);
@@ -105,10 +109,10 @@ async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | nul
     const jpeg = canvas.toDataURL('image/jpeg', 0.9);
     // The file's own size stands in for the PNG's, which takes far longer to write.
     const png = redrawn ? Infinity : file.size * (size.width / img.naturalWidth) ** 2;
-    if (jpeg.startsWith('data:image/jpeg') && bytes(jpeg) * FAR_SMALLER < png) return { src: jpeg, ...size };
+    if (jpeg.startsWith('data:image/jpeg') && bytes(jpeg) * FAR_SMALLER < png) return { src: jpeg, ...size, ...was };
   }
   await beforeLongStep();
   const src = canvas.toDataURL(type, 0.9);
   // A browser that cannot write the type hands back PNG; keep whichever is shorter.
-  return redrawn || bytes(src) < file.size ? { src, ...size } : natural();
+  return redrawn || bytes(src) < file.size ? { src, ...size, ...was } : natural();
 }

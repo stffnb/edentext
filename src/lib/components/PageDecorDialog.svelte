@@ -15,6 +15,8 @@
   import { addStep, type KeyedSteps } from '../editor/draft';
   import { flushPending, landStates } from '../editor/extensions/stateHistory';
   import { between, commitTick, commitTyped, pickedIn, tickOf } from '../utils/fieldCommit';
+  import { insertingPicture } from '../utils/insertingPicture.svelte';
+  import { readPicture } from '../utils/pictureData';
   import { tellUnreadable } from './pictureFile';
   import DraftDialog from './DraftDialog.svelte';
   import ColorPicker from './ColorPicker.svelte';
@@ -116,49 +118,42 @@
   // A page has one watermark: a picture replaces the text one and the other way round.
   const patchPicture = (key: string, next: Partial<PictureMark>) => put(key, marked((m) => m?.picture && { picture: { ...m.picture, ...next } }));
 
-  // The picture being read; one still on its way when the dialog closes is dropped.
-  let reading = 0;
-  $effect(() => { if (!open) reading++; });
+  // The picture being read, which OK waits for; one still on its way when the dialog closes is dropped.
+  let reading = $state.raw<object | null>(null);
+  $effect(() => { if (!open) reading = null; });
 
   // Read at its own size (the resolution it states, else 96 dpi), Auto scale and washed out:
   // Word's defaults for a new picture watermark.
-  function pickPicture(e: Event) {
+  async function pickPicture(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const mine = ++reading;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result);
-      const img = new Image();
-      img.onload = async () => {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const own = imageSizeCm(bytes), px = imageSizeCm(bytes, true);
-        const pt = own && px ? ((own.w / px.w) * 72) / 2.54 : 0.75;
-        if (mine !== reading || !img.naturalWidth || !img.naturalHeight) return;
-        const picture = { src, widthPt: img.naturalWidth * pt, heightPt: img.naturalHeight * pt, scale: 0, washout: true };
-        put('picture', marked(() => ({ picture })));
-      };
-      img.onerror = () => tellUnreadable([file]);
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
+    const mine = reading = {};
+    const pic = await readPicture(file);
+    if (mine !== reading) return;
+    reading = null;
+    if (!pic) { tellUnreadable([file]); return; }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const own = imageSizeCm(bytes), px = imageSizeCm(bytes, true);
+    const pt = own && px ? ((own.w / px.w) * 72) / 2.54 : 0.75;
+    const picture = { src: pic.src, widthPt: pic.fileWidth * pt, heightPt: pic.fileHeight * pt, scale: 0, washout: true };
+    put('picture', marked(() => ({ picture })));
   }
   function removePicture() {
-    reading++;
+    reading = null;
     put('picture', marked((m) => (m?.picture ? null : undefined)));
   }
   const scaleLabel = (s: number) => (s ? `${s} %` : t().pageDecor.pictureScaleAuto);
 
   function clear() {
-    reading++;
+    reading = null;
     steps = [];
     put('clear', (look) => ({ decor: EMPTY_PAGE_DECOR, sections: changeMark(look.decor, dropOwn(look.sections, 'border'), null).sections }));
   }
 </script>
 
-<DraftDialog bind:open title={t().pageDecor.title} {changed} width="450px" minWidth="0" onapply={apply} onreset={() => (steps = [])}>
+<DraftDialog bind:open title={t().pageDecor.title} {changed} waiting={!!reading} width="450px" minWidth="0" onapply={apply} onreset={() => (steps = [])}>
     <fieldset>
       <legend>{t().pageDecor.background}</legend>
       <div class="row">
@@ -274,7 +269,7 @@
     <fieldset>
       <legend>{t().pageDecor.pictureMark}</legend>
       <div class="row">
-        <span class="grow">{mark?.picture ? t().pageDecor.pictureChosen : t().pageDecor.pictureNone}</span>
+        <span class="grow">{reading && insertingPicture() ? t().status.busy.picture : mark?.picture ? t().pageDecor.pictureChosen : t().pageDecor.pictureNone}</span>
         <label class="pick">
           {t().pageDecor.pictureChoose}
           <input type="file" accept="image/png,image/jpeg,image/gif" onchange={pickPicture} />
