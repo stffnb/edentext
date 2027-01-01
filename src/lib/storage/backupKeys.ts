@@ -37,7 +37,7 @@ export const STORAGE_KEYS: ReadonlyMap<string, StorageClass> = new Map([
     edit-restriction fold-marks fonts footer footer-even footer-first header header-even header-first hf-different-first
     hf-distances hf-frames hf-odd-even hf-sections hyphenation images justify-before-break justify-shrink line-grid
     line-numbering live macros mail-merge notes opening page-decor page-format page-margins page-numbering
-    page-orientation page-rtl page-valign record-changes record-lock rules-outside session-pictures snapshots
+    page-orientation page-rtl page-valign record-changes record-lock restarts-any-side rules-outside session-pictures snapshots
     spacing-at-page-start spacing-model styles tab-doc tab-interval unkept unstored-taken zone-text-through`),
 ]);
 
