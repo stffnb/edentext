@@ -1189,6 +1189,7 @@ const pl: Messages = {
     urlPrompt: 'Adres internetowy obrazu',
     urlFailed: 'Nie udało się wczytać obrazu. Witryna może nie pozwalać innym stronom na używanie swoich obrazów albo adres nie prowadzi do obrazu.',
     unreadable: (names: string) => `Nie wstawiono: ${names}. Plik jest uszkodzony albo ta przeglądarka nie potrafi wyświetlić jego formatu, co często dotyczy zdjęć HEIC. Zapisz obraz jako JPEG lub PNG i wstaw go ponownie.`,
+    zoneClosed: 'Obraz nie został wstawiony: nagłówek lub stopkę zamknięto, zanim był gotowy. Wstaw go ponownie.',
     crop: 'Przytnij',
     rotate: 'Obróć',
     rotateRight: 'Obróć w prawo o 90°',

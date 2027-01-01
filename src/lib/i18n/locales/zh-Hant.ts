@@ -1175,6 +1175,7 @@ const zhHant: Messages = {
     urlPrompt: '圖片的網址',
     urlFailed: '無法載入圖片。網站可能不允許其他頁面使用它的圖片，或該網址不是圖片。',
     unreadable: (names: string) => `未插入：${names}。檔案已損毀，或此瀏覽器無法顯示其格式，HEIC 相片常有這種情況。請將圖片另存為 JPEG 或 PNG 後再插入。`,
+    zoneClosed: '圖片未插入：圖片準備好之前，頁首或頁尾已關閉。請重新插入。',
     crop: '裁剪',
     rotate: '旋轉',
     rotateRight: '向右旋轉 90°',

@@ -397,6 +397,58 @@ export async function pictureRoutes(main, check) {
       }
       await page.evaluate(() => { delete window.__late; });
     });
+    // The other ways in while the picture is read: it goes where it was meant for, whatever is
+    // written, selected, locked or closed meanwhile, and the caret stays with the typing.
+    await step('meanwhile', async () => {
+      await page.evaluate(() => {
+        const real = HTMLImageElement.prototype.decode;
+        window.__undelay = () => { HTMLImageElement.prototype.decode = real; };
+        HTMLImageElement.prototype.decode = function () { return new Promise((r) => setTimeout(r, 900)).then(() => real.call(this)); };
+      });
+      const look = (sel = BODY) => ed(`const o = []; ed.state.doc.descendants((n, p) => { if (n.type.name === 'image') o.push('<' + (n.attrs.alt || '') + '>'); else if (n.isText) o.push(n.text); else if (n.attrs.bulletImage) o.push('*'); }); return o.join('|') + ' @' + ed.state.selection.$from.parent.textContent;`, null, sel);
+      const away = 'ed.view.dispatch(ed.state.tr.insertText("New ", 1)); ed.commands.focus("end")';
+      const two = [para(text('Here'), image('old.png')), para(text('x'), image('other.png'), text('End'))];
+      const replace = async () => {
+        await ed('ed.chain().focus().setNodeSelection(5).run()');
+        await tab('pictureFormat');
+        await page.locator('[data-cmd="picture-replaceFile"]').setInputFiles(file('b.png'));
+      };
+      const bullet = async () => {
+        await ed('ed.chain().focus().setTextSelection(3).run()');
+        await tab('home');
+        await page.locator('button[data-cmd="bulletsMenu"]').first().click();
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.bullet-menu button', { hasText: 'Picture…' }).click()]);
+        await chooser.setFiles(file('b.png'));
+      };
+      const header = async () => {
+        await page.locator('.hf-zone.hf-header').first().dblclick();
+        await page.waitForSelector(ZONE);
+        await ed('ed.chain().setContent("<p>Head</p>").focus("end").run()', null, ZONE);
+        await fire('paste', ['b.png'], ZONE);
+      };
+      for (const [name, content, start, meanwhile, want, message, sel = BODY] of [
+        ['Replace picture, another one selected', two, replace, 'ed.chain().setNodeSelection(9).run()', 'Here|<b.png>|x|<other.png>|End @xEnd'],
+        ['Replace picture, typing elsewhere', two, replace, away, 'New Here|<b.png>|x|<other.png>|End @xEnd'],
+        ['Replace picture, locked', two, replace, 'ed.setEditable(false)', 'Here|<old.png>|x|<other.png>|End @Here'],
+        ['a picture bullet, typing elsewhere', [para(text('Here')), para(text('End'))], bullet, away, '*|New Here|End @End'],
+        ['a picture bullet, locked', [para(text('Here'))], bullet, 'ed.setEditable(false)', 'Here @Here'],
+        ['an open header', [para(text('Here'))], header, '', 'Head|<b.png> @Head', null, ZONE],
+        ['a header closed', [para(text('Here'))], header, null, 'Here @Here', /header/],
+      ]) {
+        await set(content);
+        await start();
+        const notice = await until(async () => (await page.locator('.busy').innerText()).includes('Inserting picture'), 800);
+        if (meanwhile) await ed(meanwhile);
+        else if (meanwhile === null) await page.evaluate((s) => { document.querySelector(s).editor.commands.focus(); }, BODY).then(() => page.keyboard.press('Escape'));
+        const gone = await until(async () => !(await page.locator('.busy').innerText()), 2500);
+        await page.waitForTimeout(200);
+        const got = [await look(sel), await said()];
+        await ed('ed.setEditable(true)');
+        check(got[0] === want && (message ? message.test(got[1]) : !got[1]) && notice && gone, `picture routes: meanwhile, ${name} (${got.join(' · ')}, notice ${notice}, gone ${gone})`);
+        if (sel === ZONE) await page.keyboard.press('Escape');
+      }
+      await page.evaluate(() => window.__undelay());
+    });
     await step('drop', async () => {
       await set([para(text('Here')), para(text('There'))]);
       await fire('drop', ['a.heic', 'b.png', 'd.png'], BODY, await spot(`${BODY} p`));

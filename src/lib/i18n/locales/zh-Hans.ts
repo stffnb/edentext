@@ -1174,6 +1174,7 @@ const zhHans: Messages = {
     urlPrompt: '图片的网址',
     urlFailed: '无法加载图片。网站可能不允许其他页面使用它的图片，或者该网址不是图片。',
     unreadable: (names: string) => `未插入：${names}。文件已损坏，或者此浏览器无法显示其格式，HEIC 照片常有这种情况。请将图片另存为 JPEG 或 PNG 后再插入。`,
+    zoneClosed: '图片未插入：图片准备好之前，页眉或页脚已关闭。请重新插入。',
     crop: '裁剪',
     rotate: '旋转',
     rotateRight: '向右旋转 90°',

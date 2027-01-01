@@ -8,7 +8,7 @@ import { clipStoredPictures, copiedWithoutSquares, fetchPictureBlob } from '../e
 import { MIN_SIZE_PX, framePx } from '../editor/extensions/image';
 import { asDocxDrawing } from '../utils/docxDrawing';
 import { readPicture } from '../utils/pictureData';
-import { whileInserting } from '../utils/insertingPicture.svelte';
+import { documentsOpened, whileInserting } from '../utils/insertingPicture.svelte';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
 import { holdSelection } from '../editor/held';
@@ -51,14 +51,16 @@ function nameInUrl(url: URL): string {
 
 /**
  * What `work` gives, or null where the document it was for is gone by then, another one opened
- * in its place.
+ * in its place, or its header or footer closed, which is told.
  */
 export async function stillThere<T>(editor: Editor, work: Promise<T>): Promise<T | null> {
   let left = false;
+  const opened = documentsOpened(), zone = !!editor.view.dom.closest('.hf-active');
   const watch = ({ transaction }: { transaction: Transaction }) => { left ||= !!transaction.getMeta(DOCUMENT_OPENED); };
   editor.on('transaction', watch);
   try {
     const got = await work;
+    if (zone && editor.isDestroyed && opened === documentsOpened()) alert(t().image.zoneClosed);
     return left || editor.isDestroyed ? null : got;
   } finally { editor.off('transaction', watch); }
 }
@@ -112,7 +114,7 @@ export async function readPictureOrTell(file: Blob): ReturnType<typeof readPictu
 
 // Restrict Editing, an embedding host or a read link keeps pictures out; the filters refuse
 // the step anyway, but nothing should be read, selected or told for it.
-const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor.isEditable && !modeInForce();
+export const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor.isEditable && !modeInForce();
 
 /**
  * Puts picture files in at the selection, one after the other; those that cannot be read are

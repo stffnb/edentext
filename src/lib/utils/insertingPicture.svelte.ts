@@ -28,7 +28,13 @@ function stop(): void {
 }
 
 /** Another document is open: what was on its way to the last one is no longer waited for. */
-export const pictureWaitOver = stop;
+export function pictureWaitOver(): void {
+  opened++;
+  stop();
+}
+let opened = 0;
+/** Counts the documents opened, for work that must not outlive one. */
+export const documentsOpened = (): number => opened;
 
 /** Runs `work` as part of one wait, which ends with the last of them. */
 export async function whileInserting<T>(work: () => Promise<T>): Promise<T> {

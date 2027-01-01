@@ -1184,6 +1184,7 @@ const nl: Messages = {
     urlPrompt: 'Webadres van de afbeelding',
     urlFailed: 'De afbeelding kan niet worden geladen. Mogelijk staat de website niet toe dat andere pagina’s haar afbeeldingen gebruiken, of verwijst het adres niet naar een afbeelding.',
     unreadable: (names: string) => `Niet ingevoegd: ${names}. Het bestand is beschadigd of deze browser kan de indeling niet weergeven, wat vaak voorkomt bij HEIC-foto’s. Sla de afbeelding op als JPEG of PNG en voeg die in.`,
+    zoneClosed: 'De afbeelding is niet ingevoegd: de kop- of voettekst werd gesloten voordat ze klaar was. Voeg de afbeelding opnieuw in.',
     crop: 'Bijsnijden',
     rotate: 'Draaien',
     rotateRight: '90° rechtsom draaien',

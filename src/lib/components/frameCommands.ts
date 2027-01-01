@@ -7,17 +7,18 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import { findTextBox } from '../editor/extensions/textBox';
 import { freeDragX, isPageless, readVerticalMargins } from '../editor/extensions/pageBreaks';
-import { MIN_SIZE_PX, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, shownFloatY, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
+import { MIN_SIZE_PX, atomAttrTr, cropOf, cropOffsets, droppedFrameAttrs, floatFrom, frameOffsets, framePx, frameRoomPx, shownFloatY, pageContentHeightPx, wrapGap, wrapGapAttr, type WrapGap, type WrapMode } from '../editor/extensions/image';
 import { landWrapped, landingAt, outlineOf } from '../editor/extensions/frameDrop';
 import { groupRefusal } from '../editor/extensions/frameGroup';
 import { FRAME_PLACED } from '../editor/frameOrder';
+import { HeldNode } from '../editor/held';
 import { closeGroup } from '../editor/undo';
 import { recordChanges } from '../storage/trackChanges.svelte';
 import { t } from '../i18n/i18n.svelte';
 import { parseDecimal } from '../i18n/number';
 import { lengthAttrs, parseLength, withUnit } from '../i18n/lengthUnit.svelte';
 import { openMenu, toggleMenu } from './ribbon/menu.svelte';
-import { changedPicture, readPictureOrTell, stillThere } from './pictureFile';
+import { changedPicture, readPictureOrTell, stillThere, takesPictures } from './pictureFile';
 import { requestAltText } from './altTextState.svelte';
 import { withoutDrawingSlots, withoutDuotone } from '../utils/docxDrawing';
 import { boxHeads, isLineKind, isOpenOutline, isShapeKind, lineKindFor, pathHeadsFor, type PathHeads, type ShapeKind } from '../utils/shapes';
@@ -255,13 +256,18 @@ export function resetPicture(editor: Editor | null, withSize = false): void {
   }).run();
 }
 
-/** Another file in the same frame (`changedPicture`). */
-export function replacePicture(editor: Editor | null, file: File | undefined): void {
-  if (!editor || !file || !selectedPicture(editor)) return;
-  void stillThere(editor, readPictureOrTell(file)).then((pic) => {
-    const was = selectedPicture(editor);
-    if (pic && was) editor.chain().focus().setImageAttrs(changedPicture(was, pic, file.name)).run();
-  });
+/** Another file in the same frame (`changedPicture`), wherever the selection is once it is read. */
+export async function replacePicture(editor: Editor | null, file: File | undefined): Promise<void> {
+  if (!editor || !file || !selectedPicture(editor) || !takesPictures(editor)) return;
+  const held = new HeldNode(editor, editor.state.selection.from);
+  try {
+    const pic = await stillThere(editor, readPictureOrTell(file));
+    const at = pic && takesPictures(editor) ? held.take() : null;
+    if (!pic || at === null) return;
+    const { state, view } = editor;
+    view.dispatch(atomAttrTr(state, at, changedPicture(state.doc.nodeAt(at)!.attrs, pic, file.name)));
+    if (selectedPicture(editor)) view.focus();
+  } finally { held.release(); }
 }
 
 // The share cut off each side, typed in percent of the picture; the frame shrinks or grows
