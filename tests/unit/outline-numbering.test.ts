@@ -260,6 +260,23 @@ describe('chapter numbering', () => {
     expect(attrsOf(rtf.content)).toEqual(MIXED);
   });
 
+  it('gives a heading in a list item nothing to say about the chapters, wherever the list stands', async () => {
+    const styles = { ...builtinStyleSheet(), outline: decimalOutline() };
+    const h = (level: number) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'h' }] });
+    const list = (...content: object[]) => ({ type: 'bulletList', content: [{ type: 'listItem', content }] });
+    const blocks = [h(1), list(h(1), h(2), list(h(1), h(2))), h(2)];
+    const cell = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: blocks }] }] };
+    const box = { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 80 }, content: blocks }] };
+    const source = { type: 'doc', content: [...blocks, cell, box, h(2)] }, zone = { type: 'doc', content: [...blocks, cell, box] };
+    const levels = (json: any): unknown[] => [...(json.type === 'heading' ? [[json.attrs.level, json.attrs.numLevel ?? null]] : []), ...(json.content ?? []).flatMap(levels)];
+    for (const read of [importOdt(await buildOdt(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, null, 'A4', styles)),
+      importDocx(await buildDocx(source as never, PAGE, 'portrait', { header: zone, footer: zone } as never, undefined, 'A4', styles))] as any[]) {
+      expect(labelsOf(read.content, read.styles.outline)).toEqual(labelsOf(source, styles.outline));
+      expect(levels(read.content)).toEqual(levels(source));
+      for (const z of [read.header, read.footer]) expect(levels(z)).toEqual(levels(zone));
+    }
+  });
+
   it('keeps it in HTML, in a shared doc and in what a tracked change goes back to', () => {
     const schema = getSchema(extensions), node = schema.nodeFromJSON(mixed());
     const html = htmlDocument(node, { vars: () => null, body: { fontFamily: 'Arial', fontSize: '12pt' }, headings: {} }, { title: 'T', lang: 'en', rtl: false });

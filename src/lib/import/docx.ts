@@ -2892,7 +2892,8 @@ function convertParagraph(el: Element, ctx: Ctx, kind: BlockKind, boldByDefault:
   const node: Node = { type: level ? 'heading' : 'paragraph' };
   if (level) {
     attrs.level = level;
-    const counts = ctx.numLevels.get(el);
+    // In a list item it shows the item's label alone, whatever the numId 0 of a further paragraph says.
+    const counts = kind === 'list' ? null : ctx.numLevels.get(el);
     if (counts != null) attrs.numLevel = counts;
   }
   const dropCap = DROP_CAPS.get(el);
