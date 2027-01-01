@@ -2521,6 +2521,8 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     pPr.push(`<w:pPrChange ${txbxRevAttrs(format)}><w:pPr>${old}</w:pPr></w:pPrChange>`);
   }
   const runProps = (marks: TiptapNode['marks'], rtl = false) => txbxRunPropsXml(marks, [attrs.lang, attrs.langAsian], attrs, rtl);
+  // An in-line object's run carries the block's size, as in the body (`lineSize`).
+  const lineRPr = szXml(attrs.fontSize) && `<w:rPr>${szXml(attrs.fontSize)}</w:rPr>`;
   const cuts = directionCuts(node.content, isRtl(attrs));
   let runs = '';
   // Comment ranges and bookmarks bracket consecutive runs sharing the mark, as
@@ -2569,11 +2571,11 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       // A box holds pictures only in its lines, so a band's picture takes a line of its own.
       const band = child.attrs?.wrap === 'topBottom';
       const drawing = txbxImageXml(child, parts);
-      if (drawing) runs += `${band && i > 0 ? '<w:r><w:br/></w:r>' : ''}<w:r>${drawing}</w:r>${band && i < content.length - 1 ? '<w:r><w:br/></w:r>' : ''}`;
+      if (drawing) runs += `${band && i > 0 ? '<w:r><w:br/></w:r>' : ''}<w:r>${lineRPr}${drawing}</w:r>${band && i < content.length - 1 ? '<w:r><w:br/></w:r>' : ''}`;
     } else if (child.type === 'nestedBox') {
       // A box in a box nests its drawing in the outer one's text, as LibreOffice writes it.
       const box = child.attrs!.box as TextBoxDocx;
-      runs += `<w:r>${textBoxDrawingXml(box, docTextBoxes.push(box) - 1, parts)}</w:r>`;
+      runs += `<w:r>${box.wrap === 'inline' ? lineRPr : ''}${textBoxDrawingXml(box, docTextBoxes.push(box) - 1, parts)}</w:r>`;
     } else if (child.type === 'sequenceField') {
       // A caption inside a frame keeps its running number as a field, like any other.
       const { instr, text, chapter } = sequenceFieldParts(child);

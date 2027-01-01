@@ -146,6 +146,16 @@ describe('a DrawingML shape', () => {
   });
 
   // VML's v:textbox inset, each side with its unit, Word's 0.1in and 0.05in where it names none.
+  it.each(['picture', 'chart'])('keeps the size of a line holding only a %s, in the body and in a text box', async (what) => {
+    const chart = { kind: 'pie', stacked: false, title: 'pie', legend: true, categories: ['a', 'b'], series: [{ name: 's', color: '#4472C4', values: [1, 2] }] };
+    const frame = { type: 'image', attrs: { src: PIXEL, width: 90, height: 60, wrap: 'inline', ...(what === 'chart' ? { chart } : {}) } };
+    const line = { type: 'paragraph', attrs: { fontSize: '36pt' }, content: [frame] };
+    const doc = { type: 'doc', content: [line, { type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 200, height: 120, wrap: 'inline' }, content: [line] }] }] };
+    for (const back of await roundTrips(doc)) {
+      const lines = collect(back, 'paragraph').filter((n) => n.attrs?.fontSize || n.attrs?.markRun);
+      expect(lines.map((n) => [n.attrs!.fontSize, n.attrs!.markRun])).toEqual([['36pt', undefined], ['36pt', undefined]]);
+    }
+  });
   it('reads a VML text box\'s insets, half of its 1pt stroke inside them', () => {
     const vml = (inset: string) => '<w:r><w:pict><v:rect style="position:absolute;width:100pt;height:40pt" fillcolor="#ffffff"><v:textbox'
       + `${inset}><w:txbxContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r>`;
