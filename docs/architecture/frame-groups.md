@@ -150,3 +150,9 @@ In a section of several columns `wrapOffset` counts from the frame's column for 
 ## The line past a frame
 
 A paragraph ending in frames out of the line (`left`, `right`, `through`) alone, or in them after a line break, still has its mark's line. ProseMirror's shim opens it in Chromium and WebKit, but not after a group, nor in Firefox; `image.ts` names the block `data-mark-line` and `editor.css` shows its trailing BR there. In columns the mark itself is in the line.
+
+## Bands side by side
+
+A frame above and below the text is a float over the whole column, so CSS clears a second one below the first. `besideBands` (`pageBreaks.ts`) gives it the negative margin that stands it at its own offset where it covers none of the bands it passes; the one that began lower then keeps the lines off from the higher top on (its `shape-outside`), and the page break counts the two as one. It holds for frames placed from the page and for those leading one block with an offset, and the print page takes the margins over. Two that would cover each other, a band passing a side frame, one without an offset (the editor's own) and bands of one block in columns still stand below each other. Each pass sets it again.
+
+An empty line needs no width and would stand beside a band: after one set down by an offset (`data-band-over`) every empty paragraph is given a hair (`editor.css`), so it goes above or below.

@@ -1067,6 +1067,9 @@
   top: 50%;
   transform: translate(-50%, -50%);
 }
+/* A band spans its column, so of two side by side the clear part of one lies over the other. */
+.paper .tiptap [data-band-beside] { pointer-events: none; }
+.paper .tiptap [data-band-beside] > * { pointer-events: auto; }
 /* A group of frames (frameGroup.ts): a clear picture of its box, which is placed and
    wrapped as one frame, and over it the members at their offsets from its corner; their
    stacking stays inside it. It is moved and wrapped whole, never resized or turned. */

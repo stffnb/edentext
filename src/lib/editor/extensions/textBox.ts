@@ -1548,8 +1548,8 @@ class TextBoxView {
       d.style.clear = 'both';
       d.style.width = '100%';
       d.style.margin = frameMargins('topBottom', null, 0, a.wrapOffsetY, a.wrapDist);
-      sinkFrame(this.view, d, a, this.turn);
       this.placeInBand(a);
+      sinkFrame(this.view, d, a, this.turn);
     } else {
       // In the line: a box is a character, its bottom margin edge on the baseline and its
       // margins taken into the line (probed). inline-block keeps ProseMirror's inline view

@@ -467,7 +467,8 @@ export async function belowFrames(browser, port, check, pageErrors) {
   }
 }
 
-// No line stands in the rows a frame above and below the text takes, an empty one neither.
+// Two frames above and below the text, put side by side, each stand at their own place, and no line
+// stands in the rows they take, an empty one neither; two that would cover each other keep apart.
 export async function bandsBeside(browser, port, check, pageErrors) {
   const cm = 96 / 2.54, page = { wrapFromPage: true };
   const box = (x, y, w, h, own = page) => ({ type: 'textBox', attrs: { width: w * cm, height: h * cm, wrap: 'topBottom', wrapOffset: x, wrapOffsetY: y, ...own }, content: [p('box')] });
@@ -475,6 +476,12 @@ export async function bandsBeside(browser, port, check, pageErrors) {
   // `tops`: where the frames stand, in cm from the sheet; the text begins at 2 cm.
   for (const [name, content, tops] of [
     ['one alone', [p([box(0, 4.5, 8, 2), t('one')]), ...blank(8), p('end')], [4.5]],
+    ['from the page', [p([box(0, 4.5, 8, 3), box(10, 4.5, 6, 2), t(words(300))])], [4.5, 4.5]],
+    ['the second lower and longer', [p([box(0, 4.5, 8, 2), box(10, 5.5, 6, 3), t('one')]), ...blank(8), p('end')], [4.5, 5.5]],
+    ['the second higher', [p([box(0, 5.5, 8, 2), box(10, 4.5, 6, 2), t('one')]), ...blank(8), p('end')], [5.5, 4.5]],
+    ['from the paragraph', [p([box(0, 2, 8, 3, {}), box(10, 2, 6, 2, {}), t(words(300))])], [4, 4]],
+    ['in two paragraphs', [p([box(0, 4.5, 8, 3), t('one')]), p([box(10, 4.5, 6, 2), t(words(300))])], [4.5, 4.5]],
+    ['covering each other', [p([box(0, 4.5, 8, 3), box(5, 5, 6, 2), t('one')]), p('end')], [4.5, 7.5]],
   ]) {
     const { page: tab, close } = await opened(browser, port, pageErrors, `bands ${name}`, content);
     try {

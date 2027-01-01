@@ -1024,10 +1024,39 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const g = grid ?? readVerticalMargins(dom).grid, page = g.pageAt(top);
   const at = pageFloatTop(el, g, page);
   noteShift(el, bodyShift(el, g, page));
-  const gap = Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
+  const beside = at < top && el.style.clear === 'both' ? besideBands(el, at - top) : null;
+  const gap = beside ?? Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
   el.style.shapeOutside = gap > 0 ? `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box` : '';
   return Math.abs(gap - was) >= 1;
+}
+
+// The margin that stands a band level with earlier ones it was cleared below, wanted `by` px under
+// its place there (negative); null where it would cover one of them or a side frame. The bands it
+// passes keep the lines off from its own top on.
+function besideBands(el: HTMLElement, by: number): number | null {
+  const rotorOf = (f: HTMLElement) => (f.querySelector<HTMLElement>('.image-rotor, .textbox-rotor') ?? f).getBoundingClientRect();
+  const root = floatContext(el), r = el.getBoundingClientRect(), s = r.width / (el.offsetWidth || 1) || 1, own = rotorOf(el);
+  const top = r.top - (parseFloat(getComputedStyle(el).marginTop) || 0) * s;
+  let want = top + by * s, highest = Infinity;
+  const passed: { f: HTMLElement; top: number; gap: number }[] = [];
+  for (const f of root?.querySelectorAll<HTMLElement>('.image-node, .textbox-node') ?? []) {
+    if (!f.style.float || !(f.compareDocumentPosition(el) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) || f.contains(el) || floatContext(f) !== root) continue;
+    const b = f.getBoundingClientRect(), cs = getComputedStyle(f), gap = parseFloat(cs.marginTop) || 0;
+    if (b.bottom + (parseFloat(cs.marginBottom) || 0) * s <= want + 0.5) continue;
+    const at = rotorOf(f);
+    if (f.dataset.wrap !== 'topBottom' || (at.left < own.right - 0.5 && at.right > own.left + 0.5)) return null;
+    passed.push({ f, top: b.top, gap });
+    highest = Math.min(highest, b.top - Math.max(0, gap) * s);
+  }
+  want = Math.max(want, highest);
+  if (!passed.length || want > top - 1) return null;
+  for (const p of passed) {
+    if (p.top > want) p.f.style.shapeOutside = `inset(${Math.max(0, Math.round(p.gap - (p.top - want) / s))}px 0 0 0) margin-box`;
+    p.f.dataset.bandBeside = '';
+  }
+  el.dataset.bandBeside = '';
+  return Math.round((want - top) / s);
 }
 
 // Where on `page` a frame counted from it belongs, on the sheet whole.
@@ -1295,9 +1324,10 @@ export function liftBand(el: HTMLElement): void {
     el.style.marginTop = '0px';
     const box = p.getBoundingClientRect(), scale = box.width / p.offsetWidth || 1;
     const free = p.closest('.columns-node') ? leadBandTops(p, rise).get(el)?.free : undefined;
-    const gap = Math.max(0, Math.round(y - rise - (free ?? (el.getBoundingClientRect().top - box.top) / scale)));
+    const by = Math.round(y - rise - (free ?? (el.getBoundingClientRect().top - box.top) / scale));
+    const gap = (by < 0 && free == null && el.dataset.bandSet != null ? besideBands(el, by) : null) ?? Math.max(0, by);
     el.style.marginTop = `${gap}px`;
-    el.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
+    el.style.shapeOutside = gap < 0 ? '' : `inset(${gap}px 0 0 0) margin-box`;
     return;
   }
   const top = `calc(${y - rise}px - var(--frame-lift, 0px))`;
@@ -1321,6 +1351,7 @@ export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-sink-gap]'))) {
     sinkSideFloat(el);
   }
+  for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-beside]'))) delete el.dataset.bandBeside;
   // A band's rise follows its block's margin, which a page top or a spacer changes.
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-lift]'))) liftBand(el);
   const moved = sinkPageFloats(view, grid);
@@ -1371,7 +1402,7 @@ export function placeZoneFrames(root: HTMLElement): void {
 // A pane lays out exactly as the view it mirrors, so its frames take that view's
 // margins instead of each measuring them again; one whose frames differ is measured.
 function copyPageFrames(from: EditorView, to: EditorView, grid: PageGrid): void {
-  const sel = `[data-sink-gap], [data-page-float], [data-x-from], ${PLACED}`;
+  const sel = `[data-sink-gap], [data-page-float], [data-band-lift], [data-x-from], ${PLACED}`;
   const src = (from.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   const dst = (to.dom as HTMLElement).querySelectorAll<HTMLElement>(sel);
   if (src.length !== dst.length) { placePageFrames(to, grid); return; }
@@ -2777,7 +2808,15 @@ export const PageBreaks = Extension.create({
             return top - Math.max(0, empty ? gap : gap - held);
           };
           const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
-            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }));
+            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }))
+            .sort((a, b) => a.top - b.top)
+            // Two side by side (besideBands) take the room of one.
+            .reduce<{ top: number; foot: number; below: number }[]>((all, b) => {
+              const last = all[all.length - 1];
+              if (!last || b.top >= last.foot - 1) all.push(b);
+              else if (b.foot + b.below > last.foot + last.below) [last.foot, last.below] = [b.foot, b.below];
+              return all;
+            }, []);
           function lineBoxBottomNatural(i: number): number {
             const next = lines[i + 1], mid = (lines[i].top + lines[i].bottom) / 2;
             const end = next ? boxTop(next) : leafNaturalHeight;

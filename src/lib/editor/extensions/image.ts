@@ -382,6 +382,7 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.bodyShift;
   delete el.dataset.bandY;
   delete el.dataset.bandLift;
+  delete el.dataset.bandSet;
   delete el.dataset.pageX;
   delete el.dataset.pageY;
   delete el.dataset.columnX;
@@ -702,6 +703,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   if (wrap) d.style.shapeOutside = '';
   if (leads) {
     d.dataset.bandY = String(down ? Math.round(cmToPx(y)) : 0);
+    if (typeof y === 'number') d.dataset.bandSet = ''; else delete d.dataset.bandSet;
     liftBand(d);
   } else { delete d.dataset.bandLift; delete d.dataset.bandY; }
   // A side float leading its block rises into the space above it, as a band does.
