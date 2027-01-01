@@ -1417,6 +1417,7 @@
   .hf-zone :global(.tiptap),
   .hf-zone :global(:is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):has(> [data-page-y])) {
     position: static !important;
+    --line-shift: 0px !important; /* static, its lines do not shift, nor do its other frames */
   }
   .hf-zone :global([data-page-y]) {
     margin: 0 !important;
