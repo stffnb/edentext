@@ -509,11 +509,12 @@ export function monkeyOn(page) {
       // A block running the page's own way inherits it, which is what both files say.
       if (n.attrs?.dir && n.attrs.dir === (pageRtl ? 'rtl' : 'ltr')) n.attrs.dir = null;
       // Word's drop cap is a paragraph of the letters themselves: one over no leading text
-      // (an empty block, a picture first) has nothing to go out as.
+      // (an empty block, a picture first) has nothing to go out as, and a text box takes none
+      // (formatLosses.ts, boxDropCaps, which a save says).
       if (ext === 'docx' && n.attrs?.dropCap) {
         let lead = '';
         for (const c of n.content ?? []) { if (c.type !== 'text') break; lead += c.text; }
-        if (!dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
+        if (boxed || !dropCapChars(lead, normalizeDropCap(n.attrs.dropCap) ?? {})) delete n.attrs.dropCap;
         // The file holds the letters drawn, never the length asked for: several up to a space
         // are the whole word (mergeDropCaps, import/docx.ts).
         else {
