@@ -221,6 +221,13 @@ describe('the space above a block opening a page', () => {
     const cut = { type: 'doc', content: ['one', 'two', 'three'].map((text, i) => ({ type: 'paragraph', attrs: i ? { breakBefore: 'page', sectionBreak: i === 2 } : {}, content: [{ type: 'text', text }] })) };
     const kept = importOdt(await buildOdt(cut as any, undefined, 'portrait', { sections: [EMPTY_HF_SET] } as any, ...at.slice(3) as any, 'sections')).content as any;
     expect(kept.content.map((n: any) => !!n.attrs?.sectionBreak)).toEqual([false, false, true]);
+    // Without a set of its own it shows the last one's running zones, never its first page's.
+    const zone = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+    const titled = { ...EMPTY_HF_SET, header: zone('run'), headerFirst: zone('title'), differentFirstPage: true };
+    const hf = { ...titled, sections: [titled] } as any;
+    for (const read of [importOdt(await buildOdt(cut as any, undefined, 'portrait', hf, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(cut as any, at[0], 'portrait', hf, ...at.slice(3) as any, 'sections'))]) {
+      expect(read.hfSections.map((set: any) => set.differentFirstPage)).toEqual([true, false]);
+    }
     // RTF has no such switch: the value itself says it.
     const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } };
     const rtf = (mode: 'sections' | true) => rtfDocument(getSchema(fullExtensions).nodeFromJSON(doc), { ...page, spacingAtPageStart: mode }, { title: '' });

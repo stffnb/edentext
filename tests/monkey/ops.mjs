@@ -753,12 +753,21 @@ export function monkeyOn(page) {
       return out;
     };
     // A section without a set of its own shows the running zones of the one before, no first
-    // page of its own (sectionSetup.ts). DOCX writes it out as that copy; ODT has no section without a master of its own and drops the marker.
+    // page of its own (sectionSetup.ts). DOCX writes it out as that copy, ODT where it breaks the page
+    // and page starts keep their space above at sections alone; else ODT has no master for it and drops the marker.
+    const { loadSpacingAtPageStart } = await import('/src/lib/storage/spacingModel.ts');
+    const odtCopies = loadSpacingAtPageStart() === 'sections';
     const { opensSectionJson, mapFirstBlockJson } = await import('/src/lib/utils/sectionOpener.ts');
     let opened = 0;
     held.content = (held.content ?? []).map((b) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
       if (++opened < heldSets.length) return c;
-      if (ext === 'docx') { heldSets.push({ ...heldSets[heldSets.length - 1], differentFirstPage: false, pageNumberStart: null, startsOn: null }); return c; }
+      if (ext === 'docx' || (odtCopies && c.attrs?.breakBefore === 'page')) {
+        const last = heldSets[heldSets.length - 1];
+        // ODF says left pages differ on a zone alone, so with every zone blank the copy lacks the flag.
+        const facing = last.differentOddEven && (ext === 'docx' || ['header', 'footer', 'headerEven', 'footerEven'].some((k) => !hfIsEmpty(last[k])));
+        heldSets.push({ ...last, differentFirstPage: false, differentOddEven: facing, pageNumberStart: null, startsOn: null });
+        return c;
+      }
       return { ...c, attrs: { ...c.attrs, sectionBreak: null } };
     }));
     // ODF keeps a parametrised shadow as the plain one and drops outline and glow (by design).

@@ -8554,11 +8554,12 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
   // section's header/footer; the SEC-marked block points at it. The page decor goes
   // into every master's header after that, so the section pages show it too.
   // A section on a new page without a set of its own takes the last one's: LibreOffice keeps
-  // the space above a page's first paragraph at a master page alone (probed).
+  // the space above a page's first paragraph at a master page alone (probed). Its first page is
+  // one like the rest: what only the set's own first page shows is not repeated.
   const ownSets: (HfSet | null)[] = [...(hf?.sections ?? [])], lastSet = ownSets.at(-1);
   if (lastSet && spacingAtPageStart === 'sections') {
     (docJson.content ?? []).filter(opensSectionJson).slice(ownSets.length - 1)
-      .forEach((b) => ownSets.push(firstBlockJson(b)?.attrs?.breakBefore === 'page' ? { ...lastSet, pageNumberStart: null, startsOn: null } : null));
+      .forEach((b) => ownSets.push(firstBlockJson(b)?.attrs?.breakBefore === 'page' ? { ...lastSet, ...NO_FIRST_PAGE, pageNumberStart: null, startsOn: null } : null));
   }
   const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), ownSets.map((s, i) => (!s || (i < (hf?.sections?.length ?? 0) && flows[i]) ? null : withBlankZones(zonesInPlay(s), docLook))), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
@@ -9201,6 +9202,9 @@ function withBlankZones(set: HfSet, docLook: Look): HfSet {
   const { border } = lookOf(set, docLook), blank: HfDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
   return { ...set, ...(border?.blankHeader ? { header: set.header ?? blank } : {}), ...(border?.blankFooter ? { footer: set.footer ?? blank } : {}) };
 }
+
+// What a set holds for its section's first page alone, off.
+const NO_FIRST_PAGE = { differentFirstPage: false, headerFirst: null, footerFirst: null, marginsFirst: null, distancesFirst: null, framesFirst: null } satisfies Partial<HfSet>;
 
 // Point each SEC-marked block at its section's master page (ODF's only per-section
 // header/footer), minting the master pages beside the Standard one odf-kit wrote.
