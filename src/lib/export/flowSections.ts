@@ -30,8 +30,12 @@ export function flowSections(blocks: readonly JsonBlock[], sets: readonly HfSet[
     if (!opensSectionJson(node)) continue;
     const i = out.length;
     const set = sets[i], on = sets[page];
-    // One with no page setup of its own keeps the last one's.
-    if (!set || !on) { out.push(out[i - 1]); continue; }
+    // One with no page setup of its own keeps the last one's; mid-page it has not the first page's margins.
+    if (!set || !on) {
+      const beside = sets.at(-1)?.marginsFirst && firstBlockJson(node)?.attrs?.breakBefore !== 'page';
+      out.push(out[i - 1] ?? (beside ? { left: 0, right: 0, top: null, bottom: null, distances: null } : null));
+      continue;
+    }
     const m = set.margins ?? doc.margins, base = on.margins ?? doc.margins;
     const flows = firstBlockJson(node)?.attrs?.breakBefore !== 'page' && !set.startsOn && set.pageNumberStart == null
       && !set.marginsFirst && !set.framesFirst && paper(set) === paper(on) && look(looks[i]) === look(looks[page])

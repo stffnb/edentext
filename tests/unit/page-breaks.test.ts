@@ -234,6 +234,11 @@ describe('the space above a block opening a page', () => {
     for (const read of [importOdt(await buildOdt(twice as any, undefined, 'portrait', sides, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(twice as any, at[0], 'portrait', sides, ...at.slice(3) as any, 'sections'))]) {
       expect(read.hfSections.map((set: any) => [set.pageNumberStart ?? null, set.startsOn ?? null, !!set.border])).toEqual([[null, null, false], [7, 'odd', true], [null, null, false]]);
     }
+    // One beginning mid-page stays a section of its own in ODT, with the running margins, not the first page's.
+    const wide = { top: 2, bottom: 2, left: 3, right: 2 }, opener = { ...sided, margins: wide, marginsFirst: { ...wide, left: 5 } };
+    const flowing = { ...twice, content: twice.content.map((n: any, i: number) => (i === 3 ? { ...n, attrs: { sectionBreak: true } } : n)) };
+    const onPage = importOdt(await buildOdt(flowing as any, undefined, 'portrait', { ...titled, sections: [titled, opener] } as any, ...at.slice(3) as any, 'sections'));
+    expect(onPage.hfSections.slice(1).map((set: any) => [set.margins?.left, set.marginsFirst?.left ?? null, !!set.differentFirstPage])).toEqual([[3, 5, true], [3, null, false]]);
     // RTF has no such switch: the value itself says it.
     const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } };
     const rtf = (mode: 'sections' | true) => rtfDocument(getSchema(fullExtensions).nodeFromJSON(doc), { ...page, spacingAtPageStart: mode }, { title: '' });
