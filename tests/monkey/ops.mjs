@@ -746,8 +746,10 @@ export function monkeyOn(page) {
     // Only the variants a set's flags put in play: the file carries them nowhere else.
     const zonesOf = (s, held = false) => {
       const zoneOf = (d) => zoneOfAs(d, held);
+      // ODF says left pages differ on a zone alone: with every zone blank there is no flag to compare.
+      const facing = !!s.differentOddEven && (ext === 'docx' || ['header', 'footer', 'headerEven', 'footerEven'].some((k) => !hfIsEmpty(s[k])));
       const out = { header: zoneOf(s.header), footer: zoneOf(s.footer),
-        differentFirstPage: !!s.differentFirstPage, differentOddEven: !!s.differentOddEven };
+        differentFirstPage: !!s.differentFirstPage, differentOddEven: facing };
       if (out.differentFirstPage) { out.headerFirst = zoneOf(s.headerFirst); out.footerFirst = zoneOf(s.footerFirst); }
       if (out.differentOddEven) { out.headerEven = zoneOf(s.headerEven); out.footerEven = zoneOf(s.footerEven); }
       return out;
@@ -763,9 +765,7 @@ export function monkeyOn(page) {
       if (++opened < heldSets.length) return c;
       if (ext === 'docx' || (odtCopies && c.attrs?.breakBefore === 'page')) {
         const last = heldSets[heldSets.length - 1];
-        // ODF says left pages differ on a zone alone, so with every zone blank the copy lacks the flag.
-        const facing = last.differentOddEven && (ext === 'docx' || ['header', 'footer', 'headerEven', 'footerEven'].some((k) => !hfIsEmpty(last[k])));
-        heldSets.push({ ...last, differentFirstPage: false, differentOddEven: facing, pageNumberStart: null, startsOn: null });
+        heldSets.push({ ...last, differentFirstPage: false, pageNumberStart: null, startsOn: null });
         return c;
       }
       return { ...c, attrs: { ...c.attrs, sectionBreak: null } };
