@@ -437,6 +437,7 @@ function installValues(page) {
     };
     const SC = await import('/src/lib/editor/shortcuts.ts');
     const PB = await import('/src/lib/editor/extensions/pageBreaks.ts');
+    const SH = await import('/src/lib/editor/extensions/stateHistory.ts');
     const SO = await import('/src/lib/storage/shortcuts.svelte.ts');
     const { SHORTCUT_GROUPS } = await import('/src/lib/components/shortcutList.ts');
     const { t } = await import('/src/lib/i18n/i18n.svelte.ts');
@@ -931,6 +932,8 @@ function installValues(page) {
         el.dispatchEvent(new Event('change', { bubbles: true }));
         await tasks(3);
         await frames();
+        // A page setup lands half a second later and moves the frames it leaves no room.
+        SH.flushPending();
         const m = model();
         // A field still shown has redrawn; one whose menu closed on the change is reopened.
         if (!el.isConnected || !shown(el)) {
