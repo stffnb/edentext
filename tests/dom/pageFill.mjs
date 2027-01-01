@@ -1580,7 +1580,7 @@ export async function continuedSection(browser, port, check, pageErrors) {
 }
 
 // A section begun mid-page whose text reaches further out than the page's own: in the vector PDF every
-// word stands where the editor shows it. The engine drops what is beside the page's area and shrinks the rest.
+// word stands where the editor shows it, as does text, a table or a frame in the margins. The engine drops what is beside the page's area and shrinks the rest.
 async function widerSectionPrint(browser, port, check, pageErrors) {
   const word = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
   const at = (left, right, more = {}) => ({ top: 2, bottom: 2, left, right, ...more }), mid = { sectionBreak: true }, far = { textAlign: 'right' }, next = { breakBefore: 'page' };
@@ -1601,12 +1601,25 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
       { 'edentext-header': zone('above') }, { header: zone('above') }],
     'a list over the page end': [narrow, wide, [word('one'), { type: 'bulletList', content: Array.from({ length: 70 }, (_, i) => item(word(`i${i}x`, i ? {} : mid))) }]],
   };
-  for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries(cases)) {
+  // Hanging into the side margins, a later page's being narrow; a frame past the paper is cut there.
+  const deep = at(5, 5), last = word('three', { ...opens, ...next });
+  const hung = (left, right, n = 1) => ({ type: 'table', attrs: { marginLeft: left, marginRight: right }, content: Array.from({ length: n }, (_, i) => ({ type: 'tableRow', content: ['l', 'r'].map((t) => ({ type: 'tableCell', content: [word(`${t}${i}x`)] })) })) });
+  const over = (x, t) => ({ type: 'paragraph', content: [{ type: 'textBox', attrs: { width: 120, height: 50, wrap: 'through', wrapFromPage: true, wrapOffset: x, wrapOffsetY: 8 }, content: [word(t)] }, { type: 'text', text: 'beside' }] });
+  const margin = {
+    'negative indents': [deep, wide, [word('one'), word('in', { indent: -4 }), word('out', { ...far, indentRight: -4 }), last]],
+    'a table over the page end': [deep, wide, [word('one'), hung(-3, -3, 70), word('end'), last]],
+    'a hanging list over the page end': [deep, wide, [word('one'), { type: 'bulletList', attrs: { indent: -4 }, content: Array.from({ length: 60 }, (_, i) => item(word(`i${i}x`))) }, last]],
+    'frames, one past the paper': [deep, wide, [word('one'), over(-4.5, 'boxed'), over(11, 'framed'), over(14.5, 'past'), word('end'), last]],
+    'a frame past the paper on the only page': [deep, null, [word('one'), over(14.5, 'past'), word('end')]],
+    'text and tables beside mirrored margins': [at(5, 2, mirrored), null, [word('one'), word('in', { indent: -4 }), ...rows('a', 60), hung(-1, -4), ...rows('b', 50)]],
+    "text beside a first page's own margins": [at(3, 3), null, [word('one'), word('in', { indent: -4 }), ...rows('a', 55), word('out', { indent: -2 })], { 'edentext-hf-frames': { marginsFirst: narrow }, 'edentext-hf-different-first': true }],
+  };
+  for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin })) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     const page = await context.newPage();
     collectErrors(page, pageErrors, 'wider section: ');
     await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); },
-      { ...kept, 'edentext-page-margins': margins, 'edentext-hf-sections': [{ margins: own, ...set }], 'edentext-doc': { type: 'doc', content } });
+      { ...kept, 'edentext-page-margins': margins, 'edentext-hf-sections': own ? [{ margins: own, ...set }] : [], 'edentext-doc': { type: 'doc', content } });
     try {
       await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
       await settle(page, true, 60_000, 800);
@@ -1618,7 +1631,7 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
           if (!/^[a-z]+\d*x?$/.test(text) || walker.currentNode.parentElement.closest('.ProseMirror-widget')) continue;
           range.selectNodeContents(walker.currentNode);
           const r = range.getBoundingClientRect(), on = sheets.findLastIndex((s) => r.top >= s.top);
-          found.push({ text, on, x: (r.left - sheets[on].left) * 0.75 });
+          if (r.left < sheets[on].right) found.push({ text, on, x: (r.left - sheets[on].left) * 0.75 });
         }
         return found;
       });
@@ -1630,7 +1643,7 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
         const run = printed[on]?.runs.find((r, i, all) => r.text.trim() && all.slice(i, i + 8).filter((o) => Math.abs(o.y - r.y) < 1).map((o) => o.text).join('').trim().startsWith(text));
         return !run ? [`${text} missing on page ${on + 1}`] : Math.abs(run.x - x) > 1 ? [`${text} at ${run.x.toFixed(1)} for ${x.toFixed(1)} pt`] : [];
       });
-      check(words.length > 3 && !off.length, `the vector PDF has all text of a section begun mid-page and wider than the page, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
+      check(words.length > 2 && !off.length && printed.length === Math.max(...words.map((w) => w.on)) + 1, `the vector PDF has all text of ${name in margin ? 'the side margins' : 'a section begun mid-page and wider than the page'}, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
     } finally {
       await context.close();
     }

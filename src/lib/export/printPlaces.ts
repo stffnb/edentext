@@ -262,9 +262,14 @@ export function placeFrames(host: El, edge?: (page: number) => number, art: stri
     const across = beyond(el, page) + (wide - W) / 2;
     const inner = w.firstElementChild as El | null;
     if (across > 0.5) {
-      if (inner?.style.left.includes('50%')) inner.style.left = inner.style.left.replace('50%', px(W / 2));
+      // Centred by its left where it can be: the engine counts what a transform moves as past the page, cut or not.
+      const plain = inner?.style.transform === 'translateX(-50%)' && Math.abs(parseFloat(inner.style.width) - W) < 0.5;
+      if (plain) inner.style.transform = '';
+      if (inner?.style.left.includes('50%')) inner.style.left = inner.style.left.replace('50%', px(plain ? 0 : W / 2));
       s.width = px(Math.max(0, wide - across));
-      s.marginRight = px((parseFloat(s.marginRight) || 0) + Math.min(across, wide));
+      // Out of the flow it holds no place, which would reach past the page too.
+      if (s.position !== 'absolute') s.marginRight = px((parseFloat(s.marginRight) || 0) + Math.min(across, wide));
+      else if (across >= wide - 0.5) s.display = 'none';
       s.overflowX = 'clip';
     }
     if (up > SLACK || down > 0.5) {

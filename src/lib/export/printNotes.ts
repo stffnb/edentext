@@ -17,9 +17,9 @@ import { characters, pairBlocks, pairTexts, spotIn, textNodes, textOf } from './
 type El = HTMLElement;
 /** The text area of a section's pages, in px, with the `spare` room only a page of the editor's may fill.
  *  `height` and `first` (its first page's): of a right page, of a left one. `firstWidth`: that of its first page, `firstPage` in the editor, where it has side margins of its own.
- *  `alone`: a page later sections begin on (`data-print-shared`) is named apart from its others. */
+ *  `alone`: a page later sections begin on (`data-print-shared`) is named apart from its others, as are the editor's pages `apart`. */
 type Sides = [right: number, left: number];
-export type Sheet = { size: string; width: number; height: Sides; first: Sides; spare: number; firstWidth?: number; firstPage?: number; alone?: boolean };
+export type Sheet = { size: string; width: number; height: Sides; first: Sides; spare: number; firstWidth?: number; firstPage?: number; alone?: boolean; apart?: Set<number> };
 // Where a page can end: before an element, or before a character of a paragraph.
 type Spot = { before: El; text?: { node: Text; at: number }; hyphen?: boolean };
 // A page's end in a row, or before it (`between`): the place in each of its cells and of those spanning
@@ -648,7 +648,7 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
     sheetOf.set(el, index);
     area.append(el);
   }
-  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; shared?: { head: () => El; sheet: number }; repeats: boolean; gap: number; rule?: El }[] = [];
+  const placed: { foot: El; spot: Spot; forced: boolean; carry?: number; shared?: { head: () => El; sheet: number; page: number; after: boolean }; repeats: boolean; gap: number; rule?: El }[] = [];
   try {
     await Promise.all(Array.from(paper.querySelectorAll('img'), (img) => img.decode().catch(() => {})));
     section.style.height = '0';
@@ -880,8 +880,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (notes[0]?.on) (foot.firstElementChild as El).dataset.noteGoesOn = '';
       // The page's first element, known once the feet stand.
       const last = placed.at(-1), from = opened?.before ?? (placed.length || begin > topmost ? null : children[0]);
-      const head = !from || !sheets[sheet].alone || !shares(spot) ? undefined : last?.spot === opened ? () => last!.foot.nextElementSibling as El : () => from;
-      const shared = head && { head, sheet };
+      const apart = !!sheets[sheet].apart?.has(onPage);
+      const head = !from || (!apart && !(sheets[sheet].alone && shares(spot))) ? undefined : last?.spot === opened ? () => last!.foot.nextElementSibling as El : () => from;
+      // Its section goes on past it under the name its pages share, unless another one opens there.
+      const after = apart && spot.before !== section && !(forced.has(spot.before) && sectionOpenerEl(spot.before));
+      const shared = head && { head, sheet, page: onPage, after };
       const put = { foot, spot, forced: forced.has(spot.before), shared, carry: spot.before === section ? undefined : carry(spot), repeats: true, gap: 0, rule: ruleAt(spot) };
       placed.push(put);
       left = left.filter((n) => !notes.includes(n));
@@ -926,10 +929,11 @@ export async function placeNotes(host: El, css: string, sheets: Sheet[], tags: {
       if (spot.before === section) foot.after(...further);
       if (carry !== undefined) (foot.nextElementSibling as El).dataset.printSection = String(carry);
     }
-    for (const { shared } of placed) if (shared) {
-      const { dataset } = shared.head();
+    for (const { foot, shared } of placed) if (shared) {
+      const { dataset } = shared.head(), next = shared.after ? foot.nextElementSibling as El | null : null;
+      if (next) [next.dataset.printSection, next.dataset.printAfter] = [next.dataset.printSection ?? String(shared.sheet), ''];
       dataset.printSection ??= String(shared.sheet);
-      dataset.printShared = '';
+      dataset.printShared = String(shared.page);
     }
     for (const { copy } of items) if (!left.some((n) => n.copy === copy)) copy.remove();
   } finally {
