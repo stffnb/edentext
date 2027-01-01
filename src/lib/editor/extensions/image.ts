@@ -709,7 +709,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   } else { delete d.dataset.bandLift; delete d.dataset.bandY; }
   // A side float leading its block rises into the space above it, as a band does.
   if (!wrap && !before && (down || y === 0)) return leadGap(p, cmToPx(y));
-  if (leads || !down) return down ? Math.round(cmToPx(y)) : null;
+  if (leads || (!down && (wrap || y !== 0))) return down ? Math.round(cmToPx(y)) : null;
   d.dataset.restY = String(Math.min(cmToPx(y), pageContentHeightPx()));
   return sinkRest(d);
 }

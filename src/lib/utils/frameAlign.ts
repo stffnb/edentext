@@ -220,7 +220,7 @@ export const frameAlignAttr = {
 
 /** The side frames and bands leading a block in the order that lets CSS set each at its offset: by kind
  *  top to bottom, and a side frame behind the bands that would push it or that it would push.
- *  One with an x of its own overlaps the band before it (shiftToOffset), another only follows it. */
+ *  One with an x of its own overlaps the band before it (shiftToOffset), another only where it ends below that band (sinkRest). */
 export function leadOrder<T extends { attrs?: Attrs }>(frames: readonly T[]): T[] {
   const num = (v: unknown) => (typeof v === 'number' ? v : null);
   const y = (f: T) => Math.max(0, num(f.attrs?.wrapOffsetY) ?? 0), band = (f: T) => f.attrs?.wrap === 'topBottom';

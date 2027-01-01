@@ -1019,7 +1019,8 @@ export function sinkRest(el: HTMLElement): number {
   const line = belowBlock(el, p) - (parseFloat(getComputedStyle(el).marginTop) || 0);
   // Only a band has to clear the line before it; any other frame may stand at its anchor's.
   // A rest near half a pixel would round to either side by turns, each pass asking for another.
-  const rest = Math.max(band ? 6 : 0, Number(el.dataset.restY) - bandRise(p) - line), was = parseFloat(el.style.marginTop);
+  const want = Number(el.dataset.restY) - bandRise(p) - line;
+  const rest = Math.max(band ? 6 : want < 0 && hangsFromBand(el) ? want : 0, want), was = parseFloat(el.style.marginTop);
   const gap = Math.abs(rest - was) < 0.75 ? was : Math.round(rest);
   if (!band) el.dataset.sinkGap = String(gap);
   el.style.marginTop = `${gap}px`;
@@ -1027,6 +1028,38 @@ export function sinkRest(el: HTMLElement): number {
   // LibreOffice); the block after the anchor reaches it where it doesn't clear (editor.css).
   el.style.shapeOutside = gap > 0 ? `inset(${gapAbove(el, gap)}px 0 0 0) margin-box` : '';
   return gap;
+}
+
+// The lower edge (viewport) of the lowest earlier band a side frame from `top` to `foot` ends below.
+// Hanging from there it hides any line above that band, so `clear` says none fits there.
+function bandUnder(el: HTMLElement, top: number, foot: number, s: number): { end: number; clear: boolean } | null {
+  const p = el.parentElement!, root = floatContext(el);
+  let end = -Infinity, clear = true;
+  for (const f of root?.querySelectorAll<HTMLElement>('[data-wrap="topBottom"][style*="clear: both"]') ?? []) {
+    if (!(f.compareDocumentPosition(el) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) || f.contains(el) || floatContext(f) !== root) continue;
+    const r = f.getBoundingClientRect(), low = r.bottom + (parseFloat(getComputedStyle(f).marginBottom) || 0) * s;
+    if (foot <= r.top || low < end) continue;
+    const head = r.top - (Number(f.dataset.gapTop) || 0) * s, cs = getComputedStyle(p);
+    const line = (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2) * s;
+    clear &&= top >= head - 1 || head - Math.max(end, p.getBoundingClientRect().top) < line;
+    end = low;
+  }
+  return end > -Infinity && foot > end + 1 ? { end, clear } : null;
+}
+
+// Where in the viewport a frame's offset sets it, whatever pushes it from there.
+const wantedTop = (el: HTMLElement, s: number): number => el.parentElement!.getBoundingClientRect().top
+  + (Number(el.dataset.restY ?? 0) - bandRise(el.parentElement!) - lineShift(el.parentElement!)) * s;
+
+// Whether a side frame stands right below such a band: a margin above it that is negative draws it
+// at its offset, and the part of it below the band still holds the lines off.
+function hangsFromBand(el: HTMLElement): boolean {
+  const p = el.parentElement!;
+  if (p.closest('.columns-node, [style*="column-count"]')) return false;
+  const s = p.getBoundingClientRect().width / (p.offsetWidth || 1) || 1;
+  const top = wantedTop(el, s), band = bandUnder(el, top, top + el.offsetHeight * s, s);
+  const line = el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).marginTop) || 0) * s;
+  return !!band?.clear && Math.abs(line - band.end) < 1.5;
 }
 
 // The same on every pass: the first layout has the blocks before, and their frames, elsewhere.
@@ -1183,9 +1216,9 @@ export function shiftToOffset(el: HTMLElement): void {
   el.style.marginRight = `${-w}px`;
   const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
   [el.style.marginLeft, el.style.marginRight] = keep;
-  // Over a band it has no width to hold lines off, so a right frame ending below one stays under it.
-  const foot = Math.max(top, b.top + (Number(el.dataset.restY ?? 0) - bandRise(block)) * s) + el.offsetHeight * s;
-  const before = queuedBehind(el, side, top, s, foot);
+  // Over a band it has no width to hold lines off, so one ending below a band hangs from it (sinkRest).
+  const want = Math.max(top, wantedTop(el, s)), foot = want + el.offsetHeight * s;
+  const before = queuedBehind(el, side, Math.max(top, bandUnder(el, want, foot, s)?.end ?? top), s);
   // The outer edge it lines up against, and the near side's gap, cut at the block's edge, over
   // which one beside another may reach (half a pixel to spare, or WebKit drops it). One reaching no
   // further in keeps a pixel there: a float of no width excludes no text, which would run under it.
@@ -1277,8 +1310,8 @@ function floatColumn(el: HTMLElement): number | null {
 
 // The earlier float of that side in the same formatting context whose band the frame's
 // top falls in, and of those the one reaching furthest in: the one CSS lines it up behind.
-// A band floats left over the whole column: a right frame ending (`foot`) within it lies over it.
-function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: number, foot: number): HTMLElement | null {
+// A band floats left over the whole column: a right frame whose top falls in it lies over it.
+function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: number): HTMLElement | null {
   const root = floatContext(el);
   let best: HTMLElement | null = null, reach = 0;
   for (const f of root?.querySelectorAll<HTMLElement>(`[style*="float: ${side}"], [data-wrap="topBottom"][style*="clear: both"]`) ?? []) {
@@ -1286,7 +1319,6 @@ function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: n
     if (f.contains(el) || el.contains(f) || floatContext(f) !== root) continue;
     const p = f.getBoundingClientRect(), pm = getComputedStyle(f);
     if (top < p.top - parseFloat(pm.marginTop) * s - 0.5 || top >= p.bottom + parseFloat(pm.marginBottom) * s - 0.5) continue;
-    if (f.style.float !== side && foot > p.bottom + 1) continue;
     const edge = side === 'left' || f.style.float !== side ? p.right + parseFloat(pm.marginRight) * s : -(p.left - parseFloat(pm.marginLeft) * s);
     if (!best || edge > reach) { best = f; reach = edge; }
   }

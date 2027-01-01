@@ -603,6 +603,51 @@ export async function spacedAnchors(browser, port, check, pageErrors) {
   }
 }
 
+// A side frame over a band and reaching below it, or all below it, stands at its offset, on any side and at any x,
+// and hides no line: not below the band, in the next paragraph, or after an edit.
+export async function sidesOverBand(browser, port, check, pageErrors) {
+  const cm = 96 / 2.54;
+  const box = ([wrap, y, wrapOffset = null, height = 2]) => ({ type: 'textBox', attrs: { width: 4 * cm, height: height * cm, wrap, wrapOffsetY: y, wrapOffset }, content: [p(`${wrap} ${y}`)] });
+  const rows = [
+    [['left', 1]], [['left', 1, 0]], [['left', 1, 3]], [['right', 1]], [['right', 1, 9]],
+    [['left', 0, 3, 4]], [['right', 0, null, 4]], [['left', 1, 1], ['right', 1.5, 9]], [['left', 1, 0], ['left', 1, 6]],
+    [['left', 4, 3]], [['right', 2.5, 9]],
+  ];
+  const content = rows.flatMap((row, i) => [5, 150].flatMap((n) => [{
+    type: 'paragraph', attrs: { breakBefore: i || n > 5 ? 'page' : null }, content: [['topBottom', 0], ...row].map(box).concat(t(words(n))),
+  }, p(words(60))]));
+  const { page, close } = await opened(browser, port, pageErrors, 'side frames over a band', content);
+  const faults = () => page.evaluate((cm) => {
+    const root = document.querySelector('.tiptap-host .tiptap'), sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    const frames = [...root.querySelectorAll('.textbox-rotor')].map((f) => ({ name: f.textContent.trim(), r: f.getBoundingClientRect() }));
+    const out = [], texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (const { name, r } of frames) {
+      const n = sheets.findIndex((s) => r.top >= s.top && r.top < s.bottom), top = (r.top - sheets[n]?.top) / cm - 2;
+      if (!(Math.abs(top - Number(name.split(' ')[1])) < 0.05)) out.push(`page ${n + 1} ${name}: ${top.toFixed(2)}`);
+    }
+    while (texts.nextNode()) {
+      if (texts.currentNode.parentElement.closest('.textbox-rotor')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      for (const l of range.getClientRects()) {
+        const over = frames.find(({ r }) => Math.min(l.right, r.right) - Math.max(l.left, r.left) > 3 && Math.min(l.bottom, r.bottom) - Math.max(l.top, r.top) > 3);
+        if (over) out.push(`page ${sheets.findLastIndex((s) => s.top <= l.top) + 1} line under ${over.name}`);
+      }
+    }
+    return [out.length, out.slice(0, 6).join(', ') || 'all'];
+  }, cm);
+  try {
+    const first = await faults();
+    check(first[0] === 0, `side frames over a band stand at their offsets and hide no line (${first[1]})`);
+    await page.evaluate(() => { const { view } = document.querySelector('.tiptap-host .tiptap').editor; view.dispatch(view.state.tr.insertText('more ', view.state.doc.content.size - 1)); });
+    await settle(page, true, 30_000, 1000);
+    const then = await faults();
+    check(then[0] === 0, `and still after an edit (${then[1]})`);
+  } finally {
+    await close();
+  }
+}
+
 // Frames sharing a paragraph, or standing behind its text, each keep their own offset below its
 // top: on short paragraphs, whose frames overlap before the pages are made, and when one is dragged.
 export async function framesSharingParagraph(browser, port, check, pageErrors) {
@@ -1615,6 +1660,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await bandsBeside(browser, port, check, pageErrors);
     await spacedAnchors(browser, port, check, pageErrors);
     await framesSharingParagraph(browser, port, check, pageErrors);
+    await sidesOverBand(browser, port, check, pageErrors);
     await bandsBelowHangingFrame(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
