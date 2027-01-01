@@ -3,7 +3,7 @@
 import { strFromU8 } from 'fflate';
 import { MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 import { firstGapCm } from '../utils/columnWidths';
-import { alignOf, dropHeight, keepAlign, keepColumnX, keepPageX, odfWord, xInColumn } from '../utils/frameAlign';
+import { alignOf, dropHeight, keepAlign, keepColumnX, keepPageX, leadOrder, odfWord, xInColumn } from '../utils/frameAlign';
 import { headerRowAttr } from '../utils/headerRows';
 import { linkOfOdfHref, withLink } from '../utils/linkedSections';
 import { FLOW_SECTION_NAME, firstBlockJson } from '../utils/sectionOpener';
@@ -727,8 +727,8 @@ export const fromLine = new WeakSet<object>();
 const textFrame = new WeakSet<object>();
 
 // A side or band frame counts from its paragraph's top wherever its anchor stands, the editor
-// sets a float no higher than its anchor's line or an earlier float: they lead, side ones first, each
-// kind top to bottom, bands as an edit leads them (leadBandsPlugin). `spaceCm`: the space above the text.
+// sets a float no higher than its anchor's line or an earlier float: they lead in an order that
+// keeps each at its offset (leadOrder), as after an edit (leadBandsPlugin). `spaceCm`: the space above the text.
 export function sinkOffsetFrames(content: { type: string; text?: string; attrs?: Record<string, unknown> }[], spaceCm = 0): void {
   const band = (n: { type: string; attrs?: Record<string, unknown> }) =>
     (n.type === 'image' || n.type === 'textBox') && n.attrs?.wrap === 'topBottom';
@@ -746,8 +746,8 @@ export function sinkOffsetFrames(content: { type: string; text?: string; attrs?:
     && !n.attrs!.wrapFromPage && !n.attrs!.wrapFromBody && typeof n.attrs!.anchorPage !== 'number' && (band(n) || !fromLine.has(n.attrs!));
   const kind = (n: { type: string; attrs?: Record<string, unknown> }) => (!placed(n) ? 2 : n.attrs!.wrap === 'left' || n.attrs!.wrap === 'right' ? 0 : band(n) ? 1 : 2);
   // One above the paragraph's top is drawn at that top (sinkFrame), so those keep the file's order.
-  const down = (n: { attrs?: Record<string, unknown> }) => Math.max(0, (n.attrs!.wrapOffsetY as number | undefined) ?? 0);
-  if (content.some((n) => kind(n) < 2)) content.sort((a, b) => kind(a) - kind(b) || (kind(a) < 2 ? down(a) - down(b) : 0));
+  const lead = leadOrder(content.filter((n) => kind(n) < 2));
+  if (lead.length) content.splice(0, content.length, ...lead, ...content.filter((n) => kind(n) > 1));
   // Each states its place, its paragraph's top too, unless the file's words do: one without an
   // offset is the editor's own, which a save sets where it is drawn (withFloatOffsets, image.ts).
   content.forEach((n, i) => {

@@ -217,3 +217,17 @@ export const frameAlignAttr = {
   parseHTML: (el: HTMLElement) => { try { return asFrameAlign(JSON.parse(el.getAttribute('data-frame-align') ?? 'null')); } catch { return null; } },
   renderHTML: (attrs: Record<string, unknown>) => (asFrameAlign(attrs.frameAlign) ? { 'data-frame-align': JSON.stringify(attrs.frameAlign) } : {}),
 };
+
+/** The side frames and bands leading a block in the order that lets CSS set each at its offset: by kind
+ *  top to bottom, and a side frame behind the bands that would push it or that it would push.
+ *  One with an x of its own overlaps the band before it (shiftToOffset), another only follows it. */
+export function leadOrder<T extends { attrs?: Attrs }>(frames: readonly T[]): T[] {
+  const num = (v: unknown) => (typeof v === 'number' ? v : null);
+  const y = (f: T) => Math.max(0, num(f.attrs?.wrapOffsetY) ?? 0), band = (f: T) => f.attrs?.wrap === 'topBottom';
+  const bands = frames.filter(band).sort((a, b) => y(a) - y(b));
+  // The editor's own frame without an offset keeps the band it stands under.
+  const after = (f: T) => num(f.attrs?.wrapOffsetY) == null ? Math.max(0, ...frames.slice(0, frames.indexOf(f)).filter(band).map((b) => bands.indexOf(b) + 1))
+    : bands.filter((b) => y(f) + (num(f.attrs?.wrapOffset) != null ? ((num(f.attrs?.height) ?? 0) * 2.54) / 96 : 0) > y(b)).length;
+  const sides = frames.filter((f) => !band(f)).map((f) => ({ f, at: after(f) })).sort((a, b) => a.at - b.at || y(a.f) - y(b.f));
+  return [null, ...bands].flatMap((b, i) => [...(b ? [b] : []), ...sides.filter((s) => s.at === i).map((s) => s.f)]);
+}

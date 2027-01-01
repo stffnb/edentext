@@ -1012,6 +1012,37 @@ export function sinkSideFloat(el: HTMLElement): void {
   el.style.shapeOutside = `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
 }
 
+// What text or an earlier frame before a side float or band leaves of its offset
+// (`data-rest-y`, px, from its block's top) as its top margin.
+export function sinkRest(el: HTMLElement): number {
+  const p = el.parentElement!, band = el.dataset.wrap === 'topBottom';
+  const line = belowBlock(el, p) - (parseFloat(getComputedStyle(el).marginTop) || 0);
+  // Only a band has to clear the line before it; any other frame may stand at its anchor's.
+  const gap = Math.max(band ? 6 : 0, Math.round(Number(el.dataset.restY) - bandRise(p) - line));
+  if (!band) el.dataset.sinkGap = String(gap);
+  el.style.marginTop = `${gap}px`;
+  // Lines run in the room above a band where they fit, between two bands too (probed in
+  // LibreOffice); the block after the anchor reaches it where it doesn't clear (editor.css).
+  el.style.shapeOutside = gap > 0 ? `inset(${gapAbove(el, gap)}px 0 0 0) margin-box` : '';
+  return gap;
+}
+
+// The same on every pass: the first layout has the blocks before, and their frames, elsewhere.
+// Not where a page or column began between the block's top and the frame. True if one moved.
+function sinkRests(view: EditorView): boolean {
+  let moved = false;
+  for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-rest-y]'))) {
+    const p = el.parentElement;
+    if (!p || p.closest('.columns-node')) continue;
+    const spacer = p.querySelector('[data-page-break-spacer]');
+    if (spacer && spacer.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) continue;
+    const was = el.style.marginTop;
+    sinkRest(el);
+    if (el.style.marginTop !== was) moved = true;
+  }
+  return moved;
+}
+
 // A side float or band the file places from the page or its body text (image.ts sets its offset
 // as `data-page-float`, px): its gap reaches from its static top to that place, on its anchor's page.
 // Text before the anchor cannot wrap round it, so it rises only over empty room. True if it moved.
@@ -1166,13 +1197,7 @@ export function shiftToOffset(el: HTMLElement): void {
   el.style.shapeOutside = shape;
   // Set beside the earlier frame it no longer stands below it, so its offset counts from the
   // line it has now: still a lower one where a frame of the other side leaves it no room.
-  if (el.dataset.sinkY == null || !followsFrame(el)) return;
-  const line = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
-  const down = Math.max(0, Math.round(Number(el.dataset.sinkY) - (line - b.top) / s - lineShift(block, cs)));
-  if (String(down) === el.dataset.sinkGap) return;
-  el.dataset.sinkGap = String(down);
-  if (down > 0) sinkSideFloat(el);
-  else { el.style.marginTop = '0px'; el.style.shapeOutside = ''; }
+  if (el.dataset.restY != null) sinkRest(el);
 }
 
 // A wrapped frame of a columns section whose x counts from the text area: CSS keeps a float in
@@ -1214,18 +1239,6 @@ export function bandInColumn(el: HTMLElement): void {
   el.dataset.xShift = String(x - own);
   el.style.position = 'relative';
   el.style.left = `${layoutUnits(x - own)}px`;
-}
-
-// True for a frame with only other frames before it in its block, one at least.
-function followsFrame(el: HTMLElement): boolean {
-  let frames = 0;
-  for (let n = el.previousSibling; n; n = n.previousSibling) {
-    if (!(n instanceof HTMLElement)) return false;
-    if (n.classList.contains('ProseMirror-separator')) continue;
-    if (n.dataset.wrap == null) return false;
-    frames++;
-  }
-  return frames > 0;
 }
 
 function setFloatMargins(el: HTMLElement, ml: number, mr: number): void {
@@ -1357,7 +1370,7 @@ export function placePageFrames(view: EditorView, grid: PageGrid): boolean {
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-beside]'))) delete el.dataset.bandBeside;
   // A band's rise follows its block's margin, which a page top or a spacer changes.
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-lift]'))) liftBand(el);
-  const moved = sinkPageFloats(view, grid);
+  const rests = sinkRests(view), moved = sinkPageFloats(view, grid) || rests;
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-float-x]'))) shiftToOffset(el);
   for (const el of Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>('[data-band-x]'))) bandInColumn(el);
   placeFrames(Array.from((view.dom as HTMLElement).querySelectorAll<HTMLElement>(PLACED), (el) => [view, el]), grid);

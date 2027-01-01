@@ -595,6 +595,47 @@ export async function spacedAnchors(browser, port, check, pageErrors) {
   }
 }
 
+// Frames sharing a paragraph, or standing behind its text, each keep their own offset below its
+// top: on short paragraphs, whose frames overlap before the pages are made, and when one is dragged.
+export async function framesSharingParagraph(browser, port, check, pageErrors) {
+  const cm = 96 / 2.54, text = t('some words ');
+  const box = ([wrap, y, wrapOffset = null]) => ({ type: 'textBox', attrs: { width: 4 * cm, height: 2 * cm, wrap, wrapOffsetY: y, wrapOffset }, content: [p(`${wrap} ${y}`)] });
+  const rows = [
+    [['left', 1], ['right', 1.5]], [['right', 0], ['left', 1.5]], [['left', 1.5], ['left', 3]], [['right', 1.5], ['right', 1.5]],
+    ['text', ['left', 2]], [['left', 1.5], 'text', ['right', 3]], ['text', ['right', 1.5], ['left', 0]],
+    [['topBottom', 0], ['left', 3]], [['left', 3], ['topBottom', 0]], ['text', ['right', 0], ['topBottom', 3]],
+    [['topBottom', 0], ['left', 1, 2]],
+  ];
+  const content = rows.map((row, i) => ({ type: 'paragraph', attrs: { breakBefore: i ? 'page' : null }, content: [...row.map((f) => (f === 'text' ? text : box(f))), t(words(5))] }));
+  const { page, close } = await opened(browser, port, pageErrors, 'frames sharing a paragraph', [p('')]);
+  // What each box says it wants against where it stands on its page, whose text begins at 2 cm.
+  const places = () => page.evaluate((cm) => {
+    const sheets = [...document.querySelectorAll('.page-sheet')].map((s) => s.getBoundingClientRect());
+    return [...document.querySelectorAll('.tiptap-host .tiptap .textbox-rotor')].map((f) => {
+      const r = f.getBoundingClientRect(), n = sheets.findIndex((s) => r.top >= s.top && r.top < s.bottom);
+      return { page: n, name: f.textContent.trim(), top: (r.top - sheets[n]?.top) / cm - 2 };
+    });
+  }, cm);
+  try {
+    await page.evaluate((c) => document.querySelector('.tiptap-host .tiptap').editor.commands.setContent({ type: 'doc', content: c }), content);
+    await settle(page, true, 30_000, 1000);
+    const got = await places();
+    const off = got.filter((f) => !(Math.abs(f.top - Number(f.name.split(' ')[1])) < 0.05)).map((f) => `row ${f.page + 1} ${f.name}: ${f.top.toFixed(2)}`);
+    check(got.length === rows.flat().filter((f) => f !== 'text').length && !off.length, `frames sharing a paragraph stand at their own offsets (${off.join(', ') || 'all'})`);
+
+    const right = await page.locator('.tiptap-host .tiptap .textbox-rotor', { hasText: 'right 1.5' }).first().boundingBox();
+    await page.mouse.move(right.x + 60, right.y + 1);
+    await page.mouse.down();
+    await page.mouse.move(right.x + 60, right.y + 1 + cm, { steps: 8 });
+    await page.mouse.up();
+    await settle(page, true, 30_000, 1000);
+    const [left, moved] = (await places()).filter((f) => f.page === 0).sort((a, b) => a.name.localeCompare(b.name));
+    check(Math.abs(left.top - 1) < 0.05 && Math.abs(moved.top - 2.5) < 0.2, `dragging one of two frames leaves the other (${left.top.toFixed(2)}, ${moved.top.toFixed(2)})`);
+  } finally {
+    await close();
+  }
+}
+
 // Text a box clips, at its fixed height or where its page ends, is marked at the edge on the
 // screen and not in print; empty lines past the edge are no text; a header's box ends with its sheet.
 export async function hiddenBoxText(browser, port, check, pageErrors) {
@@ -1519,6 +1560,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await switchedZones(browser, port, check, pageErrors);
     await bandsBeside(browser, port, check, pageErrors);
     await spacedAnchors(browser, port, check, pageErrors);
+    await framesSharingParagraph(browser, port, check, pageErrors);
     await picturesAtTextFoot(browser, port, check, pageErrors);
     await framesHeldInTextArea(browser, port, check, pageErrors);
     await hyphenAtPageEnd(browser, port, check, pageErrors);

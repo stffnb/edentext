@@ -23,7 +23,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { MOVING, RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise, gapAbove } from './pageBreaks';
+import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, sinkRest, shiftToOffset, liftBand, bandRise, gapAbove } from './pageBreaks';
 import { startWrappedDrag } from './frameDrop';
 import { dragHeld } from '../held';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
@@ -34,8 +34,8 @@ import { isPlaceholderImage, keptPictureFor } from '../../import/imageFormats';
 import { linkedPicture } from '../../utils/linkedPicture';
 import { openChartDialog } from '../chart';
 import { movedFrameRaw } from '../../utils/docxTableRaw';
-import { belowBlock, lineShift, spaceRise } from './columns';
-import { alignOf, bodyAlign, frameAlignAttr, fromSheet, keepAligned, shareAbove, xNote } from '../../utils/frameAlign';
+import { belowBlock, lineShift } from './columns';
+import { alignOf, bodyAlign, frameAlignAttr, fromSheet, keepAligned, leadOrder, shareAbove, xNote } from '../../utils/frameAlign';
 import { asDocxDrawing, drawnLook } from '../../utils/docxDrawing';
 import { dressPicture } from '../../utils/pictureOutline';
 import { asLevel, asPictureBorder, asPictureOpacity, asPictureShadow, borderPx, duotoneCss, duotoneDefs, pictureFilter, pictureLookStyle, pictureOpacityCss, pictureShadowCss } from '../../utils/pictureLook';
@@ -383,6 +383,7 @@ export function clearPagePlace(el: HTMLElement): void {
   delete el.dataset.bandY;
   delete el.dataset.bandLift;
   delete el.dataset.bandSet;
+  delete el.dataset.restY;
   delete el.dataset.pageX;
   delete el.dataset.pageY;
   delete el.dataset.columnX;
@@ -693,6 +694,7 @@ const countsFromPage = (d: HTMLElement, a: Record<string, unknown>): boolean =>
 // measured; a band leading the block rises by the space above, which editor.css hands down.
 export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   const p = d.parentElement;
+  delete d.dataset.restY;
   if (!p) return null;
   const down = typeof y === 'number' && y > 0;
   let before = d.previousSibling;
@@ -708,17 +710,8 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   // A side float leading its block rises into the space above it, as a band does.
   if (!wrap && !before && (down || y === 0)) return leadGap(p, cmToPx(y));
   if (leads || !down) return down ? Math.round(cmToPx(y)) : null;
-  let gap = Math.round(cmToPx(y));
-  if (d.previousSibling) {
-    d.style.marginTop = '0px';
-    // Only a band has to clear the line before it; any other frame may stand at its anchor's.
-    gap = clamp(Math.round(cmToPx(y) - spaceRise(p) - belowBlock(d, p)), wrap ? 6 : 0, pageContentHeightPx());
-  }
-  d.style.marginTop = `${gap}px`;
-  // Lines run in the room above a band where they fit, between two bands too (probed in
-  // LibreOffice); the block after the anchor reaches it where it doesn't clear (editor.css).
-  if (wrap) d.style.shapeOutside = `inset(${gapAbove(d, gap)}px 0 0 0) margin-box`;
-  return gap;
+  d.dataset.restY = String(Math.min(cmToPx(y), pageContentHeightPx()));
+  return sinkRest(d);
 }
 
 // A frame set at its wrapOffsetY, which places the unrotated box: its top lies `turnPx`, half
@@ -1338,13 +1331,12 @@ function cropModePlugin(): Plugin<number | null> {
 
 // A band counts from its paragraph's top wherever its anchor stands (no offset is its top), so
 // an edit that leaves text before one (typing, a drop, a wrap set) moves it to the block's front,
-// bands top to bottom, where the importers set it (sinkOffsetFrames). Loads and remote steps pass.
+// with the side frames set at an offset, in the importers' order (leadOrder). Loads and remote steps pass.
 function leadBandsPlugin(): Plugin {
   const placed = (n: PMNode) => isFrame(n.type.name)
     && !n.attrs.wrapFromPage && !n.attrs.wrapFromBody && typeof n.attrs.anchorPage !== 'number';
   const leads = (n: PMNode) => placed(n) && ['left', 'right', 'topBottom'].includes(n.attrs.wrap);
   const band = (n: PMNode) => placed(n) && n.attrs.wrap === 'topBottom';
-  const bandY = (n: PMNode) => (typeof n.attrs.wrapOffsetY === 'number' ? Math.max(0, n.attrs.wrapOffsetY) : 0);
   return new Plugin({
     appendTransaction(trs, _old, state) {
       let ranges: Range[] = [];
@@ -1358,28 +1350,25 @@ function leadBandsPlugin(): Plugin {
       // From the end, so a move leaves the blocks before it where they were.
       for (const pos of [...blocks].sort((a, b) => b - a)) {
         const block = (tr?.doc ?? state.doc).nodeAt(pos)!;
-        const kids: [PMNode, number][] = [];
-        block.forEach((c, off) => kids.push([c, off]));
+        const kids: { node: PMNode; off: number; attrs: PMNode['attrs'] }[] = [];
+        block.forEach((node, off) => kids.push({ node, off, attrs: node.attrs }));
         let lead = 0;
-        while (lead < kids.length && leads(kids[lead][0])) lead++;
-        const moves = kids.slice(lead).filter(([c]) => band(c));
-        if (!moves.length) continue;
+        while (lead < kids.length && leads(kids[lead].node)) lead++;
+        if (!kids.some((k) => band(k.node))) continue;
+        const order = leadOrder(kids.filter((k, i) => i < lead || band(k.node) || (leads(k.node) && typeof k.attrs.wrapOffsetY === 'number')));
+        const keep = order.findIndex((k, i) => k !== kids[i]);
+        if (keep < 0) continue;
         tr ??= state.tr;
-        const selected = state.selection instanceof NodeSelection ? state.selection.node : null;
-        for (const [c, off] of [...moves].reverse()) tr.delete(pos + 1 + off, pos + 1 + off + c.nodeSize);
-        const { from, to } = state.selection;
-        for (const [c, off] of moves) {
-          let at = pos + 1;
-          for (let i = 0, cur = tr.doc.nodeAt(pos)!; i < cur.childCount; i++) {
-            const k = cur.child(i);
-            if (!leads(k) || (band(k) && bandY(k) > bandY(c))) break;
-            at += k.nodeSize;
-          }
-          tr.insert(at, c);
-          // A selection on or in the band goes with it.
+        const sel = tr.selection, moves = order.slice(keep);
+        for (const { node, off } of [...moves].sort((a, b) => b.off - a.off)) tr.delete(pos + 1 + off, pos + 1 + off + node.nodeSize);
+        let at = pos + 1 + kids[keep].off;
+        tr.insert(at, moves.map((k) => k.node));
+        for (const { node, off } of moves) {
+          // A selection on or in a moved frame goes with it.
           const was = pos + 1 + off;
-          if (c === selected) tr.setSelection(NodeSelection.create(tr.doc, at));
-          else if (from > was && to < was + c.nodeSize) tr.setSelection(TextSelection.create(tr.doc, at + from - was, at + to - was));
+          if (sel instanceof NodeSelection && sel.from === was) tr.setSelection(NodeSelection.create(tr.doc, at));
+          else if (sel.from > was && sel.to < was + node.nodeSize) tr.setSelection(TextSelection.create(tr.doc, at + sel.from - was, at + sel.to - was));
+          at += node.nodeSize;
         }
       }
       return tr;
