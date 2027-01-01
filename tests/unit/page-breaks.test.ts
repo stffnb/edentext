@@ -228,11 +228,11 @@ describe('the space above a block opening a page', () => {
     for (const read of [importOdt(await buildOdt(cut as any, undefined, 'portrait', hf, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(cut as any, at[0], 'portrait', hf, ...at.slice(3) as any, 'sections'))]) {
       expect(read.hfSections.map((set: any) => set.differentFirstPage)).toEqual([true, false]);
     }
-    // Nor that one's page number start or the side it opens on.
-    const sided = { ...titled, pageNumberStart: 7, startsOn: 'odd' }, twice = { type: 'doc', content: [...(cut as any).content, ...(cut as any).content.slice(-1)] };
+    // Nor that one's page number start, the side it opens on or a border its first page alone has.
+    const sided = { ...titled, pageNumberStart: 7, startsOn: 'odd', border: { widthPt: 1, color: '#0000ff', paddingCm: 0.2, pages: 'first' } }, twice = { type: 'doc', content: [...(cut as any).content, ...(cut as any).content.slice(-1)] };
     const sides = { ...titled, sections: [titled, sided] } as any;
     for (const read of [importOdt(await buildOdt(twice as any, undefined, 'portrait', sides, ...at.slice(3) as any, 'sections')), importDocx(await buildDocx(twice as any, at[0], 'portrait', sides, ...at.slice(3) as any, 'sections'))]) {
-      expect(read.hfSections.map((set: any) => [set.pageNumberStart ?? null, set.startsOn ?? null])).toEqual([[null, null], [7, 'odd'], [null, null]]);
+      expect(read.hfSections.map((set: any) => [set.pageNumberStart ?? null, set.startsOn ?? null, !!set.border])).toEqual([[null, null, false], [7, 'odd', true], [null, null, false]]);
     }
     // RTF has no such switch: the value itself says it.
     const page = { widthCm: 21, heightCm: 29.7, margins: { top: 2, right: 2, bottom: 2, left: 2 } };

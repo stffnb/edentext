@@ -50,7 +50,7 @@ import { pageDimsCm, formatDimsCm, type PageFormat } from '../storage/pageFormat
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
 import { tableSpaceToParagraphs } from './tableSpace';
 import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, sameDoc, zoneEdges, type HfDoc, type HfSet } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, continuedSet, hfIsEmpty, leftMargins, sameDoc, zoneEdges, type HfDoc, type HfSet } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { drawnNoteHang, noteMarkHangs, noteParaAttrs, ownNoteIndent } from '../utils/noteParagraph';
 import { docxSeqName, indexSeqCategory, seqCategoryOf, stampSeqNames } from '../editor/extensions/caption';
@@ -95,7 +95,7 @@ import { isBulletLabel, listBase, MAX_OUTLINE_LEVELS, numberingLevel, outlineIsE
 import { defaultBulletChar, symbolFontChar } from '../utils/bulletListTypes';
 import { pictureBulletAttr, pictureBulletBytes, pictureBulletCharOf, pictureBulletFile, pictureBulletOf, pictureBulletSize } from '../utils/pictureBullet';
 import { bakeCase, bakeZonesCase } from './bakeCase';
-import { mergeDocxSect, splitSect } from '../storage/docxSection';
+import { mergeDocxSect } from '../storage/docxSection';
 import { DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedAttrs, carriedFont, carriedFontXml, carriedSetting, carriedSettingXml, docxCompatMode, orderedCompat } from '../storage/docxCompat';
 import { carriedFormat, restartLevel, withCarriedLevel, withLevelTab, writeCustomNumFmts } from '../utils/docxLevel';
 import { atLeastPt, exactPt } from '../utils/lineSpacing';
@@ -7039,8 +7039,8 @@ async function writeDocx(
     headerEven: hf?.headerEven ?? null, footerEven: hf?.footerEven ?? null,
     differentOddEven: !!hf?.differentOddEven,
   }];
-  // A section past the sets goes on as the last one, which alone restarts the numbering or picks a side.
-  const running: HfSet = { ...hfSets[hfSets.length - 1], pageNumberStart: null, startsOn: null };
+  // A section past the sets goes on as the last one, without its first page.
+  const running = continuedSet(hfSets[hfSets.length - 1], decor.border);
   const setAt = (i: number) => hfSets[i] ?? running;
   // Each group's border and line numbers, its section's own or the document's.
   const docLook: Look = { border: decor.border, marks: documentMarks(decor), lineNumbering, rtl };
@@ -7267,7 +7267,7 @@ async function writeDocx(
         // referenced, and every section restarts that logic — even a continuous one
         // that a page break pushes onto a fresh page. So only the group that begins
         // its header set carries titlePg; later groups of the set must not repeat it.
-        ...(setAt(g.section).differentFirstPage && g.section < hfSets.length
+        ...(setAt(g.section).differentFirstPage
           && groups.findIndex((x) => x.section === g.section) === i ? { titlePage: true } : {}),
         // How a section begins, as the editor lays it out: on a right or left page, on a
         // new page where its first block breaks one, its paper differs or it restarts the
@@ -7334,9 +7334,8 @@ async function writeDocx(
     // Word takes the larger of two spacings unless told to add them.
     ...(spacingModel === 'add' ? ['doNotUseHTMLParagraphAutoSpacing'] : []),
   ]);
-  // A section past the sets shows the last one, as a section split from it does.
   const sectioned = applySectCarriedDocx(spaced, groups.map((g, i) => ({
-    carried: g.section < hfSets.length ? setAt(g.section).docxSect : splitSect(setAt(g.section).docxSect),
+    carried: setAt(g.section).docxSect,
     first: i === 0, lead: groups.findIndex((x) => x.section === g.section) === i,
   })), notesSettings);
   const marked = applyControlsDocx(applyRecordLockDocx(applySectionMarksDocx(applyEmbeddedFontsDocx(applyFontTableDocx(sectioned, styles, docxCompat), fonts)), recordLock, docxProtection, restriction), docxCompat, textParts, (name) => docxCharStyleId(name, styles));

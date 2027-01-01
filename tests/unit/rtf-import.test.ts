@@ -655,11 +655,11 @@ describe('sections in RTF', () => {
   it('without a page setup of its own goes on as the one before, but for its first page', () => {
     const first = { differentFirstPage: true, headerFirst: z('HF'), footerFirst: z('FF'), differentOddEven: true, headerEven: z('HE'), footerEven: z('FE'), vAlign: 'center' };
     for (const own of [{}, first]) {
-      const [one, two] = back(own, null).hfSections;
+      const [one, two] = back(own, null, { decor: { background: null, border: { ...border, pages: 'first' }, watermark: null } }).hfSections;
       const running = ({ header, footer, headerEven, footerEven, vAlign }: HfSet) => ({ header, footer, headerEven, footerEven, vAlign });
       expect(one).toMatchObject({ header: z('H1'), ...own });
       expect(running(two)).toEqual(running(one));
-      expect(two.differentFirstPage).toBe(false);
+      expect([two.differentFirstPage, two.border]).toEqual([false, false]);
     }
   });
 

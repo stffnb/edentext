@@ -18,7 +18,7 @@ import type { EditRestriction } from '../storage/editRestriction.svelte';
 import { wordLayout, type SpacingAtPageStart, type SpacingModel } from '../storage/spacingModel';
 import { pageDimsCm, type PageFormat } from '../storage/pageFormat';
 import { DEFAULT_TAB_INTERVAL_CM } from '../storage/tabInterval';
-import { HF_DISTANCE_CM, HF_ZONE_KEYS, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
+import { HF_DISTANCE_CM, HF_ZONE_KEYS, continuedSet, hfIsEmpty, leftMargins, zonesInPlay, type HfDoc, type HfFrame, type HfFrames, type HfSet, type HfZoneKey } from '../storage/headerFooter';
 import { DEFAULT_NOTE_SETTINGS, ODF_CHICAGO, NOTE_FONT_SIZE_PT, NOTE_INDENT_CM, type NoteKind, type NoteNumFormat, type NoteSettings } from '../storage/noteSettings';
 import { drawnNoteHang, noteParaAttrs } from '../utils/noteParagraph';
 import { listStarts } from '../editor/extensions/listStyle';
@@ -8558,8 +8558,9 @@ async function writeOdt(docJson: TiptapNode, margins: PageMargins = DEFAULT_MARG
   // one like the rest: what only the set's own first page shows is not repeated.
   const ownSets: (HfSet | null)[] = [...(hf?.sections ?? [])], lastSet = ownSets.at(-1);
   if (lastSet && spacingAtPageStart === 'sections') {
+    const next = continuedSet(lastSet, decor.border);
     (docJson.content ?? []).filter(opensSectionJson).slice(ownSets.length - 1)
-      .forEach((b) => ownSets.push(firstBlockJson(b)?.attrs?.breakBefore === 'page' ? { ...lastSet, ...NO_FIRST_PAGE, pageNumberStart: null, startsOn: null } : null));
+      .forEach((b) => ownSets.push(firstBlockJson(b)?.attrs?.breakBefore === 'page' ? next : null));
   }
   const withSections = applySectionMasterPages(applySectionText(withHf, looks, shownLines, tableMargins), ownSets.map((s, i) => (!s || (i < (hf?.sections?.length ?? 0) && flows[i]) ? null : withBlankZones(zonesInPlay(s), docLook))), zoneXmlOf, margins, pageFormat, orientation,
     { header: docZones.header, footer: docZones.footer }, { header: headerDist, footer: footerDist }, docLook, tableMargins);
@@ -9202,9 +9203,6 @@ function withBlankZones(set: HfSet, docLook: Look): HfSet {
   const { border } = lookOf(set, docLook), blank: HfDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
   return { ...set, ...(border?.blankHeader ? { header: set.header ?? blank } : {}), ...(border?.blankFooter ? { footer: set.footer ?? blank } : {}) };
 }
-
-// What a set holds for its section's first page alone, off.
-const NO_FIRST_PAGE = { differentFirstPage: false, headerFirst: null, footerFirst: null, marginsFirst: null, distancesFirst: null, framesFirst: null } satisfies Partial<HfSet>;
 
 // Point each SEC-marked block at its section's master page (ODF's only per-section
 // header/footer), minting the master pages beside the Standard one odf-kit wrote.

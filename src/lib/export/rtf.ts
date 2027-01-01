@@ -10,7 +10,7 @@ import { SHAPE_TYPES, WARP_TYPES } from '../utils/rtfShapes';
 import { columnWidthsFor, twipsToCm } from '../utils/columnWidths';
 import { Fragment, type Mark, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { HfExport } from './odt';
-import type { HfDoc, HfSet } from '../storage/headerFooter';
+import { setPerSection, type HfDoc, type HfSet } from '../storage/headerFooter';
 import type { PageNumbering } from '../storage/pageNumbering';
 import { borderPaddings, borderSides, EMPTY_PAGE_DECOR, pictureMarkSize, watermarkSize, type PageBorder, type PageDecor, type PageMark } from '../storage/pageDecor';
 import { documentMarks } from '../storage/pageMarks';
@@ -1552,23 +1552,15 @@ class RtfWriter {
   }
 }
 
-// A section past the sets there are goes on as the last one, without its first page, page
-// number start or side; its header and footer are the ones before it.
-function setPerSection(hf: RtfPage['hf'], doc: PMNode): RtfPage['hf'] {
-  const sets = hf?.sections, last = sets?.at(-1);
-  if (!last) return hf;
-  let count = 1;
-  doc.forEach((node, _pos, i) => { if (i > 0 && opensSection(node)) count++; });
-  const next: HfSet = { ...last, differentFirstPage: false, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
-  return count > sets!.length ? { ...hf!, sections: [...sets!, ...Array<HfSet>(count - sets!.length).fill(next)] } : hf;
-}
-
 const facingPages = (page: RtfPage) => [page.hf, ...(page.hf?.sections ?? [])].some((s) => s?.differentOddEven);
 const docLookOf = (page: RtfPage): Look => ({ border: page.decor?.border ?? null, marks: documentMarks(page.decor ?? EMPTY_PAGE_DECOR), lineNumbering: page.lineNumbering ?? DEFAULT_LINE_NUMBERING, rtl: page.rtl === true });
 
 /** The document as one RTF file, every recorded change taken as it stands in `doc`. */
 export function rtfDocument(doc: PMNode, page: RtfPage, meta: { title: string; author?: string; subject?: string; keywords?: string; description?: string }, sheet?: StyleSheet): string {
-  page = { ...page, hf: setPerSection(setsInUse(page.hf, doc.toJSON()), doc) };
+  const used = setsInUse(page.hf, doc.toJSON());
+  let count = 1;
+  doc.forEach((node, _pos, i) => { if (i > 0 && opensSection(node)) count++; });
+  page = { ...page, hf: used?.sections ? { ...used, sections: setPerSection(used.sections, count, page.decor?.border ?? null) } : used };
   if (!page.rulesOutside && sheet) {
     const [[json, hf], styles] = moveRuledIndents([doc.toJSON(), page.hf], sheet, page.rtl);
     doc = doc.type.schema.nodeFromJSON(json);
