@@ -308,6 +308,58 @@ export async function chapterNames(browser, port, check, pageErrors) {
   }
 }
 
+// A header's or footer's line with a page number and text of other looks: the vector PDF prints each
+// run in its own look at the place the page has it, the number right and read once on every page.
+export async function mixedZoneLooks(browser, port, check, pageErrors) {
+  const style = (attrs) => ({ type: 'textStyle', attrs }), run = (text, ...marks) => ({ type: 'text', text, marks });
+  const num = (...marks) => ({ type: 'pageNumber', marks }), all = (...marks) => ({ type: 'pageCount', marks });
+  const small = style({ fontSize: '8pt' }), big = style({ fontSize: '16pt' }), red = style({ color: '#c00000' }), lit = { type: 'highlight', attrs: { color: '#ffff00' } }, bold = { type: 'bold' };
+  const zone = (...content) => JSON.stringify({ type: 'doc', content }), right = { textAlign: 'right' };
+  const stored = {
+    'edentext-header': zone(p([run('Page ', small), num(big), run(' of ', small), all(small), t(' gj')], right), p([run('Part ', red, bold), num(), run(' fj', { type: 'italic' })], { textAlign: 'center' }), p([t('Lit '), num(lit), t(' end')])),
+    'edentext-footer': zone(p([run('Left', bold), t('\t'), run('S. ', small), num(bold)], { tabStops: '17r' }), p([run('Page ', bold), num()], { dir: 'rtl' })),
+  };
+  const { page, close } = await opened(browser, port, pageErrors, 'mixed zone looks', Array.from({ length: 11 }, (_, i) => p(`body${i}`, i ? { breakBefore: 'page' } : {})), stored);
+  try {
+    // Each run's first letter (pt from its sheet's corner), and how many letters a page's zones have.
+    const live = await page.evaluate(() => [...document.querySelectorAll('.page-sheet')].map((s) => {
+      const b = s.getBoundingClientRect(), k = b.width / 595.3, range = document.createRange(), at = [];
+      let letters = 0;
+      for (const z of document.querySelectorAll('.hf-layer .hf-zone')) {
+        const r = z.getBoundingClientRect();
+        if (r.top < b.top || r.bottom > b.bottom) continue;
+        for (let n, w = document.createTreeWalker(z, NodeFilter.SHOW_TEXT); (n = w.nextNode());) {
+          letters += n.data.replace(/\s/g, '').length;
+          const i = n.data.search(/\S/);
+          if (i < 0) continue;
+          range.setStart(n, i); range.setEnd(n, i + 1);
+          const c = range.getBoundingClientRect();
+          at.push({ ch: n.data[i], x: (c.left - b.left) / k, top: (c.top - b.top) / k, bottom: (c.bottom - b.top) / k });
+        }
+      }
+      return { letters, at };
+    }));
+    const html = await vectorHtml(page);
+    check(live.length === 11 && live.every((l) => l.at.length > 12), `a header and footer of several looks are on every page (${live.map((l) => l.at.length)})`);
+    if (browser.browserType().name() !== 'chromium') return;
+    const sheet = await browser.newPage();
+    await sheet.setContent(html, { waitUntil: 'load' });
+    const pages = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
+    await sheet.close();
+    const off = live.flatMap(({ at, letters }, i) => {
+      const runs = (pages[i]?.runs ?? []).filter((r) => r.y > 0 && r.y < pages[i].h).flatMap((r) => (r.text.trim() ? [{ ...r, text: r.text.trimStart(), lead: r.text !== r.text.trimStart() }] : []));
+      const count = runs.map((r) => r.text.replace(/\s/g, '')).join('').replace(`body${i}`, '').length;
+      // A picture's run starts with its blank, as wide as one at most.
+      const lost = at.filter((a) => !runs.some((r) => r.text[0] === a.ch && a.x - r.x > -1 && a.x - r.x < (r.lead ? 5 : 1) && r.y > a.top && r.y < a.bottom));
+      return [...lost.map((a) => `${i + 1}:${a.ch} ${a.x.toFixed(0)},${a.top.toFixed(0)}`), ...(count === letters ? [] : [`${i + 1}: ${count} of ${letters} letters`])];
+    });
+    check(pages.length === 11 && !off.length, `the vector PDF prints a zone's line of several looks as the page shows it (off ${off.length}: ${off.slice(0, 6).join(' | ')})`);
+    check(pages.every(({ paints }) => /\b1 1 0 (rg|RG)\b/.test(paints) && /\s0?\.75\d* 0 0 rg\b/.test(paints)), 'its highlight and its colour too');
+  } finally {
+    await close();
+  }
+}
+
 // A heading at a page's foot whose title makes that page's footer grow until it has no room there:
 // it stands on the next page, no text under the footer, one pass an edit; and after any edit the
 // pages are those a fresh start gives, so none keeps room its footer no longer takes.
@@ -1418,6 +1470,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     await runningTitles(browser, port, check, pageErrors);
     await titleAtPageFoot(browser, port, check, pageErrors);
   await chapterNames(browser, port, check, pageErrors);
+  await mixedZoneLooks(browser, port, check, pageErrors);
     await hiddenBoxText(browser, port, check, pageErrors);
     await tallRowInColumns(browser, port, check, pageErrors);
     await tallRowAtPageEnd(browser, port, check, pageErrors);

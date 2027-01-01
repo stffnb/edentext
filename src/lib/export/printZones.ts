@@ -22,8 +22,7 @@ export type ZoneSection = {
   /** What its first page has of its own. */
   first?: { margins: PageMargins; distances: HfDistances };
 };
-type Looks = [text: CSSStyleDeclaration, field: CSSStyleDeclaration];
-type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; room: number; look: string; mixed: Looks | null };
+type FieldBox = { content: string; align: 'left' | 'center' | 'right'; x: number; y: number; w: number; h: number; room: number; look: string; /** Its line's height where not its own. */ line?: number };
 /** `x` of the boxes and the picture count from the text's left edge; `reach` is in cm; `fonts` are
  *  the print page's own rules: a box's faces and counter styles. `turned` is the zone of a left
  *  page of mirrored margins, where a frame counted from the sheet stands elsewhere beside the text. */
@@ -115,11 +114,14 @@ function fieldRuns(block: El): Char[][] {
   if (!starts.length || !all.some((c) => c.field)) return [];
   const shown: Char[] = [];
   for (const { at, rect } of characters(nodes)) shown.push(Object.assign(all[at], { rect }));
+  // Text of the other direction leaves a gap its later characters fill.
+  const between = (a: Char, b: Char) => shown.some((c) => c.rect.top < a.rect.bottom && c.rect.bottom > a.rect.top && c.rect.width > 0
+    && c.rect.left > Math.min(a.rect.right, b.rect.right) - 1 && c.rect.right < Math.max(a.rect.left, b.rect.left) + 1);
   const runs: Char[][] = [[]];
   for (const c of shown) {
     const run = runs[runs.length - 1], last = run[run.length - 1];
     const apart = last && (c.rect.top >= last.rect.bottom || c.rect.bottom <= last.rect.top
-      || Math.max(c.rect.left - last.rect.right, last.rect.left - c.rect.right) > 1);
+      || (Math.max(c.rect.left - last.rect.right, last.rect.left - c.rect.right) > 1 && !between(last, c)));
     if (c.ch === '\t') runs.push([]);
     else if (apart) runs.push([c]);
     else run.push(c);
@@ -160,8 +162,32 @@ function namedPages(names: string[], id: string, styles: string[]): string {
   return `counter(page, ${name})`;
 }
 
+/** Characters of one text node, drawn as a picture in a box's line. */
+type Piece = Char[];
+
+const inlineChain = (node: Text, block: El): Element[] => {
+  const out: Element[] = [];
+  for (let e = node.parentElement; e && e !== block; e = e.parentElement) out.push(e);
+  return out;
+};
+const CLEAR = /^transparent$|^rgba\(.*, 0\)$/;
+// The highlight behind a run, '' without one.
+const ground = (node: Text, block: El): string =>
+  inlineChain(node, block).map((e) => getComputedStyle(e).backgroundColor).find((c) => !CLEAR.test(c)) ?? '';
+
+const LOOK = ['font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'color', 'letter-spacing', 'text-transform', 'text-shadow', '-webkit-text-stroke', 'text-emphasis', 'paint-order'];
+const RUN_LOOK = ['text-decoration', 'vertical-align', 'transform', 'background-color'];
+// What two characters of a line have to share to stand in one margin box.
+function lookKey(c: Char, block: El): string {
+  const css = getComputedStyle(c.node.parentElement!), line = getComputedStyle(block);
+  return [...LOOK.map((p) => css.getPropertyValue(p)), ...inlineChain(c.node, block).flatMap((e) => { const own = getComputedStyle(e); return RUN_LOOK.map((p) => own.getPropertyValue(p)).filter((v, i) => v !== line.getPropertyValue(RUN_LOOK[i]) && !/^none|^baseline$/.test(v) && !CLEAR.test(v)); })].join();
+}
+// Pictures in a line follow its direction, text its letters' ("Page 1" in a right-to-left line):
+// the direction a run's parts stand in, '' where they stand in neither.
+const flowOf = (run: Char[]) => ['ltr', 'rtl'].find((d) => run.every((c, i) => !i || c.node === run[i - 1].node || (c.rect.left < run[i - 1].rect.left) === (d === 'rtl'))) ?? '';
+
 // `done`: the fields an earlier line of the paragraph has printed whole.
-function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: boolean, id: string, done: Set<Element>, styles: string[]): { box: FieldBox; hidden: Char[] } {
+function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: boolean, id: string, done: Set<Element>, styles: string[], spare: boolean): { box: FieldBox; hidden: Char[]; parts: (string | Piece)[]; mark: string; flow: string; mixed: boolean } {
   const css = getComputedStyle(block), rtl = css.direction === 'rtl', edge = block.getBoundingClientRect();
   const left = Math.min(...run.map((c) => c.rect.left)), right = Math.max(...run.map((c) => c.rect.right)), mid = (left + right) / 2;
   const top = (c: Char) => c.rect.top < run[0].rect.bottom && c.rect.bottom > run[0].rect.top;
@@ -178,9 +204,20 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: bo
   // The text whose place no number moves stays in the picture.
   const at = run.map((c) => !!c.field);
   const hidden = align === 'left' && !rtl ? run.slice(at.indexOf(true)) : align === 'right' && !rtl ? run.slice(0, at.lastIndexOf(true) + 1) : run;
-  const parts: string[] = [];
-  let text = '', field: Element | null = null;
+  const isCount = (c: Char) => c.field!.getAttribute('data-page-field') === 'count';
+  const first = hidden.find((c) => c.field && !isCount(c)) ?? hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;
+  const own = lookKey(first, block), mark = ground(first.node, block);
+  const flow = flowOf(hidden), mixed = spare && !!flow && (!!mark || hidden.some((c) => lookKey(c, block) !== own));
+  const parts: (string | Piece)[] = [];
+  let text = '', field: Element | null = null, piece: Piece | null = null;
   for (const c of hidden) {
+    if (mixed && (!c.field || (isCount(c) && lookKey(c, block) !== own))) {
+      if (piece?.[0].node === c.node) piece.push(c);
+      else parts.push(piece = [c]);
+      field = null;
+      continue;
+    }
+    piece = null;
     if (c.field && c.field === field) continue;
     field = c.field;
     if (!field) { text += c.ch; continue; }
@@ -192,19 +229,14 @@ function fieldBox(run: Char[], block: El, k: number, corner: DOMRect, footer: bo
     parts.push(ownFormat(field, id, styles) || (kind === 'count' ? 'counter(pages)' : kind === 'chapter' ? chapterStyle(field, footer, id, styles) : `counter(page${numberStyle() ? `, ${SHEETS}` : ''})`));
   }
   if (text) parts.push(quoted(text));
-  const first = hidden.find((c) => c.field)!, look = getComputedStyle(first.node.parentElement!), r = first.rect;
   const from = Math.min(...hidden.map((c) => c.rect.left)), to = Math.max(...hidden.map((c) => c.rect.right));
   const props = ['font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'color', 'letter-spacing', 'text-transform', 'direction'].map((p) => `${p}: ${look.getPropertyValue(p)};`).join(' ');
-  // Text beside the number in another face: "Page" light, its number bold.
-  const beside = hidden.find((c) => !c.field && c.ch.trim()), other = beside && getComputedStyle(beside.node.parentElement!);
-  const face = (c: CSSStyleDeclaration) => [c.fontFamily, c.fontWeight, c.fontStyle].join();
   const chapter = hidden.some((c) => c.field?.getAttribute('data-page-field') === 'chapter');
-  const mixed: Looks | null = other && !chapter && face(other) !== face(look) && !hidden.some((c) => !c.field && /\d/.test(c.ch)) ? [other, look] : null;
   let line = '';
   for (let e: Element | null = first.node.parentElement; e && e !== block; e = e.parentElement) line ||= getComputedStyle(e).textDecorationLine.replace('none', '');
   return {
-    hidden: hidden.filter(top),
-    box: { mixed, content: parts.join(' ') || '""', align, room: chapter ? 400 : 60, x: (from - corner.left) / k, y: (r.top - corner.top) / k, w: (to - from) / k, h: r.height / k, look: props + (line ? ` text-decoration: ${line};` : '') },
+    hidden: hidden.filter(top), parts, mark, flow, mixed,
+    box: { content: parts.join(' ') || '""', align, room: chapter ? 400 : 60, x: (from - corner.left) / k, y: (r.top - corner.top) / k, w: (to - from) / k, h: r.height / k, look: props + (mixed ? ` direction: ${flow};` : '') + (line ? ` text-decoration: ${line};` : '') },
   };
 }
 
@@ -219,11 +251,16 @@ function copier(root: El, bare: Document, known: Map<string, Map<string, string>
     looks.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
     return out;
   };
-  const copy = (el: Element, over: CSSStyleDeclaration | null): Element => {
+  // `lent`: the highlight of an element around that lost a part, which the text left has on its own.
+  const copy = (el: Element, over: CSSStyleDeclaration | null, lent = ''): Element => {
     const css = getComputedStyle(el), out = bare.importNode(el, false);
     const html = el.namespaceURI === HTML_NS;
     for (const { name } of Array.from(out.attributes)) if (html ? !/^(src|colspan|rowspan|start|value)$/.test(name) : /^(class|style|data-.*)$/.test(name)) out.removeAttribute(name);
     out.setAttribute('style', lookOf(css, { ns: el.namespaceURI, name: el.localName }, over, bare, known));
+    if (html && css.display === 'inline' && textNodes(el as El).some((n) => hidden.has(n))) {
+      if (!CLEAR.test(css.backgroundColor)) lent = css.backgroundColor;
+      (out as El).style.background = 'none';
+    }
     if (el instanceof HTMLImageElement) pictures.push(dataUrl(el.currentSrc || el.src).then((u) => out.setAttribute('src', u), () => out.removeAttribute('src')));
     else if (el.hasAttribute('href') && el.localName === 'image') pictures.push(dataUrl(el.getAttribute('href')!).then((u) => out.setAttribute('href', u), () => {}));
     const pseudo = (which: '::before' | '::after') => {
@@ -233,15 +270,22 @@ function copier(root: El, bare: Document, known: Map<string, Map<string, string>
     };
     pseudo('::before');
     for (const n of Array.from(el.childNodes)) {
-      if (n instanceof Element) out.append(copy(n, css));
+      if (n instanceof Element) out.append(copy(n, css, lent));
       else if (n instanceof Text) {
         const gone = hidden.get(n);
         looks.set([css.fontFamily, css.fontWeight, css.fontStyle].join(), css);
-        if (!gone) { out.append(n.data); continue; }
+        const keep = (t: string) => {
+          if (!lent) { out.append(t); return; }
+          const s = bare.createElement('span');
+          s.style.backgroundColor = lent;
+          s.append(t);
+          out.append(s);
+        };
+        if (!gone) { keep(n.data); continue; }
         for (let i = 0, j = 0; i < n.length; i = j) {
           for (j = i + 1; j < n.length && gone.has(j) === gone.has(i); j++);
           const part = n.data.slice(i, j);
-          if (!gone.has(i)) out.append(part);
+          if (!gone.has(i)) keep(part);
           else { const s = bare.createElement('span'); s.style.visibility = 'hidden'; s.append(part); out.append(s); }
         }
       }
@@ -288,10 +332,16 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
       .flatMap((block) => fieldRuns(block).map((run) => ({ block, run })));
     // The page count is the same on every page: with many fields it stays in the picture.
     const numbered = (run: Char[]) => run.some((c) => c.field && c.field.getAttribute('data-page-field') !== 'count');
-    for (const { block, run } of lines.length > SPOTS.length / 2 ? lines.filter((l) => numbered(l.run)) : lines) {
-      const made = fieldBox(run, block, k, box, footer, id, done, styles);
-      boxes.push({ ...made.box, y: made.box.y + top });
-      for (const c of made.hidden) hidden.set(c.node, (hidden.get(c.node) ?? new Set()).add(c.at));
+    const shown = lines.length > SPOTS.length / 2 ? lines.filter((l) => numbered(l.run)) : lines;
+    let spare = Math.floor(SPOTS.length / 2) - shown.length;
+    const made = shown.map(({ block, run }) => {
+      const m = fieldBox(run, block, k, box, footer, id, done, styles, spare > 0);
+      if (m.mixed) spare--;
+      return { ...m, block };
+    });
+    const drawnBoxes = made.map((m) => (m.mixed ? mixedBoxes(m.box, m.parts, m.mark, m.flow, m.block, holder, k, cmToPx(s.size.h), box, bare, known) : [m.box]));
+    for (const m of made) {
+      for (const c of m.hidden) hidden.set(c.node, (hidden.get(c.node) ?? new Set()).add(c.at));
     }
     const { copy, looks, pictures } = copier(zone, bare, known, hidden);
     const drawn = copy(zone, null) as El;
@@ -300,9 +350,9 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
     paper?.classList.add(...screen);
     await Promise.all(pictures);
     const rules = await Promise.all(Array.from(looks.values(), (css) => faceRule(css).catch(() => null)));
-    const fonts = await mixFaces(boxes, id);
+    boxes.push(...(await Promise.all(drawnBoxes)).flat().map((b) => ({ ...b, y: b.y + top })));
     return {
-      fonts: [...styles, ...fonts],
+      fonts: styles,
       markup: new XMLSerializer().serializeToString(drawn), boxes, faces: new Set(rules.filter((r): r is string => !!r)),
       reach: (footer ? s.distances.footer : s.distances.header) + height / PX_PER_CM,
     };
@@ -312,19 +362,44 @@ async function drawZone(source: El, footer: boolean, s: ZoneSection, labels: (ro
   }
 }
 
-// A margin box has one font: a family of its digits' face and its letters' face draws both.
-async function mixFaces(boxes: FieldBox[], id: string): Promise<string[]> {
-  const out: string[] = [];
-  for (const [i, b] of boxes.entries()) {
-    if (!b.mixed) continue;
-    const [text, digits] = await Promise.all(b.mixed.map((l) => faceRule(l).catch(() => null)));
-    if (!text || !digits || text === digits) continue;
-    const name = `zone-face-${id}-${i}`;
-    const as = (rule: string, range: string) => rule.replace(/(font-family|font-weight|font-style|unicode-range)\s*:[^;}]*;?/g, '').replace('{', `{font-family:${name};unicode-range:${range};`);
-    out.push(as(text, 'U+0-2F,U+3A-10FFFF'), as(digits, 'U+30-39'));
-    b.look += ` font-family: ${name}, ${b.mixed[1].fontFamily}; font-weight: 400; font-style: normal;`;
-  }
-  return out;
+const svgUrl = (w: number, h: number, inside = '') => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${inside}</svg>`)}")`;
+
+// A margin box has one look: where a line has several, its text goes as pictures into a second
+// box. Each box keeps the other's places, so both move with the width of the number.
+function mixedBoxes(box: FieldBox, parts: (string | Piece)[], mark: string, flow: string, block: El, holder: El, k: number, sheet: number, corner: DOMRect, bare: Document, known: Map<string, Map<string, string>>): Promise<FieldBox[]> {
+  const chars = parts.flatMap((p) => (typeof p === 'string' ? [] : p));
+  const top = Math.min(...chars.map((c) => c.rect.top), box.y * k + corner.top), bottom = Math.max(...chars.map((c) => c.rect.bottom), (box.y + box.h) * k + corner.top), h = (bottom - top) / k;
+  const drawn = parts.map((piece) => {
+    if (typeof piece === 'string') return { text: piece };
+    const { node } = piece[0], css = getComputedStyle(node.parentElement!);
+    const left = Math.min(...piece.map((c) => c.rect.left)), w = (Math.max(...piece.map((c) => c.rect.right)) - left) / k;
+    let inner: Node = bare.createTextNode(piece.map((c) => c.ch).join(''));
+    const chain = inlineChain(node, block);
+    for (const [i, e] of (chain.length ? chain : [block]).entries()) {
+      const out = bare.createElement('span'), around = chain[i + 1];
+      out.setAttribute('style', `${lookOf(getComputedStyle(e), { ns: HTML_NS, name: 'span' }, around ? getComputedStyle(around) : null, bare, known)};white-space:pre${chain.length ? '' : ';display:inline;position:static;margin:0;padding:0;border:0;text-indent:0;background:none'}`);
+      out.append(inner);
+      inner = out;
+    }
+    const line = bare.createElement('div');
+    const place = (at: number) => line.setAttribute('style', `all:initial;position:absolute;left:0;top:${at}px;white-space:pre;direction:${flow}`);
+    place(0);
+    line.append(inner);
+    // Where its text comes to stand is read off the same markup in the page.
+    const probe = holder.appendChild(document.importNode(line, true)), range = document.createRange();
+    range.selectNodeContents(probe);
+    const at = range.getBoundingClientRect(), from = probe.getBoundingClientRect();
+    probe.remove();
+    place((piece[0].rect.top - top - (at.top - from.top)) / k);
+    return { w, markup: new XMLSerializer().serializeToString(line), face: faceRule(css).catch(() => null) };
+  });
+  // Its numbers stand past the sheet's foot: clear ones would be read twice.
+  const below = sheet, foot = (bottom - corner.top) / k + below;
+  return Promise.all(drawn.map(async (d) => (d.text !== undefined ? d.text : svgUrl(d.w!, h + below, `<style>${esc(await d.face ?? '')}</style><foreignObject width="100%" height="100%">${d.markup}</foreignObject>`)))).then((pictures) => [
+    { ...box, content: drawn.map((d) => d.text ?? svgUrl(d.w!, 1)).join(' ') || '""', look: `${box.look} z-index: 1;` },
+    { ...box, content: pictures.join(' ') || '""', y: (top - corner.top) / k, h, line: 0,
+      look: `${box.look} text-decoration: ${mark ? `underline ${mark} ${box.h}px; text-underline-offset: ${box.y - foot}px; text-decoration-skip-ink: none` : 'none'};` },
+  ]);
 }
 
 // A document without styles, for what an element looks like of its own (`lookOf`).
@@ -481,6 +556,6 @@ export function fieldBoxes(header: DrawnZone | undefined, footer: DrawnZone | un
       : spot.endsWith('top') ? first : spot.endsWith('bottom') ? last : (first + last) / 2;
     // Measured places differ in the last digits from one drawing of a page to the next.
     const [wide, high, dx, dy] = [w, f.h, x - atX, f.y - atY].map((v) => Math.round(v * 100) / 100 || 0);
-    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${wide}px; height: ${high}px; line-height: ${high}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
+    return `@${spot} { content: ${f.content}; ${f.look} box-sizing: border-box; padding: 0; width: ${wide}px; height: ${high}px; line-height: ${f.line ?? high}px; margin: ${dy}px ${-dx}px ${-dy}px ${dx}px; text-align: ${f.align}; vertical-align: top; white-space: pre; }`;
   }).join('\n');
 }

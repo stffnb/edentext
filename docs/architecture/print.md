@@ -82,6 +82,20 @@ document's end, and a frame a file holds to it (`data-anchor-page`), at its star
 
 `printCss` sets `print-color-adjust: exact` on the whole print page, so fills, shading, highlights and light text print whatever the browser's "Background graphics" option says (off by default in Chromium). The page colour and the page's pictures are an SVG behind the text and print either way.
 
+## Page numbers in the vector print
+
+A header or footer is drawn into its page's picture; only what a page field stands in is a margin box
+(`fieldBox`, `printZones.ts`), which holds text and counters of one look. A run of several looks takes two
+boxes (`mixedBoxes`): one prints the number between clear pictures as wide as the text, the other the text as
+pictures, each in its own look, between the same numbers. Both lay out alike, so the text keeps its distance
+on every page. Pictures stand on the baseline, which would cut their descenders off, so they are a sheet taller
+than the text and the second box's own numbers fall past the sheet's foot (clear ones stay in the PDF's text
+and read twice). A highlight behind the number is an underline of its height in that box. A page count of
+another look is a picture too; a second page number in the same run takes the first one's look.
+
+A page has 15 margin boxes and a zone 7 of them: where its runs leave none over, further mixed ones print in
+the number's look. `mixedZoneLooks` in `tests/dom/pageFill.mjs` compares every run with the page.
+
 ## Print markup off
 
 Off, every printout is the text as No markup shows it, whatever the mode:
