@@ -18,6 +18,7 @@ import { dropChapterNumbers, ownStyles } from '../export/textExport';
 import { HEADING_TAGS, MAX_HEADING_LEVEL } from '../styles/headings';
 import { styleSheet } from '../styles/sheet.svelte';
 import { singleLineHeight } from '../styles/styleSheet';
+import { readPicture } from '../utils/pictureData';
 import { luminance, normalizeColor } from '../utils/color';
 import { isSymbolFont, symbolFontPieces } from '../utils/symbolFonts';
 import { namesStoredKey, storedImagesOf } from '../storage/imageStore';
@@ -47,6 +48,7 @@ export const PASTE_NOTICE_EVENT = 'odf-paste-notice';
 
 const HOLDS_CONTENT = 'img, br, hr, table, svg, math, video, canvas, input';
 const ALIGNED = `:is(p, ${HEADING_TAGS})[align]`;
+const LARGE_DATA = 1_000_000; // characters; a picture past the pixel limit is longer, or costs little
 const FETCH_MS = 20_000;
 const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 
@@ -86,18 +88,14 @@ function webUrl(src: string, base: string | null): string | null {
   } catch { return null; }
 }
 
-// One request without cookies or referrer, read up to the size cap; null for anything
-// that is no picture, too large, refused (CORS) or too slow.
+// A pasted page's picture as the document keeps one (`readPicture`), its own data or fetched.
 async function fetchPicture(url: string): Promise<string | null> {
-  const blob = await fetchPictureBlob(url);
-  return blob && await new Promise((resolve) => {
-    const file = new FileReader();
-    file.onload = () => resolve(file.result as string);
-    file.onerror = () => resolve(null);
-    file.readAsDataURL(blob);
-  });
+  const blob = url.startsWith('data:') ? await (await fetch(url)).blob().catch(() => null) : await fetchPictureBlob(url);
+  return (blob && await readPicture(blob))?.src ?? null;
 }
 
+// One request without cookies or referrer, read up to the size cap; null for anything
+// that is no picture, too large, refused (CORS) or too slow.
 export async function fetchPictureBlob(url: string): Promise<Blob | null> {
   try {
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(FETCH_MS) });
@@ -695,8 +693,10 @@ export function localPastedHtml(html: string, target?: PasteTarget): string {
   const recovered = wordPictures(imgs);
   for (const img of imgs) {
     const src = img.getAttribute('src')?.trim() ?? '';
-    if (LOCAL_IMAGE_SRC.test(src)) continue;
-    const url = target ? webUrl(src, base) : null;
+    // Another program's large picture is resampled like a file; the editor's own copy is not.
+    const large = !!target && !own && src.length > LARGE_DATA && /^data:image\/(?:png|jpe?g|webp|bmp);base64,/i.test(src);
+    if (LOCAL_IMAGE_SRC.test(src) && !large) continue;
+    const url = large ? src : target ? webUrl(src, base) : null;
     if (url) {
       const id = `p${pasteOwner}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       pending.set(id, { url, width: statedPx(img, 'width'), height: statedPx(img, 'height') });

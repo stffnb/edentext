@@ -321,9 +321,21 @@ export async function pictureRoutes(main, check) {
         window.__file = own;
         const pics = () => { const o = []; document.querySelector('.tiptap-host .tiptap').editor.state.doc.descendants((n) => { if (n.type.name === 'image') o.push(n.attrs.src); }); return o; };
         for (let i = 0; i < 100 && pics().length < 4; i++) await new Promise((r) => setTimeout(r, 50));
-        const bytes = new Uint8Array(await files.small.arrayBuffer()), last = atob((pics()[3] ?? ',').split(',')[1]);
-        return { kinds: pics().map((s) => s.slice(5, s.indexOf(';'))).join(), same: last.length === bytes.length && bytes.every((b, i) => b === last.charCodeAt(i)) };
+        // The same photo in a web page's HTML, as its data and behind an address.
+        const url = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(files.photo); });
+        const real = window.fetch;
+        window.fetch = (to, init) => (String(to).startsWith('https://pictures.example/') ? Promise.resolve(new Response(files.photo, { headers: { 'content-type': 'image/png' } })) : real(to, init));
+        const four = pics();
+        const html = new DataTransfer();
+        html.setData('text/html', `<p>x<img src="${url}"><img src="https://pictures.example/a.png"></p>`);
+        document.querySelector('.tiptap-host .tiptap').dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: html }));
+        for (let i = 0; i < 100 && pics().filter((s) => s.startsWith('data:image/jpeg')).length < 3; i++) await new Promise((r) => setTimeout(r, 50));
+        window.fetch = real;
+        const web = pics().slice(-2).map((s) => s.slice(5, 15)).join();
+        const bytes = new Uint8Array(await files.small.arrayBuffer()), last = atob((four[3] ?? ',').split(',')[1]);
+        return { web, kinds: four.map((s) => s.slice(5, s.indexOf(';'))).join(), same: last.length === bytes.length && bytes.every((b, i) => b === last.charCodeAt(i)) };
       });
+      check(got.web === 'image/jpeg,image/jpeg', `picture routes: a large photo in pasted HTML is read as a file is (${got.web})`);
       check(got.kinds === 'image/jpeg,image/png,image/png,image/png' && got.same, `picture routes: a large photo is kept as a JPEG, a page or see-through one as a PNG, a small one as it is (${JSON.stringify(got)})`);
     });
     // A picture that takes a while says so, until it is in, has failed or another document is

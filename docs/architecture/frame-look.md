@@ -91,7 +91,7 @@ paste, drop, replace, web address): a JPEG, PNG, WebP or BMP longer than 3000 px
 PNG, BMP or TIFF so resampled becomes a JPEG where it is an opaque photo: fewer than 40 % of
 its pixels equal their left neighbour (photos up to 27 %, screenshots from 51 %) and the JPEG
 is under a third of the PNG. A
-picture pasted as HTML from the web (`fillPastedPictures`) is not resampled.
+picture in pasted foreign HTML is read the same way, behind its grey square (`fetchPicture`).
 Insert ▸ Picture from web address (`insertPictureFromUrl`, `components/pictureFile.ts`)
 fetches once as a pasted web picture is (`fetchPictureBlob`); a site that withholds it from
 other pages (CORS) or an address that is no picture gets a message. Save Picture As (Picture
