@@ -102,7 +102,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { PHONE_VIEW } from '../utils/phone';
   import { focusDimKey } from '../editor/extensions/focusDim';
   import { outlineViewKey, setOutlineView } from '../editor/extensions/outlineView';
-  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
+  import { DEFAULT_HF_DISTANCES, HF_ZONE_KEYS, NO_HF_FRAMES, hfIsEmpty, hfUsesChapterField, zoneEdges, setPerSection, EMPTY_HF_SET, type HfSetFrames, type HfDoc, type HfZone, type HfDistances, type HfSet, type HfZoneKey, type PageZones } from '../storage/headerFooter';
   import { pageStartBlock, type PageBox } from '../utils/pageStrip';
   import { sectionAtPos } from '../utils/sectionOpener';
   import { FORCE_PAGE_RECALC, LAYOUT_ANSWER, PAGE_GAP, bandReach, laterBand, memberOf, pageBreakKey, pageOfElement, readVerticalMargins, topInEditor, type Band, type TableBreakBand, isPaginating } from '../editor/extensions/pageBreaks';
@@ -326,11 +326,22 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // What each section's zones leave of its pages, [topFirst, topRest, bottomFirst, bottomRest] in px:
   // the page margin, or the zone where that reaches further. The same four follow for left pages where
   // those show zones of their own. A section with page margins of its own measures against those.
-  let sectionReaches = $derived([
-    { ...hfFrames, margins: pageMargins, distances: hfDistances ?? DEFAULT_HF_DISTANCES, differentFirstPage, differentOddEven,
+  // What section 1 holds of its own beside the document's values: its first page's.
+  let firstOwn = $derived<Partial<HfSet>>(hfFrames);
+  let docSections = $derived.by(() => (tick >= 0 && editor ? sectionCount(editor.state.doc) : extraHfSections.length + 1));
+  // One set more where the document has sections past the sets, on which every clamp to the last lands.
+  const withContinued = (sets: HfSet[]) => setPerSection(sets, Math.min(docSections, sets.length + 1), pageDecor.border);
+  // The sets past the first. Section 1's zones stay out: a key typed into one must not redo what reads these.
+  let sectionSets = $derived(withContinued([{ ...EMPTY_HF_SET, ...firstOwn, differentOddEven }, ...extraHfSections]).slice(1));
+  const setOf = (i: number): Partial<HfSet> | undefined => (i > 0 ? sectionSets[Math.min(i, sectionSets.length) - 1] : firstOwn);
+  // The set whose zones, as measured, a section shows.
+  const zoneSet = (i: number) => Math.min(i, extraHfSections.length);
+  let sectionReaches = $derived(withContinued([
+    { ...EMPTY_HF_SET, ...hfFrames, margins: pageMargins, distances: hfDistances ?? DEFAULT_HF_DISTANCES, differentFirstPage, differentOddEven,
       header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc, footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc },
     ...extraHfSections,
-  ].map((s, i): Band => {
+  ]).map((s, set): Band => {
+    const i = zoneSet(set);
     const at = (opens: boolean, left: boolean): [number, number] => {
       const m = (opens ? s.marginsFirst : null) ?? s.margins ?? pageMargins;
       const d = (opens ? s.distancesFirst : null) ?? s.distances ?? hfDistances ?? DEFAULT_HF_DISTANCES;
@@ -359,7 +370,6 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // the portrait ones around it and would otherwise be cut at the page edge. Only the
   // sections the document has: a removed break's setup stays (undo brings it back) but
   // must not widen the sheet and inset every page left.
-  let docSections = $derived.by(() => (tick >= 0 && editor ? sectionCount(editor.state.doc) : sectionPaper.length));
   let paperWidth = $derived(Math.max(...sectionPaper.slice(0, Math.max(1, docSections)).map((p) => p.w)));
 
   // Which section each page belongs to, the one in force at its top (sectionStartPages holds the
@@ -398,7 +408,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
     const half = (i: number) => Math.round(spare(i) / 2);
     const exact = (n: number) => Math.round(n * 1000) / 1000;
     return [
-      ...[{ margins: null, marginsFirst: hfFrames.marginsFirst }, ...extraHfSections].map((s, i) => {
+      ...[{ margins: null, marginsFirst: hfFrames.marginsFirst }, ...sectionSets].map((s, set) => {
+        const i = zoneSet(set);
         const rest = s.margins ?? null;
         const first = s.marginsFirst ?? rest;
         const d = (m: PageMargins | null, side: 'left' | 'right') =>
@@ -414,7 +425,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // between mirrored pages — contributes 0, as does its first page where that differs.
   let sectionMirror = $derived([
     [firstMargins, pageMargins],
-    ...extraHfSections.map((s) => [s.marginsFirst ?? s.margins ?? pageMargins, s.margins ?? pageMargins]),
+    ...sectionSets.map((s) => [s.marginsFirst ?? s.margins ?? pageMargins, s.margins ?? pageMargins]),
   ].map((g) => g.map((m) => (m.mirrored ? Math.round(cmToPx(m.right) - cmToPx(m.left)) : 0)).join('|')).join(','));
 
   // Where numbering restarts, per section — section 0 is the document's own start.
@@ -443,12 +454,10 @@ import type { PageVAlign } from '../storage/pageVAlign';
   });
   let leftPageAt = $derived((page: number) => isLeftPage(printedNumberAt(page)));
 
-  // What section 1 holds of its own beside the document's values: its first page's.
-  let firstOwn = $derived<Partial<HfSet>>(hfFrames);
   // The margins a page's own section sets, its first page's where that differs — what
   // every layer drawing against the text area (border, change bars, line numbers) uses.
   let marginsAt = $derived((page: number, i = pageBoxes[page - 1]?.section ?? 0): PageMargins => {
-    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
+    const s = setOf(i);
     const first = i === 0 ? 1 : sectionStartPages[i - 1] ?? 1;
     return (page === first ? s?.marginsFirst ?? s?.margins : s?.margins) ?? pageMargins;
   });
@@ -456,7 +465,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // The border, line numbers and direction per section, where a later one has its own
   // (sectionLook.ts); null leaves every layer to the document's.
   let looks = $derived.by(() => {
-    const own = extraHfSections.slice(0, Math.max(0, docSections - 1));
+    const own = sectionSets.slice(0, Math.max(0, docSections - 1));
     if (!own.some((s) => s.border != null || s.marks != null || s.lineNumbering != null || s.rtl != null)) return null;
     const doc = { border: pageDecor.border, marks: documentMarks(pageDecor), lineNumbering, rtl: pageRtl };
     return [doc, ...own.map((s) => lookOf(s, doc))];
@@ -465,11 +474,11 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Where a page's header and footer band begin, null without one. The border wraps the band
   // on every page of a section that has one, at the section's own distances (`zoneEdges`).
   let zoneEdgesAt = $derived((page: number) => {
-    const i = Math.min(pageBoxes[page - 1]?.section ?? 0, extraHfSections.length);
-    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
+    const i = pageBoxes[page - 1]?.section ?? 0, at = zoneSet(i);
+    const s = setOf(i);
     const first = page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
-    const z = i > 0 ? extraHfSections[i - 1] : { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
+    const z = at > 0 ? extraHfSections[at - 1] : { header: headerDoc, headerFirst: headerFirstDoc, headerEven: headerEvenDoc,
       footer: footerDoc, footerFirst: footerFirstDoc, footerEven: footerEvenDoc, differentFirstPage, differentOddEven };
     return zoneEdges(z, d, looks ? lookAt(i)!.border : pageDecor.border);
   });
@@ -482,7 +491,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   });
   let markAt = $derived((page: number) => {
     const i = pageBoxes[page - 1]?.section ?? 0;
-    const set = i > 0 && extraHfSections.length ? extraHfSections[Math.min(i, extraHfSections.length) - 1] : { differentFirstPage, differentOddEven };
+    const set = (i > 0 && setOf(i)) || { differentFirstPage, differentOddEven };
     const first = set.differentFirstPage && page === (i === 0 ? 1 : sectionStartPages[i - 1]);
     return markOf(lookAt(i)?.marks ?? documentMarks(pageDecor), first ? 'first' : leftPageAt(page) ? 'even' : 'default', set);
   });
@@ -504,13 +513,13 @@ import type { PageVAlign } from '../storage/pageVAlign';
   };
   // What the body text of the pages in `hfPageZones` has to clear instead.
   let ownReach = $derived(new Map(hfPageZones.map((z): [number, Reach] => {
-    const i = pageBoxes[z.page - 1]?.section ?? 0;
-    const s = i > 0 ? extraHfSections[i - 1] : firstOwn;
+    const i = pageBoxes[z.page - 1]?.section ?? 0, at = zoneSet(i);
+    const s = setOf(i);
     const first = z.page === (i === 0 ? 1 : sectionStartPages[i - 1] ?? 1);
     const m = marginsAt(z.page);
     const d = (first ? s?.distancesFirst ?? s?.distances : s?.distances) ?? hfDistances ?? DEFAULT_HF_DISTANCES;
-    const top = pushed(Math.max(cmToPx(m.top), z.headerPx ? cmToPx(d.header) + z.headerPx : 0), i, z.header);
-    const bottom = Math.max(cmToPx(m.bottom), z.footerPx ? pushed(cmToPx(d.footer) + z.footerPx, i, z.footer) : 0);
+    const top = pushed(Math.max(cmToPx(m.top), z.headerPx ? cmToPx(d.header) + z.headerPx : 0), at, z.header);
+    const bottom = Math.max(cmToPx(m.bottom), z.footerPx ? pushed(cmToPx(d.footer) + z.footerPx, at, z.footer) : 0);
     return [z.page, [reachPx(top), reachPx(bottom)]];
   })));
   // The same for every page, where the layout changes what a page's zones show and so their height.

@@ -3723,7 +3723,7 @@ export const PageBreaks = Extension.create({
             const top = grid.topOf(pg), [from, to] = [top + reach[0], grid.bottomOf(pg) - reach[1]];
             const first = pg === starts[at], ins = insetAt(at), mir = even ? mirrorAt(at)[first ? 0 : 1] : 0;
             const left = (first ? ins[0] : ins[2]) + mir, right = (first ? ins[1] : ins[3]) - mir;
-            return holesFor(zoneHoles[Math.min(at, zoneHoles.length - 1)], first, even)
+            return holesFor(zoneHoles[Math.min(at, zoneHoles.length - 1)], first && at < zoneHoles.length, even)
               .map((h) => ({ ...h, inset: h.side === 'left' ? right : left, at: h.at + left - (h.sheet ? mir : 0), top: Math.max(from, top + h.top), bottom: Math.min(to, top + h.bottom) }))
               .filter((h) => h.bottom - h.top > 1).sort((a, b) => a.top - b.top);
           };

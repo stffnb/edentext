@@ -10,6 +10,7 @@ import type { Orientation } from './pageOrientation';
 import type { PageNumFormat } from './pageNumbering';
 import type { PageVAlign } from './pageVAlign';
 import type { PageBorder, ZoneEdges } from './pageDecor';
+import { splitSect } from './docxSection';
 import { readOwnLook, type OwnLook } from './sectionLook';
 import { docKey, docStore, volatile } from './docScope';
 import { storePictured, dropPictured } from './imageStore';
@@ -102,6 +103,24 @@ export const EMPTY_HF_SET: HfSet = {
   distances: null, distancesFirst: null, startsOn: null, frames: null, framesFirst: null,
   pageNumberStart: null, pageNumberFormat: null,
 };
+
+/** What a section without a set goes on with: the last one's running setup, its zones linked,
+ *  without its first page, page number start or start side. `docBorder`: the document's page
+ *  border; one on first pages only ends here, one leaving them out is on every page. */
+export function continuedSet(last: Partial<HfSet>, docBorder: PageBorder | null): HfSet {
+  const { uid: _uid, ...set } = last, shown = set.border ?? docBorder;
+  return {
+    ...EMPTY_HF_SET, ...set, differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null,
+    startsOn: null, pageNumberStart: null, docxSect: splitSect(set.docxSect), headerLinked: true, footerLinked: true,
+    ...(shown && shown.pages ? { border: shown.pages === 'rest' ? { ...shown, pages: undefined } : false } : {}),
+  };
+}
+
+/** The sets, section 1's first, with one for each of `count` sections. */
+export function setPerSection(sets: HfSet[], count: number, docBorder: PageBorder | null): HfSet[] {
+  const last = sets.at(-1);
+  return last && count > sets.length ? [...sets, ...Array<HfSet>(count - sets.length).fill(continuedSet(last, docBorder))] : sets;
+}
 
 // The six zone docs of a set, in the order their measured heights travel from
 // HeaderFooterLayer to Editor.svelte.

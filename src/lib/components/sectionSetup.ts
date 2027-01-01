@@ -7,10 +7,10 @@ import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/
 export { MAX_COLUMN_COUNT };
 import { SECTION_SETUP, type SectionPart } from '../editor/extensions/sectionMerge';
 import { StateStep, flushPending } from '../editor/extensions/stateHistory';
-import { EMPTY_HF_SET, HF_ZONE_KEYS, linkZones, newSectionUid, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
-import { firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
+import { EMPTY_HF_SET, HF_ZONE_KEYS, continuedSet, linkZones, newSectionUid, pickHfFrames, zoneSource, type HfDistances, type HfDoc, type HfSet, type HfZoneKey, type PageSide } from '../storage/headerFooter';
+import { documentLook, firstSectionOwn, type FirstSectionOwn } from '../storage/pageLayout.svelte';
 import { keepLook, lookOf, type Look } from '../storage/sectionLook';
-import { splitSect, withSectType } from '../storage/docxSection';
+import { withSectType } from '../storage/docxSection';
 import type { PageFormat } from '../storage/pageFormat';
 import type { Orientation } from '../storage/pageOrientation';
 import { gutterPatch, type PageMargins } from '../storage/pageMargins';
@@ -90,11 +90,8 @@ function underFirst(set: HfSet, first: FirstSection, next: FirstSection): HfSet 
   return keys.length || format ? { ...r, ...pin, ...format } : r;
 }
 
-// A part cut off a section counts on: no restart, side or first page of its own.
-const cutOff = (s: HfSet): HfSet => ({
-  ...s, uid: newSectionUid(), differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null,
-  startsOn: null, pageNumberStart: null, docxSect: splitSect(s.docxSect),
-});
+// A part cut off a section goes on as one without a set does.
+const cutOff = (s: HfSet, first: FirstSection): HfSet => ({ ...continuedSet(s, first.look.border), uid: newSectionUid() });
 
 // All a section's pages show, comparable between two sections.
 const shownKey = (s: HfSet, first: FirstSection): string => JSON.stringify([
@@ -114,8 +111,8 @@ export function arrangeSections(sections: HfSet[], first: FirstSection, count: n
   const joined: number[] = [];
   const kept: { from: number; set: HfSet }[] = [];
   parts.forEach(({ section, copy, beside }, i) => {
-    const set = copy ? cutOff(all[section]) : all[section], prev = kept[kept.length - 1];
-    if (join && prev && !beside && shownKey(cutOff(prev.set), first) === shownKey(set, first)) joined.push(i);
+    const set = copy ? cutOff(all[section], first) : all[section], prev = kept[kept.length - 1];
+    if (join && prev && !beside && shownKey(cutOff(prev.set, first), first) === shownKey(set, first)) joined.push(i);
     else kept.push({ from: section, set });
   });
   // Two neighbours are linked where the same section's zone reached both before.
@@ -142,9 +139,7 @@ export function sectionValue<K extends keyof HfSet>(sections: HfSet[], section: 
 // clamp to it), so its new set copies that page setup, its zones linked; after the first
 // section, what the layout holds. Only the set's own first page shows its first-page zones.
 function linkedAfter(prev: HfSet | undefined): HfSet {
-  const from = prev ?? firstSectionOwn();
-  return { ...EMPTY_HF_SET, ...from, uid: newSectionUid(), docxSect: splitSect(from.docxSect),
-    differentFirstPage: false, marginsFirst: null, distancesFirst: null, framesFirst: null, pageNumberStart: null, startsOn: null, headerLinked: true, footerLinked: true };
+  return { ...continuedSet(prev ?? firstSectionOwn(), documentLook().border), uid: newSectionUid() };
 }
 
 /** The sets with one for every section up to `section`, each new one as described above. */

@@ -72,7 +72,7 @@ import { phoneOffline } from './phoneOffline.mjs';
 import { phoneScreens } from './phoneScreens.mjs';
 import { recordedGestures } from './recordedGestures.mjs';
 import { navigatorViews, revisionCards } from './recordedNames.mjs';
-import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, draggedEdges, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, switchedZones, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
+import { pageFill, tallLines, longBlocks, belowFrames, leadingFrames, runningTitles, titleAtPageFoot, chapterNames, hiddenBoxText, emptyPaper, continuedSection, tallRowInColumns, tallRowAtPageEnd, tallRows, keptWithNotes, emptyLinesAtPageEnd, setLinesAtPageEnd, picturesAtTextFoot, draggedEdges, framesHeldInTextArea, cellLinesAtPageEnd, ownZoneHeights, switchedZones, hyphenAtPageEnd, insertedPictures, captionedPictures, spacedBlocksAtPageEnd, recordedViews } from './pageFill.mjs';
 import { cutTable, tableBreak } from './tableBreak.mjs';
 import { layoutConsistency } from './layoutConsistency.mjs';
 
@@ -4825,6 +4825,7 @@ try {
     await chapterNames(browser, PORT, check, pageErrors).catch((err) => check(false, `chapter names threw: ${err.message ?? err}`));
     await hiddenBoxText(browser, PORT, check, pageErrors).catch((err) => check(false, `hidden box text threw: ${err.message ?? err}`));
     await emptyPaper(browser, PORT, check, pageErrors).catch((err) => check(false, `empty paper threw: ${err.message ?? err}`));
+    await continuedSection(browser, PORT, check, pageErrors).catch((err) => check(false, `continued section threw: ${err.message ?? err}`));
     await tallRowInColumns(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row in columns threw: ${err.message ?? err}`));
     // One that starts where no line of it fits leaves no edge on the page it moves from.
     await tallRowAtPageEnd(browser, PORT, check, pageErrors).catch((err) => check(false, `tall row at a page's end threw: ${err.message ?? err}`));

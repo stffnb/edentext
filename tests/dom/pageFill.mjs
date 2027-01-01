@@ -1526,6 +1526,54 @@ export async function captionedPictures(browser, port, check, pageErrors) {
   }
 }
 
+// A section on a new page without a page setup of its own goes on with the running one: both its
+// pages look like the page before them, not like the first page of the setup it goes on with.
+export async function continuedSection(browser, port, check, pageErrors) {
+  const text = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t, marks: [{ type: 'insertion', attrs: { id: t, author: 'Di', date: '2026-08-14T10:00:00.000Z' } }] }] });
+  const zone = (t) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] });
+  const mark = (t) => ({ watermark: { text: t, angle: 45, color: '#c0c0c0', transparency: 50, font: 'Liberation Sans' } });
+  const border = { widthPt: 3, color: '#0000ff', paddingCm: 0.3, pages: 'first' };
+  const [margins, marginsFirst] = [{ top: 2, bottom: 2, left: 3, right: 2 }, { top: 5, bottom: 2, left: 5, right: 4 }];
+  const pages = [text('one'), text('two', { breakBefore: 'page' }), text('three', opens), text('four', { breakBefore: 'page' })];
+  const setups = {
+    "the document's setup": [pages, {
+      'edentext-page-margins': margins, 'edentext-hf-frames': { marginsFirst }, 'edentext-hf-different-first': true,
+      'edentext-header': zone('running'), 'edentext-header-first': zone('opening'),
+      'edentext-page-decor': { background: null, border, ...mark('RUN'), marks: { first: mark('FIRST') } },
+    }],
+    'the setup of the section before': [[text('zero'), { ...pages[0], attrs: opens }, ...pages.slice(1)], {
+      'edentext-page-margins': { top: 2, bottom: 2, left: 2, right: 2 },
+      'edentext-hf-sections': [{ header: zone('running'), headerFirst: zone('opening'), differentFirstPage: true, margins, marginsFirst, border, marks: { default: mark('RUN'), first: mark('FIRST') } }],
+    }],
+  };
+  for (const [name, [content, kept]] of Object.entries(setups)) {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
+    const page = await context.newPage();
+    collectErrors(page, pageErrors, 'continued section: ');
+    await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, JSON.stringify(v)); },
+      { ...kept, 'edentext-doc': { type: 'doc', content }, 'edentext-line-numbering': { on: true, interval: 1, distanceCm: null, restart: 'page' } });
+    try {
+      await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
+      await settle(page, true, 60_000, 800);
+      const looks = (await page.evaluate(() => [...document.querySelectorAll('.page-sheet')].map((sheet) => {
+        const s = sheet.getBoundingClientRect();
+        const on = (sel) => [...document.querySelectorAll(sel)].map((el) => [el, el.getBoundingClientRect()])
+          .filter(([, r]) => r.height && r.top + r.height / 2 >= s.top && r.top + r.height / 2 < s.bottom);
+        const at = ([, r]) => [r.left - s.left, r.top - s.top].map(Math.round).join();
+        return { text: on('.tiptap-host .tiptap > p').map(at).join(' '), border: on('.page-border').length, mark: on('.watermark').map(([el]) => el.textContent.trim()).join(),
+          number: on('.line-number').map(at).join(' '), bar: on('.change-bar').map(at).join(' ') };
+      }))).slice(-4).map((l) => JSON.stringify(l));
+      const [first, running, ...rest] = looks, numbers = (l) => l.match(/\d+/g) ?? [];
+      // Within the px rounding moves a place by.
+      const same = (l) => l.replace(/\d+/g, '') === running.replace(/\d+/g, '') && numbers(l).every((n, i) => Math.abs(n - numbers(running)[i]) <= 1);
+      check(looks.length === 4 && !same(first) && rest.every(same),
+        `a new section without a page setup goes on with ${name}, not its first page (${looks.join(' ')})`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 // The paper stays unpainted until the editor is in it: Chromium pays for one first painted
 // empty with a slower frame on every key of a long document.
 export async function emptyPaper(browser, port, check, pageErrors) {
