@@ -6,8 +6,8 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/core';
 import { HeldNode } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
-import { onInnerScroll, placeOver } from './overlay';
-import { whenPaged } from './pageBreaks';
+import { focusInPlace, onInnerScroll, placeOver } from './overlay';
+import { pageGapIn, rowOnPaper, whenPaged } from './pageBreaks';
 import { holdPaper } from './scrollAnchor';
 import { onWholeTable } from './tableParts';
 import { selectedTable, tableOf } from './tableMove';
@@ -70,7 +70,7 @@ export function tableScalePlugin(editor: Editor): Plugin {
       outline.className = 'table-scale-outline';
       let hovered: number | null = null;
       let shown: number | null = null;
-      let drag: { table: HeldNode; box: DOMRect; widthCm: number; k: number; rtl: boolean; x: number; y: number; fx: number; fy: number } | null = null;
+      let drag: { table: HeldNode; box: DOMRect; widthCm: number; k: number; rtl: boolean; paper: number; x: number; y: number; fx: number; fy: number } | null = null;
 
       const tableEl = (pos: number) => (view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(':scope > table') ?? null;
       const place = () => {
@@ -101,23 +101,35 @@ export function tableScalePlugin(editor: Editor): Plugin {
         if (!table) return;
         e.preventDefault();
         e.stopPropagation();
-        view.focus();
+        focusInPlace(view);
         handle.setPointerCapture(e.pointerId);
         const box = table.getBoundingClientRect();
         // The zoom scales the page: its factor turns screen px back into layout px.
         const k = table.offsetWidth ? box.width / table.offsetWidth : 1;
         const widthCm = pageTableWidth(table) / PX_PER_CM;
-        drag = { table: new HeldNode(editor, shown, (theirs) => { end(e.pointerId); if (theirs) tellGone(); }), box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
+        const node = view.state.doc.nodeAt(shown)!;
+        // Its rows' height without what lies between pages: that is what the drag scales.
+        let paper = 0;
+        node.forEach((row, offset) => {
+          const el = view.nodeDOM(shown! + 1 + offset);
+          if (el instanceof HTMLElement) paper += rowOnPaper(view, el, row, node, el.offsetHeight);
+        });
+        drag = { table: new HeldNode(editor, shown, (theirs) => { end(e.pointerId); if (theirs) tellGone(); }), box, widthCm, k, rtl: getComputedStyle(table).direction === 'rtl', paper: paper || table.offsetHeight, x: e.clientX, y: e.clientY, fx: 1, fy: 1 };
         move(e);
       };
       const move = (e: PointerEvent) => {
         if (!drag) return;
-        const { box, rtl } = drag;
+        const { box, rtl, k, paper } = drag, table = drag.table.pos === null ? null : tableEl(drag.table.pos);
         const dx = (e.clientX - drag.x) * (rtl ? -1 : 1);
         drag.fx = Math.max(0.05, (box.width + dx) / box.width);
-        drag.fy = Math.max(0.05, (box.height + e.clientY - drag.y) / box.height);
-        if (e.shiftKey) drag.fx = drag.fy = Math.max(drag.fx, drag.fy);
-        const w = box.width * drag.fx, h = box.height * drag.fy;
+        let h = Math.max(0.05 * box.height, box.height + e.clientY - drag.y);
+        const crossed = table ? pageGapIn(view, table, h / k) - pageGapIn(view, table, box.height / k) : 0;
+        drag.fy = Math.max(0.05, 1 + ((h - box.height) / k - crossed) / paper);
+        if (e.shiftKey) {
+          drag.fx = drag.fy = Math.max(drag.fx, drag.fy);
+          h = Math.max(0, box.height + (drag.fy - 1) * paper * k);
+        }
+        const w = box.width * drag.fx;
         const left = rtl ? box.right - w : box.left;
         placeOver(view, outline, { left, right: left + w, top: box.top, bottom: box.top + h });
       };

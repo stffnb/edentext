@@ -1054,6 +1054,56 @@ export async function draggedEdges(browser, port, check, pageErrors) {
       await close();
     }
   }
+  // Over a page end the height stored is the one on paper: the space between the pages is the layout's.
+  const grew = [];
+  const heads = { type: 'tableRow', attrs: { rowHeight: 40 }, content: ['H', 'H'].map((h) => ({ type: 'tableHeader', content: [p(h)] })) };
+  for (const [name, rows, steps, attrs = {}] of [
+    ['a row over two page ends', [row(30), row(1500), row(30)], [[-150, 1350], [60, 1410], [0, 1410], ['distribute', 1410], ['distribute', 1410]]],
+    ['under a repeated header', [heads, row(1500), row(30)], [[-150, 1350], [60, 1410]], { repeatHeader: true }],
+    ['the table corner', [row(100), row(1500), row(100)], [['corner', 1411.9]]],
+  ]) {
+    const { page, close } = await opened(browser, port, pageErrors, name, [...some(12), { type: 'table', attrs, content: rows }, ...some(30)]);
+    const now = () => page.evaluate(() => {
+      const view = document.querySelector('.tiptap-host .tiptap'), tr = [...view.querySelectorAll('tr')].filter((r) => r.pmViewDesc?.node?.type.name === 'tableRow')[1];
+      const b = tr.getBoundingClientRect(), t = tr.closest('table').getBoundingClientRect(), high = [];
+      view.editor.state.doc.descendants((n) => { if (n.type.name === 'tableRow') high.push(n.attrs.rowHeight); });
+      return { x: b.left + 60, y: b.bottom, end: t.bottom, view: document.querySelector('.editor').getBoundingClientRect().top, high: high[1] };
+    });
+    try {
+      for (const [how, want] of steps) {
+        const by = how === 'corner' ? -100 : how === 'distribute' ? 0 : how, foot = how === 'corner' ? 'end' : 'y';
+        await page.evaluate((d) => { document.querySelector('.editor').scrollTop += d; }, await now().then((s) => s[foot] - s.view - 480));
+        await page.waitForTimeout(400);
+        const was = await now();
+        if (how === 'distribute') {
+          await page.evaluate(() => {
+            const { editor } = document.querySelector('.tiptap-host .tiptap'), at = [];
+            editor.state.doc.descendants((n, pos) => { if (n.type.name === 'tableRow') at.push(pos + 3); });
+            editor.chain().setTextSelection(at[0]).distributeRows().run();
+          });
+        } else {
+          let [x, y] = [was.x, was.y];
+          await page.mouse.move(x, was[foot] - 4);
+          if (how === 'corner') {
+            const b = await page.locator('.table-scale-handle').boundingBox();
+            [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+          }
+          await page.mouse.move(x, y);
+          // Past the time a second press would be a double click.
+          await page.waitForTimeout(600);
+          await page.mouse.down();
+          for (let i = 1; by && i <= 4; i++) await page.mouse.move(x, y + (by * i) / 4);
+          await page.mouse.up();
+        }
+        await settle(page, true, 20_000, 500);
+        const s = await now(), off = how === 'distribute' ? 0 : s[foot] - was[foot] - by;
+        if (Math.abs(s.high - want) > 2 || Math.abs(off) > 3) grew.push(`${name} ${how}: ${s.high} px for ${want}, ${Math.round(off)} px off`);
+      }
+    } finally {
+      await close();
+    }
+  }
+  check(!grew.length, `a height dragged or shared out over a page end is the one on paper (${grew.join('; ') || 'all'})`);
   check(!ran.length, `an edge that starts above the view stays at the pointer as it is dragged, the page too (${ran.join('; ') || 'all'})`);
 }
 

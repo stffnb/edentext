@@ -174,6 +174,19 @@ export function repaginateResized(view: EditorView): void {
   });
 }
 
+const pageGaps = new WeakMap<EditorView, (el: HTMLElement, px: number) => number>();
+/** What lies between pages in the `px` down from the top of a table or one of its rows: page margins,
+ *  notes, sheet gaps and repeated header rows. None in a table in a cell, whose rows cross without. */
+export function pageGapIn(view: EditorView, el: HTMLElement, px: number): number {
+  return pageGaps.get(view)?.(el, px) ?? 0;
+}
+/** A drawn row's height (px) without what it crosses between pages, which the layout adds
+ *  to the height a row is set to. */
+export function rowOnPaper(view: EditorView, tr: HTMLElement, row: PMNode, table: PMNode, drawn: number): number {
+  const set = Number(row.attrs.rowHeight) ? minRowPx(row, table, !tr.nextElementSibling) : 0;
+  return set && drawn <= set + rowGap(tr) + 1.05 ? set : drawn - pageGapIn(view, tr, drawn);
+}
+
 // The page the last pass put each footnote's anchor on.
 const noteAnchorPages = new WeakMap<EditorView, Map<string, number>>();
 export function anchorPagesOf(view: EditorView): Map<string, number> | undefined {
@@ -2061,6 +2074,22 @@ export const PageBreaks = Extension.create({
         });
         // The browser tests' way to the same snapshot and problems: the build exports no module to them.
         (editorView.dom as HTMLElement & { pageBreakDebug?: () => PageBreakDebugSnapshot | null }).pageBreakDebug = debugAccessors.get(editorView);
+
+        pageGaps.set(editorView, (el, px) => {
+          const table = el.closest('table'), pages = lastSnapshot?.pages;
+          if (!pages?.length || isPageless(editorView) || table?.parentElement?.closest('td, th')) return 0;
+          const top = topInEditor(editorView, el), end = top + px;
+          const head = (table?.parentElement && repeatedHeader(table.parentElement)?.height) || 0;
+          let gap = 0, i = Math.max(0, pages.findLastIndex((p) => p.top <= top + 0.5));
+          // Past the last page further ones like it follow.
+          for (let down = 0; ; ) {
+            const page = pages[i], next = pages[i + 1], foot = page.contentBottom + down;
+            if (end <= foot + 0.5) return gap;
+            if (next) i++;
+            else down += page.bottom - page.top + PAGE_GAP;
+            gap += Math.min(end, (next ?? page).contentTop + down + head) - foot;
+          }
+        });
 
         // Every top-level block and every body row of a top-level table where it is painted
         // now, in document px. Left out: what a spacer splits (it crosses a page by design).
@@ -5623,6 +5652,7 @@ export const PageBreaks = Extension.create({
             verifyTimer = null;
             rafId = null;
             debugAccessors.delete(editorView);
+            pageGaps.delete(editorView);
             paginating.delete(editorView);
             layingOut.delete(editorView);
           },

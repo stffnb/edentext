@@ -12,7 +12,8 @@ import { PX_PER_CM } from '../../storage/pageMargins';
 import { columnPercents, columnWeightsFromRow } from './tableView';
 import { setColumnWeights } from './tableColumnResize';
 import { laidOutOnPage, pageRoomExtra, pageTableWidth } from './webColumn';
-import { rowTopBorderPt } from './tableRow';
+import { rowExtraPx } from './tableRow';
+import { rowOnPaper } from './pageBreaks';
 
 // Distribute Columns / Rows Evenly, as both word processors offer it: over the selected
 // cells' columns or rows, and over the whole table from a caret. Beside them the table's
@@ -184,18 +185,17 @@ export const TableDistribute = Extension.create({
               if (r >= from && r < to) rows.push(pos);
               pos += rect.table.child(r).nodeSize;
             }
-            // The attr is the height without the cells' vertical margins and the top border a
-            // minimum row adds (tableRow.ts). A tenth of a px: layout snaps to 1/64 px, so a
-            // finer value would drift when the command runs again.
+            // The attr is the height on paper, without what a minimum row adds (tableRow.ts).
+            // A tenth of a px: layout snaps to 1/64 px, so a finer value would drift when the
+            // command runs again.
             let tallest = 0;
             laidOutOnPage(tableElements(view, rect.table, rect.tableStart - 1), () => { for (const at of rows) {
               const el = view.nodeDOM(at);
               const row = state.doc.nodeAt(at);
-              if (!(el instanceof HTMLElement) || !row || el.querySelector('[data-page-break-spacer]')) continue;
-              const cell = el.firstElementChild ? getComputedStyle(el.firstElementChild) : null;
-              const pad = cell ? (parseFloat(cell.paddingTop) || 0) + (parseFloat(cell.paddingBottom) || 0) : 0;
+              if (!(el instanceof HTMLElement) || !row) continue;
               const height = parseFloat(getComputedStyle(el).height) || el.offsetHeight;
-              tallest = Math.max(tallest, height - pad - (rowTopBorderPt(row) * 96) / 72);
+              const px = view ? rowOnPaper(view, el, row, rect.table, height) : height;
+              tallest = Math.max(tallest, px - rowExtraPx(row, rect.table, !el.nextElementSibling, false));
             } });
             tallest = Math.round(tallest * 10) / 10;
             if (!(tallest > 0)) return false;

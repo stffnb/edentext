@@ -8,9 +8,11 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
 import { HeldNode } from '../held';
-import { whenPaged } from './pageBreaks';
+import { focusInPlace } from './overlay';
+import { pageGapIn, rowOnPaper, whenPaged } from './pageBreaks';
 import { holdPaper } from './scrollAnchor';
 import { tellGone } from '../../collab/gone.svelte';
+import { rowExtraPx } from './tableRow';
 import { DRAG_SLOP, caretAtClick, cellOfDOM, domCellAround, grabZone, tableColumnResizeKey } from './tableColumnResize';
 
 // Row-height drag: changes the row above the grid line, min-height
@@ -100,8 +102,9 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
   const rowNode = view.state.doc.nodeAt(activeRow);
   if (!rowNode || rowNode.type.name !== 'tableRow') return false;
 
-  const tr = rowDOM(view, activeRow);
-  if (!tr) return false;
+  const drawn = rowDOM(view, activeRow);
+  if (!drawn) return false;
+  const tr = drawn;
   const startHeight = tr.offsetHeight; // unscaled document px (ignores CSS zoom)
   if (!startHeight) return false;
   // offsetHeight is unscaled; getBoundingClientRect is scaled by the .paper zoom.
@@ -109,11 +112,11 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
   // to document px without walking the ancestor chain.
   const zoom = tr.getBoundingClientRect().height / startHeight || 1;
 
-  // The attr is the height without the cells' vertical margins, an exact one without
-  // the bottom margin only (tableRow.ts).
-  const cell = tr.firstElementChild ? getComputedStyle(tr.firstElementChild) : null;
-  const top = tr.dataset.fixedHeight === 'true' ? 0 : parseFloat(cell?.paddingTop ?? '') || 0;
-  const padPx = cell ? top + (parseFloat(cell.paddingBottom) || 0) : 0;
+  // The attr is the height on paper, without what the row crosses between pages and what
+  // its cells add to it.
+  const table = view.state.doc.resolve(activeRow).parent;
+  const onPaper = rowOnPaper(view, tr, rowNode, table, startHeight) + pageGapIn(view, tr, startHeight)
+    - rowExtraPx(rowNode, table, !tr.nextElementSibling);
   const startY = event.clientY;
   let lastHeight = startHeight;
   let pendingHeight = startHeight;
@@ -162,7 +165,8 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
     row.release();
     if (!st?.dragging) return free();
     if (moved && node) {
-      const tx = view.state.tr.setNodeMarkup(at!, undefined, { ...node.attrs, rowHeight: Math.max(MIN_ROW_PX, Math.round(lastHeight - padPx)) });
+      const px = onPaper + lastHeight - startHeight - pageGapIn(view, rowDOM(view, at!) ?? tr, lastHeight);
+      const tx = view.state.tr.setNodeMarkup(at!, undefined, { ...node.attrs, rowHeight: Math.max(MIN_ROW_PX, Math.round(px)) });
       tx.setMeta(tableRowResizeKey, { setDragging: false, setPreview: null } as RowResizeAction);
       view.dispatch(tx);
     } else {
@@ -178,10 +182,7 @@ function handleMouseDown(editor: Editor, view: EditorView, event: MouseEvent): b
   win.addEventListener('mousemove', move);
   event.preventDefault();
   // The press is taken from the browser, so the keys come to the text: Ctrl+Z undoes the drag.
-  // WebKit scrolls to the caret as the text takes the focus.
-  const pane = view.dom.closest('.editor'), scroll = pane?.scrollTop ?? 0;
-  view.focus();
-  if (pane) pane.scrollTop = scroll;
+  focusInPlace(view);
   return true;
 }
 
@@ -196,7 +197,7 @@ function rowDecorations(state: EditorState, activeRow: number, previewHeight: nu
   // Live preview: apply the dragged height through ProseMirror so it isn't reverted.
   if (dragging && previewHeight != null) {
     decos.push(
-      Decoration.node(activeRow, activeRow + rowNode.nodeSize, { style: `height: ${previewHeight}px` }),
+      Decoration.node(activeRow, activeRow + rowNode.nodeSize, { style: `height: ${previewHeight}px !important` }),
     );
   }
 

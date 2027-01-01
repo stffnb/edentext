@@ -41,9 +41,12 @@ function rowBorders(row: PMNode): [string, string][] {
 }
 // All of a row's look that its cells decide.
 const cellsLook = (row: PMNode) => [...rowPads(row), ...rowBorders(row)];
-// What such a row's `height` comes to (px), every part of its calc() below: a table's own cell
-// margins count where its cells name none.
-export function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
+// What such a row's `height` comes to (px), every part of its calc() below.
+export const minRowPx = (row: PMNode, table: PMNode, last: boolean): number =>
+  Number(row.attrs.rowHeight) + rowExtraPx(row, table, last);
+// What a row with a height is drawn higher by than that height: a table's own cell margins
+// count where its cells name none.
+export function rowExtraPx(row: PMNode, table: PMNode, last: boolean, fixed = row.attrs.fixedHeight === true): number {
   const inherited = parseCellPadding(table.attrs.cellPadding);
   let top = 0, bottom = 0;
   row.forEach((cell) => {
@@ -51,10 +54,9 @@ export function minRowPx(row: PMNode, table: PMNode, last: boolean): number {
     top = Math.max(top, p?.[0] ?? 0);
     bottom = Math.max(bottom, p?.[2] ?? 0);
   });
-  const h = Number(row.attrs.rowHeight);
-  if (row.attrs.fixedHeight) return h + (bottom * 96) / 2.54;
+  if (fixed) return (bottom * 96) / 2.54;
   const line = rowTopBorderPt(row);
-  return h + ((top + bottom) * 96) / 2.54 + ((last ? (line + rowBorderPt(row, 'borderBottom')) / 2 : line) * 96) / 72;
+  return ((top + bottom) * 96) / 2.54 + ((last ? (line + rowBorderPt(row, 'borderBottom')) / 2 : line) * 96) / 72;
 }
 export const rowTopBorderPt = (row: PMNode): number => rowBorderPt(row, 'borderTop');
 function rowBorderPt(row: PMNode, side: 'borderTop' | 'borderBottom'): number {
