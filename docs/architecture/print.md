@@ -114,6 +114,12 @@ Arrow keys, Page Up/Down, Home and End step through the sheets; zoom is Fit or a
 ## Limits
 
 - The comment list's own pages are not previewed; a note says they follow.
+- Vector PDF: what a frame shows in the top or bottom margin is part of the page's picture, which the
+  engine neither tags nor links. A frame wholly there leaves its alt text, or its words, and its links on
+  a clear pixel at its anchor (`spoken`, `printPlaces.ts`): read and followed from the keyboard, but a
+  click on the frame itself does nothing. One partly in the text keeps both for that part.
+- Firefox and Safari have no page margin boxes, so the vector print there has no header or footer, and
+  such a frame is moved to the edge of the text.
 - In a browser, copies, collation, duplex and the printer stay the browser's dialog's.
 - The desktop print leaves paper size to the printer: Chromium fits each sheet's `@page` size
   onto the paper in the tray. A real printer's output is checked by hand only.

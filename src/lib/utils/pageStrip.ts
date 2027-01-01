@@ -55,8 +55,8 @@ export function keepPlaced(
   paper: HTMLElement, holders: Set<Node | null>, keep: Set<Node>, reaches: (el: HTMLElement) => boolean,
 ): { notes: HTMLElement[]; blocks: HTMLElement[] } {
   const flow = flowOf(paper);
-  const frames = Array.from(flow.querySelectorAll<HTMLElement>(':scope > p > [data-anchor-page]'));
-  const blocks = [...new Set(frames.filter(reaches).map((f) => f.parentElement!))].filter((p) => !keep.has(p));
+  const frames = Array.from(flow.querySelectorAll<HTMLElement>(':scope > p > [data-anchor-page], :scope > p > a > [data-anchor-page]'));
+  const blocks = [...new Set(frames.filter(reaches).map((f) => f.closest('p')!))].filter((p) => !keep.has(p));
   for (const p of blocks) keep.add(p);
   const section = flow.querySelector<HTMLElement>(':scope > .note-section');
   if (!section || keep.has(section)) return { notes: [], blocks };

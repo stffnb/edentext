@@ -102,6 +102,55 @@ const ROTORS = ':scope > :is(.image-rotor, .textbox-rotor), .frame-members :is(.
 // What a line without the editor's ¶ can stand lower on the print page, px.
 const SLACK = 6;
 
+// Whether a line holds nothing but what `of` names, a link's own content counting.
+const holdsOnly = (line: Node, of: string): boolean => Array.from(line.childNodes).every((n) => n instanceof HTMLElement
+  && (n.matches(of) ? n.style.display !== 'inline-block' : n.matches('a, span') && !!n.firstChild && holdsOnly(n, of)));
+
+// The engine gives a link the boxes of its line alone, none to one holding a frame out of it: its own box then.
+const linkOf = (link: Element, name: string): El => {
+  const a = link.cloneNode(false) as El;
+  a.removeAttribute('id');
+  a.className = name;
+  return a;
+};
+const linkFrame = (w: El): void => {
+  const link = w.closest('a[href]');
+  if (!link || !holdsOnly(link, '.print-frame')) return;
+  w.append(linkOf(link, 'print-link'));
+  link.before(w);
+  if (!link.firstChild) link.remove();
+};
+
+const CLEAR_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+// What a frame drawn in the margins says, for the tagged text: the alt text, else its words and links, each
+// on a picture of one clear pixel out of the flow. The engine tags only what it paints.
+function spoken(mark: El): El[] {
+  const said: { text: string; link: Element | null; block: Element | null }[] = [];
+  const say = (text: string, at: Element) => {
+    const link = at.closest('a[href]'), block = at.closest(BLOCK), last = said.at(-1);
+    if (last && last.link === link) last.text += (last.block === block ? '' : ' ') + text;
+    else said.push({ text, link, block });
+    said.at(-1)!.block = block;
+  };
+  const alt = mark.getAttribute(mark.matches('img') ? 'alt' : 'aria-label') ?? '';
+  if (alt || mark.matches('img')) say(alt, mark);
+  else for (const walker = document.createTreeWalker(mark, NodeFilter.SHOW_ALL); walker.nextNode();) {
+    const n = walker.currentNode;
+    if (n instanceof HTMLImageElement) say(n.alt, n);
+    else if (n instanceof Text && !n.parentElement!.closest('[aria-hidden="true"], annotation, style')) say(n.data, n.parentElement!);
+  }
+  return said.filter(({ text, link }) => text.trim() || link).map(({ text, link }) => {
+    const img = document.createElement('img');
+    img.src = CLEAR_GIF;
+    img.alt = text.replace(/\s+/g, ' ').trim();
+    img.className = 'print-spoken';
+    if (!link) return img;
+    const a = linkOf(link, 'print-spoken');
+    a.append(img);
+    return a;
+  });
+}
+
 /** Puts every frame the text runs round, over or under and every text box where the page shows it; false
  *  where there is none, or the page's frames are not the document's. `edge`: how far right
  *  (px from the sheet's left) a page prints; what reaches further would shrink every page.
@@ -255,6 +304,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
     const cs = getComputedStyle(ref), r = ref.getBoundingClientRect(), f = el.getBoundingClientRect();
     w.style.display = 'block';
     w.style.margin = `${px((f.top - r.top) / k - parseFloat(cs.paddingTop) + inText(el))} 0 0 ${px((f.left - r.left) / k - parseFloat(cs.paddingLeft))}`;
+    linkFrame(w);
     copy.prepend(w);
   };
 
@@ -299,15 +349,18 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
   const groups = new Map<El, El>(), cuts = new Map<El, number>();
   let placed = false;
   from.forEach((el, i) => {
-    const mark = to[i], spot = spots.get(mark) ?? mark, line = spot.parentElement!;
+    const mark = to[i], spot = spots.get(mark) ?? mark, line = spot.parentElement!.closest<El>(BLOCK) ?? spot.parentElement!;
     const group = isGroup(el) ? el : inMembers(el) ? el.parentElement!.closest<El>('.frame-group')! : null;
     // The paragraph holding a page's frame takes no room, as in the editor.
-    if (line.matches('p') && el.dataset.anchorPage && el.parentElement!.matches('p')) line.dataset.pageFrames = '';
+    if (line.matches('p') && el.dataset.anchorPage && el.parentElement!.matches('p, p > a')) line.dataset.pageFrames = '';
     if (bandsOf(group ?? el) === 'all') {
       placed = true;
+      const link = spot.closest('a');
+      (link ?? spot).before(...spoken(mark));
       spot.remove();
       mark.remove();
-      if (!line.firstChild) line.appendChild(emptyLine());
+      if (link && !link.firstChild) link.remove();
+      if (holdsOnly(line, '.print-spoken')) line.appendChild(emptyLine());
       return;
     }
     if (group) {
@@ -340,6 +393,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
       hole.replaceWith(w);
       const page = Number(el.dataset.anchorPage) || shownApart(el);
       if (page) onPage(el, w, line, page);
+      else linkFrame(w);
       cut(el, w, makeRoom(w, el, mark));
     } else {
       // A picture in the line, wider than the page.
@@ -359,7 +413,7 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
     if (wrapBand) line.dataset.wrapBand = wrapBand;
     if (bandOver != null) line.dataset.bandOver = '';
     // A paragraph of nothing but frames keeps its line, a hair wide to stand beside a band.
-    if (Array.from(line.childNodes).every((n) => n instanceof HTMLElement && n.matches('.print-frame') && n.style.display !== 'inline-block')) {
+    if (holdsOnly(line, '.print-frame, .print-spoken')) {
       line.appendChild(document.createElement('span')).style.cssText = 'display:inline-block;width:0.1px';
     }
   });
@@ -372,6 +426,8 @@ export function placeFrames(host: El, edge?: (page: number) => number, margin?: 
 export const PLACES_CSS = `
 .paper { isolation: isolate; }
 .print-frame { position: relative; }
+.paper .print-spoken, .print-spoken > img { position: absolute; width: 1px; height: 1px; margin: 0; }
+.print-link { position: absolute; inset: 0; }
 .print-frame > :is(img, div) { max-width: none; }
 @supports not (-webkit-nbsp-mode: space) {
   .columns-node .print-frame:is([style*="float:"], [style*="position: absolute"]) { contain: size; }

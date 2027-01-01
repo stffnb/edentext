@@ -1627,6 +1627,10 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
     'turned frames in them': about([inMargin(0.8, 'boxed', { rotation: 30 }), inMargin(26.6, 'framed', { rotation: 30 })]),
     'a page-anchored picture on a later page': [at(2, 2), null, [word('one'), { type: 'paragraph', content: [picture] }, ...rows('a', 90)]],
   };
+  // A link's own text is not its frame's: what the margins' picture shows stays told and linked in the text.
+  const linked = (id, more) => ({ ...picture, attrs: { ...picture.attrs, anchorPage: null, wrap: 'through', wrapFromPage: true, alt: id, ...more }, marks: [{ type: 'link', attrs: { href: `https://${id}.example/` } }] });
+  upright['linked frames in them and in the text'] = about([linked('top'), linked('bottom', { wrapOffsetY: 28 }), linked('within', { wrapOffsetY: 15 }), linked('bound', { anchorPage: 2, wrapOffset: 15 }), inMargin(0.4, 'boxed')]);
+  const told = { 'linked frames in them and in the text': { alts: 'bottom,bound,boxed,top,within', links: 'bottom 2 dot,bound 2 dot,top 2 dot,within 2 whole' } };
   for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin, ...upright })) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -1652,7 +1656,18 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
       });
       const html = await vectorHtml(page), sheet = await context.newPage();
       await sheet.setContent(html, { waitUntil: 'load' });
-      const printed = pdfPages(await sheet.pdf({ preferCSSPageSize: true }));
+      const bytes = await sheet.pdf({ preferCSSPageSize: true, tagged: true }), printed = pdfPages(bytes);
+      if (told[name]) {
+        const objects = new Map([...bytes.toString('latin1').matchAll(/(?:^|\n)(\d+) 0 obj\s*(.*?)\s*endobj/gs)].map((m) => [m[1], m[2]]));
+        const links = [...objects.values()].filter((o) => /\/Type\s*\/Page\b/.test(o)).flatMap((o, i) => [...(o.match(/\/Annots\s*\[(.*?)\]/s)?.[1] ?? '').matchAll(/(\d+) 0 R/g)].map((m) => {
+          const link = objects.get(m[1]), box = link.match(/\/Rect\s*\[(.*?)\]/s)[1].trim().split(/\s+/).map(Number);
+          return `${link.match(/https:\/\/(\w+)/)?.[1]} ${i + 1} ${box[2] - box[0] > 60 ? 'whole' : 'dot'}`;
+        }));
+        const alts = [...objects.values()].flatMap((o) => o.match(/\/Alt\s*\((.*?)\)/)?.[1] ?? []);
+        const high = await page.evaluate(() => (document.querySelector('.tiptap-host .image-node[data-anchor-page]').getBoundingClientRect().top - document.querySelectorAll('.page-sheet')[1].getBoundingClientRect().top) / 96 * 2.54);
+        check(String(alts.sort()) === told[name].alts && String(links.sort()) === told[name].links, `the vector PDF tags and links ${name} (${alts}; ${links})`);
+        check(Math.abs(high - 0.5) < 0.05, `a linked picture bound to a page stands on it at its height (${high.toFixed(2)} cm)`);
+      }
       const off = words.flatMap(({ text, on, x, y, turned }) => {
         // A kerned word is drawn in several runs.
         const run = printed[on]?.runs.find((r, i, all) => r.text.trim() && all.slice(i, i + 8).filter((o) => Math.abs(o.y - r.y) < 1).map((o) => o.text).join('').trim().startsWith(text));
