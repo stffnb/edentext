@@ -855,7 +855,12 @@ export function placeRestored(tr: Y.Transaction, step: Step, pop: Pop): void {
     done.add(s);
     for (let l = s.left; l; l = l.left) if (mine.has(l)) { visit(l); break; }
     let box = boxOf(s);
-    if (box && box.deleted && will(box)) return;
+    if (box && box.deleted && will(box)) {
+      // The step made the text in a block that has gone since: both come back.
+      const block = boxOf(box);
+      if (block && !will(block) && follow(tr, block).deleted) revive(tr, box, null);
+      return;
+    }
     while (box?.deleted && box.redone) box = itemAt(tr, box.redone);
     const spot = beside(tr, s, will, goes, bring);
     if (spot?.after && pop.cut.has(s)) {

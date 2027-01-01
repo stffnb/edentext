@@ -883,6 +883,60 @@ describe('an undo puts paragraphs back in their order', () => {
   });
 });
 
+// A redo takes moved text away where it stands. Has the paragraph it goes to been removed by the
+// other since the undo, for being empty or on purpose, that one comes back with it.
+describe('a redo of a move loses no text where its paragraph has gone', () => {
+  type Act = (ed: Editor) => void;
+  const at = (ed: Editor, ch: string) => { let p = -1; ed.state.doc.descendants((n, pos) => { if (n.isText && p < 0 && n.text!.includes(ch)) p = pos + n.text!.indexOf(ch); }); return p; };
+  const type = (ch: string, before: string): Act => (ed) => ed.view.dispatch(ed.state.tr.insertText(ch, at(ed, before)));
+  const split = (ch: string): Act => (ed) => { ed.chain().setTextSelection(at(ed, ch)).splitBlock().run(); };
+  const move = (from: string, to: string, into: (ed: Editor) => number): Act => (ed) => {
+    const a = at(ed, from), b = at(ed, to) + 1, slice = ed.state.doc.slice(a, b), tr = ed.state.tr, p = into(ed);
+    ed.view.dispatch(tr.delete(a, b).replace(tr.mapping.map(p), tr.mapping.map(p), slice));
+  };
+  const drop = (ch: string): Act => (ed) => { const $p = ed.state.doc.resolve(at(ed, ch)); ed.view.dispatch(ed.state.tr.delete($p.before(1), $p.after(1))); };
+  const cell = (ed: Editor) => { let p = -1; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'tableCell') p = pos + 2; }); return p; };
+  const SCRIPTS: Record<string, { steps: (['A' | 'B', Act] | '|')[]; between?: ['A' | 'B', Act]; redone: string[] }> = {
+    'an empty one the other typed in': {
+      steps: [['A', split('a')], ['B', type('0', 'g')], '|', ['A', move('f', 'p', () => 1)], ['A', (ed) => ed.view.dispatch(ed.state.tr.delete(at(ed, 'm'), at(ed, 'c')))], ['B', type('1', 'g')]],
+      redone: ['fgh', 'ijklcde'],
+    },
+    'one with text the other deleted': {
+      steps: [['A', move('b', 'd', (ed) => at(ed, 'k'))]],
+      between: ['B', drop('k')],
+      redone: ['aefgh', 'bcd'],
+    },
+    'one with text the other deleted, the letters typed between too': {
+      steps: [['A', move('b', 'd', (ed) => at(ed, 'k'))], ['B', type('1', 'c')]],
+      between: ['B', drop('k')],
+      redone: ['aefgh', 'bcd'],
+    },
+    'an empty one the other deleted': {
+      steps: [['A', split('a')], '|', ['A', move('f', 'h', () => 1)]],
+      between: ['B', (ed) => ed.view.dispatch(ed.state.tr.delete(0, 2))],
+      redone: ['fgh', 'abcde', 'ijklmnop'],
+    },
+    'an empty cell of a table the other deleted': {
+      steps: [['A', (ed) => { ed.chain().setTextSelection(at(ed, 'i')).insertTable({ rows: 1, cols: 1, withHeaderRow: false }).run(); }], '|', ['A', move('b', 'd', cell)]],
+      between: ['B', (ed) => { const $p = ed.state.doc.resolve(cell(ed)); ed.view.dispatch(ed.state.tr.delete($p.before(1), $p.after(1))); }],
+      redone: ['abcdefgh', 'ijklmnop'],
+    },
+  };
+  it.each(Object.entries(SCRIPTS))('%s', async (_name, { steps, between, redone }) => {
+    open(['abcdefgh', 'ijklmnop']);
+    const um = cs[0].undo.undoManager;
+    for (const s of steps) { if (s === '|') um.lastChange = 0; else { s[1](cs[s[0] === 'A' ? 0 : 1].ed); await relay(); } }
+    const texts = (c: Client) => { const out: string[] = []; c.ed.state.doc.descendants((n) => { const t = n.isTextblock && n.textContent.replace(/\d/g, ''); if (t) out.push(t); }); return out; };
+    um.undo();
+    await relay();
+    for (const c of cs) expect(texts(c)).toEqual(['abcdefgh', 'ijklmnop']);
+    if (between) { between[1](cs[between[0] === 'A' ? 0 : 1].ed); await relay(); }
+    um.redo();
+    await relay();
+    for (const c of cs) expect(texts(c)).toEqual(redone);
+  });
+});
+
 // Nobody has touched the text before, not even to move the caret.
 describe('a first edit that leaves a document like a new one', () => {
   const clear = (ed: Editor) => ed.view.dispatch(ed.state.tr.delete(0, ed.state.doc.content.size));
