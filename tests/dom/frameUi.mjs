@@ -42,7 +42,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const cell = (colwidth, ...content) => ({ type: 'tableCell', attrs: { colwidth: [colwidth] }, content: [{ type: 'paragraph', content }] });
     const tops = async (attrs) => {
       await load({ type: 'doc', content: [para('Above'), { type: 'table', content: [{ type: 'tableRow', content: [cell(130, frame(100, { wrapOffset: -0.25 }), frame(60, attrs), { type: 'text', text: 'Beside' }), cell(400, { type: 'text', text: 'Next' })] }] }, para('Below')] });
-      return ed(`const p = ed.view.dom.querySelector('td p'), b = p.getBoundingClientRect(), z = b.width / p.offsetWidth; return [...p.querySelectorAll(':scope > [data-wrap]')].map((e) => (e.getBoundingClientRect().top - b.top) / z);`);
+      return ed(`const p = ed.view.dom.querySelector('td p'), b = p.getBoundingClientRect(), z = b.width / p.offsetWidth, shift = parseFloat(getComputedStyle(p).top) || 0; return [...p.querySelectorAll(':scope > [data-wrap]')].map((e) => (e.getBoundingClientRect().top - b.top) / z + shift);`);
     };
     const cm = (px) => px * 2.54 / 96, off = [];
     for (const y of [0.1, 1, 2.5]) off.push((await tops({ wrapOffset: 2.6, wrapOffsetY: y }))[1] - y * 96 / 2.54);
