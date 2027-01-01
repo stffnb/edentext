@@ -65,7 +65,7 @@ page from one's own pagination) stay local instead of answering each other.
   no longer fit, and a notice beside the status bar tells the typist (`dropped`). A client that becomes the repairer while holding writes the repair under
   `REPAIR_ORIGIN` and its held edits as its own, undoable. Writing a held edit at once
   would bring the repair twice; holding it keeps one writer per repair and the caret where
-  it was. A repair after one's own edit is part of that edit, as alone.
+  it was. A repair after one's own edit is part of that edit, as alone. So is what fills a gap this client's undo or redo left (a cell in a short row, the paragraph under a last table), whoever writes it (`addsFill`): the next redo takes it out.
 - **Rows with formulas.** A row that comes or goes shifts the formulas below it. The rows are written first with the formulas and results they had (`formulasAs`), then the formulas: written together, each row differs, an equal empty row further down is taken for the new one, and every row between is rewritten as its neighbour, so what the other types there lands a row off.
 - **Moves.** A move is a rewrite in Yjs, so the notes plugin moves as little as it can:
   the fullest note section stays, the others' notes join it, blocks past it go ahead of it,
