@@ -2689,7 +2689,7 @@ const id: Messages = {
     signatureChanged: 'Dokumen diubah setelah ditandatangani, jadi tanda tangannya tidak cocok lagi.',
     signatureUnknown: 'Tanda tangan ini tidak bisa diperiksa di sini.',
     signatureSaveRemoves: 'Dokumen ini bertanda tangan digital. File yang disimpan tidak akan menyimpan tanda tangan itu, karena tidak akan cocok lagi. Tetap simpan?',
-    busy: { loading: 'Memuat dokumen…', updating: 'Memperbarui dokumen…', pdf: 'Membuat PDF…', print: 'Menyiapkan pencetakan…', template: 'Menyimpan templat…' },
+    busy: { loading: 'Memuat dokumen…', updating: 'Memperbarui dokumen…', pdf: 'Membuat PDF…', print: 'Menyiapkan pencetakan…', template: 'Menyimpan templat…', picture: 'Menyisipkan gambar…' },
     pageOf: (current, total) => `Halaman ${current} dari ${total}`,
     words: (n) => `${n.toLocaleString('id-ID')} kata`,
     selectedOf: (sel, total) =>

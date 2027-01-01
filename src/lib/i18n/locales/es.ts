@@ -2693,7 +2693,7 @@ const es: Messages = {
     signatureChanged: 'El documento se modificó después de firmarlo, así que la firma ya no coincide.',
     signatureUnknown: 'Esta firma no se puede comprobar aquí.',
     signatureSaveRemoves: 'Este documento tiene firma digital. El archivo guardado no la conservará, porque ya no coincidiría. ¿Guardar de todos modos?',
-    busy: { loading: 'Cargando documento…', updating: 'Actualizando documento…', pdf: 'Creando PDF…', print: 'Preparando la impresión…', template: 'Guardando plantilla…' },
+    busy: { loading: 'Cargando documento…', updating: 'Actualizando documento…', pdf: 'Creando PDF…', print: 'Preparando la impresión…', template: 'Guardando plantilla…', picture: 'Insertando imagen…' },
     pageOf: (current, total) => `Página ${current} de ${total}`,
     words: (n) => `${n.toLocaleString('es-ES')} ${n === 1 ? 'palabra' : 'palabras'}`,
     selectedOf: (sel, total) =>

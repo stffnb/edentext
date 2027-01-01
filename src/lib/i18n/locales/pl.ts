@@ -2713,7 +2713,7 @@ const pl: Messages = {
     signatureChanged: 'Dokument zmieniono po podpisaniu, więc podpis już się nie zgadza.',
     signatureUnknown: 'Tego podpisu nie da się tu sprawdzić.',
     signatureSaveRemoves: 'Ten dokument ma podpis cyfrowy. Zapisany plik go nie zachowa, bo podpis przestałby się zgadzać. Zapisać mimo to?',
-    busy: { loading: 'Wczytywanie dokumentu…', updating: 'Aktualizowanie dokumentu…', pdf: 'Tworzenie pliku PDF…', print: 'Przygotowywanie wydruku…', template: 'Zapisywanie szablonu…' },
+    busy: { loading: 'Wczytywanie dokumentu…', updating: 'Aktualizowanie dokumentu…', pdf: 'Tworzenie pliku PDF…', print: 'Przygotowywanie wydruku…', template: 'Zapisywanie szablonu…', picture: 'Wstawianie obrazu…' },
     pageOf: (current, total) => `Strona ${current} z ${total}`,
     words: (n) => `${n.toLocaleString('pl-PL')} ${plural(n, 'wyraz', 'wyrazy', 'wyrazów')}`,
     selectedOf: (sel, total) =>

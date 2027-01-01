@@ -8,6 +8,7 @@ import { clipStoredPictures, copiedWithoutSquares, fetchPictureBlob } from '../e
 import { MIN_SIZE_PX, framePx } from '../editor/extensions/image';
 import { asDocxDrawing } from '../utils/docxDrawing';
 import { readPicture } from '../utils/pictureData';
+import { whileInserting } from '../utils/insertingPicture.svelte';
 import { fitPicture } from './pictureFit';
 import { askText } from './PromptDialog.svelte';
 import { holdSelection } from '../editor/held';
@@ -33,10 +34,10 @@ export async function insertPictureFromUrl(editor: Editor | null): Promise<void>
   let url: URL | null = null;
   try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`); } catch { /* reported below */ }
   const before = editor.state.selection;
-  const got = await stillThere(editor, (async () => {
+  const got = await stillThere(editor, whileInserting(async () => {
     const blob = url && /^https?:$/.test(url.protocol) ? await fetchPictureBlob(url.href) : null;
     return { pic: blob && await readPicture(blob) };
-  })());
+  }));
   if (!got || !takesPictures(editor) || !there()) return;
   if (!got.pic) { alert(m.urlFailed); return; }
   putPicture(editor, got.pic, nameInUrl(url!), before);
@@ -115,20 +116,25 @@ const takesPictures = (editor: Editor): boolean => !editor.isDestroyed && editor
 
 /**
  * Puts picture files in at the selection, one after the other; those that cannot be read are
- * named together at the end. Reading takes a moment: another document opened meanwhile gets
+ * named together at the end; one still on the clipboard comes as the read of it. Reading takes a moment: another document opened meanwhile gets
  * none of them, and what was selected meanwhile is not replaced.
  */
-export async function insertPictureFiles(editor: Editor, files: Blob[]): Promise<void> {
+export async function insertPictureFiles(editor: Editor, files: (Blob | (() => Promise<Blob>))[]): Promise<void> {
   if (!files.length || refusesEdit() || !takesPictures(editor)) return;
   const failed: Blob[] = [];
   let replaced = editor.state.selection;
-  for (const file of files) {
-    const got = await stillThere(editor, readPicture(file).then((pic) => ({ pic })));
-    if (!got || !takesPictures(editor)) return;
-    if (!got.pic) { failed.push(file); continue; }
-    putPicture(editor, got.pic, file instanceof File ? file.name : '', replaced);
-    replaced = editor.state.selection;
-  }
+  await whileInserting(async () => {
+    for (const from of files) {
+      const got = await stillThere(editor, (async () => {
+        const file = from instanceof Blob ? from : await from();
+        return { file, pic: await readPicture(file) };
+      })());
+      if (!got || !takesPictures(editor)) { failed.length = 0; return; }
+      if (!got.pic) { failed.push(got.file); continue; }
+      putPicture(editor, got.pic, got.file instanceof File ? got.file.name : '', replaced);
+      replaced = editor.state.selection;
+    }
+  });
   if (failed.length) tellUnreadable(failed);
 }
 

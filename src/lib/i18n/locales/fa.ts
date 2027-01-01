@@ -2702,7 +2702,7 @@ const fa: Messages = {
     signatureChanged: 'سند پس از امضا تغییر کرده است، بنابراین امضا دیگر با آن مطابقت ندارد.',
     signatureUnknown: 'این امضا را نمی‌توان اینجا بررسی کرد.',
     signatureSaveRemoves: 'این سند امضای دیجیتال دارد. پروندهٔ ذخیره‌شده امضا را نگه نمی‌دارد، چون دیگر با سند مطابقت نخواهد داشت. با این حال ذخیره شود؟',
-    busy: { loading: 'در حال باز کردن سند…', updating: 'در حال به‌روزرسانی سند…', pdf: 'در حال ساخت PDF…', print: 'در حال آماده‌سازی چاپ…', template: 'در حال ذخیرهٔ الگو…' },
+    busy: { loading: 'در حال باز کردن سند…', updating: 'در حال به‌روزرسانی سند…', pdf: 'در حال ساخت PDF…', print: 'در حال آماده‌سازی چاپ…', template: 'در حال ذخیرهٔ الگو…', picture: 'در حال درج تصویر…' },
     pageOf: (current: number, total: number) => `صفحهٔ ${current} از ${total}`,
     words: (n: number) => `${n.toLocaleString('en-US')} کلمه`,
     selectedOf: (sel: number, total: number) =>

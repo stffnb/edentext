@@ -3,6 +3,8 @@
 // A picture file read for the document: a photo far larger than any page shows is
 // resampled first, since every pixel rides along in the autosave and in both formats.
 
+import { beforeLongStep, whileInserting } from './insertingPicture.svelte';
+
 /** The longest side kept: 3000 px is 300 dpi over 25 cm, more than a page's text width. */
 export const PICTURE_MAX_SIDE = 3000;
 
@@ -42,6 +44,10 @@ async function converted(file: Blob): Promise<string | null> {
 /** The picture as a data-URI and its pixel size, resampled where it is larger than the limit;
  *  null where the file cannot be read or neither the browser nor a decoder here knows it. */
 export async function readPicture(file: Blob): Promise<{ src: string; width: number; height: number } | null> {
+  return whileInserting(() => read(file));
+}
+
+async function read(file: Blob): ReturnType<typeof readPicture> {
   try {
     const img = await drawable(file);
     if (img) return await keptPicture(file, img);
@@ -91,14 +97,17 @@ async function keptPicture(file: Blob, img: HTMLImageElement, own?: string | nul
   const ctx = canvas.getContext('2d');
   if (!ctx) return natural();
   ctx.imageSmoothingQuality = 'high';
+  await beforeLongStep();
   ctx.drawImage(img, 0, 0, size.width, size.height);
   const bytes = (src: string) => src.length * 0.75;
   if (smaller && type === 'image/png' && isPhoto(ctx, size.width, size.height)) {
+    await beforeLongStep();
     const jpeg = canvas.toDataURL('image/jpeg', 0.9);
     // The file's own size stands in for the PNG's, which takes far longer to write.
     const png = redrawn ? Infinity : file.size * (size.width / img.naturalWidth) ** 2;
     if (jpeg.startsWith('data:image/jpeg') && bytes(jpeg) * FAR_SMALLER < png) return { src: jpeg, ...size };
   }
+  await beforeLongStep();
   const src = canvas.toDataURL(type, 0.9);
   // A browser that cannot write the type hands back PNG; keep whichever is shorter.
   return redrawn || bytes(src) < file.size ? { src, ...size } : natural();

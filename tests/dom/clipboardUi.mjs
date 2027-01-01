@@ -264,7 +264,7 @@ export async function pictureRoutes(main, check) {
     const of = (type, v) => (v === 'png' || v === 'heic' ? window.__file(`x.${v}`).slice(0, 1e9, type) : new Blob([v], { type }));
     Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: async () => {
       if (e) throw new DOMException('no', e);
-      return [{ types: Object.keys(p), getType: async (k) => of(k, p[k]) }];
+      return [{ types: Object.keys(p), getType: async (k) => { await new Promise((r) => setTimeout(r, window.__late ?? 0)); return of(k, p[k]); } }];
     } });
     Object.defineProperty(navigator.clipboard, 'readText', { configurable: true, value: async () => { if (e) throw new DOMException('no', e); return p['text/plain'] ?? ''; } });
   }, [parts, error]);
@@ -325,6 +325,32 @@ export async function pictureRoutes(main, check) {
         return { kinds: pics().map((s) => s.slice(5, s.indexOf(';'))).join(), same: last.length === bytes.length && bytes.every((b, i) => b === last.charCodeAt(i)) };
       });
       check(got.kinds === 'image/jpeg,image/png,image/png,image/png' && got.same, `picture routes: a large photo is kept as a JPEG, a page or see-through one as a PNG, a small one as it is (${JSON.stringify(got)})`);
+    });
+    // A picture that takes a while says so, until it is in, has failed or another document is
+    // open; typing goes on beside it, and a second tap meanwhile brings no second picture.
+    await step('wait', async () => {
+      const busy = () => page.locator('.busy').innerText();
+      for (const [name, kind, meanwhile, want, message] of [
+        ['a second tap and typing', 'png', async () => { await button(); await ed('ed.view.dispatch(ed.state.tr.insertText("!"))'); }, 'Here!<>'],
+        ['an unreadable one', 'heic', () => {}, 'Here', /HEIC/],
+        ['another document', 'png', async () => {
+          await page.locator('.ribbon-tab-file').first().click();
+          await page.locator('.ribbon-menu [data-cmd="newDocument"]').click();
+          check(await until(async () => !(await busy()), 600), 'picture routes: waiting, another document: the notice goes with the old one');
+        }, ''],
+      ]) {
+        await set([para(text('Here'))]);
+        await page.evaluate((ms) => { window.__late = ms; }, want ? 900 : 3000);
+        await clip({ [`image/${kind}`]: kind });
+        await button();
+        const said = await until(async () => (await busy()).includes('Inserting picture'), 800);
+        await meanwhile();
+        await is(`waiting, ${name}`, want, message);
+        check(said && await until(async () => !(await busy()), 2500), `picture routes: waiting, ${name}: the status bar says so, then no longer (${said}, "${await busy()}")`);
+        await page.waitForTimeout(want ? 700 : 2500);
+        check(await shown() === want, `picture routes: waiting, ${name}: nothing comes after (${await shown()})`);
+      }
+      await page.evaluate(() => { delete window.__late; });
     });
     await step('drop', async () => {
       await set([para(text('Here')), para(text('There'))]);

@@ -185,6 +185,7 @@
   import SaveFormatDialog from './lib/components/SaveFormatDialog.svelte';
   import ExportDialog, { type ExportKind } from './lib/components/ExportDialog.svelte';
   import { insertPictureFiles } from './lib/components/pictureFile';
+  import { insertingPicture, pictureWaitOver } from './lib/utils/insertingPicture.svelte';
   import { takeShare, type Shared } from './lib/import/shareTarget';
   import UnsavedDialog, { askShared, askUnsaved } from './lib/components/UnsavedDialog.svelte';
   import { t, locale, setLocale, uiRtl } from './lib/i18n/i18n.svelte';
@@ -1610,6 +1611,7 @@
   // reader deep into a document that has not paginated yet.
   function loadContent(content: Content): void {
     documentReplaced();
+    pictureWaitOver();
     editor?.chain().setMeta(DOCUMENT_OPENED, true).setMeta(RECORDING, true).setMeta(RESTRICTION_BYPASS, true).cancelCommentDraft().setContent(wrapLooseTextBoxes(content))
       .command(({ tr }) => { tr.setSelection(Selection.atStart(tr.doc)); return true; }).run();
     dropOrphanPictures(editor?.view ?? null);
@@ -4417,7 +4419,7 @@
     {/if}
     {#if viewOnly()}<span class="view-only" title={t().status.viewOnly}><Icon name="lock" size={14} />{t().collab.readOnly}</span>{/if}
     {#if readerNudge}<span class="collab-hint" role="status" data-hint="reading">{viewOnly() ? t().status.viewOnly : readingAlong ? t().collab.readingNudge : t().restrict.activeNote(t().restrict[restrictionMode() ?? 'readOnly'])}</span>{/if}
-    <BusyIndicator {editor} task={busyTask} progress={busyProgress} />
+    <BusyIndicator {editor} task={busyTask ?? (insertingPicture() ? 'picture' : null)} progress={busyProgress} />
     <div class="zoom-controls">
       <button class="zoom-btn" onclick={() => setZoom(zoom - 10)} disabled={zoom <= MIN_ZOOM} title={t().status.zoomOut}>−</button>
       <input
@@ -5564,6 +5566,9 @@
   :global(.statusbar.c5:has(.collab-people)) .sb-center { display: none; }
   /* The short form is drawn, not written, so the bar's text stays the long one. */
   .statusbar:global(.scrolls) .sb-view-label { display: none; }
+  /* What runs is told where the bar starts to scroll, not past the phone's edge. */
+  .statusbar:global(.scrolls) :global(.busy) { position: sticky; inset-inline-end: 0; padding-inline: 6px; background: var(--color-toolbar-bg); z-index: 1; }
+  .statusbar:global(.scrolls) :global(.busy:empty) { padding: 0; }
   .sb-short { display: none; }
   .statusbar:global(.c4) .sb-short { display: inline; }
   .sb-short::before { content: attr(data-short); }
