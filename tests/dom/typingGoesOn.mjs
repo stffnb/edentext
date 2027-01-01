@@ -257,6 +257,24 @@ export async function controlTyping(page, check) {
     check(open === 1, `an empty ${attrs.legacy ? 'legacy ' : ''}${attrs.kind} control without a placeholder opens under the mouse`);
     await page.keyboard.press('Escape');
   }
+  // The tint that shows an empty one is the screen's: a printed sheet is blank there.
+  await load(page, [para({ type: 'contentControl', attrs: { kind: 'text', legacy: true } })]);
+  const inked = await page.evaluate(async (mod) => {
+    const html = await new Promise((done) => {
+      window.__edentextPrintSink = done;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', code: 'KeyP', [mod]: true, bubbles: true, cancelable: true }));
+      setTimeout(() => done(''), 20_000);
+    });
+    delete window.__edentextPrintSink;
+    const img = new Image();
+    img.src = new DOMParser().parseFromString(html, 'text/html').querySelector('img')?.src ?? '';
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, img.width, img.height).data.filter((v) => v < 245).length;
+  }, MOD === 'Meta' ? 'metaKey' : 'ctrlKey').catch((err) => err.message);
+  check(inked === 0, `an empty control prints no tint (${inked})`);
   await formTyping(page, is, check);
 }
 
@@ -282,6 +300,17 @@ async function formTyping(page, is, check) {
     await page.keyboard.type('new');
     await page.keyboard.press('Tab');
     await is('A [Ann Lee] B [new] C [three]', 'and Shift+Tab goes back to one to type it anew');
+    // A key that only starts a text, an accent's or an input method's, opens the field too.
+    const cdp = page.context().browser()?.browserType().name() === 'chromium' ? await page.context().newCDPSession(page) : null;
+    for (const key of cdp ? ['Dead', 'Process'] : []) {
+      await caret(page, 1);
+      await page.keyboard.press('Tab');
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, windowsVirtualKeyCode: 229 });
+      await cdp.send('Input.imeSetComposition', { text: '´', selectionStart: 1, selectionEnd: 1 });
+      await cdp.send('Input.insertText', { text: `é${key}` });
+      await page.keyboard.press('Tab');
+      await is(`A [é${key}] B [new] C [three]`, `a text begun by the key ${key} goes into the selected control`);
+    }
     // The form is locked against new content too.
     await dialog();
     await load(page, [para('A ', field('text'), ' B ', field('dropdown'), ' C ', field('text'))]);

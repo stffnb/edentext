@@ -128,7 +128,9 @@ function buildClone(paper: HTMLElement, pageW: number, markup: boolean, hidden =
   clone.style.transform = 'none';
   clone.style.width = `${pageW}px`; // pin width so capture geometry can't drift on var inheritance
   clone.classList.remove('show-formatting-marks', 'field-shading', 'hf-editing');
-  clone.querySelectorAll('.cc-arrow').forEach((el) => el.remove()); // a form control's screen-only button
+  // A form control's button and the tint of an empty one are for the screen only.
+  clone.querySelectorAll('.cc-arrow').forEach((el) => el.remove());
+  clone.querySelectorAll('.cc-blank').forEach((el) => el.classList.remove('cc-blank'));
   // The margin bar prints at one weight: which one the caret is on is an editing state.
   if (markup) clone.querySelectorAll('.change-bar.active').forEach((el) => el.classList.remove('active'));
   else clone.querySelectorAll('.change-bar-layer').forEach((el) => el.remove());

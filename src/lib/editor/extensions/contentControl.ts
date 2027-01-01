@@ -260,13 +260,14 @@ export const ContentControl = Node.create({
   // Backspace remove it.
   addProseMirrorPlugins() {
     const { editor } = this;
-    // Filling in a form, a key typed at a selected text opens its field, which takes the key.
+    // Filling in a form, a key typed at a selected text opens its field, which takes the key;
+    // so does one that starts an accent ('Dead') or an input method's text ('Process').
     return [typingMoves(caretBehind), new Plugin({
       props: {
         handleKeyDown: (view, e) => {
           const c = restrictionMode() === 'forms' ? selectedControl(editor) : null;
           if (!c || (c.node.attrs.kind !== 'text' && c.node.attrs.kind !== 'combobox') || controlFixed(c.node)
-            || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.isComposing) return false;
+            || (e.key.length !== 1 && e.key !== 'Dead' && e.key !== 'Process') || e.ctrlKey || e.metaKey || e.isComposing) return false;
           const dom = view.nodeDOM(c.pos);
           dom?.dispatchEvent(new CustomEvent(OPEN_EDITOR));
           const field = document.querySelector<HTMLInputElement>('.cc-popover input');
