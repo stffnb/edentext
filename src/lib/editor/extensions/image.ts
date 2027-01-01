@@ -23,7 +23,7 @@ import { cmToPx } from '../../storage/pageMargins';
 import { changedRanges, type Range } from '../changedRanges';
 import { MOVING, RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise } from './pageBreaks';
+import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, shiftToOffset, liftBand, bandRise, gapAbove } from './pageBreaks';
 import { startWrappedDrag } from './frameDrop';
 import { dragHeld } from '../held';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
@@ -181,7 +181,7 @@ export const wrapGapText = (v: unknown): string | null => {
   const g = wrapGap(v);
   return `${g.top} ${g.right} ${g.bottom} ${g.left}`;
 };
-const gapPx = (cm: number) => Math.round(cmToPx(cm));
+export const gapPx = (cm: number) => Math.round(cmToPx(cm));
 
 // A floating frame's margins from its wrapOffset: its left edge in the text column,
 // measured against the live column vars an indented anchor cannot skew (a right float
@@ -720,7 +720,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
   d.style.marginTop = `${gap}px`;
   // Lines run in the room above a band where they fit, between two bands too (probed in
   // LibreOffice); the block after the anchor reaches it where it doesn't clear (editor.css).
-  if (wrap) d.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
+  if (wrap) d.style.shapeOutside = `inset(${gapAbove(d, gap)}px 0 0 0) margin-box`;
   return gap;
 }
 
@@ -730,6 +730,7 @@ export function sinkToOffset(d: HTMLElement, y: unknown): number | null {
 // one centred there or at its bottom by the height it has (`data-page-share`).
 export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unknown; wrapOffsetY?: unknown; wrapDist?: unknown; wrapFromPage?: unknown; wrapFromBody?: unknown }, turnPx: number): void {
   const y = attrs.wrapOffsetY, share = shareAbove(attrs);
+  d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
   if ((typeof y === 'number' || share != null) && d.parentElement && countsFromPage(d, attrs)) {
     d.dataset.pageFloat = String(typeof y === 'number' ? cmToPx(y) - turnPx : 0);
     if (share != null) d.dataset.pageShare = String(share);
@@ -737,7 +738,6 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
     delete d.dataset.bodyShift;
     delete d.dataset.bodyAlign;
     noteBodyAlign(d, attrs);
-    if (attrs.wrap !== 'topBottom') d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
     sinkFromPage(view, d);
     return;
   }
@@ -746,7 +746,6 @@ export function sinkFrame(view: EditorView, d: HTMLElement, attrs: { wrap?: unkn
   const gap = sinkToOffset(d, at);
   if (gap === null || (attrs.wrap !== 'left' && attrs.wrap !== 'right')) return;
   d.dataset.sinkY = String(cmToPx(at as number));
-  d.dataset.gapTop = String(gapPx(wrapGap(attrs.wrapDist).top));
   setSideGap(d, gap);
 }
 

@@ -10,7 +10,7 @@ import { FRAME_PLACED, isFrame } from '../frameOrder';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
 import { coordsAt } from './overlay';
-import { atomAttrTr, clamp, liftCm, placeOf, shownRoomPx, type WrapMode } from './image';
+import { BOX_WRAP_GAP, PICTURE_WRAP_GAP, atomAttrTr, clamp, gapPx, liftCm, wrapGap, placeOf, shownRoomPx, type WrapMode } from './image';
 import { MOVING } from './trackChanges';
 import { HeldNode, editorOf } from '../held';
 import { tellGone } from '../../collab/gone.svelte';
@@ -96,13 +96,16 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
   if (k < 0 || away(k)) { const next = seek(Math.max(0, i + 1), 1); k = next >= 0 ? next : k >= 0 ? k : seek(i, -1); }
   // Where so few of its paragraph's lines fit above and below the band that the paragraph goes to
   // the next page, the band would go along: it hangs from the text before, reaching past its end.
-  if (!here && grid && k >= 0 && a.wrap === 'topBottom' && pageOf(blocks[k].top + 1) === pageOf(top + 1)) {
+  while (!here && grid && k >= 0 && a.wrap === 'topBottom' && pageOf(blocks[k].top + 1) === pageOf(top + 1)) {
     const b = blocks[k], line = lineOf(b.el) * zoom, foot = (grid.contentBottomOf(pageOf(top + 1)) - origin) * zoom;
     const own = getComputedStyle(b.el), above = parseFloat(own.paddingTop) * zoom, below = parseFloat(own.paddingBottom) * zoom;
     const least = b.el.getAttribute('data-widow-control') === 'false' ? 1 : 2, count = Math.round((b.bottom - b.top - above - below) / line);
-    const fit = Math.max(0, Math.floor((top - b.top - above) / line + 0.01)) + Math.max(0, Math.floor((foot - top - now.height) / line + 0.01));
+    // A wrap picked gives a frame without a gap a new one's (setTextBoxAttrs, setImageWrap).
+    const gap = wrapGap(a.wrapDist ?? (!picked ? null : node.type.name === 'textBox' ? BOX_WRAP_GAP : PICTURE_WRAP_GAP)), room = [top - b.top - above - gapPx(gap.top) * zoom, foot - top - now.height - gapPx(gap.bottom) * zoom];
+    const fit = room.reduce((n, px) => n + Math.max(0, Math.floor(px / line + 0.01)), 0);
     const before = fit < count && Math.min(fit, count - least) < least ? seek(k - 1, -1) : -1;
-    if (before >= 0 && pageOf(blocks[before].bottom - 1) === pageOf(top + 1)) k = before;
+    if (before < 0 || pageOf(blocks[before].bottom - 1) !== pageOf(top + 1)) break;
+    k = before;
   }
   if (here) k = blocks.findIndex((b) => b.el === el.closest(BLOCKS));
   if (k < 0) return null;

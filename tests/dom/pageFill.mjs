@@ -524,10 +524,13 @@ export async function belowFrames(browser, port, check, pageErrors) {
 export async function bandsBeside(browser, port, check, pageErrors) {
   const cm = 96 / 2.54, page = { wrapFromPage: true };
   const box = (x, y, w, h, own = page) => ({ type: 'textBox', attrs: { width: w * cm, height: h * cm, wrap: 'topBottom', wrapOffset: x, wrapOffsetY: y, ...own }, content: [p('box')] });
-  const blank = (n) => Array.from({ length: n }, () => p());
-  // `tops`: where the frames stand, in cm from the sheet; the text begins at 2 cm.
-  for (const [name, content, tops] of [
+  const blank = (n) => Array.from({ length: n }, () => p()), dist = { top: 0.2, bottom: 0.2, left: 0, right: 0 };
+  // `tops`: where the frames stand, in cm from the sheet; the text begins at 2 cm. `gap`: kept above them.
+  for (const [name, content, tops, gap = 0] of [
     ['one alone', [p([box(0, 4.5, 8, 2), t('one')]), ...blank(8), p('end')], [4.5]],
+    // The fifth line ends at 4.43 cm: clear of the frame, not of its distance from the text.
+    ['a distance above, from the page', [p([box(0, 4.5, 8, 2, { ...page, wrapDist: dist }), t('one')]), ...blank(8), p('end')], [4.5], 0.2],
+    ['a distance above, from the paragraph', [p([box(0, 2.5, 8, 2, { wrapDist: dist }), t(words(300))])], [4.5], 0.2],
     ['from the page', [p([box(0, 4.5, 8, 3), box(10, 4.5, 6, 2), t(words(300))])], [4.5, 4.5]],
     ['the second lower and longer', [p([box(0, 4.5, 8, 2), box(10, 5.5, 6, 3), t('one')]), ...blank(8), p('end')], [4.5, 5.5]],
     ['the second higher', [p([box(0, 5.5, 8, 2), box(10, 4.5, 6, 2), t('one')]), ...blank(8), p('end')], [5.5, 4.5]],
@@ -537,7 +540,7 @@ export async function bandsBeside(browser, port, check, pageErrors) {
   ]) {
     const { page: tab, close } = await opened(browser, port, pageErrors, `bands ${name}`, content);
     try {
-      const got = await tab.evaluate((px) => {
+      const got = await tab.evaluate(([px, gap]) => {
         const host = document.querySelector('.tiptap-host .tiptap'), sheet = document.querySelector('.page-sheet').getBoundingClientRect();
         const frames = [...host.querySelectorAll('.textbox-rotor')].map((f) => f.getBoundingClientRect()), lines = [];
         for (const block of host.querySelectorAll(':scope > p')) {
@@ -549,8 +552,8 @@ export async function bandsBeside(browser, port, check, pageErrors) {
           }
         }
         return { tops: frames.map((f) => Math.round(((f.top - sheet.top) / px) * 20) / 20), lines: lines.length,
-          inside: lines.filter((l) => frames.some((f) => (l.top + l.bottom) / 2 > f.top && (l.top + l.bottom) / 2 < f.bottom)).length };
-      }, cm);
+          inside: lines.filter((l) => frames.some((f) => (gap ? l.bottom - 1 : (l.top + l.bottom) / 2) > f.top - gap * px && (l.top + l.bottom) / 2 < f.bottom)).length };
+      }, [cm, gap]);
       check(got.lines > 1 && !got.inside && got.tops.every((y, i) => Math.abs(y - tops[i]) < 0.06), `bands side by side, ${name}: each at its place, no line beside them (${JSON.stringify(got)})`);
     } finally {
       await close();

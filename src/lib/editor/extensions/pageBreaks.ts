@@ -999,6 +999,9 @@ function columnLeft(view: EditorView, el: HTMLElement): number {
     + (parseFloat(getComputedStyle(block).getPropertyValue('--sec-inset-left')) || 0);
 }
 
+// How much of the margin that sets a float down the lines may use: all but its own distance above.
+export const gapAbove = (el: HTMLElement, gap: number): number => Math.max(0, gap - (Number(el.dataset.gapTop) || 0));
+
 // A side float sunk below its anchor (image.ts): text runs beside the offset down to
 // the frame's own gap above it. It may reach over the next float on its side, which
 // shiftToOffset then sets at its own x, as LibreOffice lets two frames overlap.
@@ -1006,7 +1009,7 @@ export function sinkSideFloat(el: HTMLElement): void {
   const gap = Number(el.dataset.sinkGap);
   if (!el.isConnected || !(gap > 0)) return;
   el.style.marginTop = `${gap}px`;
-  el.style.shapeOutside = `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box`;
+  el.style.shapeOutside = `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
 }
 
 // A side float or band the file places from the page or its body text (image.ts sets its offset
@@ -1027,7 +1030,7 @@ export function sinkFromPage(view: EditorView, el: HTMLElement, grid?: PageGrid)
   const beside = at < top && el.style.clear === 'both' ? besideBands(el, at - top) : null;
   const gap = beside ?? Math.round(Math.max(at, at < top ? roomAbove(view, el, top, g, page) : top) - top);
   el.style.marginTop = `${gap}px`;
-  el.style.shapeOutside = gap > 0 ? `inset(${Math.max(0, gap - (Number(el.dataset.gapTop) || 0))}px 0 0 0) margin-box` : '';
+  el.style.shapeOutside = gap > 0 ? `inset(${gapAbove(el, gap)}px 0 0 0) margin-box` : '';
   return Math.abs(gap - was) >= 1;
 }
 
@@ -1052,7 +1055,7 @@ function besideBands(el: HTMLElement, by: number): number | null {
   want = Math.max(want, highest);
   if (!passed.length || want > top - 1) return null;
   for (const p of passed) {
-    if (p.top > want) p.f.style.shapeOutside = `inset(${Math.max(0, Math.round(p.gap - (p.top - want) / s))}px 0 0 0) margin-box`;
+    if (p.top > want) p.f.style.shapeOutside = `inset(${Math.min(gapAbove(p.f, p.gap), gapAbove(el, Math.round(p.gap - (p.top - want) / s)))}px 0 0 0) margin-box`;
     p.f.dataset.bandBeside = '';
   }
   el.dataset.bandBeside = '';
@@ -1327,13 +1330,13 @@ export function liftBand(el: HTMLElement): void {
     const by = Math.round(y - rise - (free ?? (el.getBoundingClientRect().top - box.top) / scale));
     const gap = (by < 0 && free == null && el.dataset.bandSet != null ? besideBands(el, by) : null) ?? Math.max(0, by);
     el.style.marginTop = `${gap}px`;
-    el.style.shapeOutside = gap < 0 ? '' : `inset(${gap}px 0 0 0) margin-box`;
+    el.style.shapeOutside = gap < 0 ? '' : `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
     return;
   }
   const top = `calc(${y - rise}px - var(--frame-lift, 0px))`;
   el.style.marginTop = top;
   // The block's own lines run above the band where they fit, as LibreOffice sets them.
-  el.style.shapeOutside = y > 0 ? `inset(max(0px, ${top}) 0 0 0) margin-box` : '';
+  el.style.shapeOutside = y > 0 ? `inset(max(0px, ${top} - ${Number(el.dataset.gapTop) || 0}px) 0 0 0) margin-box` : '';
   // A frame of an earlier block still beside this one pushes the whole column-wide float down:
   // its height is part of the offset, which counts from the block alone.
   if (y <= rise || p.closest('.columns-node')) return;
@@ -1342,7 +1345,7 @@ export function liftBand(el: HTMLElement): void {
   if (own <= 0 || pushed < 1) return;
   const gap = Math.max(0, Math.round(own - pushed));
   el.style.marginTop = `${gap}px`;
-  el.style.shapeOutside = `inset(${gap}px 0 0 0) margin-box`;
+  el.style.shapeOutside = `inset(${gapAbove(el, gap)}px 0 0 0) margin-box`;
 }
 
 // Pagination moves the page grid under those frames, so every pass re-places them.
@@ -2680,7 +2683,7 @@ export const PageBreaks = Extension.create({
           if (!lines.length) return false;
           const pitch = Math.max(parseFloat(cs.lineHeight) || 0, ...lines.map((l) => (l.bottom - l.top) / scale));
           const holds = (px: number) => Math.max(0, Math.floor((px + LINE_FIT_SLACK_PX) / pitch));
-          const fit = holds(at - from) + holds(end - foot - (parseFloat(f.style.marginBottom) || 0));
+          const fit = holds(gapAbove(f, at - from)) + holds(end - foot - (parseFloat(f.style.marginBottom) || 0));
           const least = leaf.kind === 'atomic' ? lines.length : leaf.el.getAttribute('data-widow-control') === 'false' ? 1 : MIN_KEPT_LINES;
           return fit < lines.length && Math.min(fit, lines.length - least) < least;
         }
@@ -2801,14 +2804,14 @@ export const PageBreaks = Extension.create({
 
           // Where a frame across the column begins, its gap included but for the lines in it. The gap that
           // sinks one to its place on the page is the last layout's: all of it goes where no line is in it.
-          const bandTop = (f: HTMLElement) => {
-            const { top } = f.getBoundingClientRect(), gap = (parseFloat(f.style.marginTop) || 0) * scale;
+          const bandAt = (f: HTMLElement) => {
+            const { top, bottom } = f.getBoundingClientRect(), gap = (parseFloat(f.style.marginTop) || 0) * scale;
             const held = (parseFloat(/inset\((-?[\d.]+)px/.exec(f.style.shapeOutside)?.[1] ?? '') || 0) * scale;
             const empty = f.dataset.pageFloat != null && !lines.some((l) => l.top > top - gap - 1 && l.bottom <= top + 1);
-            return top - Math.max(0, empty ? gap : gap - held);
+            return { top: top - Math.max(0, empty ? gap : gap - held), foot: bottom - (empty ? Math.max(0, gap) : 0) };
           };
           const bands = readFloats().filter((f) => f.dataset.wrap === 'topBottom' && el.contains(f) && !insideBox(f, el) && f.offsetHeight)
-            .map((f) => ({ top: bandTop(f), foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }))
+            .map((f) => ({ top: bandAt(f).top, foot: f.getBoundingClientRect().bottom, below: (parseFloat(f.style.marginBottom) || 0) * scale }))
             .sort((a, b) => a.top - b.top)
             // Two side by side (besideBands) take the room of one.
             .reduce<{ top: number; foot: number; below: number }[]>((all, b) => {
@@ -2940,9 +2943,9 @@ export const PageBreaks = Extension.create({
           while (isFloatAt(lo)) {
             const f = editorView.nodeDOM(lo) as HTMLElement;
             const r = f.getBoundingClientRect();
-            const from = f.dataset.wrap === 'topBottom' ? toNatural(bandTop(f)) : Infinity;
-            if (from !== Infinity && from + f.offsetHeight > overflowDistance + LINE_FIT_SLACK_PX) {
-              naturalLineTop = Math.min(naturalLineTop, from);
+            const band = f.dataset.wrap === 'topBottom' ? bandAt(f) : null;
+            if (band && toNatural(band.foot) > overflowDistance + LINE_FIT_SLACK_PX) {
+              naturalLineTop = Math.min(naturalLineTop, toNatural(band.top));
               opensBand = true;
               break;
             }
