@@ -46,7 +46,7 @@ import { placeTabs } from './printTabs';
 import { inkClass } from '../utils/color';
 import { inkFills, pageLooks, PrintLook, settleAtoms, takeCellMeasures, takeColumnCuts, takeColumnHyphens, takeLoneRows, takePartHeads, withLooks } from './printLooks';
 import { drawZones, marginFrames, fieldBoxes, loadArt, numberStyle, zoneSvg, type DrawnZone, type ZoneSection } from './printZones';
-import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields } from './printPlaces';
+import { blankPages, BOX_SPOT, dropBoxSpots, emptyLine, livePage, placeFrames, PLACES_CSS, sectionEndPages, takePageFields, takePageShifts } from './printPlaces';
 import { BAR_STRIP_CM, commentListHtml, esc, markReviewBlocks, printedComments, reviewPrintCss, type CommentLabels, type PrintedComment } from './reviewPrint';
 
 const DEFAULT_COMMENT_LABELS: CommentLabels = { heading: 'Comments', onPage: (n) => `Page ${n}` };
@@ -2061,6 +2061,7 @@ async function printHtml(opts: PrintPdfOptions, barred = new Set<number>()): Pro
   // rebuilds the review markup from the marks the document itself carries.
   const host = document.createElement('div');
   host.innerHTML = buildBodyHtml(o.json, styleSheet(), true);
+  const shiftPages = takePageShifts(host);
   markColumnBreaks(host);
   takeBreakSpaces(host);
   drawnShapes(host);
@@ -2119,6 +2120,7 @@ async function printHtml(opts: PrintPdfOptions, barred = new Set<number>()): Pro
   // A page the engine ends or begins itself has no name to draw its margins by.
   const nameless = [...o.marginArt?.keys() ?? []].filter((page) => page > 1 && !host.querySelector(`[data-print-shared="${page}"]`));
   if (nameless.length) return printHtml(opts, new Set([...barred, ...nameless]));
+  shiftPages();
   // The editor's emphasis marks and their line growth, not the engine's (emphasisMarks.ts).
   wrapEmphasis(host);
   // Levels past six are custom elements to the engine; the role keeps them headings in a tagged PDF.

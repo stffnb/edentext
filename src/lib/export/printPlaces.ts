@@ -74,6 +74,27 @@ export function blankPages(): Set<number> {
   return new Set(sheets.flatMap((s, i) => (s.classList.contains('blank') ? [i + 1] : [])));
 }
 
+/** What a page aligned other than at the top moves each of its blocks down by (`pb-valign`), its
+ *  boxes along with it. Returns what sets it, once nothing is measured any more. */
+export function takePageShifts(host: El): () => void {
+  const live = livePage(), moved: [El, string][] = [];
+  if (!live?.querySelector(':scope > .pb-valign')) return () => {};
+  const blocks = (Array.from(live.children) as El[]).filter((el) => !el.classList.contains('ProseMirror-widget'));
+  let at = -1;
+  for (const copy of Array.from(host.children) as El[]) {
+    if (!copy.matches('[data-textbox]')) at++;
+    const down = blocks[at]?.style.getPropertyValue('--pb-valign');
+    if (down) moved.push([copy, down]);
+  }
+  if (at !== blocks.length - 1) return () => {};
+  return () => moved.forEach(([el, down]) => {
+    // A box that stands in its paragraph by now moves with that.
+    if (el.parentElement?.closest('.pb-valign')) return;
+    el.classList.add('pb-valign');
+    el.style.setProperty('--pb-valign', down);
+  });
+}
+
 /** Writes the page number and count each field in the text shows in the editor. */
 export function takePageFields(host: El): void {
   const fields = (root: El | null) => Array.from(root?.querySelectorAll<El>('[data-page-field]') ?? []);

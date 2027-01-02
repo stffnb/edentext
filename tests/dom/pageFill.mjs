@@ -1932,13 +1932,19 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
   const noted = (t, id) => ({ type: 'paragraph', content: [{ type: 'text', text: t }, { type: 'noteRef', attrs: { id, kind: 'footnote' } }] });
   const noteOf = (id, n) => ({ type: 'note', attrs: { id, kind: 'footnote' }, content: Array.from({ length: n }, (_, i) => [{ type: 'text', text: `${id}${i}x` }, { type: 'hardBreak' }]).flat().slice(0, -1) });
   upright['footnotes, one over three pages'] = [at(2, 2), null, [noted('refa', 'n'), noted('refb', 'm'), ...rows('a', 90), { type: 'noteSection', content: [noteOf('n', 2), noteOf('m', 110)] }]];
+  // A page aligned at the centre, the bottom or spread: its text, columns and frames where the page moves them, its notes at the foot.
+  const before = (t, ...boxes) => ({ type: 'paragraph', content: [...boxes, { type: 'text', text: t }] });
+  upright['text aligned at the centre, the bottom and spread'] = [at(2, 2), null, [noted('cova', 'n'), before('covb', inMargin(3, 'boxed', { wrapFromPage: false, wrap: 'left' })), before('covc', inMargin(0, 'inline', { wrap: null, fillColor: null })), word('covd'),
+    word('bota', opens), word('botb'), word('botc', next), table, word('spra', opens), noted('sprb', 'm'), { type: 'columns', attrs: { count: 2 }, content: rows('k', 7) }, word('sprc'),
+    word('pagea', opens), before('pageb', inMargin(15, 'framed')), word('topa', opens), { type: 'noteSection', content: [noteOf('n', 2), noteOf('m', 1)] }],
+  { 'edentext-page-valign': 'center', 'edentext-hf-sections': ['bottom', 'both', 'center', null].map((vAlign) => ({ vAlign })) }];
   const told = { 'linked frames in them and in the text': { alts: 'bottom,bound,boxed,top,within', links: 'bottom 2 dot,bound 2 dot,top 2 dot,within 2 whole' } };
   for (const [name, [margins, own, content, kept = {}, set = {}]] of Object.entries({ ...cases, ...margin, ...upright })) {
     const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', serviceWorkers: 'block' });
     const page = await context.newPage();
     collectErrors(page, pageErrors, 'wider section: ');
     await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); },
-      { ...kept, 'edentext-page-margins': margins, 'edentext-hf-sections': own ? [{ margins: own, ...set }] : [], 'edentext-doc': { type: 'doc', content } });
+      { 'edentext-page-margins': margins, 'edentext-hf-sections': own ? [{ margins: own, ...set }] : [], ...kept, 'edentext-doc': { type: 'doc', content } });
     try {
       await page.goto(`http://localhost:${port}/`, { waitUntil: 'load' });
       await settle(page, true, 60_000, 800);
