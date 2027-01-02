@@ -31,7 +31,11 @@ function shareTop(a: Attrs): number {
   return word ? shareOf(word[1]) : shareAbove(a) ?? 0;
 }
 
+// Another's edit can draw the frame anew while its handle is held: this one then is out of the
+// document, and only the size set on it holds.
 const sizeOf = (rotor: HTMLElement) => {
+  const st = rotor.style;
+  if (!rotor.isConnected) return { w: parseFloat(st.width) || 0, h: parseFloat(st.height || st.minHeight) || 0 };
   const cs = getComputedStyle(rotor);
   return { w: parseFloat(cs.width) || rotor.offsetWidth, h: parseFloat(cs.height) || rotor.offsetHeight };
 };
@@ -50,6 +54,12 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
   const r3 = (v: number) => Math.round(v * 1000) / 1000, cm = (px: number) => (px * 2.54) / 96;
   const th = (deg * Math.PI) / 180, turned = (w: number, h: number, a: number, b: number) => Math.abs(w * a) + Math.abs(h * b);
   let sunk: number | null = null;
+  // How far others' edits have moved the text the frame hangs from since the press.
+  const doc0 = view.state.doc, textTop = (el: Node | null) => {
+    const block = (el instanceof HTMLElement ? el : null)?.parentElement?.closest('p, h1, h2, h3, h4, h5, h6');
+    return block ? (block.getBoundingClientRect().top - host().top) / zoom : 0;
+  };
+  const text0 = textTop(el), drift = (el: Node | null) => (view.state.doc === doc0 ? 0 : textTop(el) - text0);
 
   const shift = () => {
     const { w, h } = sizeOf(rotor);
@@ -80,17 +90,17 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
     /** Draws a frame its text keeps lower than its edge wants at that edge meanwhile. */
     pin(): void {
       el.style.translate = '';
-      const by = sunk === null ? 0 : sunk - placeOnPage().top;
+      const by = sunk === null || !el.isConnected ? 0 : sunk + drift(el) - placeOnPage().top;
       if (Math.abs(by) > 0.5) el.style.translate = `0 ${by / frameFit(el)}px`;
     },
     release(): void { el.style.translate = ''; },
     /** Sets `attrs` on the frame, now at `pos`, and hangs it from the text its place lies in; one undo step. */
     set(attrs: Attrs, pos: number): void {
-      const was = view.state.doc.nodeAt(pos)!.attrs, group = {};
+      const was = view.state.doc.nodeAt(pos)!.attrs, group = {}, by = drift(view.nodeDOM(pos));
       const tr = atomAttrTr(view.state, pos, { ...was, ...keepAligned(was, attrs) }).setMeta('composition', group);
       closeGroup(tr);
       view.dispatch(tr);
-      if (sunk !== null) landHeld(view, pos, sunk, group, was);
+      if (sunk !== null) landHeld(view, pos, sunk + by, group, was);
     },
   };
 }

@@ -795,6 +795,8 @@ try {
     "a text box's turn": [box(), TURN, 'rotation'],
     'a free picture': [picture(loose), '', moved],
     'a free text box': [box(loose), '', moved],
+    "a free picture's corner": [picture(loose), '.image-resize-nw', 'width -40, height -20, wrapOffset 1.06, wrapOffsetY 0.5'],
+    "a free text box's corner": [box(loose), '.image-resize-nw', 'width -40, height -20, wrapOffset 1.06, wrapOffsetY 0.5'],
     'a picture in the line': [picture(), '', 'behind -1'],
   };
   const frames = () => on(c, (ed) => { const o = []; ed.state.doc.descendants((n, pos) => { if (['image', 'textBox'].includes(n.type.name)) o.push([pos, { ...n.attrs, behind: ed.state.doc.resolve(pos).parent.textBetween(ed.state.doc.resolve(pos).parentOffset + n.nodeSize, ed.state.doc.resolve(pos).parent.content.size).length }]); }); return o; });
