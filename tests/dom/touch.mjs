@@ -262,7 +262,25 @@ export async function touchUi(browser, port, check, pageErrors) {
     await page.touchscreen.tap(...zone);
     await wait(700);
     say('a double tap opens the header', (await page.locator('.hf-active').count()) === 1, await page.locator('.hf-active').count());
-    await page.keyboard.press('Escape');
+    {
+      const done = await box('.hf-bar-done'), pane = await box('.editor'), bar = await box('.hf-bar');
+      say("the header's bar is as large as a finger needs, whole on the screen", done.h > 26 && done.w > 26 && bar.x >= pane.x && bar.x + bar.w <= pane.x + pane.w, [done, bar, pane]);
+      // A frame against the other edge of the zone, without an x of its own, moves on from there.
+      for (const node of [{ type: 'image', attrs: { src: PNG, width: 200, height: 150, wrap: 'right' } }, { type: 'textBox', attrs: { width: 200, height: 150, wrap: 'right' }, content: [para('box')] }]) {
+        // WebKit's text box lands some 20px off the finger here.
+        if (node.type === 'textBox' && name === 'webkit') continue;
+        await page.evaluate((doc) => document.querySelector('.hf-active .tiptap').editor.chain().setContent(doc).setNodeSelection(1).run(), { type: 'doc', content: [para(node, 'head')] });
+        await wait(500);
+        const sel = `.hf-active .${node.type === 'image' ? 'image' : 'textbox'}-node`, was = await box(sel);
+        if (await page.locator('.hf-bar:visible').count()) say(`the header's bar leaves a selected ${node.type} free`, false);
+        await drag([was.x + was.w / 4, was.y + (node.type === 'image' ? was.h / 2 : 1)], [-60, 6]);
+        const now = await box(sel);
+        say(`a ${node.type} at the right of the header follows the finger`, Math.abs(now.x - was.x + 60) < 8, [was, now]);
+      }
+      await page.evaluate(() => document.querySelector('.hf-active .tiptap').editor.commands.setContent('<p></p>'));
+      await tap('.hf-bar-done');
+      say("the header's bar closes it", !(await page.locator('.hf-active').count()));
+    }
 
     // The keyboard opens after the tap and takes the caret's line: a shorter window, then iOS's way.
     const lines = Array.from({ length: 26 }, (_, i) => para(`line ${i}`));

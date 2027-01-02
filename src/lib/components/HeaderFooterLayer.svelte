@@ -1355,7 +1355,7 @@
     </div>
     {#if floatingToolbars()}
     <!-- On the body's side of the zone, so it covers no logo there. -->
-    <div class="hf-bar ui-dir" class:hf-bar-under={hfActive === 'header'} style="top: {hfActive === 'header' ? box.top + box.height : box.top}px; left: {box.left + box.width}px;">
+    <div class="hf-bar ui-dir" class:hf-bar-under={hfActive === 'header'} style="top: {hfActive === 'header' ? box.top + box.height : box.top}px; left: {box.left + box.width}px; --zone-width: {box.width}px;">
       <span class="hf-bar-label">{t().hf.insert}</span>
       <button class="hf-bar-btn" title={t().hf.pageNumberTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageNumber')}>{t().hf.pageNumber}</button>
       <button class="hf-bar-btn" data-cmd="hfPageCount" title={t().hf.pageCountTitle} onmousedown={(e) => e.preventDefault()} onclick={() => insertField('pageCount')}>{t().hf.pageCount}</button>
@@ -1682,5 +1682,24 @@
     align-self: stretch;
     margin: 3px 2px;
     background: var(--color-border);
+  }
+
+  /* Where touch is the main pointer: as large on the screen at any zoom (`--per-px`), on as
+     many rows as the zone's width takes. */
+  @media (pointer: coarse) {
+    .hf-bar {
+      flex-wrap: wrap;
+      box-sizing: border-box;
+      width: max-content;
+      max-width: var(--zone-width);
+    }
+    /* Over a selected frame hanging out of the zone, which has an arrow and a bar of its own. */
+    .hf-active:has(:global(.image-selected, .textbox-selected)) ~ .hf-bar { display: none; }
+    .hf-bar-label { font-size: calc(0.7rem * var(--per-px, 1)); }
+    .hf-bar-btn {
+      height: calc(2rem * var(--per-px, 1));
+      padding: 0 calc(0.5rem * var(--per-px, 1));
+      font-size: calc(0.8rem * var(--per-px, 1));
+    }
   }
 </style>
