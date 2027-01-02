@@ -1619,7 +1619,10 @@ export class ImageView {
     // surrounding text reflows in real time — inline and floating alike.
     // A group's press may come from a member a first click does not reach (deferToGroup).
     if (group) this.dom.addEventListener('mousedown', (e) => { if (!this.contentDOM!.contains(e.target as globalThis.Node) || isGroupEvent(e)) this.startReposition(e); });
-    else this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
+    else {
+      this.img.addEventListener('mousedown', e => this.startReposition(e as MouseEvent));
+      this.dom.addEventListener('mousedown', e => this.caretBeside(e as MouseEvent));
+    }
     // A chart reopens its dialog on a double-click (editor/chart.ts).
     this.img.addEventListener('dblclick', (e) => {
       if (!featureOn('charts') || !asChartData(this.node.attrs.chart) || refusesEdit()) return;
@@ -1914,6 +1917,17 @@ export class ImageView {
     };
     // A release before the pending frame still drops the image where the pointer was last.
     const drag = dragHeld(view, pos, move, () => { if (raf) { win.cancelAnimationFrame(raf); step(); } });
+  }
+
+  // A press on the empty band beside the picture puts the caret in the text after it; WebKit
+  // would set its own inside the picture, where typing is lost.
+  private caretBeside(event: MouseEvent): void {
+    const pos = this.getPos();
+    if (event.target !== this.dom || event.button !== 0 || typeof pos !== 'number') return;
+    event.preventDefault();
+    const { state } = this.view;
+    this.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, pos + this.node.nodeSize)));
+    this.view.focus();
   }
 
   // A frame out of the flow moves by its own offsets instead of re-anchoring: nothing

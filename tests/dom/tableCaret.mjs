@@ -65,6 +65,8 @@ const wide = (text, attrs) => ({ ...cell(text), attrs });
 const TALL = 'x1 lorem ipsum dolor sit amet consetetur sadipscing elitr sed diam x2';
 const flip = (n) => (n.type === 'paragraph' || n.type === 'table' ? { ...n, attrs: { ...n.attrs, dir: 'rtl' }, ...(n.content && { content: n.content.map(flip) }) } : n.content ? { ...n, content: n.content.map(flip) } : n);
 // The place (share of the text's width) the caret starts at, the keys, the text each ends in.
+const PIC = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect width="90" height="60" fill="teal"/></svg>');
+const withPic = (wrap, text) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PIC, width: 90, height: 60, wrap } }, { type: 'text', text }] });
 const WALKS = {
   'a plain table': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDUUU', [`b1`, `b2`, `${LINE}!`, `b2`, `b1`, LINE]],
   'the last column': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.68, 'DDDUUU', [`c1`, `c2`, `${LINE}!`, `c2`, `c1`, LINE]],
@@ -108,6 +110,36 @@ export async function tableSteps(page, check) {
   }
 }
 
+// A click in the empty band beside a picture that stands above its text puts the caret in
+// that text: with the caret elsewhere or the picture selected before, typing reaches it.
+export async function bandClick(page, check) {
+  const got = [];
+  for (const picked of [false, true]) {
+    for (const right of [false, true]) {
+      const at = await page.evaluate(async ([content, picked, right]) => {
+        const ed = document.querySelector('.tiptap').editor;
+        ed.commands.setContent({ type: 'doc', content });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        let pos = 0;
+        ed.state.doc.descendants((n, p) => { if (n.type.name === 'image') pos = p; });
+        if (picked) ed.commands.setNodeSelection(pos); else ed.commands.setTextSelection(ed.state.doc.content.size - 1);
+        ed.view.focus();
+        const b = document.querySelector('.tiptap .image-node img').getBoundingClientRect();
+        return [right ? b.right + 20 : b.left - 20, b.top + b.height / 2];
+      }, [[para('above'), withPic('topBottom', 'below'), para('last')], picked, right]);
+      await page.mouse.click(...at);
+      await page.waitForTimeout(100);
+      await page.keyboard.type('q');
+      await page.waitForTimeout(150);
+      got.push(await page.evaluate(() => {
+        const { doc } = document.querySelector('.tiptap').editor.state;
+        return doc.child(1).textContent + (doc.child(1).firstChild.type.name === 'image' ? '' : ' no picture') + doc.child(2).textContent;
+      }));
+    }
+  }
+  check(got.every((t) => t === 'qbelowlast'), `a click beside a picture above its text puts the caret there and types (${got.join(', ')})`);
+}
+
 // The Table Layout tab's dialogs open on the cell the caret is in now, and Cancel gives the
 // text the keys back; the width buttons show the table's own setting as it changes.
 export async function tableDialogs(page, check) {
@@ -149,6 +181,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await settle(page, true);
     await tableCaret(page, check);
     await tableSteps(page, check);
+    await bandClick(page, check);
     await tableDialogs(page, check);
   } catch (err) {
     check(false, `table caret threw: ${err.message ?? err}`);
