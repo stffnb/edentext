@@ -327,6 +327,39 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       if ((await json()) !== start) bad.push(`${kind}: ${steps + 1} undos do not give the document back`);
     }
     check(!bad.length, `the ribbon's Position menu applies each field as one undo step, a new anchor or reference keeps a picture or box in place, and a page anchor holds when text moves (${bad.join('; ') || 'all held'})`);
+
+    // A wrapped frame's arrows and offsets count from where it shows: a step moves it by that step alone,
+    // and its shown place typed back leaves it there.
+    const off = [], deg = (rotation) => ({ wrap: 'right', wrapOffsetY: 1, rotation });
+    for (const [name, kind, attrs] of [['turned right box', 'box', deg(30)], ['turned right picture', 'picture', deg(90)], ['band box', 'box', { wrap: 'topBottom' }],
+      ['band box at the right', 'box', { wrap: 'topBottom', wrapAlign: 'right', wrapOffsetY: 1 }], ['band picture', 'picture', { wrap: 'topBottom', wrapOffsetY: 1 }]]) {
+      await load({ type: 'doc', content: [para('Lorem ipsum dolor '.repeat(8)), { type: 'paragraph', content: [{ ...frames[kind], attrs: { ...frames[kind].attrs, ...attrs } }, { type: 'text', text: 'Beside the frame '.repeat(12) }] }] });
+      const place = () => ed(`const r = ed.view.dom.querySelector('.image-rotor, .textbox-rotor').getBoundingClientRect(), h = ed.view.dom.getBoundingClientRect(); return [r.left - h.left, r.top - h.top];`);
+      const moved = async (what, dx, dy, act) => {
+        await ed(`let p; ed.state.doc.descendants((n, at) => { if (n.attrs.alt === 'P') p = at; }); ed.chain().focus().setNodeSelection(p).run();`);
+        const was = await place();
+        await act();
+        await quiet(150);
+        const now = await place(), d = [now[0] - was[0] - dx, now[1] - was[1] - dy];
+        if (Math.hypot(...d) > 1.5) off.push(`${name} ${what}: ${d.map(Math.round)}px off`);
+      };
+      const typeBack = (cmd) => async () => {
+        await page.locator('.ribbon-tab', { hasText: /Format$/ }).first().click();
+        await page.locator('.ribbon [data-cmd="positionMenu"]').click();
+        const f = page.locator(`.ribbon-menu [data-cmd="${cmd}"] input`), v = await f.inputValue();
+        await f.fill('');
+        await f.fill(v);
+        await f.press('Enter');
+        await escape();
+      };
+      await moved('x typed', 0, 0, typeBack('framePos-x'));
+      await ed('ed.commands.undo()');
+      await moved('down', 0, 3.78, () => page.keyboard.press('ArrowDown'));
+      const right = name === 'band box';
+      await moved('across', right ? 3.78 : -3.78, 0, () => page.keyboard.press(right ? 'ArrowRight' : 'ArrowLeft'));
+      await moved('y typed', 0, 0, typeBack('framePos-y'));
+    }
+    check(!off.length, `an arrow moves a wrapped frame by its step and its shown offset typed back leaves it there (${off.join('; ') || '5 frames'})`);
   }
 
   // Enter ahead of a wrapped box counted from the page leaves it where it stands.
