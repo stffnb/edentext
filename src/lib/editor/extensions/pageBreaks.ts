@@ -1189,6 +1189,9 @@ function sinkPageFloats(view: EditorView, grid?: PageGrid): boolean {
   return moved;
 }
 
+// How large a frame is drawn, its own scale on a phone with it (editor.css), which its margins take too.
+const frameScale = (el: HTMLElement, s: number): number => (el.offsetWidth && el.getBoundingClientRect().width / el.offsetWidth) || s;
+
 // CSS queues floats of one side behind each other, so a later frame would sit beside an
 // earlier one, or drop below it, rather than at its own x (`data-float-x`, cm, from the
 // column) — also one reaching down from an earlier block. Both word processors let the
@@ -1205,8 +1208,8 @@ export function shiftToOffset(el: HTMLElement): void {
   const right = b.right - (parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)) * s;
   const col = floatColumn(el);
   if (col == null) return;
-  const gap = Number(el.dataset.floatGap) || 0, w = el.offsetWidth;
-  const x0 = col + (offsetCm * PX_PER_CM - mirrorShift(el)) * s, x1 = x0 + w * s;   // the box, in the viewport
+  const gap = Number(el.dataset.floatGap) || 0, w = el.offsetWidth, f = frameScale(el, s);
+  const x0 = col + (offsetCm * PX_PER_CM - mirrorShift(el)) * f, x1 = x0 + w * f;   // the box, in the viewport
   // Where the frame's line puts it with nothing beside it: a box of no width always fits.
   // WebKit leaves the lines beside a float as they were when only its margins change, and text
   // under it: a change of its shape, taken back once they are set, lays them out anew.
@@ -1214,7 +1217,7 @@ export function shiftToOffset(el: HTMLElement): void {
   el.style.shapeOutside = 'inset(1px)';
   el.style.marginLeft = '0px';
   el.style.marginRight = `${-w}px`;
-  const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * s;
+  const top = el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).marginTop) * f;
   [el.style.marginLeft, el.style.marginRight] = keep;
   // Over a band it has no width to hold lines off, so one ending below a band hangs from it (sinkRest).
   const want = Math.max(top, wantedTop(el, s)), foot = want + el.offsetHeight * s;
@@ -1225,13 +1228,13 @@ export function shiftToOffset(el: HTMLElement): void {
   const reach = (room: number, far: number, on: number) => Math.max(before ? (on >= s ? 1 : 0) - far - w : 0, Math.min(gap, room < 0 ? room - 0.5 : room));
   if (side === 'right') {
     const band = before != null && before.style.float !== side;
-    const edge = before && !band ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * s : right;
-    const far = (edge - x1) / s;
-    setFloatMargins(el, band ? -far - w : reach((x0 - left) / s, far, edge - left), far);
+    const edge = before && !band ? before.getBoundingClientRect().left - parseFloat(getComputedStyle(before).marginLeft) * frameScale(before, s) : right;
+    const far = (edge - x1) / f;
+    setFloatMargins(el, band ? -far - w : reach((x0 - left) / f, far, edge - left), far);
   } else {
-    const edge = before ? before.getBoundingClientRect().right + parseFloat(getComputedStyle(before).marginRight) * s : left;
-    const far = (x0 - edge) / s;
-    setFloatMargins(el, far, reach((right - x1) / s, far, right - edge));
+    const edge = before ? before.getBoundingClientRect().right + parseFloat(getComputedStyle(before).marginRight) * frameScale(before, s) : left;
+    const far = (x0 - edge) / f;
+    setFloatMargins(el, far, reach((right - x1) / f, far, right - edge));
   }
   el.style.shapeOutside = shape;
   // Set beside the earlier frame it no longer stands below it, so its offset counts from the
@@ -1317,9 +1320,9 @@ function queuedBehind(el: HTMLElement, side: 'left' | 'right', top: number, s: n
   for (const f of root?.querySelectorAll<HTMLElement>(`[style*="float: ${side}"], [data-wrap="topBottom"][style*="clear: both"]`) ?? []) {
     if (f === el || !(f.compareDocumentPosition(el) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING)) continue;
     if (f.contains(el) || el.contains(f) || floatContext(f) !== root) continue;
-    const p = f.getBoundingClientRect(), pm = getComputedStyle(f);
-    if (top < p.top - parseFloat(pm.marginTop) * s - 0.5 || top >= p.bottom + parseFloat(pm.marginBottom) * s - 0.5) continue;
-    const edge = side === 'left' || f.style.float !== side ? p.right + parseFloat(pm.marginRight) * s : -(p.left - parseFloat(pm.marginLeft) * s);
+    const p = f.getBoundingClientRect(), pm = getComputedStyle(f), fs = frameScale(f, s);
+    if (top < p.top - parseFloat(pm.marginTop) * fs - 0.5 || top >= p.bottom + parseFloat(pm.marginBottom) * fs - 0.5) continue;
+    const edge = side === 'left' || f.style.float !== side ? p.right + parseFloat(pm.marginRight) * fs : -(p.left - parseFloat(pm.marginLeft) * fs);
     if (!best || edge > reach) { best = f; reach = edge; }
   }
   return best;

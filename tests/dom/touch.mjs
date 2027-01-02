@@ -90,6 +90,15 @@ export async function touchUi(browser, port, check, pageErrors) {
       const w = (await frame()).width, want = (600 * (shown.w - 60)) / shown.w;
       say(`web view, a scaled ${kind} is sized at its scale`, shown.w < 420 && Math.abs(w - want) < 12, [shown, w, want]);
     }
+    // Wider than the text with its offset, a frame and its offset shrink as one, at either side.
+    const off = [];
+    for (const wrap of ['left', 'right', 'topBottom', 'through']) for (const wrapOffset of [4.8, 8]) for (const sel of ['.image-rotor', '.textbox-rotor']) {
+      const attrs = { width: 280, height: 90, wrap, wrapOffset, wrapOffsetY: 0 };
+      await load([sel === '.image-rotor' ? picture(attrs) : para({ type: 'textBox', attrs, content: [para('box')] }, 'x'), para('end')], 'end');
+      const r = await box(sel), text = await box('.tiptap > p:last-child');
+      if (Math.abs(r.x + r.w - text.x - text.w) > 2) off.push([wrap, wrapOffset, sel, r.x + r.w, text.x + text.w]);
+    }
+    say('web view, a frame set off to the right stays on the screen', !off.length, off);
     await load([picture({ width: 600, height: 300, wrap: 'through', wrapOffset: 2, wrapOffsetY: 1 }), para('x'), para('end')], 'end');
     await tap('.image-node img');
     await drag(await mid('.image-node img'), [0, 60]);
