@@ -59,3 +59,7 @@ export function drawnZoom(el: Element): number {
   const whole = (el as HTMLElement).offsetHeight;
   return whole ? painted / whole : 1;
 }
+
+/** The scale a phone's web view draws a frame wider than its text at (editor.css); its own
+ *  sizes and offsets count in it. */
+export const frameFit = (el: Element): number => Number(getComputedStyle(el).zoom) || 1;

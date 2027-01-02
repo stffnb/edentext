@@ -5,7 +5,7 @@
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { drawnZoom } from '../../utils/zoom';
+import { drawnZoom, frameFit } from '../../utils/zoom';
 import { FRAME_PLACED, isFrame } from '../frameOrder';
 import { recordChanges } from '../../storage/trackChanges.svelte';
 import { closeGroup } from '../undo';
@@ -137,19 +137,23 @@ export function landingAt(view: EditorView, pos: number, to: Point, across: bool
     }
     at = pos >= start && pos < end && Math.abs(lo - pos) <= 1 ? pos : lo;
   }
-  const turn = Math.max(0, now.height - rotor.offsetHeight * zoom) / 2;
+  const fit = frameFit(el), turn = Math.max(0, now.height - rotor.offsetHeight * zoom * fit) / 2;
   const from = paged ? (grid!.contentTopOf(page) - origin) * zoom : block.top, rise = paged ? 0 : bandRise(block.el);
-  const y = Math.max(0, (top + turn - from) / zoom + rise);
   // The column's left edge and the room a frame has in it; within them it follows the pointer.
   const cs = getComputedStyle(home), room = Math.max(0, shownRoomPx(home) - now.width / zoom);
   const edge = home.getBoundingClientRect().left + (parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft)) * zoom;
   const moves = (across || !home.contains(el)) && !(!room && home.closest('.paper[data-phone-flow]'));
-  const x = clamp((to.left - edge) / zoom, 0, room);
+  const x = clamp((to.left - edge) / zoom, 0, room), side = moves ? xAt(node, a, x / fit, room / fit, !!picked) : {};
+  // Its scale goes with how far it reaches, and its offsets with its scale.
+  const reach = Number(el.style.getPropertyValue('--frame-w')), out = (x: unknown) => Math.max(0, (Number(x) || 0) * 96 / 2.54);
+  const wide = reach + out(side.wrapOffset === undefined ? a.wrapOffset : side.wrapOffset) - out(a.wrapOffset);
+  const drawn = fit < 1 ? Math.min(1, (fit * reach) / wide) : 1;
+  const y = Math.max(0, (top + turn - from) / zoom / drawn + rise);
   // Back where its alignment has it a frame keeps that; anywhere else it stands by its offset alone.
   const held = paged && a.wrapFromBody === true && typeof a.wrapOffsetY === 'number' && Math.abs(cm(y) + liftCm(el) - a.wrapOffsetY) < 0.03;
-  const attrs = { ...a, ...(moves ? xAt(node, a, x, room, !!picked) : {}),
+  const attrs = { ...a, ...side,
     wrapOffsetY: held ? a.wrapOffsetY : Math.round(cm(y) * 1000) / 1000, wrapFromPage: false, wrapFromBody: paged, wrapFromCarrier: false };
-  return { at, attrs, left: moves ? edge + x * zoom : to.left, top: from + (y - rise) * zoom - turn };
+  return { at, attrs, left: moves ? edge + x * zoom : to.left, top: from + (y - rise) * drawn * zoom - turn };
 }
 
 // The side of the column the frame's middle lies on (its gaps swap with it) and its x there, flush
@@ -330,7 +334,7 @@ export function startWrappedDrag(event: MouseEvent, view: EditorView, pos: numbe
     const b = shown.getBoundingClientRect(), zoom = drawnZoom(view.dom), dx = to.left - b.left, dy = to.top - b.top;
     if (Math.hypot(dx, dy) < 0.5) return;
     const [x = 0, y = 0] = shown.style.translate.split(' ').map((v) => parseFloat(v) || 0);
-    shown.style.translate = `${x + dx / zoom}px ${y + dy / zoom}px`;
+    shown.style.translate = `${x + dx / zoom / frameFit(drawn)}px ${y + dy / zoom / frameFit(drawn)}px`;
   };
 
   // One round to where the frame is held; `live` leaves out a move of less than a line.

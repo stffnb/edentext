@@ -4,7 +4,7 @@
 // (docs/architecture/frames.md, Resizing by a handle).
 import type { EditorView } from '@tiptap/pm/view';
 import { alignOf, keepAligned, shareAbove, shareOf, xNote } from '../../utils/frameAlign';
-import { drawnZoom } from '../../utils/zoom';
+import { drawnZoom, frameFit } from '../../utils/zoom';
 import { closeGroup } from '../undo';
 import { landHeld, outlineOf, roomAbove } from './frameDrop';
 import { atomAttrTr, frameOffsets, inZoneView, middleShift, type HANDLES } from './image';
@@ -59,7 +59,7 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
 
   return {
     /** The height the frame may take: in the text none reaches above its page's or cell's text. */
-    maxHeight: (most: number): number => (inFlow && cfg.y < 0 && !deg ? Math.min(most, Math.max(s0.h, s0.h + roomAbove(view, pos))) : most),
+    maxHeight: (most: number): number => (inFlow && cfg.y < 0 && !deg ? Math.min(most, Math.max(s0.h, s0.h + roomAbove(view, pos) / frameFit(el))) : most),
     /** The offsets that go with the size the frame is drawn at; none on an axis it is centred on,
      *  or whose own growth leaves the edge alone. */
     offsets(): Attrs {
@@ -73,7 +73,7 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
       sunk = null;
       if (above !== 0.5 && Math.abs(y + above * (h - s0.h)) > EPS) {
         out.wrapOffsetY = r3(inFlow && !a.wrapFromPage && !a.wrapFromBody ? Math.max(0, at.y + cm(y)) : at.y + cm(y));
-        if (inFlow) sunk = top0 + y + ((h - s0.h) - (turned(h, w, Math.cos(th), Math.sin(th)) - turned(s0.h, s0.w, Math.cos(th), Math.sin(th)))) / 2;
+        if (inFlow) sunk = top0 + frameFit(el) * (y + ((h - s0.h) - (turned(h, w, Math.cos(th), Math.sin(th)) - turned(s0.h, s0.w, Math.cos(th), Math.sin(th)))) / 2);
       }
       return out;
     },
@@ -81,7 +81,7 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
     pin(): void {
       el.style.translate = '';
       const by = sunk === null ? 0 : sunk - placeOnPage().top;
-      if (Math.abs(by) > 0.5) el.style.translate = `0 ${by}px`;
+      if (Math.abs(by) > 0.5) el.style.translate = `0 ${by / frameFit(el)}px`;
     },
     release(): void { el.style.translate = ''; },
     /** Sets `attrs` on the frame, now at `pos`, and hangs it from the text its place lies in; one undo step. */

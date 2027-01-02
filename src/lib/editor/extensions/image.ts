@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import { drawnZoom } from '../../utils/zoom';
+import { drawnZoom, frameFit } from '../../utils/zoom';
 import { boundedLength } from '../../import/importLimits';
 import { pageRoomExtra } from './webColumn';
 import { refusesEdit } from '../../collab/reading.svelte';
@@ -656,7 +656,7 @@ export function shownFloatY(view: EditorView, el: HTMLElement, from: 'page' | 'm
   const rotor = el.querySelector<HTMLElement>('.image-rotor, .textbox-rotor');
   const turn = rotor ? Math.max(0, el.offsetHeight - rotor.offsetHeight) / 2 : 0;
   const px = from === 'paragraph' ? belowBlock(el, el.parentElement!) : shownFromPage(view, el, from === 'margin');
-  return Math.round(((px + turn) * 2.54 * 1000) / 96) / 1000;
+  return Math.round(((px / frameFit(el) + turn) * 2.54 * 1000) / 96) / 1000;
 }
 
 // Where an as-char frame sits against the line (ODF style:vertical-pos/-rel, probed

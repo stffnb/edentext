@@ -6,7 +6,7 @@
 import { pathToFileURL } from 'node:url';
 import { devices } from 'playwright-core';
 import { checker, openApp, previewServer } from '../browser.mjs';
-import { lines, openPhone, phoneKeyboard, phoneOf, ready, setDoc } from './phone.mjs';
+import { fingers, lines, openPhone, phoneKeyboard, phoneOf, ready, setDoc } from './phone.mjs';
 
 const BODY = '.tiptap-host .tiptap';
 const VIEW = '.sb-view';
@@ -60,6 +60,25 @@ async function command(page, tab, cmd) {
   await page.waitForSelector(`.ribbon [data-cmd="${cmd}"]`, { state: 'attached' });
   await page.evaluate((cmd) => document.querySelector(`.ribbon [data-cmd="${cmd}"]`).click(), cmd);
   await page.waitForTimeout(400);
+}
+
+const phoneCdp = (page) => (page.context().browser().browserType().name() === 'chromium' ? page.context().newCDPSession(page) : null);
+
+// A frame wider than the text, which web view draws smaller: it lands where the finger leaves it, and its
+// top handle leaves its lower edge in place.
+async function wideFrames(page, check, cdp) {
+  const { drag, box } = fingers(page, cdp), bad = [], words = (n) => t('Some words that run beside the frame. '.repeat(n));
+  for (const [name, attrs] of [['band', { wrap: 'topBottom', width: 500, height: 200, wrapOffset: 1 }], ['side', { wrap: 'right', width: 420, height: 200 }]]) for (const [what, dy] of [['move', 90], ['move', -40], ['n', -20]]) {
+    await setDoc(page, { type: 'doc', content: [p(words(6)), p({ type: 'image', attrs: { src: svg, ...attrs } }, words(12))] });
+    await page.evaluate((b) => { const ed = document.querySelector(b).editor; let at = -1; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'image') at = pos; }); ed.chain().focus().setNodeSelection(at).run(); }, BODY);
+    await page.waitForTimeout(300);
+    const was = await box('.image-selected .image-rotor'), from = [was.x + was.w / 2, what === 'n' ? was.y - 3 : was.y + was.h / 2];
+    await drag(from, [0, dy]);
+    await page.waitForTimeout(200);
+    const now = await box('.image-selected .image-rotor'), off = what === 'n' ? now.y + now.h - was.y - was.h : now.y - was.y - dy;
+    if (Math.abs(off) > 2 || Math.abs(now.x - was.x) > 2 || (what === 'n' && now.h - was.h < 10)) bad.push(`${name} ${what} ${dy}: ${off.toFixed(1)}, ${(now.x - was.x).toFixed(1)}`);
+  }
+  check(!bad.length, `phone, web view: a frame drawn smaller lands and grows where the finger has it (${bad.join('; ') || 'all'})`);
 }
 
 // Tracked changes in web view: stepped through, accepted and refused with a finger.
@@ -118,6 +137,9 @@ export async function phoneView(browser, port, check, pageErrors) {
       return { frames: frames.map((r) => [Math.round(r.left), Math.round(r.right), Math.round(r.width / r.height * 10) / 10]), screen: innerWidth, cell: Math.round(table.querySelector('td').getBoundingClientRect().width), scrolls: table.scrollWidth > table.clientWidth };
     }, BODY);
     check(held.frames.length === 2 && held.frames.every(([l, r]) => l >= 0 && r <= held.screen) && held.frames[0][2] === 2, `phone, web view shows a wide picture and a box off to the side whole (${JSON.stringify(held)})`);
+    await wideFrames(page, check, await phoneCdp(page));
+    await setDoc(page, DOC, 3);
+    await page.waitForTimeout(300);
     check(held.scrolls && held.cell > 70, 'phone, web view scrolls a table of many columns in its own place');
     check(!(await page.evaluate(() => localStorage['edentext-phone-view'])), 'phone, the view it starts in is not kept as a choice');
 
