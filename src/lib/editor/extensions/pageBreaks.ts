@@ -949,16 +949,17 @@ function columnPlace(view: EditorView, el: HTMLElement, unpushed: Map<HTMLElemen
   return () => moveFrame(view, el, shift, Math.round(y - top), held);
 }
 
-// The x in cm a drag moves a run-through frame on from: its own, or for one placed in its
-// column without an x, the static place it shows — any x the drag sets counts from the
-// column instead, and starting from 0 would make the frame jump.
+// The x in cm a drag moves a run-through frame, or any of a header or footer, on from: its
+// own, or for one placed in its column without an x, the place it shows, since any x the
+// drag sets counts from the column and starting from 0 would make the frame jump.
 export function freeDragX(view: EditorView, el: HTMLElement, x: unknown): number {
   if (typeof x === 'number' || el.dataset.xShift != null) {
     const own = typeof x === 'number' ? x : 0;
     const px = -(Number(el.dataset.xShift) || 0) + mirrorShift(el) + (el.dataset.sheetX != null ? parseFloat(getComputedStyle(el).getPropertyValue('--hf-mirror')) || 0 : 0);
     return px ? Math.round((own - (px * 2.54) / 96) * 1000) / 1000 : own;
   }
-  if (el.dataset.wrap !== 'through' || (el.dataset.pageX != null && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
+  const own = el.dataset.wrap === 'through' && el.dataset.pageX == null;
+  if ((!own && !el.dataset.columnSide) || el.dataset.anchorPage != null) return 0;
   return Math.round(((leftInEditor(view, el) - frameColumn(view, el)) * 2.54 * 1000) / 96) / 1000;
 }
 
