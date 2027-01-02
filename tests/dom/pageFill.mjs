@@ -1989,6 +1989,7 @@ async function widerSectionPrint(browser, port, check, pageErrors) {
         }
         return !run ? [`${text} missing on page ${on + 1}`] : Math.abs(run.x - x) > 1 ? [`${text} at ${run.x.toFixed(1)} for ${x.toFixed(1)} pt`] : [];
       });
+      if (printed.some(({ text }) => text.includes('¶'))) off.push('a paragraph mark in the text');
       check(words.length > 2 && !off.length && printed.length === Math.max(...words.map((w) => w.on)) + 1, `the vector PDF has all text of ${name in upright ? 'the page with' : name in margin ? 'the side margins' : 'a section begun mid-page and wider than the page'}, ${name} (${off.length} of ${words.length} off: ${off.slice(0, 3).join('; ')})`);
     } finally {
       await context.close();

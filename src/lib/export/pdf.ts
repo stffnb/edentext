@@ -1875,8 +1875,9 @@ const TEXT_CSS = `/* generateHTML drops TipTap's .tableWrapper; mirror its (zero
 .paper:not([data-plain-markup]) .tiptap .pm-insertion { text-decoration: underline; }
 .paper:not([data-plain-markup]) .tiptap .pm-deletion { text-decoration: line-through; }
 .column-resize-handle, .row-resize-handle, .textbox-hidden-mark, .is-editor-empty::before { display: none !important; }
-/* The transparent ¶ is out of flow (in flow only in a columns section), yet a PDF keeps it as text. */
+/* The transparent ¶ is out of flow, yet a PDF keeps it as text. In a columns section the empty mark stays. */
 .paper .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not(.columns-node *)::after { content: none !important; }
+.paper .tiptap .columns-node :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10)::after { content: ''; }
 `;
 
 // The side margin every page has, which goes into the sheet's padding.
