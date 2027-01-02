@@ -10,7 +10,7 @@ import { carryPos } from '../shownChange';
 import { mergeJoinedBlocks, mergeParts, seamDepth, wholeCopy } from '../joinParts';
 import { LIST_NODES } from './listJoin';
 import { drawnZoom } from '../../utils/zoom';
-import { sectionOpenerEl, sectionOpeners } from '../../utils/sectionOpener';
+import { opensSection, sectionOpenerEl, sectionOpeners } from '../../utils/sectionOpener';
 import { columnWidthsAttr, sameColumns } from '../../utils/columnWidths';
 
 // A multi-column (newspaper) section: content flows through balanced CSS columns.
@@ -303,8 +303,10 @@ export function clampColumnGap(g: number): number {
 
 export { sameColumns };
 
-export function sameColumnsAttrs(a: PMNode, b: PMNode): boolean {
-  return sameColumns(a.attrs, b.attrs);
+// Whether columns block `b` right after `a` is the same columns running on: one that opens
+// a section stands for itself.
+export function columnsGoOn(a: PMNode, b: PMNode): boolean {
+  return sameColumns(a.attrs, b.attrs) && !opensSection(b);
 }
 
 // The columns fragment enclosing the selection (any ancestor of the cursor).
@@ -332,13 +334,13 @@ export function columnsChain(state: EditorState, pos: number): Fragment[] {
   while (
     lo > 0 &&
     all[lo - 1].pos + all[lo - 1].node.nodeSize === all[lo].pos &&
-    sameColumnsAttrs(all[lo - 1].node, all[lo].node)
+    columnsGoOn(all[lo - 1].node, all[lo].node)
   ) lo--;
   let hi = idx;
   while (
     hi + 1 < all.length &&
     all[hi].pos + all[hi].node.nodeSize === all[hi + 1].pos &&
-    sameColumnsAttrs(all[hi].node, all[hi + 1].node)
+    columnsGoOn(all[hi].node, all[hi + 1].node)
   ) hi++;
   return all.slice(lo, hi + 1);
 }
@@ -404,7 +406,7 @@ function strandedJoins(doc: PMNode): number[] {
       last = section = null;
       return;
     }
-    let before = section && sameColumnsAttrs(section, node) ? last : null;
+    let before = section && columnsGoOn(section, node) ? last : null;
     node.forEach((child, off) => {
       check(child, offset + 1 + off, before);
       before = child;

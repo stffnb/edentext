@@ -5,7 +5,7 @@
 // exported file does.
 
 import { dropCapChars, dropCapSize, normalizeDropCap, type DropCap } from '../editor/extensions/dropCap';
-import { sameColumnsAttrs } from '../editor/extensions/columns';
+import { columnsGoOn } from '../editor/extensions/columns';
 import { mergeJoinedBlocks } from '../editor/joinParts';
 import { isLabelless, listStarts } from '../editor/extensions/listStyle';
 import { Transform } from '@tiptap/pm/transform';
@@ -176,7 +176,7 @@ export function joinedColumns(doc: PMNode): PMNode {
   const out: PMNode[] = [];
   doc.forEach((n) => {
     const prev = out[out.length - 1];
-    if (n.type.name !== 'columns' || prev?.type !== n.type || !sameColumnsAttrs(prev, n)) {
+    if (n.type.name !== 'columns' || prev?.type !== n.type || !columnsGoOn(prev, n)) {
       out.push(n);
       return;
     }

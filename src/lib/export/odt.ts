@@ -2338,8 +2338,7 @@ function replaceColumns(doc: TiptapNode, cols: ColumnsExport[], textCm: (section
       const inner: TiptapNode[] = [...(child.content ?? [])];
       while (c + 1 < children.length && children[c + 1].type === 'columns') {
         const next = columnsDescriptor(children[c + 1]);
-        if (!sameColumns(next, desc)) break;
-        if (opensSectionJson(children[c + 1])) section++;
+        if (!sameColumns(next, desc) || opensSectionJson(children[c + 1])) break;
         inner.push(...(children[c + 1].content ?? []));
         c++;
       }

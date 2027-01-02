@@ -226,4 +226,39 @@ describe('how a section begins', () => {
     expect(sectionBreakHere(editor.state)).toBeNull();
     editor.destroy();
   });
+
+  it('opens a section inside columns, which one column then sets apart from those before it', async () => {
+    const [{ Editor }, { extensions }, { insertSectionBreak, sectionCount }] = await Promise.all([
+      import('@tiptap/core'), import('../../src/lib/editor/extensions'), import('../../src/lib/components/sectionSetup')]);
+    const item = (text: string) => ({ type: 'listItem', content: [P(text)] });
+    const editor = new Editor({ extensions, content: { type: 'doc', content: [
+      P('a'), { type: 'columns', attrs: { count: 2 }, content: [P('b', { sectionBreak: true }), P('c'), { type: 'orderedList', content: [item('one'), item('two')] }, P('d')] }, P('e')] } });
+    const shape = () => { const out: string[] = []; editor.state.doc.forEach((n) => out.push(`${n.type.name}:${n.textContent}`)); return out.join(' '); };
+    const before = shape();
+    for (const [text, both, one] of [
+      ['c', 'paragraph:a columns:b columns:conetwod paragraph:e', 'paragraph:a columns:b paragraph:c orderedList:onetwo paragraph:d paragraph:e'],
+      ['one', 'paragraph:a columns:bc columns:onetwod paragraph:e', 'paragraph:a columns:bc orderedList:onetwo paragraph:d paragraph:e'],
+      ['two', 'paragraph:a columns:bcone columns:twod paragraph:e', 'paragraph:a columns:bcone orderedList:two paragraph:d paragraph:e'],
+      ['d', 'paragraph:a columns:bconetwo columns:d paragraph:e', 'paragraph:a columns:bconetwo paragraph:d paragraph:e'],
+    ]) {
+      let pos = 0;
+      editor.state.doc.descendants((n, p) => { if (n.isText && n.text === text) pos = p; });
+      editor.commands.setTextSelection(pos);
+      expect(insertSectionBreak(editor, [], 'continuous')).not.toBeNull();
+      expect([shape(), sectionCount(editor.state.doc)]).toEqual([both, 3]);
+      const json = editor.getJSON() as N;
+      for (const back of [importDocx(await buildDocx(json, margins)), importOdt(await buildOdt(json, margins))]) {
+        const count = (back.content as N).content.filter((b: N) => b.type === 'columns').length;
+        expect(count, text).toBe(2);
+      }
+      editor.commands.setColumns(1);
+      expect([shape(), sectionCount(editor.state.doc)]).toEqual([one, 3]);
+      const continued: boolean[] = [];
+      editor.state.doc.descendants((n) => { if (n.type.name === 'orderedList') continued.push(!!n.attrs.continueNumbering); });
+      expect(continued).toEqual(text === 'two' ? [false, true] : [false]);
+      editor.commands.undo(); editor.commands.undo();
+      expect(shape()).toBe(before);
+    }
+    editor.destroy();
+  });
 });

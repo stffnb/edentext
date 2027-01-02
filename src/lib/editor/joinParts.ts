@@ -3,6 +3,7 @@
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { sameColumns } from '../utils/columnWidths';
+import { opensSection } from '../utils/sectionOpener';
 
 // The blocks columnsFlow.ts cuts at a page end: every part but the first carries `joinPrev`.
 // A list is cut level by level: its part opens with the marked rest of an item, and that with
@@ -38,7 +39,7 @@ export function wholeCopy(slice: Slice): Slice {
   const out: PMNode[] = [];
   slice.content.forEach((node) => {
     const prev = out[out.length - 1];
-    if (node.type.name === 'columns' && prev?.type === node.type && sameColumns(prev.attrs, node.attrs)) out[out.length - 1] = mergeParts(prev, node);
+    if (node.type.name === 'columns' && prev?.type === node.type && sameColumns(prev.attrs, node.attrs) && !opensSection(node)) out[out.length - 1] = mergeParts(prev, node);
     else out.push(node);
   });
   const own = (node: PMNode): PMNode => {

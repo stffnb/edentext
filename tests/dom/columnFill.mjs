@@ -595,6 +595,16 @@ export async function checkColumnPageBreak({ page: tab, check }) {
   await load(['c10', 'c70']);
   check(same(removed, plain) && same(undone, broken) && same(await places(), broken),
     `removing the breaks, undo and a fresh open give the same places (${JSON.stringify([same(removed, plain), same(undone, broken), undone.c10, undone.c70])})`);
+  // Columns that open a section stand below the ones before, both balanced, and stay its own.
+  await tab.evaluate(() => {
+    const p = (t, attrs = {}) => ({ type: 'paragraph', attrs, content: [{ type: 'text', text: t }] });
+    const columns = (name, attrs) => ({ type: 'columns', attrs: { count: 2, gapCm: 1 }, content: Array.from({ length: 8 }, (_, i) => p(name + (i + 1), i ? {} : attrs)) });
+    document.querySelector('.tiptap').editor.commands.setContent({ type: 'doc', content: [p('Intro'), columns('a'), columns('b', { sectionBreak: true }), p('Outro')] });
+  });
+  await settle(tab, true);
+  const own = await places(), blocks = await tab.evaluate(() => document.querySelectorAll('.tiptap-host .tiptap .columns-node').length);
+  check(blocks === 2 && own.a8[1] === 2 && own.b1[1] === 1 && own.b1[2] > own.a8[2] && own.b8[1] === 2,
+    `columns opening a section are not joined to the columns before (${JSON.stringify([blocks, own.a8, own.b1, own.b8])})`);
 }
 
 // No column holds a part of a picture: one the rest of the page is too low for goes on to the

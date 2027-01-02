@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { EditorState } from '@tiptap/pm/state';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { TextSelection, type EditorState } from '@tiptap/pm/state';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import type { Editor } from '@tiptap/core';
 import { findColumns, DEFAULT_COLUMN_GAP_CM, MAX_COLUMN_COUNT } from '../editor/extensions/columns';
 export { MAX_COLUMN_COUNT };
@@ -16,7 +16,7 @@ import type { Orientation } from '../storage/pageOrientation';
 import { gutterPatch, type PageMargins } from '../storage/pageMargins';
 import type { PageNumbering } from '../storage/pageNumbering';
 import type { PageNumFormat } from '../storage/pageNumbering';
-import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners } from '../utils/sectionOpener';
+import { opensSection, sectionAtPos, sectionOpenerIn, sectionOpeners, sectionSpot } from '../utils/sectionOpener';
 export { removedSections } from '../utils/sectionOpener';
 
 // Page setup both chromes edit: the section the cursor is in, its own page setup, the
@@ -308,21 +308,28 @@ export function setSectionStart(editor: Editor, sections: HfSet[], index: number
   return out;
 }
 
-/** The top-level block at the cursor that can open a new section: never the first. In a
- *  list it is the cursor's outermost item (`item`, its index), which a split makes the first
- *  of a list of its own, since a section opens at a list's first block. */
-export function sectionBreakHere(state: EditorState): { pos: number; node: PMNode; item?: number } | null {
-  const $from = state.selection.$from;
+/** Where a section can open at the cursor, never before the document's first block: at its
+ *  top-level block or its columns' one, in a list at the outermost item. `split` is how many
+ *  levels around it part there, since a section opens with the first block of each. */
+export function sectionBreakHere(state: EditorState): { pos: number; split: number } | null {
+  return sectionBreakAt(state.doc, state.selection.$from);
+}
+function sectionBreakAt(doc: PMNode, $from: ResolvedPos): { pos: number; split: number } | null {
   if ($from.depth < 1) return null;
-  const pos = $from.before(1);
-  const node = state.doc.nodeAt(pos);
-  if (node && LISTS.has(node.type.name) && $from.depth > 2) {
-    const item = $from.index(1);
-    if (item === 0 && (pos === 0 || sectionOpenerIn(node, pos))) return null;
-    const block = node.child(item).firstChild;
-    return block && CARRIERS.has(block.type.name) && block.attrs.sectionBreak !== true ? { pos, node, item } : null;
+  let depth = $from.node(1).type.name === 'columns' ? 2 : 1;
+  if (LISTS.has($from.node(depth)?.type.name) && $from.depth > depth + 1) depth++;
+  if ($from.depth < depth) return null;
+  let pos = $from.before(depth);
+  const block = sectionSpot(doc.nodeAt(pos)!, pos)?.node;
+  if (!block || !CARRIERS.has(block.type.name) || block.attrs.sectionBreak === true) return null;
+  // The rest of a block its columns cut at a page end: the section opens before all of it.
+  if (block.attrs.joinPrev) {
+    const before = TextSelection.findFrom(doc.resolve(pos), -1, true);
+    return before && sectionBreakAt(doc, before.$from);
   }
-  return node && pos > 0 && CARRIERS.has(node.type.name) && node.attrs.sectionBreak !== true ? { pos, node } : null;
+  let split = depth - 1;
+  for (; split > 0 && $from.index(split) === 0; split--) pos--;
+  return pos > 0 ? { pos, split } : null;
 }
 const LISTS = new Set(['bulletList', 'orderedList']);
 
@@ -339,18 +346,18 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
   const index = sectionAt(state) + 1;
   const tr = state.tr;
   let { pos } = here;
-  if (here.item != null) {
-    // Split before the item: the list after it counts on, as one list across a section break does.
-    if (here.item > 0) {
-      let at = pos + 1;
-      for (let i = 0; i < here.item; i++) at += here.node.child(i).nodeSize;
-      tr.split(at, 1);
-      pos = at + 1;
-      if (here.node.type.name === 'orderedList') tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, continueNumbering: true });
-    }
-    pos += 2; // the list, then its first item: the item's first block
+  if (here.split > 0) {
+    tr.split(pos, here.split);
+    pos += 2 * here.split;
   }
-  const node = tr.doc.nodeAt(pos)!;
+  const opener = sectionSpot(tr.doc.nodeAt(pos)!, pos)!;
+  const $list = tr.doc.resolve(opener.pos), list = $list.depth > 1 ? $list.node(-1) : null;
+  // The list after the break counts on, as one list across a section break does.
+  if (list && LISTS.has(list.type.name) && ($list.before(-1) < pos || list.attrs.joinPrev)) {
+    tr.setNodeMarkup($list.before(-1), undefined, {
+      ...list.attrs, ...(list.attrs.joinPrev ? { joinPrev: false } : {}), ...(list.type.name === 'orderedList' ? { continueNumbering: true } : {}),
+    });
+  }
   const count = sectionCount(state.doc);
   let out = sections.length < count ? sections : sections.slice(0, count - 1);
   if (out.length >= index) {
@@ -359,8 +366,8 @@ export function insertSectionBreak(editor: Editor, sections: HfSet[], start: Sec
   }
   if (start === 'odd' || start === 'even') out = withSectionProps(out, index, { startsOn: start }, count + 1);
   // Shown once pagination has moved the caret's block to the new section's page.
-  editor.view.dispatch(tr.setNodeMarkup(pos, undefined, {
-    ...node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
+  editor.view.dispatch(tr.setNodeMarkup(opener.pos, undefined, {
+    ...opener.node.attrs, sectionBreak: true, breakBefore: start === 'continuous' ? null : 'page',
   }).setMeta(SECTION_SETUP, out).scrollIntoView());
   return out;
 }

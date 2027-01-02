@@ -12,7 +12,7 @@ import {
   endsHyphenated, trueLineStart,
 } from './pageBreaks';
 import {
-  sameColumnsAttrs, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
+  columnsGoOn, columnsChain, COLUMNS_FIT_MARGIN_PX, MIN_TAIL_LINES, DEFAULT_LINE_PX, keepsNext, keptRun, headFramePx, columnFrames, lineRects, lineAdvance, opensPage,
   isListEl, firstText, bandsIn, sunkBandsIn,
   type LineRect,
 } from './columns';
@@ -455,7 +455,7 @@ export const ColumnsFlow = Extension.create({
           const next = frags[i + 1];
           return !!next &&
             next.pos === frags[i].pos + frags[i].node.nodeSize &&
-            sameColumnsAttrs(frags[i].node, next.node);
+            columnsGoOn(frags[i].node, next.node);
         }
 
         // The most height a page leaves the fragment's columns: this one above its notes, or, unless
@@ -512,7 +512,7 @@ export const ColumnsFlow = Extension.create({
           editorView.state.doc.forEach((n, off) => {
             if (off < after) return;
             // Its chain's continuation is judged via its own end; another section is content.
-            if (off === after && n.type.name === 'columns' && sameColumnsAttrs(n, frag.node)) {
+            if (off === after && n.type.name === 'columns' && columnsGoOn(frag.node, n)) {
               after += n.nodeSize;
               return;
             }

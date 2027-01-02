@@ -5,6 +5,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, Selection, type Transaction } from '@tiptap/pm/state';
 import { ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform';
 import { sameColumns } from '../../utils/columnWidths';
+import { opensSection } from '../../utils/sectionOpener';
 import { seamDepth } from '../joinParts';
 import { FLOW_TX } from './columnsFlow';
 import { inSession } from '../layoutWriter';
@@ -75,7 +76,7 @@ function sectionsJoined(state: EditorState, dir: -1 | 1): Transaction | null {
   const { $from } = state.selection;
   const pos = dir < 0 ? $from.before(1) : $from.after(1);
   const { nodeBefore: prev, nodeAfter: next } = state.doc.resolve(pos);
-  if (prev?.type.name !== 'columns' || next?.type !== prev.type || !sameColumns(prev.attrs, next.attrs)) return null;
+  if (prev?.type.name !== 'columns' || next?.type !== prev.type || !sameColumns(prev.attrs, next.attrs) || opensSection(next)) return null;
   return state.tr.join(pos, 1 + seamDepth(prev.lastChild, next.firstChild)).setMeta('addToHistory', false).setMeta(FLOW_TX, true);
 }
 
