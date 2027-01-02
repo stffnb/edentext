@@ -4,7 +4,7 @@
 // dropped, marks sorted, adjacent identical runs merged) and report the first diff.
 import { MAX_HEADING_LEVEL } from '../src/lib/styles/headings';
 import { wrapGap } from '../src/lib/editor/extensions/image';
-import { FONTLESS_INLINE } from '../src/lib/import/odt';
+import { FONTLESS_INLINE, setsStrut } from '../src/lib/import/odt';
 import { childCycle, defaultOrderedTypeAt, ROOT_ORDERED_CYCLE, type OrderedCycle } from '../src/lib/utils/orderedListTypes';
 import { unzipSync, strFromU8 } from 'fflate';
 
@@ -276,18 +276,17 @@ export function stripShapeGrowth(node: any): any {
 // Text runs of several sizes come back with their smallest as the block's size (the line
 // strut both word processors use), and the runs and fields that rendered at the block's
 // own size `natural` (null: leave the block) stating it as a mark.
-const FONTLESS = new Set(['hardBreak', 'image', 'textBox', 'formula', 'indexEntry']);
 export function smallestStrut(node: any, natural: (block: any) => string | null): any {
   const size = (n: any): string | undefined => n.marks?.find((m: any) => m.type === 'textStyle')?.attrs?.fontSize;
   const own = node.type === 'paragraph' || node.type === 'heading' ? natural(node) : null;
-  const texts = own ? (node.content ?? []).filter((c: any) => c.type === 'text') : [];
+  const texts = own && node.content?.some((c: any) => c.type === 'text') ? node.content.filter(setsStrut) : [];
   const pts = texts.map((c: any) => parseFloat(size(c) ?? own));
   if (own && pts.some((p: number) => Math.abs(p - pts[0]) > 0.05)) {
     const least = Math.min(...pts);
     if (Math.abs(least - parseFloat(own)) > 0.05) {
       node.attrs = { ...node.attrs, fontSize: `${least}pt` };
       for (const c of node.content) {
-        if (FONTLESS.has(c.type) || size(c)) continue;
+        if (FONTLESS_INLINE.has(c.type) || size(c)) continue;
         const ts = (c.marks ??= []).find((m: any) => m.type === 'textStyle');
         if (ts) ts.attrs = { ...ts.attrs, fontSize: own };
         else c.marks.push({ type: 'textStyle', attrs: { fontSize: own } });

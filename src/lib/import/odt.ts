@@ -662,6 +662,10 @@ type FontKey = 'fontSize' | 'fontFamily' | 'fontFamilyAsian';
 export const charStyleFonts = new WeakMap<object, Partial<Record<FontKey, boolean>>>();
 export const styleSets = (n: InlineJson, key: FontKey): boolean => !!n.marks?.some((m) => charStyleFonts.get(m)?.[key]);
 
+// Whether a run has a say in its block's strut: text, and a field as it draws text. A note's
+// anchor wears its note class's look (`strutOf`, blockFontSize.ts, counts the same).
+export const setsStrut = (n: { type: string }): boolean => !FONTLESS_INLINE.has(n.type) && n.type !== 'noteRef' && n.type !== 'hiddenParagraph';
+
 export function applyUniformRunFont(attrs: Record<string, unknown>, content: InlineJson[], natural: { fontSize?: string | null; fontFamily?: string | null } = {}): void {
   let family: string | null | undefined;
   let size: string | null | undefined;
@@ -679,6 +683,8 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
     runs++;
   }
   if (!runs) return;
+  // A field of another size has its say in the strut, which a hoist would overrule.
+  if (fields.some((f) => setsStrut(f) && ((f.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize as string) ?? natural.fontSize ?? null) !== size)) size = undefined;
   const hoist: Record<string, string> = {};
   if (attrs.fontFamily == null && family) hoist.fontFamily = family;
   if (attrs.fontSize == null && size) hoist.fontSize = size;
@@ -696,13 +702,13 @@ export function applyUniformRunFont(attrs: Record<string, unknown>, content: Inl
   }
 }
 
-// Text runs in several sizes: both word processors set a line by its own runs, so the
+// Text runs and fields in several sizes: both word processors set a line by its own runs, so the
 // block's strut is the smallest (`natural` for a run without one). Every run and field then
 // states its size, unless block and run sit at `base` (the style's): one form however read.
 export function smallestRunStrut(content: InlineJson[], natural: string, base = natural): string | undefined {
   const same = (a: string, b: string) => Math.abs(parseFloat(a) - parseFloat(b)) <= 0.05;
   const sizeOf = (n: InlineJson) => (n.marks ?? []).find((m) => m.type === 'textStyle')?.attrs?.fontSize as string | undefined;
-  const sizes = content.filter((n) => n.type === 'text').map((n) => sizeOf(n) ?? natural);
+  const sizes = content.some((n) => n.type === 'text') ? content.filter(setsStrut).map((n) => sizeOf(n) ?? natural) : [];
   if (sizes.every((s) => same(s, sizes[0]))) return undefined;
   const least = sizes.reduce((a, b) => (parseFloat(b) < parseFloat(a) ? b : a));
   for (const n of content) {

@@ -532,8 +532,9 @@ export function monkeyOn(page) {
       if (n.attrs?.styleName === style || n.attrs?.styleName === 'Standard') delete n.attrs.styleName;
       // Same for bold and italic: a heading is already both where its style says so, and
       // a mark repeating that is what the importers drop.
-      if (n.type === 'text' && n.marks) n.marks = n.marks.filter((m) =>
-        !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic)));
+      const beyondStyle = (m) => !((m.type === 'bold' && text.bold) || (m.type === 'italic' && text.italic));
+      if (n.type === 'text' && n.marks) n.marks = n.marks.filter(beyondStyle);
+      if (n.attrs?.markRun) n.attrs.markRun = n.attrs.markRun.filter(beyondStyle);
       // A run repeating what its own style says is direct formatting both importers
       // suppress — they cannot tell it from a style that failed to resolve. A field's run too.
       // It is left unset, not absent: its block's own (unhoist) must not fill in for it.

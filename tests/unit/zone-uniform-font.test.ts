@@ -69,6 +69,18 @@ describe('a zone paragraph whose runs differ in size', () => {
     const twice = (read as any)(await (build as any)(doc, margins, 'portrait', hfOf(once))).header;
     expect(twice).toEqual(once);
   });
+  // A field is one of those runs: a line of a small one alone is not raised to the text's size.
+  it.each([['odt', buildOdt, importOdt], ['docx', buildDocx, importDocx]] as const)('counts a field among them through %s', async (_f, build, read) => {
+    for (const [text, field] of [['28pt', '11pt'], ['28pt', undefined], ['9pt', '20pt']]) {
+      const sized = (fontSize?: string) => (fontSize ? { marks: [{ type: 'textStyle', attrs: { fontSize } }] } : {});
+      const body = { type: 'doc', content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Big', ...sized(text) }, { type: 'docInfoField', attrs: { kind: 'title', text: 'T' }, ...sized(field) }] }] };
+      const p = (read as any)(await (build as any)(body, margins, 'portrait')).content.content[0];
+      const drawn = p.content.map((n: any) => parseFloat(size(n) ?? p.attrs?.fontSize ?? '12pt'));
+      expect(drawn).toEqual([parseFloat(text!), parseFloat(field ?? '12pt')]);
+      expect(parseFloat(p.attrs?.fontSize ?? '12pt')).toBe(Math.min(...drawn));
+    }
+  });
 });
 
 // Text in this editor's own default look (12pt black serif, upright) under a default style

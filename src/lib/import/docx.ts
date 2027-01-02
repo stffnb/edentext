@@ -80,7 +80,7 @@ import { mergeFieldOfDocx } from '../editor/extensions/mergeField';
 import { clampPageStart, DEFAULT_PAGE_NUMBERING, type PageNumbering, type PageNumFormat } from '../storage/pageNumbering';
 import { pageFieldFormatOf } from '../utils/pageFieldFormat';
 import { citationStyleFromDocx, type CitationStyle } from '../utils/citationStyle';
-import { applyUniformRunFont, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
+import { applyUniformRunFont, setsStrut, charStyleFonts, styleSets, FONTLESS_INLINE, dropDefaultAsianFont, smallestRunStrut, fromLine, pairAlignedFrames, sinkOffsetFrames, unnestBoxes, type OdtImportResult } from './odt';
 import { shownSymbol, symbolFieldText, symbolFontsToMarks, type SymbolRef } from '../utils/symbolFonts';
 import { emptyMarkRun, marksBeyond, markSizeOf, ownMarkRun } from '../utils/markRun';
 import { chartDataUrl, docxChartData } from './chart';
@@ -3162,10 +3162,10 @@ function revMarkIn(pr: Element | null, names: string[][], moves?: Map<Element, s
 // The paragraph mark's resolved font size (w:pPr/w:rPr, incl. its rStyle), as a CSS
 // pt string, or null when it matches what the block renders at anyway (suppressed
 // like run sizes, against the same yardstick).
-// The size every text run of a block shares: null where each keeps the one it was
+// The size every text run and field of a block shares: null where each keeps the one it was
 // measured against (`runDefaults`), undefined where there is no text or they differ.
 function uniformRunSize(content: Node[]): string | null | undefined {
-  const sizes = new Set(content.filter((n) => n.type === 'text')
+  const sizes = new Set(content.filter((n) => setsStrut(n) && content.some((t) => t.type === 'text'))
     .map((n) => (n.marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize as string | undefined) ?? null));
   return sizes.size === 1 ? [...sizes][0] : undefined;
 }

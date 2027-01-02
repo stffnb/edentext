@@ -34,7 +34,7 @@ style. Language is direct formatting only when it differs from the surrounding p
 document language.
 
 The block's `fontSize` is every line's CSS strut, while both word processors set a line with text
-by its runs: runs agreeing on a size give it theirs, runs of several sizes their smallest
+by its runs: runs agreeing on a size give it theirs, runs and fields of several sizes their smallest
 (`smallestRunStrut`, both formats; probed: a 12pt mark over 12pt and 10pt runs sets a 10pt-only
 line 4.2mm, not 5.0mm), runs and fields at the paragraph's own size keeping it as a mark. A block
 without text keeps the mark's size; beside text the mark's own formatting is `markRun` (`utils/markRun.ts`,
