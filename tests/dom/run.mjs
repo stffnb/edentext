@@ -32,7 +32,7 @@ import { boxHeadings } from './boxHeadings.mjs';
 import { listStartUi } from './listStartUi.mjs';
 import { mailMergeUi } from './mailMergeUi.mjs';
 import { labelsUi } from './labelsUi.mjs';
-import { tableCaret, tableDialogs } from './tableCaret.mjs';
+import { tableCaret, tableDialogs, tableSteps } from './tableCaret.mjs';
 import { chromeFocus, commentTyping, controlTyping, shapeTyping } from './typingGoesOn.mjs';
 import { quickAccess, styleMenu } from './quickAccess.mjs';
 import { favorites } from './favorites.mjs';
@@ -4707,6 +4707,7 @@ try {
     await boxHeadings(page, check).catch((err) => check(false, `box headings threw: ${err.message ?? err}`));
     // A caret set beside or inside a table but not in its text lands in text (tableCaret.mjs).
     await tableCaret(page, check).catch((err) => check(false, `table caret threw: ${err.message ?? err}`));
+    await tableSteps(page, check).catch((err) => check(false, `table steps threw: ${err.message ?? err}`));
     await tableDialogs(page, check).catch((err) => check(false, `table dialogs threw: ${err.message ?? err}`));
     // A click on the ribbon or the status bar gives the keys back to the text (typingGoesOn.mjs).
     await controlTyping(page, check).catch((err) => check(false, `form control typing threw: ${err.message ?? err}`));

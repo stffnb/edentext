@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
+
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { TableMap } from '@tiptap/pm/tables';
+import type { EditorView } from '@tiptap/pm/view';
+
+// Up and Down over a table's edges and from cell to cell keep the caret's column. The
+// browsers go to the next text in document order instead, which is a row's first cell.
+// See docs/architecture/table-editing.md.
+
+type Dir = -1 | 1;
+interface Target { node: PMNode; pos: number; table: boolean }
+
+// The column a run of Up/Down began in, held over short and empty lines; `stepping` while
+// the selection change a key causes is still to come. Once a step was made here (`own`) the
+// browser's own goal is lost, so the run's further steps from block to block are too.
+const goals = new WeakMap<EditorView, { x: number; stepping: boolean; own: boolean }>();
+
+const isTable = (node: PMNode) => node.type.spec.tableRole === 'table';
+const isCell = (node: PMNode) => /cell$/.test(node.type.spec.tableRole ?? '');
+const boxOf = (view: EditorView, pos: number) => {
+  const dom = view.nodeDOM(pos);
+  return dom instanceof HTMLElement && dom.getClientRects().length ? dom : null;
+};
+
+// The textblock a step into `node` reaches: in a table the cell at `x` of the row met first.
+function enter(view: EditorView, node: PMNode, pos: number, dir: Dir, x: number): Target | null {
+  if (isTable(node)) {
+    const hit = enterRow(view, node, pos, dir > 0 ? 0 : node.childCount - 1, dir, x);
+    return hit && { ...hit, table: true };
+  }
+  if (node.isTextblock) return boxOf(view, pos) && { node, pos, table: false };
+  if (node.isAtom || !node.childCount || node.type.spec.isolating && !isCell(node)) return null;
+  const child = dir > 0 ? node.firstChild! : node.lastChild!;
+  return enter(view, child, dir > 0 ? pos + 1 : pos + node.nodeSize - 1 - child.nodeSize, dir, x);
+}
+
+// A row a view hides (a deleted one in the final view) has no boxes and is passed.
+function enterRow(view: EditorView, table: PMNode, tablePos: number, row: number, dir: Dir, x: number): Target | null {
+  const map = TableMap.get(table);
+  for (let r = row; r >= 0 && r < map.height; r += dir) {
+    let best: { at: number; off: number } | null = null;
+    for (const at of new Set(map.map.slice(r * map.width, (r + 1) * map.width))) {
+      const box = boxOf(view, tablePos + 1 + at)?.getBoundingClientRect();
+      if (!box) continue;
+      const off = Math.max(box.left - x, x - box.right, 0);
+      if (!best || off < best.off) best = { at, off };
+    }
+    if (best) return enter(view, table.nodeAt(best.at)!, tablePos + 1 + best.at, dir, x);
+  }
+  return null;
+}
+
+// What lies past the caret's block: null where no table is entered or left, unless `any`.
+function targetPast(view: EditorView, dir: Dir, x: number, any: boolean): Target | null {
+  const { $head } = view.state.selection;
+  let left = false;
+  for (let d = $head.depth - 1; d >= 0; d--) {
+    const node = $head.node(d);
+    const i = $head.index(d) + dir;
+    if (i >= 0 && i < node.childCount) {
+      const next = node.child(i);
+      const hit = enter(view, next, dir > 0 ? $head.after(d + 1) : $head.before(d + 1) - next.nodeSize, dir, x);
+      return hit && (any || left || hit.table) ? hit : null;
+    }
+    if (isCell(node)) {
+      const table = $head.node(d - 2), tablePos = $head.before(d - 2);
+      const rect = TableMap.get(table).findCell($head.before(d) - tablePos - 1);
+      const hit = enterRow(view, table, tablePos, dir > 0 ? rect.bottom : rect.top - 1, dir, x);
+      if (hit) return hit;
+      left = true;
+      d -= 2;
+    } else if (node.type.spec.isolating) return null;
+  }
+  return null;
+}
+
+// The place nearest to `x` on the block's first line (going up: its last). Only places
+// beside text or a line break count: a frame out of the line stands elsewhere.
+function placeInLine(view: EditorView, { node, pos }: Target, dir: Dir, x: number): number {
+  const start = pos + 1, end = start + node.content.size;
+  const fallback = dir > 0 ? start : end;
+  if (getComputedStyle(boxOf(view, pos)!).writingMode !== 'horizontal-tb') return fallback;
+  const spots: { at: number; side: -1 | 1; stop: boolean }[] = [];
+  const add = (at: number) => {
+    const { nodeBefore, nodeAfter } = view.state.doc.resolve(at);
+    const side = nodeAfter?.isText ? 1 : nodeBefore?.isText ? -1 : 0;
+    const stop = (dir > 0 ? nodeAfter : nodeBefore)?.type.name === 'hardBreak';
+    if (side || stop) spots.push({ at, side: side || 1, stop });
+  };
+  node.forEach((child, offset) => {
+    if (!child.isText) add(start + offset);
+    else for (const { index } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(child.text!)) add(start + offset + index);
+  });
+  add(end);
+  if (dir < 0) spots.reverse();
+  let best = { at: fallback, off: Infinity };
+  let line = null as { top: number; bottom: number } | null;
+  for (const { at, side, stop } of spots) {
+    const box = view.coordsAtPos(at, side);
+    const mid = (box.top + box.bottom) / 2;
+    if (line && (mid < line.top || mid > line.bottom)) break;
+    line = { top: Math.min(line?.top ?? box.top, box.top), bottom: Math.max(line?.bottom ?? box.bottom, box.bottom) };
+    const off = Math.abs(box.left - x);
+    if (off < best.off) best = { at, off };
+    if (stop) break;
+  }
+  return best.at;
+}
+
+/** Up or Down where it enters, leaves or moves within a table; false leaves the key alone. */
+export function tableStep(view: EditorView, dir: Dir): boolean {
+  const { state } = view;
+  const sel = state.selection;
+  if (!(sel instanceof TextSelection) || !sel.empty || !sel.$head.parent.isTextblock || !view.endOfTextblock(dir < 0 ? 'up' : 'down')) return false;
+  const goal = goals.get(view);
+  const x = goal?.x ?? view.coordsAtPos(sel.head).left;
+  const target = targetPast(view, dir, x, !!goal?.own);
+  if (!target) return false;
+  if (goal) goal.own = true;
+  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, placeInLine(view, target, dir, x))).scrollIntoView());
+  return true;
+}
+
+/** Keeps the column of a run of Up/Down presses; any other key, click or change ends it. */
+export const columnGoalPlugin = () => new Plugin({
+  props: {
+    handleDOMEvents: {
+      keydown: (view, event) => {
+        const { selection } = view.state;
+        const step = (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+        if (!step || !(selection instanceof TextSelection) || !selection.empty) goals.delete(view);
+        else {
+          const goal = goals.get(view);
+          goals.set(view, { x: goal?.x ?? view.coordsAtPos(selection.head).left, stepping: true, own: !!goal?.own });
+        }
+        return false;
+      },
+      mousedown: (view) => { goals.delete(view); return false; },
+      focus: (view) => { goals.delete(view); return false; },
+    },
+  },
+  view: () => ({
+    update: (view, prev) => {
+      const goal = goals.get(view);
+      if (!goal || prev.doc === view.state.doc && prev.selection.eq(view.state.selection)) return;
+      if (goal.stepping && prev.doc === view.state.doc) goal.stepping = false;
+      else goals.delete(view);
+    },
+  }),
+});

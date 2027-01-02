@@ -83,6 +83,7 @@ import { SpellCheck } from './extensions/spellCheck';
 import { GrammarCheck } from './extensions/grammarCheck';
 import { SearchReplace } from './extensions/searchReplace';
 import { TableView, selectionTableRtl, tableArrow } from './extensions/tableView';
+import { columnGoalPlugin, tableStep } from './extensions/tableSteps';
 import { tableMovePlugin } from './extensions/tableMove';
 import { tableScalePlugin } from './extensions/tableScale';
 import { tableClipboardPlugin, cutPart, inCutTable } from './extensions/tableClipboard';
@@ -448,7 +449,7 @@ export const extensions = [
   // processors: neither format keeps one in a list item, and the second part counts on.
   Table.extend({
     addProseMirrorPlugins() {
-      return [tableRepair(), wholeColumnsPlugin(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(this.editor), tableSelectZonePlugin()];
+      return [tableRepair(), columnGoalPlugin(), wholeColumnsPlugin(), tableClipboardPlugin(this.editor), ...(this.parent?.() ?? []), new Plugin({ props: { handleDrop: (_view, _event, slice) => cutsCells(slice) } }), tableMovePlugin(), tableScalePlugin(this.editor), tableSelectZonePlugin()];
     },
     addKeyboardShortcuts() {
       const parent = this.parent?.() ?? {};
@@ -474,6 +475,8 @@ export const extensions = [
         'Mod-a': () => selectAllStep(this.editor),
         ArrowLeft: ({ editor }) => tableArrow(editor.view, 'left', false),
         ArrowRight: ({ editor }) => tableArrow(editor.view, 'right', false),
+        ArrowUp: ({ editor }) => tableStep(editor.view, -1),
+        ArrowDown: ({ editor }) => tableStep(editor.view, 1),
         'Shift-ArrowLeft': ({ editor }) => tableArrow(editor.view, 'left', true),
         'Shift-ArrowRight': ({ editor }) => tableArrow(editor.view, 'right', true),
       };

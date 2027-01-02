@@ -45,6 +45,14 @@ themselves are in `docs/architecture/tables.md`.
   index selected, which is ProseMirror's own behaviour.
 - A table selected whole (the move handle) is not replaced by typing.
 
+## Up and Down through a table
+
+`tableSteps.ts` takes Up and Down where they enter, leave or move within a table: the caret
+goes to the cell drawn at its column (merged, nested and mirrored tables alike), on the line
+facing it, as in both word processors; the browsers and prosemirror-tables go to a cell's or
+line's start. The column a run of presses began in is held over shorter and empty lines and
+ends with any other key, click or change. All other steps stay the browser's.
+
 ## Shift+arrows across a table
 
 Shift+Up/Down/Left/Right from outside a table moves the head **past the whole table**

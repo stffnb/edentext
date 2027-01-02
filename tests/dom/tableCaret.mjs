@@ -56,6 +56,58 @@ export async function tableCaret(page, check) {
   await settle(page);
 }
 
+// Up and Down keep the caret's column over a table's edges and from cell to cell, as on any
+// other lines: into the cell under (over) the caret, on the line facing it, and out again.
+const LINE = 'one two three four five six seven eight nine ten eleven twelve thirteen';
+const rows = (...r) => ({ type: 'table', content: r.map((cells) => ({ type: 'tableRow', content: cells.map((c) => (typeof c === 'string' ? cell(c) : c)) })) });
+const EMPTY = { type: 'paragraph' };
+const wide = (text, attrs) => ({ ...cell(text), attrs });
+const TALL = 'x1 lorem ipsum dolor sit amet consetetur sadipscing elitr sed diam x2';
+const flip = (n) => (n.type === 'paragraph' || n.type === 'table' ? { ...n, attrs: { ...n.attrs, dir: 'rtl' }, ...(n.content && { content: n.content.map(flip) }) } : n.content ? { ...n, content: n.content.map(flip) } : n);
+// The place (share of the text's width) the caret starts at, the keys, the text each ends in.
+const WALKS = {
+  'a plain table': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDUUU', [`b1`, `b2`, `${LINE}!`, `b2`, `b1`, LINE]],
+  'the last column': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.68, 'DDDUUU', [`c1`, `c2`, `${LINE}!`, `c2`, `c1`, LINE]],
+  'merged cells': [[para(LINE), rows([wide('ab', { colspan: 2 }), 'c1'], ['a2', wide('b23', { rowspan: 2 }), 'c2'], ['a3', 'c3']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['ab', 'b23', `${LINE}!`, 'b23', 'ab', LINE]],
+  'a tall cell': [[para(LINE), rows(['a1', TALL, 'c1']), para(`${LINE}!`)], 0.45, 'DU', [`${TALL}@first`, LINE]],
+  'a tall cell from below': [[para(LINE), rows(['a1', TALL, 'c1']), para(`${LINE}!`)], 0.45, 'U', [`${TALL}@last`], 'last'],
+  'a nested table': [[para(LINE), rows(['a1', { type: 'tableCell', content: [rows(['n1', 'n2'], ['n3', 'n4']), para('under')] }, 'c1']), para(`${LINE}!`)], 0.55, 'DDDDUUUU', ['n2', 'n4', 'under', `${LINE}!`, 'under', 'n4', 'n2', LINE]],
+  'empty lines around': [[para(LINE), EMPTY, EMPTY, rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), EMPTY, para(`${LINE}!`)], 0.45, 'DDDDDDUUUUUU', ['', '', 'b1', 'b2', '', `${LINE}!`, '', 'b2', 'b1', '', '', LINE]],
+  'two tables in a row': [[para(LINE), rows(['a1', 'b1', 'c1']), rows(['d1', 'e1']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['b1', 'd1', `${LINE}!`, 'd1', 'b1', LINE]],
+};
+
+export async function tableSteps(page, check) {
+  for (const [name, [content, share, keys, want, from]] of Object.entries(WALKS)) {
+    for (const rtl of [false, true]) {
+      const x0 = await page.evaluate(async ([content, share, from]) => {
+        const ed = document.querySelector('.tiptap').editor;
+        ed.commands.setContent({ type: 'doc', content });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const ps = [...document.querySelectorAll('.tiptap > p')].filter((p) => p.textContent), p = ps.at(from === 'last' ? -1 : 0);
+        const r = document.createRange(); r.selectNodeContents(p);
+        const b = r.getBoundingClientRect(), rtl = getComputedStyle(p).direction === 'rtl';
+        const at = ed.view.posAtCoords({ left: rtl ? b.right - share * p.clientWidth : b.left + share * p.clientWidth, top: b.top + b.height / 2 });
+        ed.commands.setTextSelection(at.pos); ed.view.focus();
+        return ed.view.coordsAtPos(at.pos).left;
+      }, [rtl ? content.map(flip) : content, share, from]);
+      const got = [], xs = [];
+      for (const key of keys) {
+        await page.keyboard.press(key === 'D' ? 'ArrowDown' : 'ArrowUp');
+        await page.waitForTimeout(40);
+        const [text, x] = await page.evaluate(() => {
+          const { view, state } = document.querySelector('.tiptap').editor, { $head } = state.selection;
+          const c = view.coordsAtPos($head.pos), first = view.coordsAtPos($head.start()).top, last = view.coordsAtPos($head.end()).top;
+          return [$head.parent.textContent + (last - first < 5 ? '' : Math.abs(c.top - first) < 5 ? '@first' : Math.abs(c.top - last) < 5 ? '@last' : '@mid'), c.left];
+        });
+        got.push(text); xs.push(Math.round(x - x0));
+      }
+      const back = want.at(-1) === LINE || want[2] === `${LINE}!`;
+      check(got.join('|') === want.join('|') && (!back || want.every((t, i) => !t.startsWith(LINE) || Math.abs(xs[i]) < 8)),
+        `Up and Down keep the column: ${name}${rtl ? ', right to left' : ''} (${got.map((t, i) => `${t.replace(LINE, 'line').slice(0, 3)}${t.match(/@.*/) ?? ''} ${xs[i]}`).join(', ')})`);
+    }
+  }
+}
+
 // The Table Layout tab's dialogs open on the cell the caret is in now, and Cancel gives the
 // text the keys back; the width buttons show the table's own setting as it changes.
 export async function tableDialogs(page, check) {
@@ -96,6 +148,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     await page.waitForSelector('.tiptap');
     await settle(page, true);
     await tableCaret(page, check);
+    await tableSteps(page, check);
     await tableDialogs(page, check);
   } catch (err) {
     check(false, `table caret threw: ${err.message ?? err}`);
