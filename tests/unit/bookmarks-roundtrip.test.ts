@@ -144,19 +144,32 @@ const EDGE_ATOMS: N[] = [
   { type: 'sequenceField', attrs: { category: 'figure', number: 1 } }, { type: 'bibliographyEntry', attrs: { identifier: 'M1', text: '[M1]' } },
   { type: 'crossRef', attrs: { name: 'other', text: 'see' } }, { type: 'formula', attrs: { latex: 'a+b' } },
   { type: 'image', attrs: { src: PNG, width: 20, height: 20 } }, { type: 'pageNumber' },
+  { type: 'dateTimeField', attrs: { kind: 'date', format: 'iso', value: '2026-08-16T10:30:00' } }, { type: 'ruby', attrs: { base: 'B', text: 'r' } },
+  { type: 'indexEntry', attrs: { term: 'T' } }, { type: 'hardBreak' }, { type: 'text', text: '\t' },
+  { type: 'conditionalText', attrs: { condition: 'v == "1"', then: 'yes', else: 'no', text: 'no' } },
 ];
+const RECORD = { id: 'r1', author: 'A', date: '2026-05-06T07:08:09' };
+const RANGES: Record<string, N> = {
+  bookmark: { type: 'bookmark', attrs: { name: 'B1' } }, comment: { type: 'comment', attrs: { ...RECORD, text: 'Check' } },
+  insertion: { type: 'insertion', attrs: RECORD }, deletion: { type: 'deletion', attrs: RECORD },
+  formatChange: { type: 'formatChange', attrs: { ...RECORD, old: [{ type: 'bold' }] } },
+};
 
 describe.each([
   ['ODT', async (d: N) => importOdt(await buildOdt(d as any, DEFAULT_MARGINS))],
   ['DOCX', async (d: N) => importDocx(await buildDocx(d as any, DEFAULT_MARGINS))],
-] as const)('a bookmark that opens or closes on a field, picture or formula, %s', (_, trip) => {
-  it.each(EDGE_ATOMS.map((atom) => [atom.type, atom] as const))('keeps the %s', async (type, atom) => {
-    const marked = { ...atom, marks: [{ type: 'bookmark', attrs: { name: 'B1' } }] }, word = bm('word', 'B1');
+] as const)('a range that opens or closes on a field, picture or formula, %s', (format, trip) => {
+  // A .docx states a field's former formatting nowhere, and neither file a picture's.
+  const kinds = (type: string) => Object.keys(RANGES).filter((k) => k !== 'formatChange' || (format === 'ODT' && type !== 'image'));
+  it.each(EDGE_ATOMS.flatMap((atom) => kinds(atom.type).map((kind) => [kind, atom.type, atom] as const)))('keeps the %s on the %s', async (kind, type, atom) => {
+    const marks = [RANGES[kind]], marked = { ...atom, marks }, word = { type: 'text', text: 'word', marks };
     for (const inside of [[marked, word], [word, marked], [marked]]) {
       const content = [{ type: 'text', text: 'pre ' }, ...inside, { type: 'text', text: ' post' }];
       const back = (await trip({ type: 'doc', content: [{ type: 'paragraph', content }] })).content as unknown as N;
-      const covered = back.content![0].content!.filter((n) => markAttrs(n, 'bookmark')).map((n) => n.text ?? n.type);
-      expect(covered).toEqual(inside.map((n) => n.text ?? type));
+      const covered = back.content![0].content!.filter((n) => markAttrs(n, kind)).map((n) => n.text ?? n.type);
+      const given = inside.map((n) => n.text ?? type);
+      // Two runs of text may come back as one.
+      expect(type === 'text' ? [covered.join('')] : covered).toEqual(type === 'text' ? [given.join('')] : given);
     }
   });
 });

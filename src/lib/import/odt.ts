@@ -4884,8 +4884,6 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   const pushStyled = (node: Node, props: PropMap, linkHref?: string) => {
     const marks = atomMarks(props);
     if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
-    const format = ctx.openFormats.values().next().value;
-    if (format) marks.push({ type: 'formatChange', attrs: format });
     if (marks.length) node.marks = marks;
     out.push(node);
   };
@@ -4898,17 +4896,14 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
     return true;
   };
 
-  // An atom met inside a recorded insertion takes its mark as text does (pushText). Each
-  // child's nodes are settled by the innermost walk that pushed them, under the insertion
-  // open while it did; a note anchor takes no marks and a box is no single character.
-  // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
-  // that mark too, so a reference to a caption's bookmark reads its number. A text box
-  // takes the comment only.
+  // An atom takes the recorded change, comment and bookmark around it as text does (pushText),
+  // from the innermost walk that pushed it. A note anchor takes none of them, a picture no
+  // format change, and a text box only the insertion and the comment.
   const settled = new WeakSet<Node>();
   // A legacy text form field open in this paragraph: its result runs from `start` in `out`.
   let formText: { attrs: Record<string, unknown>; start: number; props: PropMap } | null = null;
   const walk = (el: Element, props: PropMap, linkHref?: string) => {
-    let from = out.length, insertion = ctx.openInsertions.values().next().value;
+    let from = out.length, insertion = ctx.openInsertions.values().next().value, format = ctx.openFormats.values().next().value;
     let commented = [...ctx.openComments.values()], marked = [...ctx.openBookmarks.keys()];
     const settle = () => {
       for (const n of out.slice(from)) {
@@ -4920,6 +4915,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
         if (commented.length) n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
         if (n.content) continue;
+        if (format && n.type !== 'image' && !n.marks?.some((m) => m.type === 'formatChange')) n.marks = [...(n.marks ?? []), { type: 'formatChange', attrs: format }];
         for (const name of marked) {
           if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) continue;
           n.marks = [...(n.marks ?? []), { type: 'bookmark', attrs: { name } }];
@@ -4929,6 +4925,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
       }
       from = out.length;
       insertion = ctx.openInsertions.values().next().value;
+      format = ctx.openFormats.values().next().value;
       commented = [...ctx.openComments.values()];
       marked = [...ctx.openBookmarks.keys()];
     };
@@ -4972,8 +4969,6 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             const marks = atomMarks(props);
             const insertion = ctx.openInsertions.values().next().value;
             if (insertion) marks.push({ type: 'insertion', attrs: insertion });
-            const format = ctx.openFormats.values().next().value;
-            if (format) marks.push({ type: 'formatChange', attrs: format });
             const br: Node = { type: 'hardBreak' };
             if (marks.length) br.marks = marks;
             out.push(br);
