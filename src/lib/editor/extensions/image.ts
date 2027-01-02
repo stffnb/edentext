@@ -609,6 +609,9 @@ export function noteBodyAlign(el: HTMLElement, attrs: Record<string, unknown>): 
 
 const inZoneView = (view: EditorView): boolean => !!(view.dom as HTMLElement).closest('.hf-zone');
 
+// The edge a frame without an offset stands at: over the whole column a picture is centred, a box at its start.
+const bandEdge = ({ type, attrs: a }: PMNode): string => (a.wrap !== 'topBottom' ? a.wrap : a.wrapAlign || (type.name === 'textBox' ? 'left' : 'center'));
+
 // The offsets (cm) of the frame at `pos` that is not in the line, as it stands: its own,
 // or where it shows without them. `room` is how far right a float can go in its column.
 export function frameOffsets(view: EditorView, pos: number): { x: number; y: number; room: number; free: boolean } | null {
@@ -622,7 +625,7 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   const room = cm(Math.max(0, ((free ? null : drawnColumn(view, el)?.width) ?? frameRoomPx(el)) - w));
   const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY - liftCm(el) : null;
   if (free) return { x: freeDragX(view, el, a.wrapOffset), y: set ?? 0, room, free };
-  const x = typeof a.wrapOffset === 'number' ? shownX(el, a.wrapOffset) : a.wrap === 'right' ? room : a.wrap === 'topBottom' ? cm(cmToPx(room) / 2) : 0;
+  const x = typeof a.wrapOffset === 'number' ? shownX(el, a.wrapOffset) : bandEdge(node) === 'right' ? room : bandEdge(node) === 'center' ? cm(cmToPx(room) / 2) : 0;
   const paged = countsFromPage(el, a);
   // Where its place on the page is out of reach (text above it, the sheet's end), the one it shows at.
   // So is one above its block's top, which the text's own frames show at (sinkFrame).

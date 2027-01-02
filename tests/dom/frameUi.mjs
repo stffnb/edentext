@@ -115,7 +115,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       [{ ...free, wrapOffset: 3, wrapOffsetY: -2 }, 'topBottom', 'front'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'right!'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: 14, lead: 38 }, 'topBottom'],
-      ...(type === 'image' ? [[{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left']] : []),
+      // A picture's band is centred, a box stands at its start.
+      type === 'image' ? [{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left'] : [{ wrap: 'topBottom' }, 'right!'],
     ]) {
       await load(doc(attrs));
       const b = await outline();
