@@ -152,13 +152,29 @@ const RECORD = { id: 'r1', author: 'A', date: '2026-05-06T07:08:09' };
 const RANGES: Record<string, N> = {
   bookmark: { type: 'bookmark', attrs: { name: 'B1' } }, comment: { type: 'comment', attrs: { ...RECORD, text: 'Check' } },
   insertion: { type: 'insertion', attrs: RECORD }, deletion: { type: 'deletion', attrs: RECORD },
+  link: { type: 'link', attrs: { href: 'https://example.org/' } },
   formatChange: { type: 'formatChange', attrs: { ...RECORD, old: [{ type: 'bold' }] } },
 };
 
 describe.each([
-  ['ODT', async (d: N) => importOdt(await buildOdt(d as any, DEFAULT_MARGINS))],
-  ['DOCX', async (d: N) => importDocx(await buildDocx(d as any, DEFAULT_MARGINS))],
-] as const)('a range that opens or closes on a field, picture or formula, %s', (format, trip) => {
+  ['ODT', buildOdt, importOdt, 'content.xml', /<text:a /g],
+  ['DOCX', buildDocx, importDocx, 'word/document.xml', /<w:hyperlink /g],
+] as const)('a range that opens or closes on a field, picture or formula, %s', (format, build, read, part, links) => {
+  const trip = async (d: N) => read(await build(d as any, DEFAULT_MARGINS));
+  // What a reader sees as one link is one in the file: a break, a field and bold in it do not part it.
+  it.each(['the text', 'a text box'])('writes a link over text, breaks and fields once in %s', async (place) => {
+    const link = (title: string) => ({ type: 'link', attrs: { href: 'https://example.org/', title } });
+    const inside = [{ type: 'text', text: 'one' }, { type: 'hardBreak' }, { type: 'text', text: 'two', marks: [{ type: 'bold' }] },
+      { type: 'docInfoField', attrs: { kind: 'title', text: 'T' } }, { type: 'pageNumber' }, { type: 'formula', attrs: { latex: 'a+b' } }];
+    const over = (title: string) => inside.map((n) => ({ ...n, marks: [link(title), ...(n.marks ?? [])] }));
+    const line: N = { type: 'paragraph', content: [...over('A'), ...over('B'), { type: 'text', text: ' after' }] };
+    const box = { type: 'textBox', attrs: { width: 280, height: 96 }, content: [line] };
+    const bytes = await build({ type: 'doc', content: [place === 'the text' ? line : { type: 'paragraph', content: [box] }] } as any, DEFAULT_MARGINS);
+    expect(strFromU8(unzipSync(bytes)[part]).match(links)).toHaveLength(2);
+    const back = read(bytes).content as unknown as N, p = walk(back, 'paragraph').find((n) => walk(n, 'hardBreak').length && !walk(n, 'textBox').length)!;
+    expect(p.content!.map((n) => [n.text ?? n.type, markAttrs(n, 'link')?.title, markAttrs(n, 'link')?.plain ?? false])).toEqual(
+      [...['A', 'B'].flatMap((t) => inside.map((n) => [n.text ?? n.type, t, false])), [' after', undefined, false]]);
+  });
   // A .docx states a field's former formatting nowhere, and neither file a picture's.
   const kinds = (type: string) => Object.keys(RANGES).filter((k) => k !== 'formatChange' || (format === 'ODT' && type !== 'image'));
   it.each(EDGE_ATOMS.flatMap((atom) => kinds(atom.type).map((kind) => [kind, atom.type, atom] as const)))('keeps the %s on the %s', async (kind, type, atom) => {

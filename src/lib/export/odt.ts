@@ -6152,13 +6152,23 @@ function textFormatting(t: TextProps): Record<string, unknown> {
   return fmt;
 }
 
-// The tooltip and target frame of a link go from the end of its address to its text:a.
+// The tooltip and target frame of a link go from the end of its address to its text:a, and
+// neighbouring runs of one link into one.
 function applyLinkDetails(odtBytes: Uint8Array): Uint8Array {
   const files = unzipSync(odtBytes);
-  const xml = strFromU8(files['content.xml']), placed = placeOdfLinkDetails(xml);
+  const xml = strFromU8(files['content.xml']), placed = joinLinks(placeOdfLinkDetails(xml));
   if (placed === xml) return odtBytes;
   files['content.xml'] = strToU8(placed);
   return rezipOdt(files);
+}
+
+function joinLinks(xml: string): string {
+  let open = '';
+  return xml.replace(/(<\/text:a>)?(<text:a\b[^>]*>)/g, (m, closed: string | undefined, tag: string) => {
+    const same = !!closed && tag === open;
+    open = tag;
+    return same ? '' : m;
+  });
 }
 
 // Whether a piece of XML closes every element it opens and no other.

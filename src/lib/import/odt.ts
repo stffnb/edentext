@@ -4887,24 +4887,23 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
   };
 
   // A field or ruby in the look of the run around it.
-  const pushStyled = (node: Node, props: PropMap, linkHref?: string) => {
+  const pushStyled = (node: Node, props: PropMap) => {
     const marks = atomMarks(props);
-    if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
     if (marks.length) node.marks = marks;
     out.push(node);
   };
 
   // A field the editor has no model for, kept whole (foreignFieldOf).
-  const pushForeign = (e: Element, props: PropMap, linkHref?: string, hidden = false): boolean => {
+  const pushForeign = (e: Element, props: PropMap, hidden = false): boolean => {
     const field = foreignFieldOf(e, ctx, hidden);
     if (!field) return false;
-    pushStyled(field, props, linkHref);
+    pushStyled(field, props);
     return true;
   };
 
-  // An atom takes the recorded change, comment and bookmark around it as text does (pushText),
-  // from the innermost walk that pushed it. A note anchor takes none of them, a picture no
-  // format change, and a text box only the insertion and the comment.
+  // An atom takes the link, recorded change, comment and bookmark around it as text does
+  // (pushText), from the innermost walk that pushed it. A note anchor takes none of them, a
+  // picture no format change, and a text box only the insertion and the comment.
   const settled = new WeakSet<Node>();
   // A legacy text form field open in this paragraph: its result runs from `start` in `out`.
   let formText: { attrs: Record<string, unknown>; start: number; props: PropMap } | null = null;
@@ -4921,6 +4920,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
         if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
         if (commented.length) n.marks = [...(n.marks ?? []), ...commented.map((attrs) => ({ type: 'comment', attrs }))];
         if (n.content) continue;
+        if (linkHref && n.type !== REV_BREAK && !n.marks?.some((m) => m.type === 'link')) n.marks = [...(n.marks ?? []), { type: 'link', attrs: { href: linkHref } }];
         if (format && n.type !== 'image' && !n.marks?.some((m) => m.type === 'formatChange')) n.marks = [...(n.marks ?? []), { type: 'formatChange', attrs: format }];
         for (const name of marked) {
           if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === name)) continue;
@@ -4947,7 +4947,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
       if (e.namespaceURI === NS.text) {
         // A field set to show nothing shows nothing: its stored value is not text, but the
         // field stays (a variable-set defines what later fields read), empty on the page.
-        if (e.getAttributeNS(NS.text, 'display') === 'none') { pushForeign(e, props, linkHref, true); continue; }
+        if (e.getAttributeNS(NS.text, 'display') === 'none') { pushForeign(e, props, true); continue; }
         switch (e.localName) {
           case 'span': {
             const spanStyle = e.getAttributeNS(NS.text, 'style-name');
@@ -4996,7 +4996,7 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
             const baseEl = e.getElementsByTagNameNS(NS.text, 'ruby-base')[0];
             const base = baseEl?.textContent ?? '';
             const reading = e.getElementsByTagNameNS(NS.text, 'ruby-text')[0]?.textContent ?? '';
-            if (base.trim()) pushStyled({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } }, childSpanProps(baseEl, props, ctx), linkHref);
+            if (base.trim()) pushStyled({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() } }, childSpanProps(baseEl, props, ctx));
             continue;
           }
           case 'note': {
@@ -5040,12 +5040,11 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                   ...(e.getAttributeNS(EDENTEXT_NS, 'locked') === 'true' ? { locked: true } : {}) },
               };
               const marks = atomMarks(props);
-              if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
               if (marks.length) field.marks = marks;
               out.push(field);
               continue;
             }
-            if (pushForeign(e, props, linkHref)) continue;
+            if (pushForeign(e, props)) continue;
             if (e.textContent) pushText(e.textContent, props, linkHref);
             continue;
           }
@@ -5135,7 +5134,6 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 // the surrounding run's font from a sibling span — carry the run's
                 // marks on the node so it renders in the same font/size/etc.
                 const marks = atomMarks(props);
-                if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
                 if (marks.length) field.marks = marks;
                 out.push(field);
                 continue;
@@ -5147,7 +5145,6 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
               const label = (e.textContent ?? '').trim().replace(/^[<‹]/, '').replace(/[>›]$/, '');
               const field: Node = { type: 'placeholderField', attrs: { text: label } };
               const marks = atomMarks(props);
-              if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
               if (marks.length) field.marks = marks;
               out.push(field);
               continue;
@@ -5162,7 +5159,6 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 ? { type: 'bookmark', attrs: { name: refName } } : undefined;
               if (field) {
                 const marks = atomMarks(props);
-                if (linkHref) marks.push({ type: 'link', attrs: { href: linkHref } });
                 if (anchor) marks.push(anchor);
                 if (marks.length) field.marks = marks;
                 out.push(field);
@@ -5212,11 +5208,11 @@ function convertInline(root: Element, ctx: Ctx, baseProps: PropMap, defaults: Bl
                 pushText(lead.replace(/\s+/g, ' '), props, linkHref);
                 entry.attrs!.text = String(entry.attrs!.text).slice(lead.length);
               }
-              if (entry) { pushStyled(entry, props, linkHref); continue; }
+              if (entry) { pushStyled(entry, props); continue; }
             }
             // Other text fields (title, …) store their evaluated value as element text:
             // a field kept whole shows it, anything else keeps what the document showed.
-            if (pushForeign(e, props, linkHref)) continue;
+            if (pushForeign(e, props)) continue;
             if (e.textContent) pushText(e.textContent, props, linkHref);
             continue;
         }

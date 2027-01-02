@@ -1502,6 +1502,16 @@ function docxBookmarkName(raw: string): string {
   return name;
 }
 
+// The link a node of a paragraph lies in, '' for none. A picture or a box names its own
+// (a:hlinkClick), and a note's anchor takes none.
+function linkOf(node: TiptapNode): string {
+  const href = /^(image|textBox|nestedBox|frameGroup|noteRef)$/.test(node.type) ? null : node.marks?.find((m) => m.type === 'link')?.attrs?.href;
+  return href ? String(href) : '';
+}
+// What neighbours share to go out as one link; a content control around runs holds whole links.
+const linkKeyOf = (node: TiptapNode): string =>
+  (linkOf(node) ? JSON.stringify([linkOf(node), docxLinkAttrs(node.marks), controlMark(node)]) : '');
+
 function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = exportPageRtl): Inline[] {
   const out: Inline[] = [];
   const cuts = directionCuts(content, rtl);
@@ -1542,6 +1552,17 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     }
   };
 
+  // Neighbours in one link, line breaks and fields among them, are one w:hyperlink.
+  let linked: { key: string; link: string; from: number } | null = null;
+  const closeLink = () => {
+    const { link, from } = linked ?? { link: '', from: 0 };
+    linked = null;
+    if (!link || from === out.length) return;
+    const children = out.splice(from) as TextRun[];
+    // An internal href targets a bookmark in this document, not a URL.
+    out.push(link.startsWith('#') ? new InternalHyperlink({ anchor: docxBookmarkName(link.slice(1)), children }) : new ExternalHyperlink({ link, children }));
+  };
+
   let closeAtom: string | null = null, control = '';
   for (const raw of content) {
     const node = raw.type === 'docInfoField' ? docInfoAsForeign(raw, 'docx') as typeof raw
@@ -1549,22 +1570,21 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
     if (!node) continue;
     if (closeAtom) out.push(new TextRun({ text: closeAtom }));
+    const link = linkOf(node), key = linkKeyOf(node);
+    if (linked && linked.key !== key) closeLink();
     commentsAt(commentIdsOf(node));
     edgesAt(node);
     if (controlMark(node) !== control) out.push(...runsFromXml(fromMarker(control = controlMark(node))));
+    if (link && !linked) {
+      linked = { key, link, from: out.length };
+      const details = docxLinkAttrs(node.marks);
+      if (details) { docLinkDetails.push(details); out.push(new TextRun(`${LNKD}${docLinkDetails.length - 1}${LNKD}`)); }
+    }
     const atom = atomRevisionMarks(node);
     if (atom) out.push(new TextRun({ text: atom[0] }));
     closeAtom = atom?.[1] ?? null;
     if (node.type === 'text' && node.text) {
-      const runs = textNodeToRuns(node, force, cuts.get(node));
-      const href = node.marks?.find((m) => m.type === 'link')?.attrs?.href;
-      const link = href ? String(href) : '';
-      // An internal href targets a bookmark in this document, not a URL.
-      const details = link ? docxLinkAttrs(node.marks) : '';
-      if (details) { docLinkDetails.push(details); runs.unshift(new TextRun(`${LNKD}${docLinkDetails.length - 1}${LNKD}`)); }
-      if (link.startsWith('#')) out.push(new InternalHyperlink({ anchor: docxBookmarkName(link.slice(1)), children: runs }));
-      else if (link) out.push(new ExternalHyperlink({ link, children: runs }));
-      else out.push(...runs);
+      out.push(...textNodeToRuns(node, force, cuts.get(node)));
       continue;
     }
     if (node.type === 'crossRef') { out.push(...crossRefField(node, force)); continue; }
@@ -1666,6 +1686,7 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     }
   }
   if (closeAtom) out.push(new TextRun({ text: closeAtom }));
+  closeLink();
   commentsAt([]);
   flush(); // the ends owed after the paragraph's last run
   return out;
@@ -2559,6 +2580,12 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       if (e.last && id != null) ends.push(id);
     }
   };
+  // One w:hyperlink over neighbours in one link, as inlineToRuns writes it.
+  let linked: { key: string; open: string; from: number } | null = null;
+  const closeLink = () => {
+    if (linked && linked.from < runs.length) runs = `${runs.slice(0, linked.from)}${linked.open}${runs.slice(linked.from)}</w:hyperlink>`;
+    linked = null;
+  };
   const content = boxPictureRow(node.content ?? []);
   let control = '';
   for (const [i, raw] of content.entries()) {
@@ -2566,9 +2593,16 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
       : raw.type === 'mergeField' ? mergeFieldAsForeign(raw, 'docx') as typeof raw
       : isUserField(raw.type) ? userFieldAsForeign(raw, 'docx', exportVariables) as typeof raw | null : raw;
     if (!child) continue;
+    const link = linkOf(child), key = linkKeyOf(child);
+    if (linked && linked.key !== key) closeLink();
     commentsAt(commentIdsOf(child));
     edgesAt(child);
     if (controlMark(child) !== control) runs += fromMarker(control = controlMark(child));
+    if (link && !linked) {
+      const rid = link.startsWith('#') ? '' : parts.nextRid();
+      if (rid) parts.links.push({ rid, href: link });
+      linked = { key, from: runs.length, open: `<w:hyperlink ${rid ? `r:id="${rid}"` : `w:anchor="${escapeXml(docxBookmarkName(link.slice(1)))}"`}${docxLinkAttrs(child.marks)}>` };
+    }
     const atom = atomRevisionMarks(child);
     if (atom) runs += `<w:r><w:t>${atom[0]}</w:t></w:r>`;
     if (child.type === 'image') {
@@ -2651,17 +2685,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
         const one = `<w:r>${runProps(child.marks, cut.rtl)}${inner}</w:r>`;
         run += rev ? wrapRevisionXml(one, rev, stackedOf(child)) : one;
       }
-      const href = child.marks?.find((m) => m.type === 'link')?.attrs?.href;
-      const link = href ? String(href) : '';
-      if (link.startsWith('#')) {
-        runs += `<w:hyperlink w:anchor="${escapeXml(link.slice(1))}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
-      } else if (link) {
-        const rid = parts.nextRid();
-        parts.links.push({ rid, href: link });
-        runs += `<w:hyperlink r:id="${rid}"${docxLinkAttrs(child.marks)}>${run}</w:hyperlink>`;
-      } else {
-        runs += run;
-      }
+      runs += run;
     } else if (child.type === 'hardBreak') {
       const rev = revisionOf(child);
       const run = `<w:r>${runProps(child.marks)}<w:br${clearOf(child) ? ` w:type="textWrapping" w:clear="${clearOf(child)}"` : ''}/></w:r>`;
@@ -2669,6 +2693,7 @@ function txbxParagraphXml(node: TiptapNode, parts: TxbxParts, indentTwip = 0, nu
     }
     if (atom) runs += `<w:r><w:t>${atom[1]}</w:t></w:r>`;
   }
+  closeLink();
   closeBookmark();
   commentsAt([]);
   return `<w:p>${pPr.length ? `<w:pPr>${pPr.join('')}</w:pPr>` : ''}${runs}${heldMarker(attrs.docxSdt)}</w:p>`;
@@ -4949,7 +4974,7 @@ function applySectionMarksDocx(bytes: Uint8Array): Uint8Array {
     const start = before.endsWith('</w:p>') ? paragraphStart(before) : -1;
     const prev = start < 0 ? '' : before.slice(start);
     // One ending in a line break keeps it too: LibreOffice drops a break ending a section.
-    if (!/<w:(r|hyperlink)\b/.test(prev) || /<w:br\b[^>]*\/><\/w:r>(?:<w:bookmarkEnd\b[^>]*\/>)*<\/w:p>$/.test(prev)) {
+    if (!/<w:(r|hyperlink)\b/.test(prev) || /<w:br\b[^>]*\/><\/w:r>(?:<w:bookmarkEnd\b[^>]*\/>|<\/w:hyperlink>)*<\/w:p>$/.test(prev)) {
       out += before + m[0]; last = m.index + m[0].length; continue;
     }
     const own = /^(<w:p\b[^>]*>)(<w:pPr>[\s\S]*?<\/w:pPr>)?/.exec(prev)!;

@@ -311,6 +311,9 @@ describe('a DOCX field among others', () => {
     const doc = read(`<w:p>${complex('HYPERLINK "https://example.org" \\l "part"', 'click')}</w:p>`);
     const run = inline(doc).find((n) => n.text === 'click');
     expect(run.marks).toContainEqual(expect.objectContaining({ type: 'link', attrs: expect.objectContaining({ href: 'https://example.org#part' }) }));
+    // A line break and a field in its result are in the link, text behind it is not.
+    const mixed = inline(read(`<w:p>${fc('begin')}${it_(' HYPERLINK "https://example.org" ')}${fc('separate')}${t('one')}<w:r><w:br/></w:r>${complex('AUTHOR', 'Jane')}${fc('end')}${t(' B')}</w:p>`));
+    expect(mixed.map((n) => !!n.marks?.some((m: N) => m.type === 'link'))).toEqual([true, true, true, false]);
   });
   it('keeps a recorded insertion on the field through DOCX', async () => {
     const doc = read(`<w:p>${t('A ')}<w:ins w:id="1" w:author="Ann" w:date="2020-01-01T00:00:00Z">${complex('DOCPROPERTY Company', 'Jane')}</w:ins></w:p>`);

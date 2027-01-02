@@ -3852,16 +3852,13 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     }
   };
 
+  // The link of the innermost field with an address whose result is being read.
+  const openLink = () => fields.findLast((f) => f.mode === 'result' && f.href)?.href;
+
   const handleRun = (r: Element, linkHref?: string) => {
-    const marks = runMarks(r, linkHref);
+    let marks = runMarks(r, linkHref ?? openLink());
     // Hide what belongs to a field's instruction or to a result a live node replaces.
     const skipResult = () => !!sink();
-    const buttonLink = () => {
-      if (linkHref) return undefined;
-      for (let k = fields.length - 1; k >= 0; k--) if (fields[k].mode === 'result' && fields[k].href) return fields[k].href;
-      return undefined;
-    };
-
     // Route a drawing/pict result: both a picture and a text box are inline and stay
     // where the drawing sits.
     const drawn = (src: Element, convert: (el: Element, ctx: Ctx) => Node | Node[] | null) => {
@@ -3966,6 +3963,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
             if (into) { if (f.kind && f.resultText) { if (into.kind) into.resultMarks ??= looks; sinkText(into, f.resultText); } }
             else if (node) out.push(...citeLead(node));
           }
+          if (!linkHref) marks = runMarks(r, openLink());
           break;
         }
         case 'instrText':
@@ -3983,9 +3981,8 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           if (into?.kind) into.resultMarks ??= marks;
           if (into) sinkText(into, child.textContent ?? '');
           else {
-            const own = buttonLink() ? runMarks(r, buttonLink()) : marks;
             const char = child.getAttributeNS(IMPORT_NS, 'char');
-            pushText(child.textContent ?? '', char ? [...own, { type: 'symbol', attrs: { font: child.getAttributeNS(IMPORT_NS, 'font') ?? '', char } }] : own);
+            pushText(child.textContent ?? '', char ? [...marks, { type: 'symbol', attrs: { font: child.getAttributeNS(IMPORT_NS, 'font') ?? '', char } }] : marks);
           }
           break;
         }
@@ -3995,7 +3992,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           const base = fcAll(child, 'rubyBase')[0]?.textContent ?? '';
           const reading = fcAll(child, 'rt')[0]?.textContent ?? '';
           const run = fcAll(child, 'rubyBase')[0]?.getElementsByTagNameNS(W, 'r')[0];
-          const own = run ? runMarks(run) : marks;
+          const own = run ? runMarks(run, linkHref ?? openLink()) : marks;
           if (base.trim() && !skipResult()) out.push({ type: 'ruby', attrs: { base: base.trim(), text: reading.trim() }, ...(own.length ? { marks: own } : {}) });
           break;
         }
@@ -4051,20 +4048,20 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
   };
 
   // A simple field the editor models as one node, else null: its shown value is body text.
-  const fieldNode = (el: Element): Node | null => {
+  const fieldNode = (el: Element, linkHref?: string): Node | null => {
     const instr = el.getAttributeNS(W, 'instr') ?? '';
     const first = fcAll(el, 'r')[0];
-    const zf = liveField(instr, ctx, first ? runMarks(first) : [], el.textContent ?? '');
+    const zf = liveField(instr, ctx, first ? runMarks(first, linkHref) : [], el.textContent ?? '');
     if (zf) return zf;
     const user = userFieldFromCode(instr);
     if (user) {
-      const m = first ? runMarks(first) : [];
+      const m = first ? runMarks(first, linkHref) : [];
       return { ...user, attrs: { ...user.attrs, text: el.textContent ?? '' }, ...(m.length ? { marks: m } : {}) };
     }
     const xref = crossRefFromInstr(instr, ctx);
     if (xref) {
       const first = fcAll(el, 'r')[0];
-      const m = first ? runMarks(first) : [];
+      const m = first ? runMarks(first, linkHref) : [];
       if (m.length) xref.marks = m;
       return { ...xref, attrs: { ...xref.attrs, text: el.textContent ?? '' } };
     }
@@ -4072,34 +4069,36 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
     if (mark) return mark;
     const cite = citationFromInstr(instr, ctx);
     if (cite) {
-      const m = first ? runMarks(first) : [];
+      const m = first ? runMarks(first, linkHref) : [];
       return { ...cite, attrs: { ...cite.attrs, text: el.textContent ?? '' }, ...(m.length ? { marks: m } : {}) };
     }
     const seq = seqFieldFromInstr(instr);
     if (seq) {
       const first = fcAll(el, 'r')[0];
-      const m = first ? runMarks(first) : [];
+      const m = first ? runMarks(first, linkHref) : [];
       if (m.length) seq.marks = m;
       return { ...seq, attrs: { ...seq.attrs, number: seqNumberOf(el.textContent ?? '') } };
     }
     const field = dateTimeFieldFromInstr(instr);
     if (field) {
       const first = fcAll(el, 'r')[0];
-      const m = first ? runMarks(first) : [];
+      const m = first ? runMarks(first, linkHref) : [];
       if (m.length) field.marks = m;
       return field;
     }
     return null;
   };
 
-  // A leaf atom (picture, formula, field) inside a comment's or a bookmark's range takes
+  // A leaf atom (picture, formula, field) inside a link or a comment's or a bookmark's range takes
   // that mark as a run of text does (pushText); the innermost call that pushed it decides.
   // A text box takes the comment only.
   const commented = new WeakSet<Node>();
   const handleInline = (el: Element, linkHref?: string) => {
     const from = out.length;
     const open = openCommentMarks(ctx), ranges = [...ctx.openBookmarks.values()];
-    handleInlineIn(el, linkHref);
+    // A run reads the field it stands in as it goes: it may end one (handleRun).
+    const href = linkHref ?? (el.localName === 'r' ? undefined : openLink());
+    handleInlineIn(el, href);
     const control = sdtRef(el);
     if (control) for (const n of out.slice(from)) {
       if (!n.marks?.some((m) => m.type === 'docxSdt')) n.marks = [...(n.marks ?? []), { type: 'docxSdt', attrs: { docxSdt: control } }];
@@ -4110,6 +4109,11 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       if (n.type === 'text' || n.type === 'noteRef' || (n.content && n.type !== 'textBox')) continue;
       if (open.length) n.marks = [...(n.marks ?? []), ...open];
       if (n.content) continue;
+      // One without a run of its own to say so is in the link of the text beside it.
+      if (href && n.type !== PB_MARKER && !n.marks?.some((m) => m.type === 'link')) {
+        const beside = out[out.indexOf(n) - 1]?.marks?.find((m) => m.type === 'link' && m.attrs?.href === href);
+        n.marks = [...(n.marks ?? []), beside ?? { type: 'link', attrs: { href, ...(ctx.styles.base.ownFile ? {} : { plain: true }) } }];
+      }
       for (const range of ranges) {
         if (n.marks?.some((m) => m.type === 'bookmark' && m.attrs?.name === range.name)) continue;
         if (!range.used) ctx.pointBookmarks.delete(range.name);
@@ -4140,7 +4144,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
           docForms.add(at);
           const node: Node = { type: 'contentControl', attrs: { kind: control.kind, ...ownControlAttrs(control), docxSdt: `#${at}` } };
           const first = content ? Array.from(content.getElementsByTagNameNS(W, 'r'))[0] : undefined;
-          const m = first ? runMarks(first) : [];
+          const m = first ? runMarks(first, linkHref) : [];
           if (m.length) node.marks = m;
           out.push(node);
           if (content) trackRanges(content, ctx);
@@ -4151,7 +4155,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
         const shown = (content?.textContent ?? '').trim().replace(/^[<‹]/, '').replace(/[>›]$/, '');
         const field: Node = { type: 'placeholderField', attrs: { text: (alias || shown).trim() } };
         const first = content ? fcAll(content, 'r')[0] : undefined;
-        const m = first ? stripPlaceholderGray(runMarks(first)) : [];
+        const m = first ? stripPlaceholderGray(runMarks(first, linkHref)) : [];
         if (m.length) field.marks = m;
         out.push(field);
         if (content) trackRanges(content, ctx);
@@ -4173,7 +4177,7 @@ function convertInline(p: Element, ctx: Ctx, baseRun: RunProps, defaults: BlockD
       case 'fldSimple': {
         // A field collapsed to one node drops its runs, never the ranges opened or closed in them.
         const locked = fieldLocked(el);
-        const plain = fieldNode(el);
+        const plain = fieldNode(el, linkHref);
         const node = plain && locked ? lockedField(plain, el.textContent ?? '') : plain;
         const instr = el.getAttributeNS(W, 'instr') ?? '';
         const button = node ? null : buttonFieldFromInstr(instr);
