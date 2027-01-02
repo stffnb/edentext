@@ -54,6 +54,8 @@ line's start. The column a run of presses began in is held over shorter and empt
 ends with any other key, click or change. Chromium and WebKit also stop before a frame at a
 paragraph's start and lose the column there, so a step into or out of a paragraph holding a
 frame out of the line is made here too (not in Firefox). All other steps stay the browser's.
+A picture in the line is part of its line, not one above it. Turned text is left by one
+press; its characters are walked with Left and Right.
 
 ## Shift+arrows across a table
 

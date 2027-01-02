@@ -81,18 +81,30 @@ function targetPast(view: EditorView, dir: Dir, x: number, any: boolean): Target
   return null;
 }
 
-// The places on the block's first line (going up: its last). Only places beside text or a
-// line break count: a frame out of the line stands elsewhere.
+const turned = (view: EditorView, pos: number) => getComputedStyle(boxOf(view, pos)!).writingMode !== 'horizontal-tb';
+
+// Where the caret is drawn at a place beside text or an object in the line, else null: a frame
+// out of the line stands elsewhere, a mark drawing nothing has no box.
+function beside(view: EditorView, at: number): { left: number; top: number; bottom: number; object: boolean } | null {
+  const $at = view.state.doc.resolve(at), { nodeBefore, nodeAfter } = $at;
+  if (nodeAfter?.isText || nodeBefore?.isText) return { ...view.coordsAtPos(at, nodeAfter?.isText ? 1 : -1), object: false };
+  for (const node of [nodeAfter, nodeBefore]) {
+    if (!node?.isInline || node.type.name === 'hardBreak' || floats(node.type.name, node.attrs)) continue;
+    const box = boxOf(view, node === nodeAfter ? at : at - node.nodeSize)?.getBoundingClientRect();
+    if (!box?.width) continue;
+    const rtl = getComputedStyle(boxOf(view, $at.before())!).direction === 'rtl';
+    return { left: (node === nodeAfter) === rtl ? box.right : box.left, top: box.top, bottom: box.bottom, object: true };
+  }
+  return null;
+}
+const caretLeft = (view: EditorView, at: number) => (beside(view, at) ?? view.coordsAtPos(at)).left;
+
+// The places on the block's first line (going up: its last).
 function lineFacing(view: EditorView, { node, pos }: Target, dir: Dir): { at: number; left: number }[] {
   const start = pos + 1, end = start + node.content.size;
-  if (getComputedStyle(boxOf(view, pos)!).writingMode !== 'horizontal-tb') return [];
-  const spots: { at: number; side: -1 | 1; stop: boolean }[] = [];
-  const add = (at: number) => {
-    const { nodeBefore, nodeAfter } = view.state.doc.resolve(at);
-    const side = nodeAfter?.isText ? 1 : nodeBefore?.isText ? -1 : 0;
-    const stop = (dir > 0 ? nodeAfter : nodeBefore)?.type.name === 'hardBreak';
-    if (side || stop) spots.push({ at, side: side || 1, stop });
-  };
+  if (turned(view, pos)) return [];
+  const spots: number[] = [];
+  const add = (at: number) => { spots.push(at); };
   node.forEach((child, offset) => {
     if (!child.isText) add(start + offset);
     else for (const { index } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(child.text!)) add(start + offset + index);
@@ -101,10 +113,14 @@ function lineFacing(view: EditorView, { node, pos }: Target, dir: Dir): { at: nu
   if (dir < 0) spots.reverse();
   const found: { at: number; left: number }[] = [];
   let line = null as { top: number; bottom: number } | null;
-  for (const { at, side, stop } of spots) {
-    const box = view.coordsAtPos(at, side);
+  for (const at of spots) {
+    const { nodeBefore, nodeAfter } = view.state.doc.resolve(at);
+    const stop = (dir > 0 ? nodeAfter : nodeBefore)?.type.name === 'hardBreak';
+    const box = beside(view, at) ?? (stop ? { ...view.coordsAtPos(at, 1), object: false } : null);
+    if (!box) continue;
+    // A picture in the line is taller than the line's text and shares only its foot with it.
     const mid = (box.top + box.bottom) / 2;
-    if (line && (mid < line.top || mid > line.bottom)) break;
+    if (line && (box.object ? box.bottom <= line.top || box.top >= line.bottom : mid < line.top || mid > line.bottom)) break;
     line = { top: Math.min(line?.top ?? box.top, box.top), bottom: Math.max(line?.bottom ?? box.bottom, box.bottom) };
     found.push({ at, left: box.left });
     if (stop) break;
@@ -122,14 +138,20 @@ function placeInLine(view: EditorView, target: Target, dir: Dir, x: number): num
   return best.at;
 }
 
-// Whether the caret is on its block's outermost line. A frame out of the line, above the
-// text or taller than it, is no line of its own, which endOfTextblock takes it for.
+// Whether the head is on its block's outermost line. An object taller than the text, in the
+// line or out of it, is no line of its own, which endOfTextblock takes it for. Turned text
+// has no lines to step over: the browsers would go sideways, into the next cell.
 function atEdge(view: EditorView, dir: Dir): boolean {
   const { $head } = view.state.selection;
   const pos = $head.before();
-  if (!holdsFloat($head.parent) || !boxOf(view, pos)) return view.endOfTextblock(dir < 0 ? 'up' : 'down');
-  const line = lineFacing(view, { node: $head.parent, pos, table: false }, dir < 0 ? 1 : -1);
-  return !line.length || (dir < 0 ? $head.pos <= line.at(-1)!.at : $head.pos >= line.at(-1)!.at);
+  if (boxOf(view, pos)) {
+    if (turned(view, pos)) return true;
+    if ($head.parent.children.some((n) => !n.isText && n.type.name !== 'hardBreak')) {
+      const line = lineFacing(view, { node: $head.parent, pos, table: false }, dir < 0 ? 1 : -1);
+      return !line.length || (dir < 0 ? $head.pos <= line.at(-1)!.at : $head.pos >= line.at(-1)!.at);
+    }
+  }
+  return view.endOfTextblock(dir < 0 ? 'up' : 'down');
 }
 
 /** Up or Down where it enters, leaves or moves within a table, or a paragraph with a frame
@@ -139,7 +161,7 @@ export function tableStep(view: EditorView, dir: Dir): boolean {
   const sel = state.selection;
   if (!(sel instanceof TextSelection) || !sel.empty || !sel.$head.parent.isTextblock || !atEdge(view, dir)) return false;
   const goal = goals.get(view);
-  const x = goal?.x ?? view.coordsAtPos(sel.head).left;
+  const x = goal?.x ?? caretLeft(view, sel.head);
   const target = targetPast(view, dir, x, !!goal?.own);
   if (!target) return false;
   if (goal) goal.own = true;
@@ -157,7 +179,7 @@ export const columnGoalPlugin = () => new Plugin({
         if (!step || !(selection instanceof TextSelection) || !selection.empty) goals.delete(view);
         else {
           const goal = goals.get(view);
-          goals.set(view, { x: goal?.x ?? view.coordsAtPos(selection.head).left, stepping: true, own: !!goal?.own });
+          goals.set(view, { x: goal?.x ?? caretLeft(view, selection.head), stepping: true, own: !!goal?.own });
         }
         return false;
       },

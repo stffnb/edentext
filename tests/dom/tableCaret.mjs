@@ -79,6 +79,8 @@ const WALKS = {
   'a tall cell from below': [[para(LINE), rows(['a1', TALL, 'c1']), para(`${LINE}!`)], 0.45, 'U', [`${TALL}@last`], 'last'],
   'a nested table': [[para(LINE), rows(['a1', { type: 'tableCell', content: [rows(['n1', 'n2'], ['n3', 'n4']), para('under')] }, 'c1']), para(`${LINE}!`)], 0.55, 'DDDDUUUU', ['n2', 'n4', 'under', `${LINE}!`, 'under', 'n4', 'n2', LINE]],
   'empty lines around': [[para(LINE), EMPTY, EMPTY, rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), EMPTY, para(`${LINE}!`)], 0.45, 'DDDDDDUUUUUU', ['', '', 'b1', 'b2', '', `${LINE}!`, '', 'b2', 'b1', '', '', LINE]],
+  'turned text': [[para(LINE), rows(['a1', { ...wide('down', { textFlow: 'tbRl' }), content: [para('down'), para('down2')] }, wide('up', { textFlow: 'btLr' })], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDDUUUU', ['down@first', 'down2@first', 'b2', `${LINE}!`, 'b2', 'down2@last', 'down@last', LINE]],
+  'pictures in the line': [[para(LINE), rows(['a1', { type: 'tableCell', content: [withPic('inline', 'b1')] }, 'c1'], ['a2', { type: 'tableCell', content: [{ type: 'paragraph', content: withPic('inline', 'b2').content.toReversed() }] }, 'c2']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['b1', 'b2', `${LINE}!`, 'b2', 'b1', LINE]],
   'two tables in a row': [[para(LINE), rows(['a1', 'b1', 'c1']), rows(['d1', 'e1']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['b1', 'd1', `${LINE}!`, 'd1', 'b1', LINE]],
 };
 
