@@ -94,7 +94,8 @@ export async function tableSteps(page, check) {
         const ed = document.querySelector('.tiptap').editor;
         ed.commands.setContent({ type: 'doc', content });
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const ps = [...document.querySelectorAll('.tiptap > p')].filter((p) => p.textContent), p = ps.at(from === 'last' ? -1 : 0);
+        // The text's own: a header's or footer's text is a .tiptap too.
+        const ps = [...ed.view.dom.querySelectorAll(':scope > p')].filter((p) => p.textContent), p = ps.at(from === 'last' ? -1 : 0);
         const r = document.createRange(); r.selectNodeContents(p);
         const b = r.getBoundingClientRect(), rtl = getComputedStyle(p).direction === 'rtl';
         const at = ed.view.posAtCoords({ left: rtl ? b.right - share * p.clientWidth : b.left + share * p.clientWidth, top: b.top + b.height / 2 });
