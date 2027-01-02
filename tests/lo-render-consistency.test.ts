@@ -133,6 +133,48 @@ describe.skipIf(!has('soffice') || !has('pdftoppm'))('ODT and DOCX render alike 
     }
   });
 
+  // A frame of the header or footer that reaches into the text: LibreOffice kept either the
+  // body clear of it or the zone's own text, never both; own text beside it comes first.
+  it.skipIf(!has('pdftotext'))("keeps the text clear of a header's or footer's frames in an ODT", { timeout: 300000 }, async () => {
+    const text = (word: string, n: number) => ({ type: 'text', text: Array.from({ length: n }, () => word).join(' ') });
+    const para = (...content: object[]) => ({ type: 'paragraph', content });
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNwaDgAAAKEAYEml6crAAAAAElFTkSuQmCC';
+    // 6 x 3 cm at `x` cm from the text's edge, `y` from the page's top or (null) at its paragraph.
+    const frame = (kind: string, wrap: string, x: number, y: number | null) => ({
+      type: kind === 'image' ? 'image' : 'textBox',
+      attrs: { width: 226.8, height: 113.4, wrap, wrapOffset: x, wrapOffsetY: y ?? 0, wrapFromPage: y != null,
+        ...(wrap === 'topBottom' ? {} : { wrapSide: 'both' }), ...(kind === 'image' ? { src: PNG } : { fixedHeight: true }), ...(kind === 'shape' ? { shapeKind: 'ellipse', fillColor: '#eeeeee' } : {}) },
+      ...(kind === 'image' ? {} : { content: [para(text('box', 1))] }),
+    });
+    const zone = (...content: object[]) => ({ type: 'doc', content });
+    const table = { type: 'table', content: [1, 2].map(() => ({ type: 'tableRow', content: [1, 2].map(() => ({ type: 'tableCell', content: [para(text('body', 1))] })) })) };
+    type Case = [name: string, hf: object, x: number, top: number, clear: 'body' | 'own'];
+    const cases: Case[] = [
+      ...['textBox', 'image', 'shape'].flatMap((kind): Case[] => [
+        [`${kind}-left`, { header: zone(para(frame(kind, 'left', 0, 2))) }, 0, 2, 'body'],
+        [`${kind}-foot`, { footer: zone(para(frame(kind, 'right', 11, 25))) }, 11, 25, 'body'],
+      ]),
+      ['band', { header: zone(para(text('own', 4)), para(frame('image', 'topBottom', 4, 2.5))) }, 4, 2.5, 'body'],
+      ['first', { headerFirst: zone(para(frame('textBox', 'left', 0, 2))), differentFirstPage: true }, 0, 2, 'body'],
+      ['own-apart', { header: zone(para(frame('image', 'right', 11, null), text('own', 6))) }, 11, 1, 'body'],
+      ['own-beside', { header: zone(para(frame('image', 'left', 0, null), text('own', 6))) }, 0, 1, 'own'],
+    ];
+    mkdirSync(`${DIR}/zones`, { recursive: true });
+    for (const [name, hf] of cases) {
+      const body = { type: 'doc', content: [para(text('body', 20)), table, para(text('body', 900))] };
+      writeFileSync(`${DIR}/zones/${name}.odt`, await buildOdt(body as any, { top: 3, bottom: 3, left: 2, right: 2 }, 'portrait', { header: null, footer: null, headerDistanceCm: 1, footerDistanceCm: 1, pageCount: 2, ...hf } as any));
+    }
+    execSync(`soffice -env:UserInstallation=file://${DIR}/profile --headless --convert-to pdf --outdir ${DIR}/zones ${DIR}/zones/*.odt`, { stdio: 'pipe', timeout: 120000 });
+    const cm = (v: number) => (v / 72) * 2.54;
+    for (const [name, , x, top, clear] of cases) {
+      const words = wordBoxes(`${DIR}/zones/${name}.pdf`).filter((w) => w.page === 1 && w.text === clear);
+      expect(words.length, name).toBeGreaterThan(3);
+      // A word is about 1 cm wide and 0.4 cm high.
+      const on = words.filter((w) => cm(w.x) > x + 1 && cm(w.x) < x + 7.9 && cm(w.y) > top - 0.3 && cm(w.y) < top + 2.9);
+      expect(on.map((w) => [cm(w.x).toFixed(1), cm(w.y).toFixed(1)]), `${name}: ${clear} text on the frame`).toEqual([]);
+    }
+  });
+
   // LibreOffice laid out nothing behind a DrawingML box in the line right after a table.
   it.skipIf(!has('pdftotext'))('shows what follows a text box in the line behind a table', { timeout: 300000 }, async () => {
     const text = (t: string) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });

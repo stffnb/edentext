@@ -93,6 +93,11 @@ describe.each([['ODT', buildOdt, importOdt], ['DOCX', buildDocx, importDocx]] as
     it("keeps whether a zone's text runs through its frames, in an ODT", async () => {
       const r = await Promise.all([false, true].map(async (on) => read(await (build as N)(doc, ...args, null, null, false, on)) as N));
       expect(r.map((f) => !!f.zoneTextThrough)).toEqual([false, name === 'ODT']);
+      // Off for the body's sake, where a header's frame reaches into the text, it is not the document's own.
+      const box = { type: 'textBox', attrs: { width: 200, height: 150, wrap: 'left', wrapOffsetY: 0, fixedHeight: true }, content: [{ type: 'paragraph' }] };
+      const framed = [...args] as N[];
+      framed[2] = { ...framed[2], header: { type: 'doc', content: [{ type: 'paragraph', content: [box] }] }, sections: undefined };
+      expect(!!(read(await (build as N)(doc, ...framed)) as N).zoneTextThrough).toBe(false);
     });
 
     it('keeps the page decoration', async () => {

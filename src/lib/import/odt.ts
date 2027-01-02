@@ -1972,7 +1972,7 @@ export function importOdt(bytes: Uint8Array, convertedImages: ConvertedImages = 
     spacingAtPageStart: odfSpacingAtPageStart(files) && (odfBreakDropsSpace(files) ? 'sections' : true),
     balanceSpaces: /BalanceSpacesAndIdeographicSpaces"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyShrink: /JustifyLinesWithShrinking"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
-    zoneTextThrough: /UseFormerTextWrapping"[^>]*>false</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
+    zoneTextThrough: /^(?!.*EdentextZoneTextWraps"[^>]*>true<).*UseFormerTextWrapping"[^>]*>false</s.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     rulesOutside: /InvertBorderSpacing"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     restartsAnySide: /EdentextRestartsAnySide"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
     justifyBeforeBreak: !/DoNotJustifyLinesWithManualBreak"[^>]*>true</.test(files['settings.xml'] ? strFromU8(files['settings.xml']) : ''),
