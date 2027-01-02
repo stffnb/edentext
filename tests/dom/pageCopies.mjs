@@ -178,6 +178,12 @@ export async function pageCopies(browser, port, check, pageErrors, only = '') {
       const pages = await live(page), ok = (r) => r.pages > 3 && r.words > 500 && !r.wrong;
       const shown = apart(pages, await preview(page, pages.length));
       check(ok(shown), `the print preview shows each page's words in their place: ${name} (${JSON.stringify(shown)})`);
+      // Each list of the preview stands on its label's line.
+      const off = await page.evaluate(() => [...document.querySelectorAll('.print-preview label.row')].map((l) => {
+        const [a, b] = [l.querySelector('span'), l.querySelector('select')].map((e) => e.getBoundingClientRect());
+        return Math.round(Math.abs((a.top + a.bottom - b.top - b.bottom) / 2));
+      }));
+      check(off.length > 1 && off.every((d) => d <= 4), `the print preview's lists stand beside their labels: ${name} (${off} px)`);
       // Its Print… button prints the pages as pictures.
       await page.evaluate(() => { window.__printHtml = null; window.__edentextPrintSink = (h) => { window.__printHtml = h; }; });
       await page.click('.print-preview [data-print-go]');

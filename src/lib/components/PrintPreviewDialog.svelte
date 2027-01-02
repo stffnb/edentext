@@ -240,26 +240,29 @@
             {:else if !chosen}<p class="error" role="alert">{t().printPreview.nothing}</p>{/if}
           </fieldset>
 
-          <!-- One grid: labels in the first column, the lists aligned in the second. -->
-          <fieldset class="grid">
+          <!-- One grid: labels in the first column, the lists aligned in the second. Not the
+               fieldset itself: WebKit gives the legend a cell of its own there. -->
+          <fieldset>
             <legend>{t().printPreview.settings}</legend>
-            <label class="row"><span>{t().printPreview.perSheet}</span>
-              <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
-                {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
-              </select>
-            </label>
-            <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} data-print-markup
-              onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
-            <!-- Depends on Print markup: indented under it, greyed and skipped by Tab while it is off. -->
-            <label class="row sub" class:dim={!printMarkup()}><span>{t().printPreview.markup}</span>
-              <select value={markupMode()} disabled={!printMarkup()} data-print-markup-mode
-                onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
-                {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
-              </select>
-            </label>
-            <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
-            <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
-            <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
+            <div class="grid">
+              <label class="row"><span>{t().printPreview.perSheet}</span>
+                <select bind:value={s.perSheet} onchange={() => (sheet = 0)} data-print-per-sheet>
+                  {#each PER_SHEET as n}<option value={n}>{t().printPreview.perSheetN(n)}</option>{/each}
+                </select>
+              </label>
+              <label title={t().revisions.printMarkupHint}><input type="checkbox" checked={printMarkup()} data-print-markup
+                onchange={(e) => setPrintMarkup((e.currentTarget as HTMLInputElement).checked)} /> {t().revisions.printMarkup}</label>
+              <!-- Depends on Print markup: indented under it, greyed and skipped by Tab while it is off. -->
+              <label class="row sub" class:dim={!printMarkup()}><span>{t().printPreview.markup}</span>
+                <select value={markupMode()} disabled={!printMarkup()} data-print-markup-mode
+                  onchange={(e) => setMarkupMode((e.currentTarget as HTMLSelectElement).value as MarkupMode)}>
+                  {#each MARKUP_MODES as m}<option value={m}>{MODE_LABEL[m]()}</option>{/each}
+                </select>
+              </label>
+              <label><input type="checkbox" bind:checked={s.hiddenText} data-print-hidden /> {t().printPreview.hiddenText}</label>
+              <label><input type="checkbox" bind:checked={s.grayscale} data-print-gray /> {t().printPreview.grayscale}</label>
+              <label><input type="checkbox" bind:checked={s.reverse} data-print-reverse /> {t().printPreview.reverse}</label>
+            </div>
           </fieldset>
           {#if commentsFollow}<p class="hint">{t().printPreview.commentsAfter}</p>{/if}
         </div>
@@ -373,7 +376,7 @@
   .list input[type='text'] { flex: 1 1 7em; }
   input[aria-invalid='true'] { border-color: var(--color-danger); outline-color: var(--color-danger); }
   input[type='checkbox'], input[type='radio'] { margin: 0; inline-size: 13px; block-size: 13px; flex: none; }
-  fieldset.grid { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 6px; }
   .grid > label { grid-column: 1 / -1; }
   .grid > label.row { display: contents; }
   /* A dependent option starts under its checkbox's label text. */
