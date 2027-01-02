@@ -210,7 +210,8 @@
     box-shadow: 0 4px 0 var(--color-surface);
   }
   .entries .cell { overflow-wrap: anywhere; }
-  .entries { max-height: 14rem; overflow-y: auto; }
+  /* A list that scrolls by itself would give way to nothing in a low window. */
+  .entries { flex-shrink: 0; max-height: 14rem; overflow-y: auto; }
   .pick { border: none; background: none; padding: 0; color: var(--color-text); font: inherit; text-align: start; cursor: pointer; }
   .pick:hover { text-decoration: underline; }
   .exceptions { display: flex; flex-direction: column; gap: 4px; }

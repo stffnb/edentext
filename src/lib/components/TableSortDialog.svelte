@@ -112,6 +112,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    max-width: calc(100vw / var(--zoomed, 1) - 16px);
     padding: 0.6rem;
     background: var(--color-toolbar-bg, #fff);
     border: 1px solid var(--color-border);
@@ -121,7 +122,7 @@
 
   .sort-keys {
     display: grid;
-    grid-template-columns: auto auto auto auto;
+    grid-template-columns: auto repeat(3, minmax(0, auto));
     align-items: center;
     gap: 0.35rem 0.4rem;
     font-size: 0.75rem;
@@ -131,6 +132,7 @@
   .sort-keys.paragraphs { grid-template-columns: auto 1fr 1fr; }
 
   select {
+    width: 100%;
     min-width: 4.5rem;
     max-width: 12rem;
     padding: 0.3rem 0.4rem;
