@@ -8,6 +8,9 @@ import { GRIP, gripTarget } from './extensions/tableTouchGrips';
 const SLOP_PX = 6;
 const HANDLES = '.image-resize-handle, .image-rotate-handle';
 const PICKED = '.image-selected, .textbox-selected';
+const BOX = '.textbox-selected, .textbox-active';
+// How far from a text box's edge, in or out, a finger still takes it: inside, its text is touched.
+const EDGE_REACH_PX = 14;
 const DRAWING = 'html:is(.shape-drawing, .table-drawing) .paper';
 // Under this a frame is covered by its own handles: inside its outline a finger moves it.
 const SMALL_PX = 60;
@@ -49,9 +52,33 @@ function grabAt(e: PointerEvent): Grab | null {
     }
     const follow = !!frame && !frame.matches('[data-wrap="through"], [data-anchor-page]');
     if (frame?.matches('.image-selected')) return { el: frame.querySelector('img') ?? frame, at, follow };
-    if (frame && !el.closest('.textbox-content')) return { el, at, follow };
+    if (!frame || el.closest('.textbox-content')) continue;
+    // A selected box moves from anywhere in it; the mouse would take it by its line.
+    return { el, at: el.matches('.textbox-rotor') ? onEdge(el.getBoundingClientRect(), at).at : at, follow };
   }
-  return null;
+  return boxEdgeAt(e, at);
+}
+
+/** The point a pixel inside the line of `r` nearest to a point, and how far in that one is. */
+function onEdge(r: DOMRect, { x, y }: Point): { at: Point; near: number } {
+  const at = { x: Math.max(r.left + 1, Math.min(r.right - 1, x)), y: Math.max(r.top + 1, Math.min(r.bottom - 1, y)) };
+  const sides = [x - r.left, r.right - x, y - r.top, r.bottom - y], near = Math.min(...sides);
+  if (near > 1) {
+    const side = sides.indexOf(near);
+    if (side < 2) at.x = side ? r.right - 1 : r.left + 1; else at.y = side > 2 ? r.bottom - 1 : r.top + 1;
+  }
+  return { at, near };
+}
+
+/** The edge of the text box being edited, if the finger came down by it. */
+function boxEdgeAt(e: PointerEvent, { x, y }: Point): Grab | null {
+  const box = [...(e.currentTarget as Element).querySelectorAll(BOX)].at(-1), rotor = box?.querySelector('.textbox-rotor');
+  if (!box || !rotor || !(e.target as Element).closest('.tiptap')) return null;
+  const r = rotor.getBoundingClientRect(), { at, near } = onEdge(r, { x, y });
+  if (near < -EDGE_REACH_PX || near > Math.min(EDGE_REACH_PX, Math.min(r.width, r.height) / 4)) return null;
+  const el = document.elementFromPoint(at.x, at.y);
+  if (!el || el.closest('.textbox-rotor') !== rotor || el.closest('.textbox-content')) return null;
+  return { el, at, follow: !box.matches('[data-wrap="through"], [data-anchor-page]') };
 }
 
 /** Makes one pane's handles, selected frames and drawing tools follow a finger. */

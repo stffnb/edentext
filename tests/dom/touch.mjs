@@ -99,6 +99,16 @@ export async function touchUi(browser, port, check, pageErrors) {
       if (Math.abs(r.x + r.w - text.x - text.w) > 2) off.push([wrap, wrapOffset, sel, r.x + r.w, text.x + text.w]);
     }
     say('web view, a frame set off to the right stays on the screen', !off.length, off);
+    // A box being typed in is taken by its edge, which a finger need not hit; its text scrolls.
+    await load([para({ type: 'textBox', attrs: { width: 200, height: 90, wrap: 'left' }, content: [para('box')] }, 'x'), para('end')], 'end');
+    await tap('.textbox-node p');
+    const moves = [];
+    for (const [dx, dy] of [[70, 45], [70, -9], [110, 45]]) {
+      const was = await box('.textbox-rotor');
+      await drag([was.x + dx, was.y + dy], [40, 0]);
+      moves.push(Math.round((await box('.textbox-rotor')).x - was.x));
+    }
+    say('a text box being edited moves by its edge, a selected one from anywhere', Math.abs(moves[0]) < 2 && moves.slice(1).every((by) => Math.abs(by - 40) < 4), moves);
     await load([picture({ width: 600, height: 300, wrap: 'through', wrapOffset: 2, wrapOffsetY: 1 }), para('x'), para('end')], 'end');
     await tap('.image-node img');
     await drag(await mid('.image-node img'), [0, 60]);
