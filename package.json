@@ -56,7 +56,7 @@
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
-    "@noble/curves": "2.5.1",
+    "@noble/curves": "2.5.2",
     "@noble/hashes": "^2.4.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-bold": "^3.35.3",
@@ -82,7 +82,7 @@
     "@tiptap/extension-underline": "^3.35.3",
     "@tiptap/pm": "^3.35.1",
     "@tiptap/y-tiptap": "3.3.3",
-    "docx": "^9.18.0",
+    "docx": "^9.21.0",
     "franc-min": "^6.2.0",
     "harper.js": "^3.2.0",
     "html2canvas": "^1.4.1",
