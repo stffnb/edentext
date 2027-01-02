@@ -330,9 +330,10 @@
 {/snippet}
 
 <!-- A row that opens its items beside the menu: on hover, on click, or with the arrow
-     towards the end side (Enter, Space too); the other arrow or Escape goes back. -->
+     towards the end side (Enter, Space too); the other arrow or Escape goes back. A finger's
+     tap is a click alone, and opens them below their row. -->
 {#snippet sub(key: 'select' | 'autofit', icon: IconName, label: string, items: Snippet)}
-  <div class="sub-wrap" role="none" onmouseenter={() => hoverSub(key)} onmouseleave={() => hoverSub(null)}>
+  <div class="sub-wrap" role="none" onpointerenter={(e) => e.pointerType === 'mouse' && hoverSub(key)} onpointerleave={(e) => e.pointerType === 'mouse' && hoverSub(null)}>
     <button class="sub-trigger" data-cmd={`tableMore-${key}`} aria-haspopup="menu" aria-expanded={openSub === key}
       onclick={() => (openSub = openSub === key ? null : key)} onkeydown={(e) => subTriggerKey(e, key)}>
       <Icon name={icon} size={16} />{label}<span class="sub-arrow" aria-hidden="true">›</span></button>
@@ -421,5 +422,9 @@
   :global(:dir(rtl)) .sub-arrow { transform: scaleX(-1); }
   .sub-trigger[aria-expanded='true'] { background: var(--color-btn-hover); }
   .sub-menu { top: -3px; inset-inline-start: 100%; }
+  @media (pointer: coarse) {
+    .sub-menu { position: static; max-height: none; border: none; box-shadow: none; padding-inline-start: 1.2rem; }
+    .sub-arrow { rotate: 90deg; }
+  }
   .sub-menu[hidden] { display: none; }
 </style>
