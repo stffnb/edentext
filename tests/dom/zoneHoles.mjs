@@ -17,8 +17,8 @@ const XML = '<?xml version="1.0" encoding="UTF-8"?>';
 const cm = (v) => Math.round(v * 360000);
 const para = (t, pr = '') => `<w:p>${pr && `<w:pPr>${pr}</w:pPr>`}<w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
 const body = (n) => Array.from({ length: n }, (_, i) => para(`P${i + 1} ${'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu '.repeat(5)}`)).join('');
-const table = (n) => `<w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4819"/><w:gridCol w:w="4819"/></w:tblGrid>${Array.from({ length: n }, (_, i) =>
-  `<w:tr>${['a', 'b'].map((c) => `<w:tc><w:tcPr><w:tcW w:w="4819" w:type="dxa"/></w:tcPr>${para(`T${i}${c} cell`)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
+const table = (n, { width = 9638, head = '', pr = '' } = {}) => `<w:tbl><w:tblPr><w:tblW w:w="${width}" w:type="dxa"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${width / 2}"/>`.repeat(2)}</w:tblGrid>${Array.from({ length: n }, (_, i) =>
+  `<w:tr>${i ? '' : head}${['a', 'b'].map((c) => `<w:tc><w:tcPr><w:tcW w:w="${width / 2}" w:type="dxa"/></w:tcPr>${para(`T${i}${c} cell`, i ? '' : pr)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
 // A text box placed from the page, all in cm; `wrap` its wrap element's name and side.
 const box = ([x, y, w, h], wrap = 'Square" wrapText="bothSides', behind = 0, from = 'page') => {
   const [name, ...rest] = wrap.split('"');
@@ -124,6 +124,9 @@ const CASES = [
   ['the first page only', body(20), [['header', 'first', box([2, 2, 6, 3])], ['header', 'default', para('')]], (r) => near(r.lines[0][0][0], 8.32) && near(r.lines[1][0][0], 2)],
   ['a table over the end of the page', body(12) + table(40), [['header', 'default', box([2, 2, 6, 3])]], (r) => r.lines.length === 2 && r.lines[1][0][1] > 4.95 && r.lines[1].length > 8],
   ['a table that would run into the box', body(1) + table(8) + body(1), [['header', 'default', box([2, 6, 6, 3])]], (r) => r.lines.length === 1 && !r.lines[0].some((l) => l[1] > 5.5 && l[1] < 8.9)],
+  // A table begins below a box in its way, whole, and stays beside one it has room beside.
+  ...[['left', 2, {}, 5], ['right', 13, {}, 5], ['right, narrow', 13, { width: 4000 }, 3.45]].map(([side, x, set, top]) => [`a table that begins beside the box at the ${side}`, para('P1') + table(3, set) + body(1), [['header', 'default', box([x, 2, 6, 3])]],
+    (r) => r.lines.length === 1 && near(r.lines[0][1][1], top, 0.1) && near(r.lines[0][1][0], 2.2) && near(r.lines[0][5][1], top + 0.9)]),
   ['twenty pages with the box on each', body(330), [['header', 'default', box([14, 2, 5, 8])]], (r) => r.lines.length > 15 && r.lines.slice(0, -1).every((p) => p.filter((l) => l[1] < 9.4).every((l) => l[2] < 13.75) && p.at(-1)[1] > 25)],
 ];
 // Text runs through these, and nothing is set for them.
@@ -152,6 +155,7 @@ const PRINTED = [
   ['a box on each page', body(60), [left]],
   ['a box over the text, on each page', body(60), [['header', 'default', box([2, 2, 6, 3], 'TopAndBottom')]]],
   ['a table over three pages', body(3) + table(100), [left, ['footer', 'default', box([2, 24, 6, 3])]]],
+  ['tables that begin beside the box, one with a repeated header row', para('P1') + table(60, { head: '<w:trPr><w:tblHeader/></w:trPr>' }) + table(3, { pr: '<w:pageBreakBefore/>' }) + body(1), [left]],
   ['a footer box over the text', body(60), [left, ['footer', 'default', box([4, 24, 12, 3], 'TopAndBottom')]]],
   // The page has room left below its text: the next page's float must not stand there.
   ['notes above a footer box', [1, 2, 3, 4, 5, 6].map((i) => body(8) + noted(i)).join(''), [left, ['footer', 'default', box([4, 24, 12, 3], 'TopAndBottom')]]],

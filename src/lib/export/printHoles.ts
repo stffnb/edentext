@@ -14,7 +14,8 @@ export function placeHoles(host: El): void {
   if (!live || !holes.length) return;
   const of = (root: El) => Array.from(root.querySelectorAll<El>(BLOCKS)).filter((b) => !b.closest('.textbox-node, [data-textbox]'));
   const texts = pairTexts(of(live), of(host));
-  const tables = [live, host].map((root) => Array.from(root.querySelectorAll<El>('table')));
+  // A repeated header row is a table of its own on the page, outside any wrapper.
+  const tables = [live.querySelectorAll<El>('.tableWrapper > table'), host.querySelectorAll<El>('table')].map((found) => Array.from(found));
   // From the last one up: a place counted in a text holds until its own float is in.
   for (const hole of holes.reverse()) {
     const copy = hole.cloneNode(true) as El;
@@ -41,6 +42,11 @@ export function placeHoles(host: El): void {
     const target = table ? tables[0].length === tables[1].length ? tables[1][tables[0].indexOf(table)] : null : block ? texts.get(block) : null;
     if (!target) continue;
     if (block && (target.matches('[data-page-break-before], [data-opens-page]') || target.closest('li'))) { target.prepend(copy); continue; }
+    // A table opening a page by a break of its own would leave the float on the page before.
+    if (table && target.matches('[data-page-break-before]')) {
+      target.style.marginTop = `${(parseFloat(target.style.marginTop) || 0) + Array.from(copy.children as HTMLCollectionOf<El>).reduce((sum, f) => sum + parseFloat(f.style.height), 0)}px`;
+      continue;
+    }
     copy.style.cssText += ';display:block;height:0';
     (target.closest('.tableWrapper') ?? target).before(copy);
   }

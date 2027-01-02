@@ -3871,6 +3871,10 @@ export const PageBreaks = Extension.create({
           };
 
           const scale = getScaleFactor();
+          const contentEdges = (el: HTMLElement): [number, number] => {
+            const r = el.getBoundingClientRect(), cs = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0;
+            return [r.left / scale + px(cs.paddingLeft) + px(cs.borderLeftWidth), r.right / scale - px(cs.paddingRight) - px(cs.borderRightWidth)];
+          };
           // A note no page of its section has room for beside a line of text asks for its first lines alone.
           const { footnotes, heights: noteHeights, sepSpace } = atOwnWidth(() => {
             const read = measureFootnotes(dom);
@@ -4008,8 +4012,36 @@ export const PageBreaks = Extension.create({
               const plain = plainReach.get(pg) ?? grid.reachOf(pg);
               return { plain, holes: holesOn(pg, grid, sectionFirstPages, sharedStarts, plain) };
             };
-            const holeReach = (leaf: Leaf, page: number, top: number) => {
-              const row = !!leaf.tableRow || !!leaf.inTableCell;
+            // Where a leaf's table stands across its page's text area, from its left and its
+            // right edge, and how far the table goes on below the leaf's top; null for no table.
+            const tableEnds = new Map<HTMLElement, { ends: [number, number]; foot: number }>();
+            const tableAt = (i: number): { ends: [number, number]; rest: number } | null => {
+              const leaf = leaves[i];
+              let wrapper = leaf.tableRow?.wrapperEl ?? (leaf.inTableCell ? leaf.el.closest<HTMLElement>('.tableWrapper') : null);
+              for (let up = wrapper; up; up = up.parentElement?.closest<HTMLElement>('.tableWrapper') ?? null) wrapper = up;
+              if (!wrapper) return null;
+              let known = tableEnds.get(wrapper);
+              if (!known) {
+                const [left, right] = contentEdges(dom), at = (wrapper.querySelector('table') ?? wrapper).getBoundingClientRect(), cs = getComputedStyle(wrapper);
+                const drawn = wrapper.closest<HTMLElement>('.pb-shift'), was = drawn ? parseFloat(getComputedStyle(drawn).left) || 0 : 0;
+                const own = (side: string) => parseFloat(cs.getPropertyValue(`--sec-inset-${side}`)) || 0;
+                let foot = footOf(leaf);
+                for (let k = i + 1; leaves[k] && wrapper.contains(leaves[k].el); k++) foot = Math.max(foot, footOf(leaves[k]));
+                tableEnds.set(wrapper, known = { ends: [at.left / scale - was - left - own('left'), right - own('right') - at.right / scale + was], foot });
+              }
+              return { ends: known.ends, rest: known.foot - leaf.naturalTop };
+            };
+            // A table narrow enough to stand beside a hole is not in its way, and one that leaves
+            // rows no room on page `pg` cannot be cleared.
+            const passes = (h: ZoneHole & { inset: number }, [left, right]: [number, number], pg: number): boolean => {
+              const plain = plainReach.get(pg) ?? grid.reachOf(pg);
+              if (Math.max(h.top - grid.topOf(pg) - plain[0], grid.bottomOf(pg) - plain[1] - h.bottom) < MIN_ROWS_PX) return true;
+              if (h.side === 'none') return false;
+              const [from, to] = contentEdges(dom);
+              return h.side === 'right' ? left + h.inset >= h.at - 1 : to - from - right - h.inset <= h.at + 1;
+            };
+            const holeReach = (i: number, page: number, top: number) => {
+              const table = tableAt(i);
               for (let pg = page; pg <= page + 2; pg++) {
                 const { plain, holes } = holesAt(pg);
                 if (!holes.length && !plainReach.has(pg)) continue;
@@ -4018,11 +4050,11 @@ export const PageBreaks = Extension.create({
                 let [from, to] = [grid.topOf(pg) + plain[0], high - plain[1]];
                 for (const h of holes) if (h.side === 'none' && h.top <= from + 1) from = Math.max(from, h.bottom);
                 for (const h of [...holes].reverse()) if (h.side === 'none' && h.bottom >= to - 1) to = Math.min(to, h.top);
-                if (row) {
+                if (table) {
                   for (const h of holes) {
-                    if (h.bottom <= (pg === page ? top : from) + 1 || h.top >= to - 1) continue;
-                    // A table's first row is moved down by the float itself.
-                    if (pg > page && to - h.bottom > h.top - from) { if (!leaf.tableRow?.isFirstRow) from = h.bottom; } else { to = h.top; break; }
+                    if (passes(h, table.ends, pg) || h.bottom <= (pg === page ? top : from) + 1 || h.top >= to - 1) continue;
+                    if (pg > page && h.top >= from + table.rest - 1) continue;
+                    if (pg > page && to - h.bottom > h.top - from) from = h.bottom; else { to = h.top; break; }
                   }
                 }
                 // What stands on the page already keeps the start it was placed at.
@@ -4030,13 +4062,11 @@ export const PageBreaks = Extension.create({
                 if (to - from > MIN_ROWS_PX || pg === page) grid.setReach(pg, [from - grid.topOf(pg), high - to]);
               }
             };
-            // A table that would run into a hole of its page starts below it, whole.
+            // A table that begins beside a hole of its page, or would run into one, starts below it, whole.
             const belowHole = (i: number, top: number): number => {
-              const { wrapperEl } = leaves[i].tableRow!, page = grid.pageAt(top);
-              let last = i;
-              while (leaves[last + 1] && wrapperEl.contains(leaves[last + 1].el)) last++;
-              const foot = top + footOf(leaves[last]) - leaves[i].naturalTop, end = grid.bottomOf(page) - holesAt(page).plain[1];
-              return holesAt(page).holes.reduce((y, h) => (h.top > y + 1 && h.top < foot + y - top - 1 && end - h.bottom >= leaves[i].naturalHeight ? h.bottom : y), top);
+              const page = grid.pageAt(top), { plain, holes } = holesAt(page), { ends, rest } = tableAt(i)!;
+              const end = grid.bottomOf(page) - plain[1];
+              return holes.reduce((y, h) => (h.bottom > y + 1 && h.top < y + rest - 1 && end - h.bottom >= leaves[i].naturalHeight && !passes(h, ends, page) ? h.bottom : y), top);
             };
             const placements: {
               docPos: number;
@@ -4226,7 +4256,7 @@ export const PageBreaks = Extension.create({
               }
               let effectiveBottom = effectiveTop + leaf.naturalHeight;
               const page = grid.pageAt(effectiveTop);
-              if (zoneHoles) holeReach(leaf, page, effectiveTop);
+              if (zoneHoles) holeReach(i, page, effectiveTop);
               // The space a manual break keeps is a margin in the larger-of spacing model,
               // outside the box the leaf is measured by, less the space below the block
               // before it, which LibreOffice still collapses with it (probed: 24 − 6pt → 18).
@@ -5271,12 +5301,11 @@ export const PageBreaks = Extension.create({
             const lastPage = Math.max(...pages.keys());
             const origin = contentEdges(dom);
             for (const [pg, parts] of pages) {
-              const plain = placed.plainReach.get(pg), low = grid.contentTopOf(pg);
-              for (const h of plain ? holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts, plain) : []) {
-                if (h.side !== 'none' || h.bottom > low + 1) continue;
-                const p = parts[0];
-                const docPos = p && !p.blocked ? p.docPos ?? leafSpacer(p.leaf).docPos : null;
-                if (p && docPos !== null) holeFloats.push({ print: true, docPos, side: 'none', width: 0, gap: 0, height: h.bottom - h.top });
+              // What a page's first part begins below, by its reach.
+              const plain = placed.plainReach.get(pg), lead = plain ? grid.contentTopOf(pg) - grid.topOf(pg) - plain[0] : 0;
+              if (lead > 1 && !parts[0].blocked) {
+                const docPos = parts[0].docPos ?? leafSpacer(parts[0].leaf).docPos;
+                if (docPos !== null) holeFloats.push({ print: true, docPos, side: 'none', width: 0, gap: 0, height: lead });
               }
               const foot = pg < lastPage ? Math.max(...parts.map((p) => p.bottom + p.after)) : Infinity;
               for (const h of holesOn(pg, grid, placed.sectionFirstPages, placed.sharedStarts)) {
@@ -5287,9 +5316,9 @@ export const PageBreaks = Extension.create({
                   const [from, text] = marginModel ? [q.top - q.space, q.top] : [q.top, q.top + q.space];
                   if (bottom > from + 0.5 && bottom <= text) bottom = text + 1;
                 }
-                for (let start = h.top; ;) {
-                  const at = parts.findIndex((p) => !p.blocked && p.bottom > start + 0.5
-                    && !((p.leaf.tableRow || p.leaf.columnsFragment) && p.top < start - 1));
+                for (let start = h.top, next = 0; ;) {
+                  const at = parts.findIndex((p, i) => i >= next && !p.blocked && !p.leaf.tableRow && p.bottom > start + 0.5
+                    && !(p.leaf.columnsFragment && p.top < start - 1));
                   const p = parts[at];
                   if (!p || p.top >= bottom - 0.5) break;
                   const top = Math.max(start, p.top);
@@ -5297,14 +5326,19 @@ export const PageBreaks = Extension.create({
                   const split = p.docPos !== null;
                   const docPos = p.docPos ?? leafSpacer(p.leaf).docPos;
                   if (docPos === null) break;
-                  const host = split ? p.leaf.el : spacerHost(p.leaf.tableRow ? { ...p.leaf, el: p.leaf.tableRow.wrapperEl } : p.leaf, false, false);
+                  const host = split ? p.leaf.el : spacerHost(p.leaf, false, false);
                   const [left, right] = contentEdges(host);
                   // What `pb-shift` moves to its page's own margins is laid out before that.
                   const drawn = host.closest<HTMLElement>('.pb-shift'), was = drawn ? parseFloat(getComputedStyle(drawn).left) || 0 : 0;
                   const flow = h.side === 'none' ? 0 : h.side === 'right' ? h.at - (left - was - origin[0]) : right - was - origin[0] - h.at;
                   const dx = placed.sideShifts.reduce((sum, s) => (s.from <= docPos && docPos < s.to ? sum + s.dx : sum), 0);
                   // The hole ends within the last line of moved text and goes on beside the next, not moved with it.
-                  const end = dx && h.side !== 'none' && p.bottom < bottom - 1 ? p.bottom - 4 : bottom;
+                  const moved = dx && h.side !== 'none' && p.bottom < bottom - 1;
+                  // A table has its place already, so a hole ends above it and goes on below it.
+                  const table = moved ? -1 : parts.findIndex((q, i) => i > at && !!q.leaf.tableRow);
+                  const end = moved ? p.bottom - 4 : table > 0 ? Math.min(bottom, parts[table - 1].bottom - 1) : bottom;
+                  if (table > 0) next = table;
+                  if (end - top < 1) continue;
                   const width = h.side === 'none' ? 0 : h.side === 'right' ? flow - dx : flow + dx;
                   if (h.side !== 'none' && width < 1) break;
                   const margin = marginModel && !split ? Math.max(0, p.space - (parts[at - 1]?.after ?? 0)) : 0;
@@ -5314,14 +5348,10 @@ export const PageBreaks = Extension.create({
                   const own = !block || block === dom ? 0 : parseFloat(getComputedStyle(block).getPropertyValue(`--sec-inset-${h.side === 'left' ? 'right' : 'left'}`)) || 0;
                   holeFloats.push({ docPos, side: h.side, width, printWidth: flow - h.inset + own, gap: top - p.top + margin, height: end - top });
                   if (end === bottom) break;
-                  start = p.bottom;
+                  start = Math.max(start, p.bottom);
                 }
               }
             }
-          };
-          const contentEdges = (el: HTMLElement): [number, number] => {
-            const r = el.getBoundingClientRect(), cs = getComputedStyle(el), px = (v: string) => parseFloat(v) || 0;
-            return [r.left / scale + px(cs.paddingLeft) + px(cs.borderLeftWidth), r.right / scale - px(cs.paddingRight) - px(cs.borderRightWidth)];
           };
           if (zoneHoles && !draft) setHoles();
 
