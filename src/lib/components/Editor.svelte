@@ -83,7 +83,7 @@ import type { PageVAlign } from '../storage/pageVAlign';
   import { isUndoRedo } from '../editor/undo';
   import { idleKeys } from '../editor/yjsGone';
   import { pageSetup } from './pageSetupScope.svelte';
-  import { openMenu } from './ribbon/menu.svelte';
+  import { closeMenu, openMenu } from './ribbon/menu.svelte';
   import { tellGone } from '../collab/gone.svelte';
   import { editsHeld } from '../collab/reading.svelte';
   import { readableDocument } from '../import/newerContent';
@@ -1475,7 +1475,8 @@ import type { PageVAlign } from '../storage/pageVAlign';
   function typedAt(e: Event): void {
     if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key) || !(e.target instanceof Element && e.target.closest('.tiptap'))) return;
     aimedAt = null;
-    if (barOpen) setBar(null);
+    // Its menu goes along, or it would stand open when the bar comes back.
+    if (barOpen) { closeMenu(); setBar(null); }
   }
 
   // After the objects are measured: closes the bar of an object left for another, turns the
