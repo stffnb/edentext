@@ -574,14 +574,15 @@ export function monkeyOn(page) {
       for (const c of n.content ?? []) styled(c, header || headerCell, inFrame, text, nested || inFrame || n.type === 'listItem', boxed || n.type === 'textBox');
       return n;
     };
-    // The exporter folds a columns section's page-split chain back into one node and merges
-    // the flow-split paragraphs inside it (replaceColumns, odt.ts); so must the held side.
+    const { opensSectionJson, mapFirstBlockJson } = await import('/src/lib/utils/sectionOpener.ts');
+    // The exporter folds a columns section's page-split chain back into one node, up to where
+    // another section opens, and merges the paragraphs the flow split (replaceColumns, odt.ts); so must the held side.
     const foldColumns = (blocks) => {
       const out = [];
       for (const b of mergeJoinedParagraphsJson(blocks)) {
         const prev = out[out.length - 1];
         if (b.type !== 'columns') { out.push(b); continue; }
-        if (prev?.type === 'columns' && JSON.stringify(prev.attrs) === JSON.stringify(b.attrs)) {
+        if (prev?.type === 'columns' && !opensSectionJson(b) && JSON.stringify(prev.attrs) === JSON.stringify(b.attrs)) {
           prev.content = mergeJoinedParagraphsJson([...(prev.content ?? []), ...(b.content ?? [])]);
         } else out.push({ ...b, content: mergeJoinedParagraphsJson(b.content ?? []) });
       }
@@ -759,7 +760,6 @@ export function monkeyOn(page) {
     // and page starts keep their space above at sections alone; else ODT has no master for it and drops the marker.
     const { loadSpacingAtPageStart } = await import('/src/lib/storage/spacingModel.ts');
     const odtCopies = loadSpacingAtPageStart() === 'sections';
-    const { opensSectionJson, mapFirstBlockJson } = await import('/src/lib/utils/sectionOpener.ts');
     let opened = 0;
     held.content = (held.content ?? []).map((b) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
       if (++opened < heldSets.length) return c;
