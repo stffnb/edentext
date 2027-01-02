@@ -4,6 +4,8 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { isUndoRedo } from '../undo';
 import { REBUILDING } from './trackChanges';
 import { emphasisReach } from './emphasisMarks';
 import { carryPos } from '../shownChange';
@@ -387,6 +389,18 @@ function childArray(n: PMNode): PMNode[] {
   return out;
 }
 
+// Where columns stood apart for a section break the edit took away. Joined with it, one undo
+// parts them again; the flow's own join is no step of the history.
+function healedColumns(trs: readonly Transaction[], old: EditorState, state: EditorState): number[] {
+  const out: number[] = [];
+  old.doc.forEach((node, pos) => {
+    if (node.type.name !== 'columns' || !opensSection(node) || old.doc.resolve(pos).nodeBefore?.type !== node.type) return;
+    const at = trs.reduce((p, tr) => tr.mapping.map(p), pos), $at = state.doc.resolve(at);
+    if ($at.depth === 0 && $at.nodeBefore?.type === node.type && $at.nodeAfter?.type === node.type && columnsGoOn($at.nodeBefore, $at.nodeAfter)) out.push(at);
+  });
+  return [...new Set(out)];
+}
+
 // The parts marked joinPrev that no file can join to the block before them: that block is
 // of another type, in another section (other columns) or in none, or there is none. Inside
 // a list only what opens a part, down to the text the cut went through, goes on from before.
@@ -610,12 +624,14 @@ export const Columns = Node.create({
     return [new Plugin({
       key: new PluginKey('strandedJoins'),
       props: { transformCopied: wholeCopy },
-      appendTransaction(trs, _old, state) {
+      appendTransaction(trs, old, state) {
         if (!trs.some((tr) => tr.docChanged)) return null;
         const stranded = strandedJoins(state.doc);
-        if (!stranded.length) return null;
+        const healed = trs.some((t) => isUndoRedo(t) || t.getMeta(ySyncPluginKey)) ? [] : healedColumns(trs, old, state);
+        if (!stranded.length && !healed.length) return null;
         const tr = state.tr;
-        for (const pos of stranded) tr.setNodeAttribute(pos, 'joinPrev', false);
+        for (const pos of healed.reverse()) tr.join(pos);
+        for (const pos of stranded) tr.setNodeAttribute(tr.mapping.map(pos), 'joinPrev', false);
         return tr;
       },
     })];

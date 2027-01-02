@@ -230,6 +230,7 @@ describe('how a section begins', () => {
   it('opens a section inside columns, which one column then sets apart from those before it', async () => {
     const [{ Editor }, { extensions }, { insertSectionBreak, sectionCount }] = await Promise.all([
       import('@tiptap/core'), import('../../src/lib/editor/extensions'), import('../../src/lib/components/sectionSetup')]);
+    const [{ sectionOpeners }, { closeHistory }] = await Promise.all([import('../../src/lib/utils/sectionOpener'), import('@tiptap/pm/history')]);
     const item = (text: string) => ({ type: 'listItem', content: [P(text)] });
     const editor = new Editor({ extensions, content: { type: 'doc', content: [
       P('a'), { type: 'columns', attrs: { count: 2 }, content: [P('b', { sectionBreak: true }), P('c'), { type: 'orderedList', content: [item('one'), item('two')] }, P('d')] }, P('e')] } });
@@ -251,6 +252,12 @@ describe('how a section begins', () => {
         const count = (back.content as N).content.filter((b: N) => b.type === 'columns').length;
         expect(count, text).toBe(2);
       }
+      // The break taken away joins the columns again, as one step.
+      const opener = sectionOpeners(editor.state.doc)[1].pos;
+      editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(opener, 'sectionBreak', null));
+      expect([shape(), sectionCount(editor.state.doc)]).toEqual([before, 2]);
+      editor.commands.undo();
+      expect([shape(), sectionCount(editor.state.doc)]).toEqual([both, 3]);
       editor.commands.setColumns(1);
       expect([shape(), sectionCount(editor.state.doc)]).toEqual([one, 3]);
       const continued: boolean[] = [];
