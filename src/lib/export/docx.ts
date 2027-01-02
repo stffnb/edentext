@@ -1170,6 +1170,9 @@ function formatRevision(node: TiptapNode, force: TextProps): Pick<IRunOptions, '
   return { revision: { ...runPropsFromMarks(a.old ?? [], force), id: docRevisionId(a.id), author: a.author, date: a.date } };
 }
 
+// What the run of a field or another atom says of its look, a recorded change of it included.
+const atomRunProps = (marks: TiptapNode['marks'], force: TextProps) => ({ ...runPropsFromMarks(marks, force), ...formatRevision({ type: 'text', marks }, force) });
+
 // A recorded revision wraps the run: w:ins keeps its text, w:del turns it into
 // w:delText — the package's own two run kinds. A line break takes its mark the same way.
 function revisedRun(node: TiptapNode, plain: IRunOptions, force: TextProps = {}): TextRun | InsertedTextRun | DeletedTextRun {
@@ -1299,7 +1302,7 @@ function dateTimeFieldParts(node: TiptapNode): { fixed: boolean; instr: string; 
 // w:fldSimple for applyNestedFieldsDocx.
 const fieldChar = (type: string) => (ImportedXmlComponent.fromXmlString(`<w:fldChar w:fldCharType="${type}"/>`) as any).root[0];
 function styledField(instruction: string, cachedValue: string, marks: TiptapNode['marks'], force: TextProps): Inline[] {
-  const props = runPropsFromMarks(marks, force);
+  const props = atomRunProps(marks, force);
   if ((!marks?.length && !Object.keys(props).length) || instruction.includes(NEST_OPEN)) {
     const field = new SimpleField(instruction);
     (field as any).addChildElement(new TextRun({ text: cachedValue, ...props }));
@@ -1308,7 +1311,7 @@ function styledField(instruction: string, cachedValue: string, marks: TiptapNode
   return complexField(instruction, cachedValue, props);
 }
 
-function complexField(instruction: string, cachedValue: string, props: Writable<IRunStylePropertiesOptions>, marker = false): TextRun[] {
+function complexField(instruction: string, cachedValue: string, props: IRunOptions, marker = false): TextRun[] {
   const instr = (ImportedXmlComponent.fromXmlString(`<w:instrText xml:space="preserve"> ${escapeXml(instruction)} </w:instrText>`) as any).root[0];
   return [
     new TextRun({ ...props, children: [fieldChar('begin')] }),
@@ -1436,7 +1439,7 @@ function sequenceField(node: TiptapNode, force: TextProps): Inline[] {
   const { instr, text, chapter } = sequenceFieldParts(node);
   if (!chapter) return styledField(instr, text, node.marks, force);
   const out: Inline[] = styledField(chapter.instr, chapter.text, node.marks, force);
-  if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...runPropsFromMarks(node.marks, force) }));
+  if (chapter.sep) out.push(new TextRun({ text: chapter.sep, ...atomRunProps(node.marks, force) }));
   out.push(...styledField(instr, text, node.marks, force));
   return out;
 }
@@ -1619,15 +1622,15 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
     } else if ((node.type === 'pageNumber' || node.type === 'pageCount') && asPageFieldFormat(node.attrs?.format)) {
       out.push(...styledField(pageFieldInstr(node.type, node.attrs!.format), pageFieldNumber(1, String(node.attrs!.format)), node.marks, force));
     } else if (node.type === 'pageNumber') {
-      out.push(new TextRun({ children: [PageNumber.CURRENT], ...runPropsFromMarks(node.marks, force) }));
+      out.push(new TextRun({ children: [PageNumber.CURRENT], ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'pageCount') {
-      out.push(new TextRun({ children: [PageNumber.TOTAL_PAGES], ...runPropsFromMarks(node.marks, force) }));
+      out.push(new TextRun({ children: [PageNumber.TOTAL_PAGES], ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'chapterField') {
       // Word's running head: STYLEREF picks the heading of that level in force on the
       // page. The numeric form names the level's Heading style in any UI language, where
       // a quoted "Heading 1" is looked up localized; a style of the file's own is named.
       for (const f of chapterFieldParts(node)) {
-        out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...runPropsFromMarks(node.marks, force) })] : styledField(f.instr, f.text, node.marks, force)));
+        out.push(...(f.instr === ' ' ? [new TextRun({ text: ' ', ...atomRunProps(node.marks, force) })] : styledField(f.instr, f.text, node.marks, force)));
       }
     } else if (node.type === 'dateTimeField') {
       out.push(...dateTimeRun(node, force));
@@ -1638,20 +1641,20 @@ function inlineToRuns(content: TiptapNode[] = [], force: TextProps = {}, rtl = e
       // an ODF one is its result's text. One without a result is a marker, as it came.
       const text = String(node.attrs?.text ?? '');
       const code = node.attrs?.format === 'docx' ? String(node.attrs?.code ?? '') : '';
-      if (code && !text && !code.includes(NEST_OPEN)) out.push(...complexField(code, '', runPropsFromMarks(node.marks, force), true));
+      if (code && !text && !code.includes(NEST_OPEN)) out.push(...complexField(code, '', atomRunProps(node.marks, force), true));
       else if (code) out.push(...styledField(lockInstr(code, node.attrs?.locked), text, node.marks, force));
-      else if (text || controlMark(node)) out.push(new TextRun({ text, ...runPropsFromMarks(node.marks, force) }));
+      else if (text || controlMark(node)) out.push(new TextRun({ text, ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'ruby') {
       // The reading over its base text; applyRubyDocx swaps this run for <w:ruby>.
       docRubies.push({ base: String(node.attrs?.base ?? ''), text: String(node.attrs?.text ?? '') });
-      out.push(new TextRun({ text: `${RBY}${docRubies.length - 1}${RBY}`, ...runPropsFromMarks(node.marks, force) }));
+      out.push(new TextRun({ text: `${RBY}${docRubies.length - 1}${RBY}`, ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'placeholderField') {
       // applyPlaceholdersDocx swaps this run for a tagged <w:sdt> content control.
       docPlaceholders.push(String(node.attrs?.text ?? ''));
-      out.push(new TextRun({ text: `${PLH}${docPlaceholders.length - 1}${PLH}`, ...runPropsFromMarks(node.marks, force) }));
+      out.push(new TextRun({ text: `${PLH}${docPlaceholders.length - 1}${PLH}`, ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'contentControl') {
       docControls.push(node.attrs as unknown as ContentControlAttrs);
-      out.push(new TextRun({ text: `${CCT}${docControls.length - 1}${CCT}`, ...runPropsFromMarks(node.marks, force) }));
+      out.push(new TextRun({ text: `${CCT}${docControls.length - 1}${CCT}`, ...atomRunProps(node.marks, force) }));
     } else if (node.type === 'indexEntry') {
       // Word's index entry: a hidden XE field, its term in the instruction. A key files
       // the term under it, "key:term", exactly as LibreOffice's text:key1 does.
@@ -3245,7 +3248,7 @@ function applyTextBoxesDocx(bytes: Uint8Array, boxes: TextBoxDocx[]): Uint8Array
         new RegExp(`<w:r\\b[^>]*?>(?:(?!</?w:r[ >])[\\s\\S])*?${TBX}(\\d+)${TBX}(?:(?!</w:r>)[\\s\\S])*?</w:r>`, 'g'),
         (m, idx: string) => {
           const box = boxes[Number(idx)];
-          return box ? `<w:r>${m.match(/<w:rPr>.*?<\/w:rPr>/s)?.[0] ?? ''}${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
+          return box ? `<w:r>${runPropsXmlOf(m)}${textBoxDrawingXml(box, Number(idx), parts)}</w:r>` : '';
         },
       );
     }
@@ -3497,6 +3500,9 @@ function applyFormulasDocx(bytes: Uint8Array, formulas: FormulaDocx[]): Uint8Arr
   return zipSync(out);
 }
 
+// A single run's w:rPr as it stands, the former one of a recorded change inside it.
+const runPropsXmlOf = (run: string): string => /<w:rPr>[\s\S]*<\/w:rPr>/.exec(run)?.[0] ?? '';
+
 // Post-pack pass: swap each sentinel run for a <w:ruby>. The sizes are half-points of
 // the base text (12pt where nothing sizes it): Word wants the base size and the reading's,
 // and recomputes neither — LibreOffice's own export writes the same four properties.
@@ -3511,7 +3517,7 @@ function applyRubyDocx(bytes: Uint8Array, rubies: RubyDocx[]): Uint8Array {
       const r = rubies[Number(idx)];
       if (!r) return '';
       // Its run's own formatting goes on both halves, the reading at half the size.
-      const rpr = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(m)?.[1] ?? '';
+      const all = runPropsXmlOf(m).slice('<w:rPr>'.length, -'</w:rPr>'.length), rpr = all.split('<w:rPrChange')[0];
       const size = Number(/<w:sz w:val="(\d+)"/.exec(rpr)?.[1] ?? 24), half = Math.round(size / 2);
       const sz = `<w:sz w:val="${half}"/><w:szCs w:val="${half}"/>`;
       const bare = rpr.replace(/<w:szC?s? [^>]*\/>/g, '');
@@ -3521,7 +3527,7 @@ function applyRubyDocx(bytes: Uint8Array, rubies: RubyDocx[]): Uint8Array {
         `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
       return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="${half}"/>`
         + `<w:hpsRaise w:val="${size}"/><w:hpsBaseText w:val="${size}"/><w:lid w:val="${docLangTag.split('-u-')[0]}"/></w:rubyPr>`
-        + `<w:rt>${run(r.text, small)}</w:rt><w:rubyBase>${run(r.base, rpr)}</w:rubyBase></w:ruby></w:r>`;
+        + `<w:rt>${run(r.text, small)}</w:rt><w:rubyBase>${run(r.base, all)}</w:rubyBase></w:ruby></w:r>`;
     },
   );
   for (const part of textParts(files)) {
@@ -3543,8 +3549,8 @@ function applyPlaceholdersDocx(bytes: Uint8Array, placeholders: string[]): Uint8
     (m, idx: string) => {
       const label = placeholders[Number(idx)];
       if (label === undefined) return '';
-      let rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m)?.[0] ?? '<w:rPr></w:rPr>';
-      if (!rpr.includes('<w:color')) rpr = rpr.replace('<w:rPr>', '<w:rPr><w:color w:val="808080"/>');
+      let rpr = runPropsXmlOf(m) || '<w:rPr></w:rPr>';
+      if (!rpr.split('<w:rPrChange')[0].includes('<w:color')) rpr = rpr.replace('<w:rPr>', '<w:rPr><w:color w:val="808080"/>');
       return `<w:sdt><w:sdtPr><w:alias w:val="${escapeXml(label)}"/><w:tag w:val="${PLACEHOLDER_SDT_TAG}"/>`
         + '<w:temporary/><w:text/></w:sdtPr><w:sdtContent>'
         + `<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(label)}</w:t></w:r></w:sdtContent></w:sdt>`;
@@ -3566,7 +3572,7 @@ function applyContentControlsDocx(bytes: Uint8Array, controls: ContentControlAtt
     (m, idx: string) => {
       const a = controls[Number(idx)];
       if (!a) return '';
-      const rpr = /<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m)?.[0] ?? '';
+      const rpr = runPropsXmlOf(m);
       if (isLegacyField(a)) return legacyFieldDocx(a, rpr);
       return `<w:sdt><w:sdtPr>${formMarker(a) || contentControlPr(a)}</w:sdtPr><w:sdtContent>`
         + `<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(controlText(a))}</w:t></w:r></w:sdtContent></w:sdt>`;
@@ -3656,7 +3662,7 @@ function applyFieldLocksDocx(bytes: Uint8Array): Uint8Array {
     changed = true;
     files[part] = strToU8(xml
       .replace(new RegExp(`<w:fldSimple w:instr="${FLD_LOCK}`, 'g'), '<w:fldSimple w:fldLock="true" w:instr="')
-      .replace(new RegExp(`<w:fldChar w:fldCharType="begin"/>(</w:r><w:r(?:\\s[^>]*)?>(?:<w:rPr>(?:(?!</w:rPr>)[\\s\\S])*</w:rPr>)?<w:(?:del)?instrText[^>]*>\\s*)${FLD_LOCK}`, 'g'),
+      .replace(new RegExp(`<w:fldChar w:fldCharType="begin"/>(</w:r><w:r(?:\\s[^>]*)?>(?:<w:rPr>(?:(?!</w:r>|<w:(?:del)?instrText)[\\s\\S])*</w:rPr>)?<w:(?:del)?instrText[^>]*>\\s*)${FLD_LOCK}`, 'g'),
         '<w:fldChar w:fldCharType="begin" w:fldLock="true"/>$1')
       .replaceAll(FLD_LOCK, ''));
   }
@@ -4365,7 +4371,7 @@ function applyNestedFieldsDocx(bytes: Uint8Array): Uint8Array {
 {
       if (!instr.includes(NEST_OPEN)) return m;
       // The result's look on the field's own runs too: an empty result has none to say it.
-      const rPr = /^<w:r(?: [^>]*)?>(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(result)?.[1] ?? '';
+      const rPr = /^<w:r(?: [^>]*)?>(<w:rPr>(?:(?!<\/w:r>)[\s\S])*<\/w:rPr>)/.exec(result)?.[1] ?? '';
       return fld('begin', rPr) + instrRuns(` ${instr} `) + fld('separate', rPr) + result + fld('end', rPr);
     }));
   }

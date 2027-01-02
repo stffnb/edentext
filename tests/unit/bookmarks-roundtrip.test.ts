@@ -10,6 +10,7 @@ import { DEFAULT_MARGINS } from '../../src/lib/storage/pageMargins';
 import { getSchema } from '@tiptap/core';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { extensions } from '../../src/lib/editor/extensions';
+import { hasXmllint, validateDocx, validateOdt } from '../schemaValidate';
 import { bookmarks } from '../../src/lib/editor/extensions/bookmark';
 
 type N = { type: string; attrs?: any; content?: N[]; marks?: any[]; text?: string };
@@ -175,8 +176,22 @@ describe.each([
     expect(p.content!.map((n) => [n.text ?? n.type, markAttrs(n, 'link')?.title, markAttrs(n, 'link')?.plain ?? false])).toEqual(
       [...['A', 'B'].flatMap((t) => inside.map((n) => [n.text ?? n.type, t, false])), [' after', undefined, false]]);
   });
-  // A .docx states a field's former formatting nowhere, and neither file a picture's.
-  const kinds = (type: string) => Object.keys(RANGES).filter((k) => k !== 'formatChange' || (format === 'ODT' && type !== 'image'));
+  // Neither file states a picture's former formatting, a .docx none of what has no run of its own.
+  const unformatted = format === 'ODT' ? ['image'] : ['image', 'formula', 'indexEntry'];
+  const kinds = (type: string) => Object.keys(RANGES).filter((k) => k !== 'formatChange' || !unformatted.includes(type));
+  // All of them at once, in the text and in a box: the file is valid and the box keeps them too.
+  it.each(Object.keys(RANGES))('writes a valid file with the %s on each, in a box as well', async (kind) => {
+    const atoms = EDGE_ATOMS.filter((a) => kinds(a.type).includes(kind) && a.type !== 'image');
+    const lines = (from: number): N[] => atoms.map((atom, i) => {
+      const marks = [{ ...RANGES[kind], attrs: { ...RANGES[kind].attrs, ...(kind === 'bookmark' ? { name: `B${from + i}` } : kind === 'link' ? {} : { id: `r${from + i}` }) } }];
+      return { type: 'paragraph', content: [{ type: 'text', text: 'pre ' }, { ...atom, marks }, { type: 'text', text: ' post' }] };
+    });
+    const box = { type: 'textBox', attrs: { width: 280, height: 96 }, content: lines(50) };
+    const bytes = await build({ type: 'doc', content: [...lines(0), { type: 'paragraph', content: [box] }] } as any, DEFAULT_MARGINS);
+    if (hasXmllint) expect((format === 'ODT' ? validateOdt : validateDocx)(unzipSync(bytes))).toEqual([]);
+    const back = walk(read(bytes).content as unknown as N, 'textBox')[0].content!;
+    expect(back.map((p) => p.content!.filter((n) => markAttrs(n, kind)).map((n) => n.text ?? n.type))).toEqual(atoms.map((a) => [a.text ?? a.type]));
+  });
   it.each(EDGE_ATOMS.flatMap((atom) => kinds(atom.type).map((kind) => [kind, atom.type, atom] as const)))('keeps the %s on the %s', async (kind, type, atom) => {
     const marks = [RANGES[kind]], marked = { ...atom, marks }, word = { type: 'text', text: 'word', marks };
     for (const inside of [[marked, word], [word, marked], [marked]]) {
