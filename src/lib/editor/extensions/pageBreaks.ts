@@ -21,7 +21,7 @@ import { parseBorderAttr } from './tableCellBorders';
 import { growRows, heightSet, minRowPx, rowGap } from './tableRow';
 import { headerRowCount } from '../../utils/headerRows';
 import { opensSection, sectionOpenerEl } from '../../utils/sectionOpener';
-import { drawnZoom } from '../../utils/zoom';
+import { drawnZoom, frameFit } from '../../utils/zoom';
 import { type CellPart, cellChrome, turnedPart } from './turnedParts';
 import { WORD_LAYOUT } from '../../storage/spacingModel';
 
@@ -1190,8 +1190,9 @@ function sinkPageFloats(view: EditorView, grid?: PageGrid): boolean {
   return moved;
 }
 
-// How large a frame is drawn, its own scale on a phone with it (editor.css), which its margins take too.
-const frameScale = (el: HTMLElement, s: number): number => (el.offsetWidth && el.getBoundingClientRect().width / el.offsetWidth) || s;
+// How large a frame is drawn, its own scale on a phone with it, which its margins take too. Never
+// read off its box: whole pixels skew the ratio, and lines break elsewhere beside the frame.
+const frameScale = (el: HTMLElement, s: number): number => s * frameFit(el);
 
 // CSS queues floats of one side behind each other, so a later frame would sit beside an
 // earlier one, or drop below it, rather than at its own x (`data-float-x`, cm, from the
