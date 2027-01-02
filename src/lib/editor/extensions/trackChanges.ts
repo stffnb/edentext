@@ -13,6 +13,8 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { authorColor, authorColors } from '../authorColors';
 import { inlineObject, markObject, type RevisionObject } from '../revisionObject';
+import { sameColumns } from '../../utils/columnWidths';
+import { opensSection } from '../../utils/sectionOpener';
 import { JOINED_MARK, LIST_NODES, hasParagraphMark, joinText, nextParagraph } from './listJoin';
 import { markupView } from '../../storage/markup.svelte';
 import { settleFonts } from './blockFontSize';
@@ -755,12 +757,14 @@ function restoreLists(tr: Transaction, pos: number, levels: ListLevel[]): void {
 
 // Rejoins at `pos` and up from it what a removed block cut: an item starting with a list is
 // the rest of the item before it, and of lists that meet, the second part of the first.
+// Columns cut in two that would go on into each other are one again.
 function rejoinCut(tr: Transaction, pos: number): void {
   const start = tr.steps.length, $pos = tr.doc.resolve(pos), points = [pos];
-  for (let d = $pos.depth; d > 0; d--) if (LIST_NODES.has($pos.node(d).type.name)) points.push($pos.after(d));
+  for (let d = $pos.depth; d > 0; d--) if (LIST_NODES.has($pos.node(d).type.name) || $pos.node(d).type.name === 'columns') points.push($pos.after(d));
   for (const point of points) {
     const at = tr.mapping.slice(start).map(point), { nodeBefore: a, nodeAfter: b } = tr.doc.resolve(at);
     if (!a || !b || a.type !== b.type) continue;
+    if (a.type.name === 'columns' && sameColumns(a.attrs, b.attrs) && !opensSection(b) && !b.firstChild!.attrs.joinPrev) { tr.join(at); continue; }
     const opensWithList = (a.type.name === 'listItem' && !b.firstChild!.isTextblock)
       || (LISTS.has(a.type.name) && !b.firstChild!.firstChild!.isTextblock);
     if (opensWithList || cutList(tr.doc, at)) rejoinList(tr, at);
@@ -946,6 +950,20 @@ export const TrackChanges = Extension.create<{ recording: () => boolean; author:
   },
 
   addStorage() { return { instead: null }; },
+
+  addKeyboardShortcuts() {
+    return {
+      Backspace: ({ editor: { state, view } }) => {
+        if (!this.options.recording() || this.options.locked()) return false;
+        const end = markOverColumns(state), { from } = state.selection;
+        if (end === null) return false;
+        const tr = state.tr, author = this.options.author();
+        markDeleted(tr, end, from, adjacentDeletion(state.doc, end, from, author) ?? revisionAttrs(author));
+        view.dispatch(tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(end, -1))).setMeta(RECORDING, true).scrollIntoView());
+        return true;
+      },
+    };
+  },
 
   addGlobalAttributes() {
     return [{
@@ -2203,6 +2221,16 @@ function markJoin(tr: Transaction, state: EditorState, author: string): Transact
   const marked = state.tr;
   markDeleted(marked, join[0], join[1], adjacentDeletion(state.doc, join[0], join[1], author) ?? revisionAttrs(author));
   return marked.setSelection(TextSelection.create(marked.doc, marked.mapping.map(join[1]))).scrollIntoView();
+}
+
+// The end of the paragraph before the caret's, over an edge of columns: Backspace would move the
+// block across that edge, which no record holds, so the mark between the two is struck instead.
+function markOverColumns({ doc, selection: { $from, empty } }: EditorState): number | null {
+  const { attrs } = $from.parent;
+  if (!empty || $from.parentOffset || !hasParagraphMark($from.parent) || attrs.breakBefore || attrs.sectionBreak || attrs.dropCap || LIST_NODES.has($from.node(-1).type.name)) return null;
+  const $end = TextSelection.findFrom(doc.resolve($from.before()), -1, true)?.$from;
+  const section = ($pos: ResolvedPos) => ($pos.node(1).type.name === 'columns' ? $pos.before(1) : -1);
+  return $end && section($end) !== section($from) && nextParagraph(doc, $end.pos) === $from.pos ? $end.pos : null;
 }
 
 // A delete made of other steps (a join): its ranges struck through, in the document it

@@ -24,6 +24,7 @@ export const STARTS: Record<string, string> = {
   nested: '<p>head</p><ul><li><p>abc</p><ul><li><p>def</p></li><li><p>ghi</p></li></ul></li><li><p>jkl</p></li></ul><p>tail</p>',
   pics: `<p>ab${F('width="4" height="3"')}cd</p><p>${F('width="4" height="3"')}</p><p>ef</p>`,
   breaks: '<p>abcd</p><p data-page-break-before="page">efgh</p><h1 data-page-break-before="page">ij</h1><p>kl</p>',
+  columns: '<p>head</p><div data-columns="2"><p>abcd</p><h2>efgh</h2><p>ijkl</p></div><p>mid</p><p>tail</p>',
 };
 const td = (text: string, attrs = '') => `<td ${attrs}><p>${text}</p></td>`;
 const TABLES: Record<string, string> = {
@@ -214,9 +215,10 @@ export async function check(start: string, ops: Op[]): Promise<string | null> {
   return res;
 }
 
-/** The 66 edit sequences of a seed, over every start. */
+/** The 66 edit sequences of a seed, over every start but the columns, whose edges a list or a
+ *  Backspace moves a block across unrecorded. */
 export function randomEdits(seed: number): [string, Op[]][] {
-  const r = mulberry32(seed), names = [...Object.keys(STARTS), ...NOTED.map((n) => n + '+note')];
+  const r = mulberry32(seed), names = [...Object.keys(STARTS).filter((k) => k !== 'columns'), ...NOTED.map((n) => n + '+note')];
   return Array.from({ length: 66 }, (_, k) => [names[k % names.length],
     Array.from({ length: 1 + Math.floor(r() * 7) }, (): Op => [OPS[Math.floor(r() * OPS.length)], +r().toFixed(2), +r().toFixed(2)])]);
 }
@@ -224,7 +226,7 @@ export function randomEdits(seed: number): [string, Op[]][] {
 /** Sequences of formatting a table, changing its lines and pasting over its cells. */
 export function linkEdits(seed: number, count = 40): [string, Op[]][] {
   // A picture takes a link unrecorded.
-  const r = mulberry32(seed), starts = Object.keys(STARTS).filter((k) => k !== 'pics'), ops = 'link,link,link,type,del,selDel,paste,enter,bold,color'.split(',');
+  const r = mulberry32(seed), starts = Object.keys(STARTS).filter((k) => !/^(pics|columns)$/.test(k)), ops = 'link,link,link,type,del,selDel,paste,enter,bold,color'.split(',');
   return Array.from({ length: count }, () => [starts[Math.floor(r() * starts.length)],
     Array.from({ length: 1 + Math.floor(r() * 5) }, (): Op => [ops[Math.floor(r() * ops.length)], +r().toFixed(2), +r().toFixed(2)])]);
 }

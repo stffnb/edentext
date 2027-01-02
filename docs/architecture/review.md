@@ -6,7 +6,7 @@ Text changes are the `insertion`/`deletion` marks (`editor/extensions/trackChang
 
 `revMark` on a paragraph or heading is the mark that ends it: `{ insertion?, deletion? }`, both when one author struck what another inserted. `revisions()` merges it with the text of its change, so a change spans blocks: `spans` are its inline stretches, `marks` its blocks, and `text` shows the mark as a newline. Touching stretches of one author and date are one change, since a file numbers each run and mark separately.
 
-Only a mark with a next paragraph can be recorded (`nextParagraph`): a cell, a frame or the document ends in a block with nothing to join, and a block a table follows stays.
+Only a mark with a next paragraph can be recorded (`nextParagraph`): a cell, a frame or the document ends in a block with nothing to join, and a block a table follows stays. The edges of columns are no such end: text runs on through them, so a mark there is recorded like any other, rejecting puts columns cut in two together again (`rejoinCut`), and Backspace behind an edge strikes the mark instead of moving the block across (`markOverColumns`). A list or paragraph style that moves blocks across an edge passes unrecorded.
 
 Removing a mark follows LibreOffice (probed, accept and reject alike):
 

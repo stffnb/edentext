@@ -33,6 +33,10 @@ const KEPT: [string, string, ...Op[]][] = [
   ['another style above new text in an empty block', 'blanks', ['paste2', 0.77, 0.22], ['selEnter', 0.1, 0.67], ['h1', 0.42, 0.73]],
   ['dragging from the end of a block to the start of one', 'paras', ['move', 0.68, 0.82]],
   ['dragging items of a numbered list', 'num', ['move', 0.32, 0.97]],
+  ['deleting from in front of columns into them', 'columns', ['selDel', 0.05, 0.62]],
+  ['Delete at the end of a paragraph in front of columns', 'columns', ['delEnd', 0.1, 0.15]],
+  ['Backspace at the start of the paragraph below columns', 'columns', ['delEnd', 0.72, 0.5], ['backStart', 0.72, 0.5]],
+  ['dragging text from columns and below them into the columns', 'columns', ['move', 0.58, 0.41]],
   ['centring blocks from one behind a struck mark', 'blanks', ['selPaste', 0.1, 0.88], ['center', 0.33, 0.58]],
 ];
 it.each(KEPT)('%s', async (_name, start, ...ops) => expect(await check(start, ops)).toBeNull());

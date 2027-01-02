@@ -6,8 +6,12 @@ import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/st
 export const LIST_NODES = new Set(['listItem', 'bulletList', 'orderedList']);
 export const hasParagraphMark = (node: ProseMirrorNode) => node.type.name === 'paragraph' || node.type.name === 'heading';
 
+// What text flows through from block to block: a section of columns is no box.
+const FLOWING = new Set([...LIST_NODES, 'columns']);
+
 // The start of the textblock a paragraph mark at `end` runs into, null where none can: the
-// last block of a cell, a frame or the document, or one a table follows.
+// last block of a cell, a frame or the document, one a table follows, or the first part of a
+// block a page end cut (joinParts.ts).
 export function nextParagraph(doc: ProseMirrorNode, end: number): number | null {
   const $end = doc.resolve(end);
   for (let depth = $end.depth; depth > 0; depth--) {
@@ -15,13 +19,13 @@ export function nextParagraph(doc: ProseMirrorNode, end: number): number | null 
     if (index + 1 < parent.childCount) {
       let node = parent.child(index + 1), at = $end.after(depth);
       while (!node.isTextblock) {
-        if (!LIST_NODES.has(node.type.name) || !node.childCount) return null;
+        if (!FLOWING.has(node.type.name) || !node.childCount) return null;
         node = node.firstChild!;
         at++;
       }
-      return hasParagraphMark(node) ? at + 1 : null;
+      return hasParagraphMark(node) && !node.attrs.joinPrev ? at + 1 : null;
     }
-    if (!LIST_NODES.has(parent.type.name)) return null;
+    if (!FLOWING.has(parent.type.name)) return null;
   }
   return null;
 }
