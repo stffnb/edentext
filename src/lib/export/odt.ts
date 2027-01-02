@@ -8694,6 +8694,9 @@ function applyDocProperties(odtBytes: Uint8Array, props: DocProperties): Uint8Ar
 // mark (after a closing break) in the mark's marker style, as the editor draws it (probed).
 // AddExternalLeading sets lines at the font's full line gap, as the editor and DOCX do:
 // absent, LibreOffice falls back to its legacy default and sets each line 0.5pt (12pt) tighter.
+// AddParaSpacingToTableCells and its line twin: absent, LibreOffice drops the space below a cell's
+// last paragraph and what its line spacing adds to the last line, which the page keeps.
+// PropLineSpacingShrinksFirstLine: absent, a spacing under 100% leaves each paragraph's first line full.
 // UseFormerLineSpacing=false, LibreOffice's own for a new document: absent, its legacy
 // proportional spacing puts a 150% line's extra above the text, where it merges with the
 // space above instead of adding below, as the editor and DOCX do.
@@ -8740,6 +8743,9 @@ function applySpacingModel(odtBytes: Uint8Array, model: SpacingModel, atPageStar
     `<config:config-item config:name="ContinuousEndnotes" config:type="boolean">${endnotesRunOn}</config:config-item>` +
     '<config:config-item config:name="ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph" config:type="boolean">true</config:config-item>' +
     '<config:config-item config:name="UseFormerLineSpacing" config:type="boolean">false</config:config-item>' +
+    '<config:config-item config:name="AddParaSpacingToTableCells" config:type="boolean">true</config:config-item>' +
+    '<config:config-item config:name="PropLineSpacingShrinksFirstLine" config:type="boolean">true</config:config-item>' +
+    '<config:config-item config:name="AddParaLineSpacingToTableCells" config:type="boolean">true</config:config-item>' +
     (balanceSpaces ? '<config:config-item config:name="BalanceSpacesAndIdeographicSpaces" config:type="boolean">true</config:config-item>' : '') +
     (justifyBeforeBreak ? '' : '<config:config-item config:name="DoNotJustifyLinesWithManualBreak" config:type="boolean">true</config:config-item>') +
     (justifyShrink ? '<config:config-item config:name="JustifyLinesWithShrinking" config:type="boolean">true</config:config-item>' : '') +

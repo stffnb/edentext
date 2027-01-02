@@ -152,6 +152,8 @@ let docLangTag = 'en-US';
 // table style without threading it through every helper (mirrors odt.ts).
 let exportSheet: StyleSheet = builtinStyleSheet();
 let exportWordLayout = false;
+// Whether the page leaves out the space above a cell's first block (`data-flat-start`).
+let exportFlatStart = false;
 // The chapter numbering of the export in flight and the further lists headings count in.
 let exportOutline: (OutlineNumbering | null)[] | null = null;
 // Each one's w:numId, for the text boxes, which are written into the finished package.
@@ -5637,10 +5639,10 @@ export function collapsesInCell(content: { type: string; content?: unknown[] }[]
     && (last.type === 'paragraph' || last.type === 'heading') && !last.content?.length;
 }
 
-// Word puts the space above a cell's first block inside the cell, ODF's layout has none there:
-// a document laid out that way says so, or its rows grow in the saved file.
+// Word always puts the space above a cell's first block inside the cell: a document laid out
+// without it there says so, or its rows grow in the saved file.
 function cellOpener(block: TiptapNode): TiptapNode {
-  if (exportWordLayout || (block.type !== 'paragraph' && block.type !== 'heading')) return block;
+  if (!exportFlatStart || (block.type !== 'paragraph' && block.type !== 'heading')) return block;
   if (!(block.attrs?.spaceBefore ?? resolveStyle(exportSheet, styleOf(block)).para.spaceBefore)) return block;
   return { ...block, attrs: { ...block.attrs, spaceBefore: 0 } };
 }
@@ -6949,6 +6951,7 @@ async function writeDocx(
   if (hf) hf = bakeZonesCase(hf);
   exportChapterStyles = chapterStyles(docJson);
   exportWordLayout = wordLayout(spacingModel, rulesOutside);
+  exportFlatStart = !exportWordLayout && spacingAtPageStart === false;
   [docJson, hf] = tableSpaceToParagraphs([docJson, hf] as [TiptapNode, typeof hf], styles, spacingModel, exportWordLayout);
   docFormulas = [];
   // DOCX has no margins for a first page alone, so they are the section's where it is the only page.

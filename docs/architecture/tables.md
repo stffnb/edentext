@@ -158,11 +158,14 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
 
 ## Cell metrics measured against LibreOffice
 
-- **No space above a cell's first block.** LibreOffice adds none there (its
-  `AddParaTableSpacingAtStart`); Word does, so `editor.css` drops it for the `add` spacing
-  model only. Measured on the Math Guide: the table row grew 1mm per row without it. `pageBreaks.ts`
+- **The space above a cell's first block** stands in both word processors. Only an ODF document
+  with `AddParaTableSpacingAtStart` off drops it (probed with the item on, off and absent), so the
+  `.paper` carries `data-flat-start` and `editor.css` zeroes it there, outside Word's layout. `pageBreaks.ts`
   excludes cell leaves from its page-top-drop detection, or that missing padding would read
-  as a decoration to add back. A DOCX saved from the ODF layout says that zero on the block (`cellOpener`).
+  as a decoration to add back. A DOCX saved from such a document says that zero on the block (`cellOpener`).
+- **The space below a cell's last block** and its line spacing's extra on the last line are kept in
+  the cell; the ODT says so (`AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells`), since
+  LibreOffice drops both where the items are absent (probed).
 - **A cell paragraph that names no style has no space below it.** Neither word processor passes
   the default style's spacing into a cell: LibreOffice puts cell text in its Table Contents style
   (probed — an auto-height row stays exactly as tall as its lines, and a bottom-aligned cell

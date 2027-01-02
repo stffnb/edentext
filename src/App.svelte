@@ -3577,6 +3577,7 @@
           markupAttrs: markupAttrs(view),
           spacingModel: layout.spacingModel,
           rulesOutside: layout.rulesOutside,
+          flatStart: layout.spacingAtPageStart === false,
           zoneTextThrough: layout.zoneTextThrough,
           bookmarks,
           info: pdfInfo(),

@@ -61,8 +61,8 @@ describe('paragraph spacing model', () => {
 
   // Word adds the two only with this switch; the model alone decides it, not a carried one.
   const FLAG = 'doNotUseHTMLParagraphAutoSpacing';
-  const saved = (d: N, model: 'add' | 'max', sheet?: N, compat: string[] = [], outside = true) => buildDocx(d, undefined, 'portrait', undefined, null, 'A4', sheet,
-    undefined, model, false, undefined, undefined, false, undefined, undefined, undefined, false, false, true, [], undefined, false, null, false, true, compat, null, null, outside);
+  const saved = (d: N, model: 'add' | 'max', sheet?: N, compat: string[] = [], outside = true, atStart = true) => buildDocx(d, undefined, 'portrait', undefined, null, 'A4', sheet,
+    undefined, model, false, undefined, undefined, false, undefined, undefined, undefined, false, false, atStart, [], undefined, false, null, false, true, compat, null, null, outside);
   const settings = (b: Uint8Array) => strFromU8(unzipSync(b)['word/settings.xml']);
 
   it('round-trips the model through DOCX, and on to ODT', async () => {
@@ -96,8 +96,8 @@ describe('paragraph spacing model', () => {
     }
   });
 
-  // The editor draws no space above a cell's first block in ODF's layout; Word's does.
-  it('writes a cell\'s first block to DOCX without the space the page leaves out', async () => {
+  // Only ODF's layout with spacing at a start off draws no space above a cell's first block.
+  it('writes a cell\'s first block to DOCX with the space the page shows', async () => {
     const block = (type: string, attrs: N = {}) => ({ type, attrs, content: [{ type: 'text', text: 'x' }] });
     const cell = (...content: N[]) => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1 }, content });
     const spaced = { spaceBefore: 6, spaceAfter: 8 };
@@ -105,10 +105,10 @@ describe('paragraph spacing model', () => {
       cell(block('paragraph', spaced), block('paragraph', spaced)), cell(block('heading', { level: 1 }), block('heading', { level: 1 })), cell(block('paragraph')),
     ] }] }, block('paragraph', spaced)] };
     const blocks = (n: N): N[] => (/^(paragraph|heading)$/.test(n.type) ? [n] : (n.content ?? []).flatMap(blocks));
-    const above = async (outside: boolean) => blocks(importDocx(await saved(table, 'add', undefined, [], outside)).content)
+    const above = async (outside: boolean, atStart = true) => blocks(importDocx(await saved(table, 'add', undefined, [], outside, atStart)).content)
       .map((n: N) => n.attrs?.spaceBefore ?? 0);
-    expect(await above(false)).toEqual([0, 6, 0, 12, 0, 6]);
-    expect(await above(true)).toEqual([6, 6, 12, 12, 0, 6]);
+    expect(await above(false, false)).toEqual([0, 6, 0, 12, 0, 6]);
+    for (const shown of [above(false), above(true), above(true, false)]) expect(await shown).toEqual([6, 6, 12, 12, 0, 6]);
   });
 });
 
@@ -120,6 +120,9 @@ describe('spacing at the start of a page', () => {
   const args = [margins, 'portrait' as const, undefined, null, 'A4' as const] as const;
   it('is on unless the file turns it off', async () => {
     const on = await buildOdt(doc, ...args);
+    // Absent, LibreOffice reads these as off and drops space the page shows.
+    for (const kept of ['AddParaSpacingToTableCells', 'AddParaLineSpacingToTableCells', 'PropLineSpacingShrinksFirstLine'])
+      expect(strFromU8(unzipSync(on)['settings.xml'])).toContain(`"${kept}" config:type="boolean">true<`);
     expect(strFromU8(unzipSync(on)['settings.xml'] ?? new Uint8Array())).not.toContain('AddParaTableSpacingAtStart');
     expect(importOdt(on).spacingAtPageStart).toBe(true);
     expect(importDocx(await buildDocx(doc, ...args)).spacingAtPageStart).toBe('sections');

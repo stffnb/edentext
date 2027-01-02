@@ -1775,17 +1775,17 @@ html:is(.shape-drawing, .table-drawing) .editor {
 .paper:not([data-spacing-model='max']) .tiptap :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):not([data-pjoin-prev], .pm-box-space, .columns-node *, :is(td, th, .textbox-content) > :first-child) {
   --frame-lift: var(--space-before);
 }
-/* LibreOffice adds no space above the first block of a table cell (measured; its
-   AddParaTableSpacingAtStart), Word does — so it follows the document's layout, which is
-   Word's in one that adds its spacings too (WORD_LAYOUT, storage/spacingModel.ts). */
-.paper:not(:is([data-spacing-model='max'], [data-rules-outside])) .tiptap :is(td, th) > :first-child {
+/* The space above a cell's first block stands as in both word processors, unless an ODF
+   document turns spacing at a start off (AddParaTableSpacingAtStart, storage/spacingModel.ts);
+   Word's own layout keeps it whatever that setting says of its pages. */
+.paper[data-flat-start]:not(:is([data-spacing-model='max'], [data-rules-outside])) .tiptap :is(td, th) > :first-child {
   padding-top: 0;
   margin-top: 0;
 }
-.paper[data-rules-outside]:not([data-spacing-model='max']) .tiptap :is(td, th) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):first-child:not(.pm-box-space) {
+.paper:is([data-rules-outside], :not([data-flat-start])):not([data-spacing-model='max']) .tiptap :is(td, th) > :is(p, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10):first-child:not(.pm-box-space) {
   --frame-lift: var(--space-before);
 }
-.paper[data-rules-outside]:not([data-spacing-model='max']) .tiptap :is(td, th) > .pm-box-space:first-child {
+.paper:is([data-rules-outside], :not([data-flat-start])):not([data-spacing-model='max']) .tiptap :is(td, th) > .pm-box-space:first-child {
   padding-top: var(--pad-top, 0px);
   margin-top: var(--space-before);
 }
