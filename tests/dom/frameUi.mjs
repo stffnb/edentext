@@ -991,6 +991,7 @@ export async function heldEdges(page, check, MOD) {
     ['centred band', 'image', { wrap: 'topBottom', wrapOffsetY: 1.5 }, 'w', { centred: true }],
     ['in a cell', 'box', free, 'nw', { cell: true }],
     ['in a cell, right', 'image', { wrap: 'right', wrapOffset: 4, wrapOffsetY: 1.5 }, 'w n', { cell: true }],
+    ['behind a box\'s text', 'image', { ...free, inFront: false, wrapOffset: 3, wrapOffsetY: 1 }, 'nw', { box: true }],
     ['right to left', 'box', free, 'w e', { rtl: true }],
     ['at 150 %', 'box', free, 'nw', { zoom: 1 }],
   ];
@@ -1007,7 +1008,7 @@ export async function heldEdges(page, check, MOD) {
       const anchor = para(make[kind](attrs), text(12));
       if (opt.rtl) anchor.attrs = { dir: 'rtl' };
       await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run(); ed.view.dom.closest('.editor').scrollTop = 0;`, { type: 'doc', content: [para(text(8)),
-        opt.cell ? { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text(1))] }, { type: 'tableCell', attrs: { colwidth: [420] }, content: [anchor] }] }] } : anchor, para(text(6))] });
+        opt.box ? para({ ...make.box({ ...free, wrapOffset: 1, width: 460, height: 260 }), content: [para(text(1)), para(make[kind](attrs), text(6))] }, text(12)) : opt.cell ? { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text(1))] }, { type: 'tableCell', attrs: { colwidth: [420] }, content: [anchor] }] }] } : anchor, para(text(6))] });
       await page.waitForTimeout(120);
       await ed(`let at; ed.state.doc.descendants((c, p) => { if (at == null && c.type.name === a) at = p; return at == null; }); ed.chain().focus().setNodeSelection(at).run();`, kind === 'box' ? 'textBox' : kind);
       await page.waitForTimeout(60);

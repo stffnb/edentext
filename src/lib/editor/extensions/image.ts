@@ -1402,9 +1402,10 @@ function behindTextPlugin(): Plugin {
           // The primary button only: a right-click keeps whatever the browser's own
           // context-menu handling does with the point.
           if (!view.editable || event.button !== 0) return false;
-          if (at instanceof HTMLElement && at.closest(OUT_OF_FLOW)) return false;
+          const over = at instanceof HTMLElement ? at.closest(OUT_OF_FLOW) : null;
           const hit = frameBehindPoint(view, event.clientX, event.clientY);
-          if (!hit) return false;
+          // In a box out of the flow only the handles of a frame behind that box's own text.
+          if (!hit || (over && (hit.closest(OUT_OF_FLOW) === over || !over.contains(hit) || !hit.matches(HANDLE_SELECTOR)))) return false;
           event.preventDefault();
           // A handle resizes, crops or turns; a text box tells its outline from its text by
           // the element hit; anywhere else on a picture is its image, which moves it.
