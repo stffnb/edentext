@@ -113,7 +113,10 @@ it('places a frame from the bottom margin, and keeps a cell\'s frame in its cell
   expect(find(importDocx(zipSync(files)).content, 'image').attrs).toMatchObject({ wrapFromPage: true, wrapOffsetY: 24.7 });
   const flows = async (node: N) => /flow-with-text="true"/.test(strFromU8(unzipSync(await buildOdt({ type: 'doc', content: [node, { type: 'paragraph' }] }))['content.xml']));
   const inCell = (p: N): N => ({ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p] }] }] });
-  expect([await flows(at({})), await flows(inCell(at({}))), await flows(inCell(at({ wrapFromPage: false })))]).toEqual([false, true, false]);
+  expect([await flows(at({})), await flows(inCell(at({})))]).toEqual([false, true]);
+  // At the paragraph it still makes its row as tall, unless text runs over it or it stands out of the cell.
+  const own = (attrs: N) => flows(inCell(at({ wrapFromPage: false, ...attrs })));
+  expect([await own({}), await own({ wrap: 'topBottom' }), await own({ wrap: 'through' }), await own({ wrapOffsetY: -1 })]).toEqual([true, true, false, false]);
 });
 
 it('counts a frame laid out in its table cell from there, in the body and in a header', () => {

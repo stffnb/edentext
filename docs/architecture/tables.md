@@ -166,6 +166,8 @@ ODT importer cuts a list whose item holds a table the same way (`liftListTables`
 - **The space below a cell's last block** and its line spacing's extra on the last line are kept in
   the cell; the ODT says so (`AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells`), since
   LibreOffice drops both where the items are absent (probed).
+- **A wrapped frame makes its row as tall as itself.** LibreOffice grows the row only for a frame with
+  `style:flow-with-text` (probed), so the ODT export sets it (`growsRow`).
 - **A cell paragraph that names no style has no space below it.** Neither word processor passes
   the default style's spacing into a cell: LibreOffice puts cell text in its Table Contents style
   (probed — an auto-height row stays exactly as tall as its lines, and a bottom-aligned cell

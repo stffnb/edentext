@@ -6908,9 +6908,12 @@ const INLINE_VALIGN_ODF: Record<string, string> = {
 // What a floating frame's y counts from: its anchor paragraph, its page, the top of that
 // page's body text, or the line holding its carrier (an in-line group's member).
 // In a table cell the page is the cell, which LibreOffice reads off flow-with-text (probed).
-const verticalRel = (f: { wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean; inCell?: boolean }) =>
+// A wrapped frame makes its row as tall only with it (probed); one set out of the cell would be pulled in.
+const growsRow = (f: { wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null }) =>
+  f.wrap !== 'inline' && f.wrap !== 'through' && (f.wrapOffsetCm ?? 0) >= 0 && (f.wrapOffsetYCm ?? 0) >= 0;
+const verticalRel = (f: { wrap: WrapMode; wrapOffsetCm: number | null; wrapOffsetYCm: number | null; wrapFromPage: boolean; wrapFromBody: boolean; wrapFromCarrier?: boolean; inCell?: boolean }) =>
   ` style:vertical-rel="${f.wrapFromCarrier ? 'line' : f.wrapFromPage ? 'page' : f.wrapFromBody ? 'page-content' : 'paragraph'}"`
-  + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody) ? ' style:flow-with-text="true"' : '');
+  + (f.inCell && !f.wrapFromCarrier && (f.wrapFromPage || f.wrapFromBody || growsRow(f)) ? ' style:flow-with-text="true"' : '');
 // A frame still where its file aligned it keeps those words, not the offsets they came to
 // (frameAlign.ts); in a cell the page is the cell, so there it keeps the offsets.
 type OdfWords = { h?: string | null; v?: string | null; x?: number; rel?: string | null };
