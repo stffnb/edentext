@@ -335,13 +335,15 @@ function looks() {
 
 // The document as a file holds it: the column flow's page cuts joined again (adjacent
 // sections of equal columns one section, a paragraph or table cut at a page one block), so
-// the fresh tab cuts its sections itself instead of keeping the cuts the edits left.
+// the fresh tab cuts its sections itself instead of keeping the cuts the edits left. Columns
+// that open a section stay apart: amid columns no block opens one, and setContent drops the break.
 function whole(doc) {
+  const opens = (b) => b.attrs?.sectionBreak === true || (['columns', 'bulletList', 'orderedList', 'listItem'].includes(b.type) && !!b.content?.length && opens(b.content[0]));
   const same = (a, b) => ['count', 'gapCm', 'separator'].every((k) => (a.attrs?.[k] ?? null) === (b.attrs?.[k] ?? null));
   const content = [];
   for (const b of doc.content ?? []) {
     const prev = content[content.length - 1];
-    if (b.type === 'columns' && prev?.type === 'columns' && same(prev, b)) content[content.length - 1] = { ...prev, content: [...prev.content, ...b.content] };
+    if (b.type === 'columns' && prev?.type === 'columns' && same(prev, b) && !opens(b)) content[content.length - 1] = { ...prev, content: [...prev.content, ...b.content] };
     else content.push(b);
   }
   const join = (blocks) => blocks.reduce((out, b) => {
