@@ -435,7 +435,7 @@ export function monkeyOn(page) {
   // The file the app saved, read back by the app's importer against the editor's document
   // (its paragraphs joined across a column or page merged, as the export merges them).
   const roundTrip = (bytes, ext) => ed(async ({ b64, ext }) => {
-    const [{ importOdt }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }, { withFloatOffsets }, { NOTE_HANG_CM, ownNoteIndent }, { inMarkOrder }] = await Promise.all([
+    const [{ importOdt, setsStrut }, { importDocx }, { mergeJoinedParagraphsJson }, { normalize, firstDiff, smallestStrut, stripFontHoist, unhoist, stripBoxGrowth, odtEffectFallback }, hfStore, { effectiveListLevel, defaultLevelBullet }, { withRenderedBoxHeights }, { withFloatOffsets }, { NOTE_HANG_CM, ownNoteIndent }, { inMarkOrder }] = await Promise.all([
       import('/src/lib/import/odt.ts'), import('/src/lib/import/docx.ts'), import('/src/lib/export/odt.ts'), import('/tests/normalize.ts'),
       import('/src/lib/storage/headerFooter.ts'), import('/src/lib/styles/listStyles.ts'), import('/src/lib/editor/extensions/textBox.ts'),
       import('/src/lib/editor/extensions/image.ts'), import('/src/lib/utils/noteParagraph.ts'), import('/src/lib/utils/markRun.ts')]);
@@ -725,12 +725,12 @@ export function monkeyOn(page) {
     // A held zone paragraph of several run sizes reads back as the importers read one
     // (smallestStrut): its unsized runs state the size they rendered at.
     const ownSize = (b) => (b.type === 'heading' ? null : b.attrs?.fontSize ?? `${resolveStyle(sheet, b.attrs?.styleName).text.fontSizePt ?? 12}pt`);
-    // Text all sized apart from the style gives the read block its size, beside which the
+    // Text and fields all sized apart from the style give the read block its size, beside which the
     // paragraph mark's own (`markRun`), still the style's, is stated (ownMarkRun).
     const markSized = (n) => {
       const own = n.type === 'paragraph' && n.attrs?.markRun?.length && !n.attrs.fontSize ? ownSize(n) : null;
       const size = (marks) => marks?.find((m) => m.type === 'textStyle')?.attrs?.fontSize;
-      const pts = own ? (n.content ?? []).filter((c) => c.type === 'text').map((c) => parseFloat(size(c.marks) ?? own)) : [];
+      const pts = own && n.content?.some((c) => c.type === 'text') ? n.content.filter(setsStrut).map((c) => parseFloat(size(c.marks) ?? own)) : [];
       if (pts.length && !size(n.attrs.markRun) && Math.abs(Math.min(...pts) - parseFloat(own)) > 0.05) {
         const ts = n.attrs.markRun.find((m) => m.type === 'textStyle');
         n.attrs = { ...n.attrs, markRun: inMarkOrder([...n.attrs.markRun.filter((m) => m !== ts), { type: 'textStyle', attrs: { ...ts?.attrs, fontSize: own } }]) };
