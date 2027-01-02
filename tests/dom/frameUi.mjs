@@ -116,7 +116,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
       [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'right!'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: 14, lead: 38 }, 'topBottom'],
       // A picture's band is centred, a box stands at its start.
-      type === 'image' ? [{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left'] : [{ wrap: 'topBottom' }, 'right!'],
+      type === 'image' ? [{ anchorPage: 1, ...free, wrapOffset: 4, wrapOffsetY: 9 }, 'left'] : [{ wrap: 'topBottom', width: 280 }, 'right!'],
     ]) {
       await load(doc(attrs));
       const b = await outline();
@@ -134,7 +134,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         const back = await outline(), undone = (await json()) === was && Math.hypot(back.x - stood.x, back.y - stood.y) < 2;
         await page.keyboard.press(`${MOD}+Shift+z`);
         await quiet();
-        if ((pick === choice ? Math.abs(dx) > 3 : dx < 100) || Math.abs(now.y - y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - y)} undo ${undone}`);
+        if ((pick === choice ? Math.abs(dx) > 3 : dx < 350) || Math.abs(now.y - y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - y)} undo ${undone}`);
       }
     }
     check(!off.length, `another wrap keeps the ${type} where it shows, one undo each (${off.join('; ') || 'all'})`);
