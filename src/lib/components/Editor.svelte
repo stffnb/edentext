@@ -4,11 +4,11 @@
   import { backCloses } from '../utils/backButton.svelte';
   import ReadGate from './ReadGate.svelte';
   import { DOCUMENT_OPENED, caretBeside, coordsAt, posAtPoint, scrollMarginBelowBar, stickyCover, focusInPlace } from '../editor/extensions/overlay';
-  import { holdScrollAnchor } from '../editor/extensions/scrollAnchor';
+  import { holdScrollAnchor, readerPlace, toReaderPlace } from '../editor/extensions/scrollAnchor';
   import { onMount, onDestroy, untrack, flushSync } from 'svelte';
   import { touchDrag } from '../editor/touchDrag';
   import { watchKeyboard } from '../utils/visibleHeight';
-  import { revealCaretAfterLayout, revealLineEnd, showCaret } from '../editor/revealCaret';
+  import { caretShows, revealCaretAfterLayout, revealLineEnd, showCaret } from '../editor/revealCaret';
   import { MediaQuery } from 'svelte/reactivity';
   import { Editor, getSchema } from '@tiptap/core';
   import type { Step } from '@tiptap/pm/transform';
@@ -803,6 +803,34 @@ import type { PageVAlign } from '../storage/pageVAlign';
   // Leaving the pages or coming back: the pass drops or places every spacer, and a zone
   // being edited closes, as there is no page to show it on.
   // Draft view keeps a pass of its own (page starts only), so every change of view recalcs.
+  // The line read stays at the top, a caret in sight in sight; back without a scroll or an edit
+  // it is the line left from, which a page's end or its many lines may have moved.
+  type ViewPlace = { line: ReturnType<typeof readerPlace>; caret: boolean };
+  type ViewLeft = { view: ViewMode; place: ViewPlace; top: number; doc: unknown };
+  let viewPlace: ViewPlace | null = null;
+  let leftView: ViewMode | null = null, left: ViewLeft | null = null;
+  $effect.pre(() => {
+    const view = viewMode;
+    untrack(() => {
+      const was = leftView;
+      leftView = view;
+      if (was === null || was === view) return;
+      const v = editor?.view, sc = scrollers[0];
+      if (!v || !sc || multiPage || hfActive) return;
+      const same = left && left.view === view && left.doc === v.state.doc && Math.abs(left.top - sc.scrollTop) < 2;
+      const now = { line: readerPlace(v), caret: caretShows(v) };
+      viewPlace = same ? left!.place : now;
+      left = { view: was, place: now, top: -1, doc: v.state.doc };
+    });
+  });
+  function showViewPlace(selection: unknown): void {
+    const place = viewPlace, v = editor?.view, sc = scrollers[0];
+    viewPlace = null;
+    if (!place || !v || v.isDestroyed || !sc || multiPage || hfActive || v.state.selection !== selection) return;
+    if (place.line) toReaderPlace(v, place.line); else sc.scrollTop = 0;
+    if (place.caret) showCaret(v);
+    if (left) left.top = sc.scrollTop;
+  }
   let viewRecalcRaf = 0;
   let lastView: ViewMode | null = null;
   $effect(() => {
@@ -817,6 +845,9 @@ import type { PageVAlign } from '../storage/pageVAlign';
     cancelAnimationFrame(viewRecalcRaf);
     viewRecalcRaf = requestAnimationFrame(() => {
       ed.view.dispatch(ed.state.tr.setMeta('addToHistory', false).setMeta(FORCE_PAGE_RECALC, true));
+      // The view's own zoom takes this frame (appliedZoom).
+      const at = ed.state.selection;
+      viewRecalcRaf = requestAnimationFrame(() => showViewPlace(at));
     });
   });
   // Focus mode's dimming follows the caret through the plugin's decoration.

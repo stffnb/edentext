@@ -73,6 +73,10 @@ scroller takes the page colour, so the window is the page. Lines break at the wi
 A size that goes into the document is the page's: whatever reads a width off the screen to
 store it (AutoFit, table widths, a picture's room) goes through `extensions/webColumn.ts`.
 
+A change of view keeps the reader's place (`Editor.svelte`, `viewPlace`): the first line shown
+stays first, a caret in sight stays in sight, and a turn back without a scroll or an edit returns
+to the very line left from. A zone, a command that moves the caret and the page grid place themselves.
+
 Opening a header or footer zone from any view without pages brings print
 layout (`App.svelte`).
 

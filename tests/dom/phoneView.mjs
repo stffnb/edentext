@@ -151,6 +151,24 @@ async function findOverKeyboard(page, check) {
   check(pears === 8, `phone, Replace takes the match that shows, one at a time (${pears})`);
   await page.setViewportSize(size);
 }
+
+// The pages and back: the line read stays, and so does a caret in sight.
+async function viewsKeepThePlace(page, check) {
+  const turn = async () => { await page.locator(VIEW).tap(); await page.waitForTimeout(600); };
+  const top = () => page.evaluate(() => Math.round(document.querySelector('.editor').scrollTop));
+  const scroll = async (to) => { await page.evaluate((to) => { document.querySelector('.editor').scrollTop = to; }, to); await page.waitForTimeout(250); };
+  await setDoc(page, { type: 'doc', content: Array.from({ length: 70 }, (_, i) => p(t(`Entry ${i + 1}, long enough to break over two or three lines of the small screen of a phone, not of a page.`))) }, 'start');
+  const went = [];
+  for (const to of [700, 1600]) { await scroll(to); const from = await top(); await turn(); await turn(); went.push((await top()) - from); }
+  check(went.every((by) => Math.abs(by) < 3), `phone, the pages and back show the same lines (moved by ${went})`);
+  await page.evaluate(([b, pos]) => document.querySelector(b).editor.commands.focus(pos), [BODY, await at(page, 'Entry 20,', 4)]);
+  await page.waitForTimeout(250);
+  await turn();
+  const first = await caret(page);
+  await scroll((await top()) - 60);
+  await turn();
+  check(first && await caret(page), `phone, a caret in sight is in sight in the other view (${first})`);
+}
 const until = (page, view) => page.waitForFunction(([b, view]) => (document.querySelector(b).closest('.paper').dataset.view ?? 'print') === view, [BODY, view]);
 
 export async function phoneView(browser, port, check, pageErrors) {
@@ -160,6 +178,8 @@ export async function phoneView(browser, port, check, pageErrors) {
   try {
     await trackedChanges(page, check, await phoneKeyboard(page));
     await findOverKeyboard(page, check);
+    await viewsKeepThePlace(page, check);
+    await page.evaluate(() => localStorage.removeItem('edentext-phone-view'));
     await setDoc(page, DOC, 3);
     await page.waitForTimeout(300);
     let now = await look(page);

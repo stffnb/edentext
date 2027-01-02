@@ -72,6 +72,9 @@ export function showCaret(view: EditorView): void {
   scrollPosIntoView(view, view.state.selection.head);
 }
 
+/** Whether any of the caret's line shows. */
+export const caretShows = (view: EditorView): boolean => !caretHidden(view, view.state.selection.head);
+
 // The caret wholly outside the visible part of the scroller around the view, or `cut` by its end.
 function caretHidden(view: EditorView, pos: number, cut = false, side = 1): boolean {
   let at;
