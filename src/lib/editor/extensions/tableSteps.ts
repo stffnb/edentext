@@ -4,10 +4,11 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
+import { floats } from './listMarker';
 
 // Up and Down over a table's edges and from cell to cell keep the caret's column. The
-// browsers go to the next text in document order instead, which is a row's first cell.
-// See docs/architecture/table-editing.md.
+// browsers go to the next text in document order instead, which is a row's first cell, or
+// stop before a frame at a paragraph's start. See docs/architecture/table-editing.md.
 
 type Dir = -1 | 1;
 interface Target { node: PMNode; pos: number; table: boolean }
@@ -19,6 +20,9 @@ const goals = new WeakMap<EditorView, { x: number; stepping: boolean; own: boole
 
 const isTable = (node: PMNode) => node.type.spec.tableRole === 'table';
 const isCell = (node: PMNode) => /cell$/.test(node.type.spec.tableRole ?? '');
+// Gecko steps past frames itself and keeps its column.
+const gecko = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance: none');
+const holdsFloat = (node: PMNode) => !gecko && node.isTextblock && node.children.some((n) => floats(n.type.name, n.attrs));
 const boxOf = (view: EditorView, pos: number) => {
   const dom = view.nodeDOM(pos);
   return dom instanceof HTMLElement && dom.getClientRects().length ? dom : null;
@@ -52,17 +56,18 @@ function enterRow(view: EditorView, table: PMNode, tablePos: number, row: number
   return null;
 }
 
-// What lies past the caret's block: null where no table is entered or left, unless `any`.
+// What lies past the caret's block: null where no table or paragraph with a frame out of the
+// line is entered or left, unless `any`.
 function targetPast(view: EditorView, dir: Dir, x: number, any: boolean): Target | null {
   const { $head } = view.state.selection;
-  let left = false;
+  let left = holdsFloat($head.parent);
   for (let d = $head.depth - 1; d >= 0; d--) {
     const node = $head.node(d);
     const i = $head.index(d) + dir;
     if (i >= 0 && i < node.childCount) {
       const next = node.child(i);
       const hit = enter(view, next, dir > 0 ? $head.after(d + 1) : $head.before(d + 1) - next.nodeSize, dir, x);
-      return hit && (any || left || hit.table) ? hit : null;
+      return hit && (any || left || hit.table || holdsFloat(hit.node)) ? hit : null;
     }
     if (isCell(node)) {
       const table = $head.node(d - 2), tablePos = $head.before(d - 2);
@@ -76,12 +81,11 @@ function targetPast(view: EditorView, dir: Dir, x: number, any: boolean): Target
   return null;
 }
 
-// The place nearest to `x` on the block's first line (going up: its last). Only places
-// beside text or a line break count: a frame out of the line stands elsewhere.
-function placeInLine(view: EditorView, { node, pos }: Target, dir: Dir, x: number): number {
+// The places on the block's first line (going up: its last). Only places beside text or a
+// line break count: a frame out of the line stands elsewhere.
+function lineFacing(view: EditorView, { node, pos }: Target, dir: Dir): { at: number; left: number }[] {
   const start = pos + 1, end = start + node.content.size;
-  const fallback = dir > 0 ? start : end;
-  if (getComputedStyle(boxOf(view, pos)!).writingMode !== 'horizontal-tb') return fallback;
+  if (getComputedStyle(boxOf(view, pos)!).writingMode !== 'horizontal-tb') return [];
   const spots: { at: number; side: -1 | 1; stop: boolean }[] = [];
   const add = (at: number) => {
     const { nodeBefore, nodeAfter } = view.state.doc.resolve(at);
@@ -95,25 +99,45 @@ function placeInLine(view: EditorView, { node, pos }: Target, dir: Dir, x: numbe
   });
   add(end);
   if (dir < 0) spots.reverse();
-  let best = { at: fallback, off: Infinity };
+  const found: { at: number; left: number }[] = [];
   let line = null as { top: number; bottom: number } | null;
   for (const { at, side, stop } of spots) {
     const box = view.coordsAtPos(at, side);
     const mid = (box.top + box.bottom) / 2;
     if (line && (mid < line.top || mid > line.bottom)) break;
     line = { top: Math.min(line?.top ?? box.top, box.top), bottom: Math.max(line?.bottom ?? box.bottom, box.bottom) };
-    const off = Math.abs(box.left - x);
-    if (off < best.off) best = { at, off };
+    found.push({ at, left: box.left });
     if (stop) break;
+  }
+  return found;
+}
+
+// The place nearest to `x` on the line facing the step.
+function placeInLine(view: EditorView, target: Target, dir: Dir, x: number): number {
+  let best = { at: dir > 0 ? target.pos + 1 : target.pos + 1 + target.node.content.size, off: Infinity };
+  for (const { at, left } of lineFacing(view, target, dir)) {
+    const off = Math.abs(left - x);
+    if (off < best.off) best = { at, off };
   }
   return best.at;
 }
 
-/** Up or Down where it enters, leaves or moves within a table; false leaves the key alone. */
+// Whether the caret is on its block's outermost line. A frame out of the line, above the
+// text or taller than it, is no line of its own, which endOfTextblock takes it for.
+function atEdge(view: EditorView, dir: Dir): boolean {
+  const { $head } = view.state.selection;
+  const pos = $head.before();
+  if (!holdsFloat($head.parent) || !boxOf(view, pos)) return view.endOfTextblock(dir < 0 ? 'up' : 'down');
+  const line = lineFacing(view, { node: $head.parent, pos, table: false }, dir < 0 ? 1 : -1);
+  return !line.length || (dir < 0 ? $head.pos <= line.at(-1)!.at : $head.pos >= line.at(-1)!.at);
+}
+
+/** Up or Down where it enters, leaves or moves within a table, or a paragraph with a frame
+ *  out of the line; false leaves the key alone. */
 export function tableStep(view: EditorView, dir: Dir): boolean {
   const { state } = view;
   const sel = state.selection;
-  if (!(sel instanceof TextSelection) || !sel.empty || !sel.$head.parent.isTextblock || !view.endOfTextblock(dir < 0 ? 'up' : 'down')) return false;
+  if (!(sel instanceof TextSelection) || !sel.empty || !sel.$head.parent.isTextblock || !atEdge(view, dir)) return false;
   const goal = goals.get(view);
   const x = goal?.x ?? view.coordsAtPos(sel.head).left;
   const target = targetPast(view, dir, x, !!goal?.own);

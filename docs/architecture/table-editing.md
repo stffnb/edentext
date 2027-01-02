@@ -51,7 +51,9 @@ themselves are in `docs/architecture/tables.md`.
 goes to the cell drawn at its column (merged, nested and mirrored tables alike), on the line
 facing it, as in both word processors; the browsers and prosemirror-tables go to a cell's or
 line's start. The column a run of presses began in is held over shorter and empty lines and
-ends with any other key, click or change. All other steps stay the browser's.
+ends with any other key, click or change. Chromium and WebKit also stop before a frame at a
+paragraph's start and lose the column there, so a step into or out of a paragraph holding a
+frame out of the line is made here too (not in Firefox). All other steps stay the browser's.
 
 ## Shift+arrows across a table
 

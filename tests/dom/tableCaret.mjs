@@ -67,7 +67,11 @@ const flip = (n) => (n.type === 'paragraph' || n.type === 'table' ? { ...n, attr
 // The place (share of the text's width) the caret starts at, the keys, the text each ends in.
 const PIC = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect width="90" height="60" fill="teal"/></svg>');
 const withPic = (wrap, text) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PIC, width: 90, height: 60, wrap } }, { type: 'text', text }] });
+const pictured = (wrap) => [[para(LINE), withPic(wrap, `${LINE}?`), para(`${LINE}!`)], 0.45, 'DDUU', [`${LINE}?`, `${LINE}!`, `${LINE}?`, LINE]];
 const WALKS = {
+  'a picture above its text': pictured('topBottom'),
+  'a picture beside the text': pictured('right'),
+  'a picture behind the text': pictured('behind'),
   'a plain table': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDUUU', [`b1`, `b2`, `${LINE}!`, `b2`, `b1`, LINE]],
   'the last column': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.68, 'DDDUUU', [`c1`, `c2`, `${LINE}!`, `c2`, `c1`, LINE]],
   'merged cells': [[para(LINE), rows([wide('ab', { colspan: 2 }), 'c1'], ['a2', wide('b23', { rowspan: 2 }), 'c2'], ['a3', 'c3']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['ab', 'b23', `${LINE}!`, 'b23', 'ab', LINE]],
@@ -98,7 +102,7 @@ export async function tableSteps(page, check) {
         await page.waitForTimeout(40);
         const [text, x] = await page.evaluate(() => {
           const { view, state } = document.querySelector('.tiptap').editor, { $head } = state.selection;
-          const c = view.coordsAtPos($head.pos), first = view.coordsAtPos($head.start()).top, last = view.coordsAtPos($head.end()).top;
+          const c = view.coordsAtPos($head.pos), first = view.coordsAtPos($head.start() + ($head.parent.firstChild?.type.name === 'image' ? 1 : 0), 1).top, last = view.coordsAtPos($head.end()).top;
           return [$head.parent.textContent + (last - first < 5 ? '' : Math.abs(c.top - first) < 5 ? '@first' : Math.abs(c.top - last) < 5 ? '@last' : '@mid'), c.left];
         });
         got.push(text); xs.push(Math.round(x - x0));
