@@ -154,6 +154,28 @@ describe('the look of each section', () => {
     expect((importDocx(once.bytes) as N).hfSections).toHaveLength(sections);
   });
 
+  // Columns further down a section whose own setup is only in the one named part: a section, whatever
+  // that part is. Without it, or with a page number start as well, they go on with the section.
+  const SETUPS: [string, (sect: string) => string, number][] = [
+    ['nothing', (s) => s, 1],
+    ['a page number start', (s) => s.replace('<w:cols', '<w:pgNumType w:start="1"/><w:cols'), 1],
+    ['the page number format', (s) => s.replace('<w:cols', '<w:pgNumType w:fmt="lowerRoman"/><w:cols'), 3],
+    ['the vertical alignment', (s) => s.replace('</w:sectPr>', '<w:vAlign w:val="center"/></w:sectPr>'), 3],
+    ['a first page', (s) => s.replace('</w:sectPr>', '<w:titlePg/></w:sectPr>'), 2],
+    ['the text direction', (s) => s.replace('</w:sectPr>', '<w:textDirection w:val="tbRl"/></w:sectPr>'), 3],
+    ...['top', 'bottom', 'left', 'header', 'footer'].map((side): [string, (sect: string) => string, number] =>
+      [`the ${side} margin`, (s) => s.replace(new RegExp(`w:${side}="\\d+"`), `w:${side}="${/er$/.test(side) ? 283 : 2268}"`), 3]),
+  ];
+  it.each(SETUPS)('columns with %s of their own', async (_name, change, sections) => {
+    const plain = strFromU8(unzipSync(fileOf([{}, { type: on, cols: 2 }, { type: on }]))['word/document.xml']);
+    const body = /<w:body>([\s\S]*)<\/w:body>/.exec(plain)![1].replace(/<w:sectPr>(?:(?!<\/w:sectPr>)[\s\S])*<w:cols [\s\S]*?<\/w:sectPr>/, change);
+    const given = importDocx(docxOf(body)) as N;
+    expect(given.hfSections).toHaveLength(sections);
+    const once = await openAndSave(docxOf(body));
+    if (hasXmllint) expect(validateDocx(once.files).join('\n')).toBe('');
+    expect((importDocx(once.bytes) as N).hfSections).toEqual(given.hfSections);
+  });
+
   // The second's line is as far from every edge, which without a word is LibreOffice's form of "from the edge".
   it('names a distance of the line numbers only where the file does, through DOCX and ODT', async () => {
     for (const [attrs, want] of [['', null], ['w:distance="0"', '0'], ['w:distance="283"', '283'], ['w:distance="720"', '720']] as const) {

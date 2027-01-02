@@ -7,7 +7,7 @@ import { strFromU8 } from 'fflate';
 import { headerRowAttr } from '../utils/headerRows';
 import { includeTextSource, withLink } from '../utils/linkedSections';
 import en from '../i18n/locales/en';
-import { readDocxSect } from '../storage/docxSection';
+import { readDocxSect, withSectType } from '../storage/docxSection';
 import { DOCX_CARRIED_ATTRS, DOCX_CARRIED_SETTINGS, DOCX_COMPAT_MODELLED, WORD_COMPAT_URI, carriedFontsXml, carriedSettingsXml, compatModeEntry, orderedCompat } from '../storage/docxCompat';
 import { carriedSwitches, deepestLevel, headingRange, indexSeparator, indexSwitches, keptSwitches, listedStyles, olderOwnContents } from './docxTocField';
 import { dropMadeUpTocStyles } from './docxTocStyles';
@@ -580,15 +580,16 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // group shares the previous one's header/footer set. One naming zones of its own opens one.
   const ownZones = (sect: Element | null | undefined) => !!sect
     && (fcAll(sect, 'headerReference').length > 0 || fcAll(sect, 'footerReference').length > 0);
-  // So does one with a border, line numbers, a direction or side margins the section it stands in has not.
-  const sides = groups.map((g) => ['left', 'right'].map((k) => intAttr(fc(g.sectPr ?? finalSectPr, 'pgMar'), W, k) ?? 1440));
+  // So does one with a border, line numbers, a direction or a setup the section it stands in has not.
+  const notes = docNoteSettings(files, ctx);
+  const setups = groups.map((g) => sectionSetup(g.sectPr ?? finalSectPr, notes));
   const looks = groups.map((g) => sectionLook(g.sectPr ?? finalSectPr, files));
   let lead = 0;
   const colsOnly = groups.map((g, gi) => {
     const only = gi > 0
       && !sectionStartsNewPage(g.sectPr ?? finalSectPr) && !ownZones(g.sectPr ?? finalSectPr)
       && JSON.stringify(groupCols[gi]) !== JSON.stringify(groupCols[gi - 1]) && goesOnLooking(looks[gi], looks[lead])
-      && sides[gi].every((v, k) => Math.abs(v - sides[lead][k]) <= SAME_SIDE_TWIPS);
+      && goesOnSetUp(setups[gi], setups[lead]);
     if (!only) lead = gi;
     return only;
   });
@@ -655,7 +656,6 @@ export function importDocx(bytes: Uint8Array, convertedImages: ConvertedImages =
   // The *first* section's, as the paper and the margins are: a document whose front
   // matter is roman is not a roman document, and vice versa.
   const docNumbering = docxPageNumbering(groups[0]?.sectPr ?? finalSectPr);
-  const notes = docNoteSettings(files, ctx);
   const ownLooks = looks.filter((_, gi) => !colsOnly[gi] && marked[gi]);
   const sectPrs = groups.filter((_, gi) => !colsOnly[gi] && marked[gi]).map((g) => g.sectPr ?? finalSectPr);
   sectionMarks(sectPrs, ctx, files, oddEven, convertedImages).forEach((marks, i) => { ownLooks[i].marks = marks; });
@@ -6982,6 +6982,25 @@ function goesOnLooking(look: Look, section: Look): boolean {
     && (!lines.on || (restart === 'page' ? sameJson(look.lineNumbering, section.lineNumbering) : isCountedOn(look.lineNumbering)));
 }
 
+// The rest a section keeps of its own (sectionHfSets). A restart of the page numbers is not
+// asked for: on a section going on down the page both word processors pass it over.
+type SectSetup = { margins: number[]; numFormat: string; vAlign: string | null; titlePage: boolean; carried: string | null };
+function sectionSetup(sect: Element | null, notes: NoteSettings): SectSetup {
+  const pgMar = fc(sect, 'pgMar'), titlePg = fc(sect, 'titlePg');
+  return {
+    margins: Object.entries({ left: 1440, right: 1440, top: 1440, bottom: 1440, header: 720, footer: 720, gutter: 0 }).map(([k, none]) => intAttr(pgMar, W, k) ?? none),
+    numFormat: docxPageNumbering(sect).format, vAlign: sectionVAlign(sect), titlePage: !!titlePg && onOff(titlePg),
+    carried: withSectType(readDocxSect(sect, false, notes)),
+  };
+}
+
+// Whether a columns region is set up as the section it stands in. Only that one shows a first
+// page, so a region naming none goes on; one that alone asks for it is a section.
+function goesOnSetUp(own: SectSetup, section: SectSetup): boolean {
+  return own.margins.every((v, i) => Math.abs(v - section.margins[i]) <= SAME_MARGIN_TWIPS) && own.numFormat === section.numFormat
+    && own.vAlign === section.vAlign && own.carried === section.carried && (!own.titlePage || section.titlePage);
+}
+
 // A later section's own look. Counting on needs no first number, so one naming none is as
 // the document whatever that begins at, and one naming it keeps it.
 function laterLook(look: Look, doc: Look): OwnLook {
@@ -7678,8 +7697,8 @@ function parseSectPr(sect: Element | null, ctx: Ctx, oddEven = false): {
   };
 }
 
-// Side margins closer than this (0.02 cm) are one section's, rounded.
-const SAME_SIDE_TWIPS = 11;
+// Margins closer than this (0.02 cm) are one section's, rounded.
+const SAME_MARGIN_TWIPS = 11;
 
 // The section's own page margins (w:pgMar). Word has no first-page variant of them.
 const withMirror = (m: PageMargins | null, mirrored: boolean): PageMargins | null =>
