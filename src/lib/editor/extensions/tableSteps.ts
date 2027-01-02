@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
-import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Node as PMNode, ResolvedPos } from '@tiptap/pm/model';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
-import { TableMap } from '@tiptap/pm/tables';
+import { CellSelection, nextCell, TableMap } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import { floats } from './listMarker';
 
@@ -97,7 +97,9 @@ function beside(view: EditorView, at: number): { left: number; top: number; bott
   }
   return null;
 }
-const caretLeft = (view: EditorView, at: number) => (beside(view, at) ?? view.coordsAtPos(at)).left;
+// 0 where nothing is laid out.
+const caretLeft = (view: EditorView, at: number) =>
+  (boxOf(view, view.state.doc.resolve(at).before()) ? (beside(view, at) ?? view.coordsAtPos(at)).left : 0);
 
 // The places on the block's first line (going up: its last).
 function lineFacing(view: EditorView, { node, pos }: Target, dir: Dir): { at: number; left: number }[] {
@@ -139,14 +141,14 @@ function placeInLine(view: EditorView, target: Target, dir: Dir, x: number): num
 }
 
 // Whether the head is on its block's outermost line. An object taller than the text, in the
-// line or out of it, is no line of its own, which endOfTextblock takes it for. Turned text
-// has no lines to step over: the browsers would go sideways, into the next cell.
-function atEdge(view: EditorView, dir: Dir): boolean {
-  const { $head } = view.state.selection;
+// line or out of it, is no line of its own, as endOfTextblock has it, which also asks a
+// selection's outer ends. Turned text has no lines to step over: browsers go sideways there.
+export function atEdge(view: EditorView, dir: Dir): boolean {
+  const { $head, $from, $to } = view.state.selection;
   const pos = $head.before();
   if (boxOf(view, pos)) {
     if (turned(view, pos)) return true;
-    if ($head.parent.children.some((n) => !n.isText && n.type.name !== 'hardBreak')) {
+    if ($head.pos !== (dir < 0 ? $from : $to).pos || $head.parent.children.some((n) => !n.isText && n.type.name !== 'hardBreak')) {
       const line = lineFacing(view, { node: $head.parent, pos, table: false }, dir < 0 ? 1 : -1);
       return !line.length || (dir < 0 ? $head.pos <= line.at(-1)!.at : $head.pos >= line.at(-1)!.at);
     }
@@ -169,14 +171,36 @@ export function tableStep(view: EditorView, dir: Dir): boolean {
   return true;
 }
 
+/** Where a selection reaching the textblock around `at` by a step ends: the run's column. */
+export function columnIn(view: EditorView, at: number, dir: Dir): number {
+  const $at = view.state.doc.resolve(at), goal = goals.get(view);
+  if (!boxOf(view, $at.before())) return at;
+  if (goal) goal.own = true;
+  return placeInLine(view, { node: $at.parent, pos: $at.before(), table: false }, dir, goal?.x ?? caretLeft(view, view.state.selection.head));
+}
+
+/** Shift+Up or Down past a frame out of the line, within the body or one cell; false leaves
+ *  the key alone. Tables are `extendPast`'s (tableJoin.ts); selected cells stay at its edge. */
+export function extendStep(view: EditorView, dir: Dir): boolean {
+  const { selection: sel, doc, tr } = view.state;
+  if (sel instanceof CellSelection) return !nextCell(sel.$headCell, 'vert', dir);
+  if (!(sel instanceof TextSelection) || !sel.$head.parent.isTextblock || !atEdge(view, dir)) return false;
+  const goal = goals.get(view);
+  const target = targetPast(view, dir, goal?.x ?? caretLeft(view, sel.head), !!goal?.own);
+  const cellAt = ($pos: ResolvedPos) => { for (let d = $pos.depth; d > 0; d--) if (isCell($pos.node(d))) return $pos.before(d); return -1; };
+  if (!target || target.table || cellAt(doc.resolve(target.pos + 1)) !== cellAt(sel.$head)) return false;
+  view.dispatch(tr.setSelection(TextSelection.create(doc, sel.anchor, columnIn(view, target.pos + 1, dir))).scrollIntoView());
+  return true;
+}
+
 /** Keeps the column of a run of Up/Down presses; any other key, click or change ends it. */
 export const columnGoalPlugin = () => new Plugin({
   props: {
     handleDOMEvents: {
       keydown: (view, event) => {
         const { selection } = view.state;
-        const step = (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
-        if (!step || !(selection instanceof TextSelection) || !selection.empty) goals.delete(view);
+        const step = (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey;
+        if (!step || !(selection instanceof TextSelection) || !event.shiftKey && !selection.empty) goals.delete(view);
         else {
           const goal = goals.get(view);
           goals.set(view, { x: goal?.x ?? caretLeft(view, selection.head), stepping: true, own: !!goal?.own });

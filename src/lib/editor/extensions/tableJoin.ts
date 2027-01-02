@@ -13,6 +13,7 @@ import { REBUILDING } from './trackChanges';
 import { shortcutKeymap } from '../shortcutKeymap';
 import { joinNextItem } from './listJoin';
 import { removeBreak } from './pageBreak';
+import { atEdge, columnIn, extendStep } from './tableSteps';
 
 // Whole tables split, joined and kept apart: Split Table above the cursor's row, a page
 // break there (Ctrl+Enter), the empty paragraph between two tables deleted joining them, and
@@ -165,7 +166,7 @@ function extendPast(editor: Editor, dir: 'up' | 'down' | 'left' | 'right'): bool
     if (isTable($head.node(d)) && !($anchor.depth >= d && $anchor.start(d) === $head.start(d))) tablePos = $head.before(d);
   }
   if (tablePos == null) {
-    if (!$head.parent.isTextblock || !view.endOfTextblock(dir)) return false;
+    if (!$head.parent.isTextblock || !(dir === 'down' ? atEdge(view, 1) : dir === 'up' ? atEdge(view, -1) : view.endOfTextblock(dir))) return false;
     // The block the head leaves: the next one at the first level where it is not the last.
     for (let d = $head.depth - 1; d >= 0 && tablePos == null; d--) {
       const i = $head.index(d);
@@ -181,7 +182,8 @@ function extendPast(editor: Editor, dir: 'up' | 'down' | 'left' | 'right'): bool
   if (sel.anchor > tablePos && sel.anchor < tablePos + table.nodeSize) return false;
   const past = Selection.findFrom(state.doc.resolve(forward ? tablePos + table.nodeSize : tablePos), forward ? 1 : -1, true);
   if (!past) return false;
-  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, sel.anchor, past.head)).scrollIntoView());
+  const head = dir === 'down' || dir === 'up' ? columnIn(view, past.head, forward ? 1 : -1) : past.head;
+  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, sel.anchor, head)).scrollIntoView());
   return true;
 }
 
@@ -201,8 +203,8 @@ export const TableJoin = Extension.create({
       Backspace: ({ editor }) => besideBlock(editor, false),
       Delete: ({ editor }) => deleteForward(editor),
       'Mod-Delete': ({ editor }) => deleteForward(editor),
-      'Shift-ArrowDown': ({ editor }) => extendPast(editor, 'down'),
-      'Shift-ArrowUp': ({ editor }) => extendPast(editor, 'up'),
+      'Shift-ArrowDown': ({ editor }) => extendPast(editor, 'down') || extendStep(editor.view, 1),
+      'Shift-ArrowUp': ({ editor }) => extendPast(editor, 'up') || extendStep(editor.view, -1),
       'Shift-ArrowRight': ({ editor }) => extendPast(editor, 'right'),
       'Shift-ArrowLeft': ({ editor }) => extendPast(editor, 'left'),
     };

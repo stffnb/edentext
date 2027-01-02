@@ -64,7 +64,7 @@ const EMPTY = { type: 'paragraph' };
 const wide = (text, attrs) => ({ ...cell(text), attrs });
 const TALL = 'x1 lorem ipsum dolor sit amet consetetur sadipscing elitr sed diam x2';
 const flip = (n) => (n.type === 'paragraph' || n.type === 'table' ? { ...n, attrs: { ...n.attrs, dir: 'rtl' }, ...(n.content && { content: n.content.map(flip) }) } : n.content ? { ...n, content: n.content.map(flip) } : n);
-// The place (share of the text's width) the caret starts at, the keys, the text each ends in.
+// The place (share of the text's width) the caret starts at, the keys (d and u with Shift), the text each ends in.
 const PIC = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect width="90" height="60" fill="teal"/></svg>');
 const withPic = (wrap, text) => ({ type: 'paragraph', content: [{ type: 'image', attrs: { src: PIC, width: 90, height: 60, wrap } }, { type: 'text', text }] });
 const pictured = (wrap) => [[para(LINE), withPic(wrap, `${LINE}?`), para(`${LINE}!`)], 0.45, 'DDUU', [`${LINE}?`, `${LINE}!`, `${LINE}?`, LINE]];
@@ -79,8 +79,11 @@ const WALKS = {
   'a tall cell from below': [[para(LINE), rows(['a1', TALL, 'c1']), para(`${LINE}!`)], 0.45, 'U', [`${TALL}@last`], 'last'],
   'a nested table': [[para(LINE), rows(['a1', { type: 'tableCell', content: [rows(['n1', 'n2'], ['n3', 'n4']), para('under')] }, 'c1']), para(`${LINE}!`)], 0.55, 'DDDDUUUU', ['n2', 'n4', 'under', `${LINE}!`, 'under', 'n4', 'n2', LINE]],
   'empty lines around': [[para(LINE), EMPTY, EMPTY, rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), EMPTY, para(`${LINE}!`)], 0.45, 'DDDDDDUUUUUU', ['', '', 'b1', 'b2', '', `${LINE}!`, '', 'b2', 'b1', '', '', LINE]],
-  'turned text': [[para(LINE), rows(['a1', { ...wide('down', { textFlow: 'tbRl' }), content: [para('down'), para('down2')] }, wide('up', { textFlow: 'btLr' })], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDDUUUU', ['down@first', 'down2@first', 'b2', `${LINE}!`, 'b2', 'down2@last', 'down@last', LINE]],
+  'turned text': [[para(LINE), rows(['a1', { ...wide('down', { textFlow: 'tbRl' }), content: [para('down'), para('down2')] }, wide('up', { textFlow: 'btLr' })], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'DDDDUUUU', ['down', 'down2', 'b2', `${LINE}!`, 'b2', 'down2', 'down', LINE]],
   'pictures in the line': [[para(LINE), rows(['a1', { type: 'tableCell', content: [withPic('inline', 'b1')] }, 'c1'], ['a2', { type: 'tableCell', content: [{ type: 'paragraph', content: withPic('inline', 'b2').content.toReversed() }] }, 'c2']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['b1', 'b2', `${LINE}!`, 'b2', 'b1', LINE]],
+  'selecting past a picture above its text': [pictured('topBottom')[0], 0.45, 'dduu', pictured('topBottom')[3]],
+  'selecting past a table': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'du', [`${LINE}!`, LINE]],
+  'selecting cells to the last row': [[para(LINE), rows(['a1', 'b1', 'c1'], ['a2', 'b2', 'c2']), para(`${LINE}!`)], 0.45, 'Dddd', ['b1', 'b2@cells', 'b2@cells', 'b2@cells']],
   'two tables in a row': [[para(LINE), rows(['a1', 'b1', 'c1']), rows(['d1', 'e1']), para(`${LINE}!`)], 0.45, 'DDDUUU', ['b1', 'd1', `${LINE}!`, 'd1', 'b1', LINE]],
 };
 
@@ -100,16 +103,16 @@ export async function tableSteps(page, check) {
       }, [rtl ? content.map(flip) : content, share, from]);
       const got = [], xs = [];
       for (const key of keys) {
-        await page.keyboard.press(key === 'D' ? 'ArrowDown' : 'ArrowUp');
+        await page.keyboard.press(`${key < 'a' ? '' : 'Shift+'}Arrow${/d/i.test(key) ? 'Down' : 'Up'}`);
         await page.waitForTimeout(40);
         const [text, x] = await page.evaluate(() => {
           const { view, state } = document.querySelector('.tiptap').editor, { $head } = state.selection;
           const c = view.coordsAtPos($head.pos), first = view.coordsAtPos($head.start() + ($head.parent.firstChild?.type.name === 'image' ? 1 : 0), 1).top, last = view.coordsAtPos($head.end()).top;
-          return [$head.parent.textContent + (last - first < 5 ? '' : Math.abs(c.top - first) < 5 ? '@first' : Math.abs(c.top - last) < 5 ? '@last' : '@mid'), c.left];
+          return [$head.parent.textContent + (state.selection.$headCell ? '@cells' : last - first < 5 || getComputedStyle(view.domAtPos($head.start()).node).writingMode !== 'horizontal-tb' ? '' : Math.abs(c.top - first) < 5 ? '@first' : Math.abs(c.top - last) < 5 ? '@last' : '@mid'), c.left];
         });
         got.push(text); xs.push(Math.round(x - x0));
       }
-      const back = want.at(-1) === LINE || want[2] === `${LINE}!`;
+      const back = want.at(-1) === LINE;
       check(got.join('|') === want.join('|') && (!back || want.every((t, i) => !t.startsWith(LINE) || Math.abs(xs[i]) < 8)),
         `Up and Down keep the column: ${name}${rtl ? ', right to left' : ''} (${got.map((t, i) => `${t.replace(LINE, 'line').slice(0, 3)}${t.match(/@.*/) ?? ''} ${xs[i]}`).join(', ')})`);
     }

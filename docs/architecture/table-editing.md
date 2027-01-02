@@ -63,7 +63,8 @@ Shift+Up/Down/Left/Right from outside a table moves the head **past the whole ta
 (`extendPast`), so the text before it stays selected; prosemirror-tables would turn a text
 selection reaching a cell's start into one cell's selection, or, extending in a cell, into
 a cell selection without the text before. A selection starting inside the table keeps
-prosemirror-tables' cell selection.
+prosemirror-tables' cell selection; at the table's first or last row selected cells stay.
+The head keeps the run's column, past a frame out of the line too (`extendStep`).
 
 ## Several rows or columns
 
