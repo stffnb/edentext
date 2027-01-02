@@ -760,9 +760,25 @@ export function monkeyOn(page) {
     // and page starts keep their space above at sections alone; else ODT has no master for it and drops the marker.
     const { loadSpacingAtPageStart } = await import('/src/lib/storage/spacingModel.ts');
     const odtCopies = loadSpacingAtPageStart() === 'sections';
+    // In DOCX every change of columns is a continuous section, so one that only opens there, with
+    // no zones of its own and the setup of the section before, reads back as part of that one.
+    const { sameColumns } = await import('/src/lib/utils/columnWidths.ts');
+    const colsOf = (b) => (b?.type === 'columns' ? b.attrs : {});
+    const ownSetup = ({ headerLinked: _h, footerLinked: _f, docxSect: _d, uid: _u, ...set }) => JSON.stringify(Object.entries(set).filter(([k, v]) => v != null && v !== false && !/^(header|footer)/.test(k)).sort());
+    const goesOn = (i) => {
+      const set = heldSets[i], stored = !!set, before = heldSets[i - 1];
+      const blank = (kind) => heldSets.slice(0, i + 1).every((s) => ['', 'First', 'Even'].every((v) => hfIsEmpty(s[kind + v])));
+      return ['header', 'footer'].every((kind) => blank(kind) || (stored && set[`${kind}Linked`]))
+        && (!stored || (!set.differentFirstPage && ownSetup(set) === ownSetup({ ...before, differentFirstPage: false })));
+    };
     let opened = 0;
-    held.content = (held.content ?? []).map((b) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
-      if (++opened < heldSets.length) return c;
+    held.content = (held.content ?? []).map((b, i, all) => !opensSectionJson(b) ? b : mapFirstBlockJson(b, (c) => {
+      opened++;
+      if (ext === 'docx' && c.attrs?.breakBefore !== 'page' && !sameColumns(colsOf(all[i - 1]), colsOf(b)) && goesOn(opened)) {
+        heldSets.splice(opened--, 1);
+        return { ...c, attrs: { ...c.attrs, sectionBreak: null } };
+      }
+      if (opened < heldSets.length) return c;
       if (ext === 'docx' || (odtCopies && c.attrs?.breakBefore === 'page')) {
         const last = heldSets[heldSets.length - 1];
         heldSets.push({ ...last, differentFirstPage: false, pageNumberStart: null, startsOn: null });
