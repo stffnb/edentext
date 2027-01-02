@@ -152,6 +152,40 @@ async function findOverKeyboard(page, check) {
   await page.setViewportSize(size);
 }
 
+// What the ribbon opens: each of its controls comes onto the small screen, by scrolling at most.
+async function opensWhole(page, check) {
+  const size = page.viewportSize(), upright = [size.width, 420], side = [800, 210];
+  await setDoc(page, { type: 'doc', content: [p(t('A table')), ...DOC.content.filter((n) => n.type === 'table'), p(t('End'))] }, await at(page, 'A table', 1) ?? 1);
+  for (const [what, [w, h], tab, opener, panel, inTable] of [
+    ['styles', upright, 'home', '.gallery-more', '.gallery-menu'],
+    ['table styles', upright, 'tableDesign', '.style-picker button[aria-expanded]', '.tsp-dropdown', true],
+    ['AutoCorrect', upright, 'review', '[data-cmd="autoCorrect"]', 'dialog[open]'],
+    ['font colour, on its side', side, 'home', '[data-cmd="fontColor"] button:last-of-type', '.color-dropdown'],
+    ['link, on its side', side, 'insert', '[data-cmd="link"]', '.lk'],
+  ]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(([b, pos]) => document.querySelector(b).editor.commands.setTextSelection(pos), [BODY, inTable ? await at(page, 'Value 1.1', 2) : 2]);
+    await page.locator(`.ribbon-tab[data-tab="${tab}"]`).first().tap();
+    await page.locator(`.ribbon-body ${opener}`).first().tap();
+    await page.waitForTimeout(300);
+    const off = await page.evaluate((panel) => {
+      const root = [...document.querySelectorAll(panel)].find((e) => e.checkVisibility()), out = [];
+      const all = [...root.querySelectorAll('button, input, select')].filter((e) => e.checkVisibility());
+      for (const e of all) {
+        e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = e.getBoundingClientRect(), on = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (r.left < 0 || r.right > innerWidth || !(e.contains(on) || e.closest('label')?.contains(on))) out.push(e.textContent.trim().slice(0, 16) || e.ariaLabel || e.type);
+      }
+      return all.length ? out : ['nothing'];
+    }, panel);
+    check(!off.length, `phone, ${what}: every control comes onto the screen (${off.slice(0, 4)}, ${off.length})`);
+    const close = page.locator(panel).getByRole('button', { name: /^(Close|Cancel)$/ }).first();
+    if (await close.count()) await close.tap(); else await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+  }
+  await page.setViewportSize(size);
+}
+
 // The pages and back: the line read stays, and so does a caret in sight.
 async function viewsKeepThePlace(page, check) {
   const turn = async () => { await page.locator(VIEW).tap(); await page.waitForTimeout(600); };
@@ -178,6 +212,7 @@ export async function phoneView(browser, port, check, pageErrors) {
   try {
     await trackedChanges(page, check, await phoneKeyboard(page));
     await findOverKeyboard(page, check);
+    await opensWhole(page, check);
     await viewsKeepThePlace(page, check);
     await page.evaluate(() => localStorage.removeItem('edentext-phone-view'));
     await setDoc(page, DOC, 3);

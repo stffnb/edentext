@@ -117,7 +117,9 @@ const anchorOf = (panel: HTMLElement): HTMLElement | null => {
 function dropBelow(anchor: DOMRect, panel: HTMLElement): void {
   const z = zoomOf(panel);
   const band = (lent.get(panel) ?? panel).closest('.ribbon-body')?.getBoundingClientRect();
-  const top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
+  let top = Math.max(anchor.bottom, band?.bottom ?? 0) + 3;
+  // One with submenus cannot scroll (global.css), so it rises over the band instead.
+  if (panel.querySelector(':scope > .rb-sub-wrap')) top = Math.max(8, Math.min(top, viewHeight() - panel.scrollHeight * z - 8));
   panel.style.top = `${top / z}px`;
   panel.style.maxHeight = `${(viewHeight() - top - 8) / z}px`;
   panel.style.overflowY = 'auto';
@@ -131,12 +133,15 @@ function pinInline(anchor: DOMRect, panel: HTMLElement, align: 'left' | 'right' 
   const [start, end] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
   const startGap = rtl ? window.innerWidth - anchor.right : anchor.left;
   const endGap = rtl ? anchor.left : window.innerWidth - anchor.right;
+  // Its full width shows only at the window's edge: what stands further in is squeezed.
+  panel.style[end] = 'auto';
+  panel.style[start] = '0px';
+  const most = window.innerWidth - panel.offsetWidth * z - 8;
   if (align === 'right') {
     panel.style[start] = 'auto';
-    panel.style[end] = `${Math.max(8, endGap) / z}px`;
+    panel.style[end] = `${Math.max(8, Math.min(endGap, most)) / z}px`;
   } else {
-    panel.style[end] = 'auto';
-    panel.style[start] = `${Math.max(8, Math.min(startGap, window.innerWidth - panel.offsetWidth * z - 8)) / z}px`;
+    panel.style[start] = `${Math.max(8, Math.min(startGap, most)) / z}px`;
   }
 }
 
@@ -175,6 +180,8 @@ export function pinPanels(node: HTMLElement) {
     if (!panel || !anchor) return void (panel = null);
     const r = anchor.getBoundingClientRect();
     panel.style.position = 'fixed';
+    // A push into view it got at its own place does not belong to this one.
+    panel.style.translate = '';
     dropBelow(r, panel);
     pinInline(r, panel);
   }

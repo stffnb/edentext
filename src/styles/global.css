@@ -1469,6 +1469,11 @@ dialog h2 { cursor: move; user-select: none; touch-action: none; }
 
 /* Over a screen keyboard that leaves the window its height (utils/visibleHeight.ts). */
 [data-keyboard] dialog { bottom: calc(100% - var(--visible-h)); max-height: calc(var(--visible-h) / var(--zoomed, 1) - 16px); overflow-y: auto; }
+/* A modeless window there, or over a phone on its side, starts at the top and scrolls. */
+[data-keyboard] :is(.lk, .bm, .xr) { top: 8px !important; max-height: calc(var(--visible-h) / var(--zoomed, 1) - 16px); overflow-y: auto; }
+@media (pointer: coarse) and (max-height: 500px) {
+  :is(.lk, .bm, .xr) { top: 8px !important; max-height: calc(100dvh / var(--zoomed, 1) - 16px) !important; overflow-y: auto; }
+}
 
 /* Drawing a shape (components/shapeDraw.ts): a crosshair over the page, the dragged box
    and a hint at the window's top. */

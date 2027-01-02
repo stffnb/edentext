@@ -462,6 +462,8 @@
 
   .color-dropdown {
     position: fixed;
+    max-height: calc(var(--visible-h, 100dvh) / var(--zoomed, 1) - 16px);
+    overflow-y: auto;
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
