@@ -375,6 +375,7 @@ export function markX(d: HTMLElement, a: Record<string, unknown>, dragged: boole
 export function clearPagePlace(el: HTMLElement): void {
   setDown(el);
   el.style.transform = '';
+  delete el.dataset.floatX;
   delete el.dataset.zoneGap;
   delete el.dataset.fromBody;
   delete el.dataset.pageFloat;

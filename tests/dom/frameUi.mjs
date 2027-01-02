@@ -110,6 +110,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     for (const [attrs, ...picks] of [
       [{ wrap: 'right' }, 'front', 'right', 'behind', 'topBottom'],
       [{ wrap: 'topBottom', wrapOffsetY: 0.5 }, 'front', 'topBottom'],
+      [{ wrap: 'left', wrapOffset: 3, wrapOffsetY: 1.5 }, 'topBottom', 'left'],
       [{ wrap: 'right', wrapOffsetY: 1, rotation: 30 }, 'front', 'right'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: 7 }, 'left', 'behind'],
       [{ ...free, wrapOffset: 3, wrapOffsetY: -2 }, 'topBottom', 'front'],
