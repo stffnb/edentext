@@ -242,6 +242,31 @@ export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: 
   return pos;
 }
 
+/** Hangs the wrapped frame at `pos`, given another size, from the text its outline's top lies in where
+ *  its own anchor cannot hold it there (`top`, px in the editor). */
+export function landHeld(view: EditorView, pos: number, top: number, group: object): void {
+  for (let i = 0; i < 4; i++) {
+    const el = view.nodeDOM(pos), zoom = drawnZoom(view.dom);
+    if (!(el instanceof HTMLElement)) return;
+    const r = outlineOf(el).getBoundingClientRect(), to = { left: r.left, top: view.dom.getBoundingClientRect().top + top * zoom };
+    if (Math.abs(r.top - to.top) < zoom || inColumns(view, r, pos)) return;
+    const land = landingAt(view, pos, to, false);
+    if (!land || (land.at === pos && sameAttrs(view.state.doc.nodeAt(pos)!.attrs, land.attrs))) return;
+    pos = putFrame(view, pos, land, group, false);
+  }
+}
+
+/** How far (px) the top of the wrapped frame at `pos` may rise: to its page's text area, or to the
+ *  top of the cell or box it is in. */
+export function roomAbove(view: EditorView, pos: number): number {
+  const el = view.nodeDOM(pos) as HTMLElement, dom = view.dom as HTMLElement, zoom = drawnZoom(dom);
+  const home = el.closest<HTMLElement>(HOMES) ?? dom, r = outlineOf(el).getBoundingClientRect();
+  const first = home.querySelector<HTMLElement>(BLOCKS)!.getBoundingClientRect().top;
+  if (home !== dom || isPageless(view)) return (r.top - first) / zoom;
+  const grid = readVerticalMargins(dom).grid, y = topInEditor(view, dom.firstElementChild as HTMLElement) + (r.top - dom.firstElementChild!.getBoundingClientRect().top) / zoom;
+  return y - grid.contentTopOf(grid.pageAt(y + r.height / zoom / 2));
+}
+
 // A band dropped on another page moves the page breaks its place was read by: once the pages
 // stand it is landed again at `to` (px in the editor), until it holds; then `done` with its
 // position, or null where the document changed meanwhile.

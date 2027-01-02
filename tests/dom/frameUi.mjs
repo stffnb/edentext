@@ -459,6 +459,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(!bad.length, `a growing text box centred on its page or at the bottom stays so while its text grows and is undone, and at another size (${bad.join('; ') || 'all held'})`);
   }
 
+  await heldEdges(page, check, MOD);
+
   // The table properties dialog, in each length unit (inch by default: the rest of the run is in cm): every field and list of the table, row,
   // column and cell tabs, then a double diagonal from the borders tab.
   for (const unit of units) {
@@ -957,4 +959,81 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     check(first.startsWith('greyed') && second === 'on/true' && unlinked === 'on/false Head' && relinked === 'on/true Head' && asked.join() === 'confirm',
       `Header & Footer ▸ Link to previous is greyed in section 1 and unlinks and relinks section 2's header (${first} | ${second} | ${unlinked} | ${relinked} | asked ${asked.join() || 'nothing'})`);
   }
+}
+
+// A handle's drag leaves the edge opposite it where it was, while it lasts and after, in one undo step;
+// a frame centred across stays centred.
+export async function heldEdges(page, check, MOD) {
+  const ed = (fn, arg) => page.evaluate(([f, a]) => new Function('ed', 'a', f)(document.querySelector('.tiptap').editor, a), [fn, arg]);
+  const para = (...content) => ({ type: 'paragraph', content });
+  const text = (n) => ({ type: 'text', text: 'Some words that run beside the frame. '.repeat(n) });
+  const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(0, 0, 40, 20); return c.toDataURL(); });
+  const make = {
+    box: (a) => ({ type: 'textBox', attrs: { width: 160, height: 90, ...a }, content: [para({ type: 'text', text: 'Box' })] }),
+    image: (a) => ({ type: 'image', attrs: { src, width: 160, height: 80, ...a } }),
+  };
+  const free = { wrap: 'through', inFront: true, wrapOffset: 5, wrapOffsetY: 1.5 }, side = { wrap: 'right', wrapOffset: 8, wrapOffsetY: 1.5 };
+  const cases = [
+    ['ellipse in front', 'box', { ...free, shapeKind: 'ellipse' }, 'w nw se'],
+    ['WordArt in front', 'box', { ...free, textWarp: 'textWave1' }, 'nw'],
+    ['picture behind', 'image', { ...free, inFront: false }, 'n ne'],
+    ['from the page', 'image', { ...free, wrapFromPage: true, wrapOffset: 6, wrapOffsetY: 7 }, 'nw'],
+    ['from the margins', 'box', { ...free, wrapFromBody: true, wrapOffsetY: 5 }, 'nw'],
+    ['turned', 'box', { ...free, rotation: 30 }, 'w n'],
+    ['turned picture', 'image', { ...free, rotation: 90 }, 'e'],
+    ['right box moved before', 'box', side, 'nw e'],
+    ['right box at the edge', 'box', { wrap: 'right', wrapOffsetY: 1.5 }, 'w n e'],
+    ['left picture', 'image', { wrap: 'left', wrapOffset: 3, wrapOffsetY: 1.5 }, 'n sw'],
+    ['turned left picture', 'image', { wrap: 'left', wrapOffset: 3, wrapOffsetY: 2.5, rotation: 30 }, 'w'],
+    ['right picture at its text\'s top', 'image', { wrap: 'right', wrapOffsetY: 0 }, 'n'],
+    ['band', 'image', { wrap: 'topBottom', wrapOffset: 4, wrapOffsetY: 1.5 }, 'nw'],
+    ['band box', 'box', { wrap: 'topBottom', wrapOffset: 4, wrapOffsetY: 1.5 }, 'nw'],
+    ['centred band', 'image', { wrap: 'topBottom', wrapOffsetY: 1.5 }, 'w', { centred: true }],
+    ['in a cell', 'box', free, 'nw', { cell: true }],
+    ['in a cell, right', 'image', { wrap: 'right', wrapOffset: 4, wrapOffsetY: 1.5 }, 'w n', { cell: true }],
+    ['right to left', 'box', free, 'w e', { rtl: true }],
+    ['at 150 %', 'box', free, 'nw', { zoom: 1 }],
+  ];
+  // The point opposite the handle, px in the editor.
+  const read = (k) => ed(`const r = [...ed.view.dom.querySelectorAll(':is(.image-selected, .textbox-selected) > :is(.image-rotor, .textbox-rotor)')].pop(), h = ed.view.dom.getBoundingClientRect(), z = h.width / ed.view.dom.offsetWidth, b = r.getBoundingClientRect();
+    const cs = getComputedStyle(r), w = parseFloat(cs.width), t = parseFloat(cs.height), m = new DOMMatrix(cs.transform), x = a.includes('w') ? w / 2 : a.includes('e') ? -w / 2 : 0, y = a.includes('n') ? t / 2 : a.includes('s') ? -t / 2 : 0;
+    return [(b.left + b.width / 2 - h.left) / z + m.a * x + m.c * y, (b.top + b.height / 2 - h.top) / z + m.b * x + m.d * y, w, t, (b.left + b.width / 2 - h.left) / z];`, k);
+  const bad = [];
+  let n = 0;
+  for (const [name, kind, attrs, handles, opt = {}] of cases) {
+    if (opt.zoom) { for (let i = 0; i < 5; i++) await page.keyboard.press(`${MOD}+=`); await page.waitForTimeout(300); }
+    for (const k of handles.split(' ')) {
+      n++;
+      const anchor = para(make[kind](attrs), text(12));
+      if (opt.rtl) anchor.attrs = { dir: 'rtl' };
+      await ed(`ed.chain().setMeta('addToHistory', false).setContent(a).run(); ed.view.dom.closest('.editor').scrollTop = 0;`, { type: 'doc', content: [para(text(8)),
+        opt.cell ? { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text(1))] }, { type: 'tableCell', attrs: { colwidth: [420] }, content: [anchor] }] }] } : anchor, para(text(6))] });
+      await page.waitForTimeout(120);
+      await ed(`let at; ed.state.doc.descendants((c, p) => { if (at == null && c.type.name === a) at = p; return at == null; }); ed.chain().focus().setNodeSelection(at).run();`, kind === 'box' ? 'textBox' : kind);
+      await page.waitForTimeout(60);
+      const before = await ed('return JSON.stringify(ed.getJSON())'), was = await read(k);
+      const h = await page.locator(`.tiptap-host .tiptap .image-resize-${k}:visible`).first().boundingBox({ timeout: 2000 }).catch(() => null);
+      if (!h) { bad.push(`${name} ${k}: no handle`); continue; }
+      const x = h.x + h.width / 2, y = h.y + h.height / 2;
+      const turn = ((attrs.rotation ?? 0) * Math.PI) / 180, lx = k.includes('w') ? -30 : k.includes('e') ? 30 : 0, ly = k.includes('n') ? -24 : k.includes('s') ? 24 : 0;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + lx * Math.cos(turn) - ly * Math.sin(turn), y + lx * Math.sin(turn) + ly * Math.cos(turn), { steps: 4 });
+      await page.waitForTimeout(60);
+      const during = await read(k);
+      await page.mouse.up();
+      await page.waitForTimeout(120);
+      const after = await read(k);
+      for (const [when, q] of [['during', during], ['after', after]]) {
+        const d = [opt.centred ? q[4] - was[4] : q[0] - was[0], q[1] - was[1]];
+        if (Math.hypot(...d) > 1.5) bad.push(`${name} ${k} ${when}: ${d.map((v) => v.toFixed(1))}`);
+      }
+      if (Math.abs(after[2] - was[2]) + Math.abs(after[3] - was[3]) < 12) bad.push(`${name} ${k}: not resized`);
+      await page.keyboard.press(`${MOD}+z`);
+      await page.waitForTimeout(40);
+      if (await ed('return JSON.stringify(ed.getJSON())') !== before) bad.push(`${name} ${k}: not one undo step`);
+    }
+    if (opt.zoom) { await page.keyboard.press(`${MOD}+0`); await page.waitForTimeout(300); }
+  }
+  check(!bad.length, `a handle leaves the edge opposite it in place (${bad.join('; ') || `${n} drags`})`);
 }

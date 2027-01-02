@@ -16,6 +16,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { EditorView } from '@tiptap/pm/view';
 import { startWrappedDrag } from './frameDrop';
+import { holdEdge } from './frameResize';
 import { dragHeld } from '../held';
 import { placeFrameSoon, placeInColumn, placeTogether, freeDragX, repaginateResized } from './pageBreaks';
 import { markHiddenText } from './boxOverflow';
@@ -1704,7 +1705,8 @@ class TextBoxView {
     const sinT = Math.sin(th);
     const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
     const maxW = this.boxMaxWidth();
-    const maxH = pageContentHeightPx(this.dom);
+    const edge = holdEdge(this.view, pos, cfg);
+    const maxH = edge.maxHeight(pageContentHeightPx(this.dom));
     const sx = event.clientX;
     const sy = event.clientY;
     let lastW = startW;
@@ -1734,14 +1736,19 @@ class TextBoxView {
       this.applyShapeInset();
       this.fitWrapper();
       this.shown = this.rotor.offsetHeight;
+      this.preview = { ...this.preview, ...edge.offsets() };
+      this.fitWrapper();
       this.applyWrap();
+      edge.pin();
       this.showBadge(lastW, lastH);
     };
     const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
       this.resizing = false;
+      const size = this.preview;
       this.preview = null;
-      if (moved) this.commit({ width: lastW, height: lastH }, at);
+      edge.release();
+      if (moved && at !== null && size) edge.set(size, at);
     };
     dragHeld(this.view, pos, move, finish);
   }

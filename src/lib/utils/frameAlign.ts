@@ -63,7 +63,7 @@ export function liftPx(attrs: Attrs, shown: number): number {
   return share && Math.abs(by) >= 1 ? by * share : 0;
 }
 
-const shareOf = (align: string): number => (align === 'center' ? 0.5 : /^(right|bottom|outside)$/.test(align) ? 1 : 0);
+export const shareOf = (align: string): number => (align === 'center' ? 0.5 : /^(right|bottom|outside)$/.test(align) ? 1 : 0);
 
 /** `next`, set on a frame of `was`, with what keeps it aligned at another size: its offset, less the share
  *  of the growth that stands above or left of it. An offset in `next` places it anew. */

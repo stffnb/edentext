@@ -25,6 +25,7 @@ import { MOVING, RECORDING } from './trackChanges';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { bandInColumn, drawnColumn, setDown, readVerticalMargins, placeFrameSoon, placeInColumn, freeDragX, sinkFromPage, shownFromPage, sinkSideFloat, sinkRest, shiftToOffset, liftBand, bandRise, gapAbove } from './pageBreaks';
 import { startWrappedDrag } from './frameDrop';
+import { holdEdge } from './frameResize';
 import { dragHeld } from '../held';
 import { arrangeMoves, frameSelectionPlugin, selectedFrames, shiftPickFrame, FrameSelection, deferToGroup, isGroupEvent, type Box, type FrameAlign, type FrameSpread } from '../frameSelection';
 import { withTableDropBar } from './tableMove';
@@ -472,10 +473,17 @@ export function cropShift(a: Record<string, unknown>, c0: Crop, c1: Crop, w1: nu
   let du = (fullW * (c1.l - c0.l - (c1.r - c0.r))) / 2, dv = (fullH * (c1.t - c0.t - (c1.b - c0.b))) / 2;
   if (a.flipH) du = -du;
   if (a.flipV) dv = -dv;
-  const th = ((Number(a.rotation) || 0) * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
-  const bw = (w: number, h: number) => (sideFloat ? Math.abs(w * cos) + Math.abs(h * sin) : w);
-  return { x: du * cos - dv * sin - (bw(w1, h1) - bw(w0, h0)) / 2, y: du * sin + dv * cos - (h1 - h0) / 2 };
+  return middleShift(a, du, dv, { w: w0, h: h0 }, { w: w1, h: h1 }, sideFloat);
 }
+
+// How far (px) a frame's offsets move as its size goes from `s0` to `s1` and its middle by
+// `du`, `dv` along its own turned axes.
+export function middleShift(a: Record<string, unknown>, du: number, dv: number, s0: Size, s1: Size, sideFloat: boolean): { x: number; y: number } {
+  const th = ((Number(a.rotation) || 0) * Math.PI) / 180, cos = Math.cos(th), sin = Math.sin(th);
+  const bw = ({ w, h }: Size) => (sideFloat ? Math.abs(w * cos) + Math.abs(h * sin) : w);
+  return { x: du * cos - dv * sin - (bw(s1) - bw(s0)) / 2, y: du * sin + dv * cos - (s1.h - s0.h) / 2 };
+}
+type Size = { w: number; h: number };
 
 // The offsets a crop sets on the picture at `pos` (cropShift), only on an axis the picture
 // is placed by: a picture in the line, set against its column's edge or aligned keeps its place.
@@ -607,7 +615,7 @@ export function noteBodyAlign(el: HTMLElement, attrs: Record<string, unknown>): 
   if (at) el.dataset.bodyAlign = at.join('|');
 }
 
-const inZoneView = (view: EditorView): boolean => !!(view.dom as HTMLElement).closest('.hf-zone');
+export const inZoneView = (view: EditorView): boolean => !!(view.dom as HTMLElement).closest('.hf-zone');
 
 // The edge a frame without an offset stands at: over the whole column a picture is centred, a box at its start.
 const bandEdge = ({ type, attrs: a }: PMNode): string => (a.wrap !== 'topBottom' ? a.wrap : a.wrapAlign || (type.name === 'textBox' ? 'left' : 'center'));
@@ -621,7 +629,8 @@ export function frameOffsets(view: EditorView, pos: number): { x: number; y: num
   if (!(el instanceof HTMLElement)) return null;
   const cm = (px: number) => Math.round((px * 2.54 * 1000) / 96) / 1000;
   const free = a.wrap === 'through' || typeof a.anchorPage === 'number';
-  const w = typeof a.width === 'number' ? a.width : el.offsetWidth;
+  // A turned side float stands by its turned box.
+  const w = typeof a.width === 'number' && (free || a.wrap === 'topBottom') ? a.width : el.offsetWidth;
   const room = cm(Math.max(0, ((free ? null : drawnColumn(view, el)?.width) ?? frameRoomPx(el)) - w));
   const set = typeof a.wrapOffsetY === 'number' ? a.wrapOffsetY - liftCm(el) : null;
   if (free) return { x: freeDragX(view, el, a.wrapOffset), y: set ?? 0, room, free };
@@ -1585,7 +1594,7 @@ export class ImageView {
   private getPos: () => number;
   // Live offsets while a free drag runs (cm), added to the node's own by offX/offY.
   // The size a handle being dragged gives it, over the node's own.
-  private sizing: { width: number; height: number } | null = null;
+  private sizing: Record<string, unknown> | null = null;
   private dragBy: { x: number; y: number } | null = null;
   private dragX = 0;
   private unwait: (() => void) | null = null;
@@ -2004,7 +2013,8 @@ export class ImageView {
     // The wrapper is axis-aligned, so its scaled/unscaled width ratio is the zoom.
     const zoom = this.dom.getBoundingClientRect().width / this.dom.offsetWidth || 1;
     const maxW = this.boxMaxWidth();
-    const maxH = pageContentHeightPx(this.dom);
+    const edge = holdEdge(this.view, pos, cfg);
+    const maxH = edge.maxHeight(pageContentHeightPx(this.dom));
     const sx = event.clientX;
     const sy = event.clientY;
     let lastW = startW;
@@ -2029,15 +2039,18 @@ export class ImageView {
         if (cfg.y) lastH = Math.round(clamp(startH + cfg.y * ly, MIN_SIZE_PX, maxH));
       }
       moved = true;
-      this.sizing = { width: lastW, height: lastH };
       this.applyLayout(lastW, lastH, deg);
+      this.sizing = { width: lastW, height: lastH, ...edge.offsets() };
       this.applyWrap();
+      edge.pin();
       this.showBadge(lastW, lastH);
     };
     const finish = (at: number | null): void => {
       this.badge.style.display = 'none';
+      const size = this.sizing;
       this.sizing = null;
-      if (moved) this.commit({ width: lastW, height: lastH }, at);
+      edge.release();
+      if (moved && at !== null && size) edge.set(size, at);
     };
     dragHeld(this.view, pos, move, finish);
   }
