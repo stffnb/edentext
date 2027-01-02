@@ -17,6 +17,7 @@ const p = (...content) => ({ type: 'paragraph', content: content.map((c) => (typ
 const cell = (t) => ({ type: 'tableCell', content: [p(t)] });
 const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('cell one'), cell('cell two')] }] };
 const box = { type: 'textBox', attrs: { width: 240, height: 80 }, content: [p('inside the box')] };
+const LONG = 'Some words that run beside the frame. '.repeat(10);
 const image = { type: 'image', attrs: { src: PIC, width: 160, height: 100 } };
 const noted = [p('noted', { type: 'noteRef', attrs: { id: 'n1', kind: 'footnote', text: '1' } }), p('last'),
   { type: 'noteSection', content: [{ type: 'note', attrs: { id: 'n1', kind: 'footnote', text: '1' }, content: [text('the note text')] }] }];
@@ -27,7 +28,7 @@ const paged = (f) => [p(f, 'first line here'), p('second line'), p('third line')
   { ...p('page two line'), attrs: { pageBreakBefore: 'page' } }, p('page two next'), p('page two more'), p('last')];
 const three = [p('alpha bravo charlie delta'), p('echo foxtrot golf'), table, p('last')];
 
-const CORE = ['text dragged out of a table cell', 'format painter, double click', 'Enter in an open header', 'a picture dragged', 'a text box beside the text dragged to another page', 'a picture resized', 'typing in a footnote'];
+const CORE = ['text dragged out of a table cell', 'format painter, double click', 'Enter in an open header', 'a picture dragged', 'a text box beside the text dragged to another page', 'a picture resized', 'a text box beside the text drawn taller above its paragraph', 'typing in a footnote'];
 
 export async function recordedGestures(browser, port, check, pageErrors, only = CORE) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 1700 }, locale: 'en-US', serviceWorkers: 'block' });
@@ -196,6 +197,13 @@ export async function recordedGestures(browser, port, check, pageErrors, only = 
       const h = await page.locator('.image-resize-se:visible').last().boundingBox();
       await drag({ x: h.x + h.width / 2, y: h.y + h.height / 2 }, { x: h.x + 50, y: h.y + 30 });
     }, 'unrecorded'],
+    // Its anchor cannot hold it that high: it moves to the paragraph above.
+    ...['picture', 'text box'].map((kind) => [`a ${kind} beside the text drawn taller above its paragraph`, [p(LONG), p({ ...(kind === 'picture' ? image : box), attrs: { ...(kind === 'picture' ? image : box).attrs, wrap: 'right', wrapOffset: 8, wrapOffsetY: 0.6 } }, LONG), p('last')], async () => {
+      const at = grip(kind, await page.locator(FRAMES).first().boundingBox());
+      await page.mouse.click(at.x, at.y); await quiet();
+      const h = await page.locator('.image-resize-n:visible').last().boundingBox();
+      await drag({ x: h.x + h.width / 2, y: h.y + h.height / 2 }, { x: h.x + h.width / 2, y: h.y - 60 }, null, 300);
+    }, 'undo']),
     ...['text box', 'shape'].flatMap((kind) => {
       const inline = [p('before ', frame(kind, 'inline'), ' after'), p('second line'), p('last')];
       const on = async (to) => { await drag(grip(kind, await page.locator(FRAMES).last().boundingBox()), await spot(to, -1), null, 300); };

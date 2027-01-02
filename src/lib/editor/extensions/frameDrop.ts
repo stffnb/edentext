@@ -247,8 +247,10 @@ export function landWrapped(view: EditorView, pos: number, mode: WrapMode, set: 
 }
 
 /** Hangs the wrapped frame at `pos`, given another size, from the text its outline's top lies in where
- *  its own anchor cannot hold it there (`top`, px in the editor). */
-export function landHeld(view: EditorView, pos: number, top: number, group: object): void {
+ *  its own anchor cannot hold it there (`top`, px in the editor). Recorded, that is a move, whose struck
+ *  original keeps the attributes it had before (`was`). */
+export function landHeld(view: EditorView, pos: number, top: number, group: object, was: Record<string, unknown>): void {
+  let fresh = recordChanges();
   for (let i = 0; i < 4; i++) {
     const el = view.nodeDOM(pos), zoom = drawnZoom(view.dom);
     if (!(el instanceof HTMLElement)) return;
@@ -256,6 +258,10 @@ export function landHeld(view: EditorView, pos: number, top: number, group: obje
     if (Math.abs(r.top - to.top) < zoom || inColumns(view, r, pos)) return;
     const land = landingAt(view, pos, to, false);
     if (!land || (land.at === pos && sameAttrs(view.state.doc.nodeAt(pos)!.attrs, land.attrs))) return;
+    if (fresh && land.at !== pos) {
+      view.dispatch(atomAttrTr(view.state, pos, was).setMeta('composition', group));
+      fresh = false;
+    }
     pos = putFrame(view, pos, land, group, false);
   }
 }

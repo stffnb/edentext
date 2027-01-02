@@ -90,7 +90,7 @@ export function holdEdge(view: EditorView, pos: number, cfg: typeof HANDLES[numb
       const tr = atomAttrTr(view.state, pos, { ...was, ...keepAligned(was, attrs) }).setMeta('composition', group);
       closeGroup(tr);
       view.dispatch(tr);
-      if (sunk !== null) landHeld(view, pos, sunk, group);
+      if (sunk !== null) landHeld(view, pos, sunk, group, was);
     },
   };
 }
