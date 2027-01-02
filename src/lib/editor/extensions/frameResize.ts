@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md
 
 // A handle's drag on a frame out of the line: the edge opposite the handle stays where it is
-// (docs/architecture/frames.md, Resizing by a handle).
+// (docs/architecture/frame-groups.md, Resizing by a handle).
 import type { EditorView } from '@tiptap/pm/view';
 import { alignOf, keepAligned, shareAbove, shareOf, xNote } from '../../utils/frameAlign';
 import { drawnZoom, frameFit } from '../../utils/zoom';
