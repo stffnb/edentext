@@ -33,7 +33,7 @@
     "test:parity:fixtures": "node tests/render-parity/make-fixtures.mjs"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tsconfig/svelte": "^5.0.9",
     "@vitest/coverage-v8": "^5.1.2",
     "dictionary-de": "^3.0.0",
@@ -48,9 +48,9 @@
     "jsdom": "^31.3.0",
     "playwright-core": "^1.66.1",
     "svelte": "^5.63.0",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "ws": "^8.23.4"
   },
