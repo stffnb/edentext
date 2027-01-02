@@ -13,6 +13,21 @@ import { ROOT } from '../browser.mjs';
 
 const PARTS = [1, 2, 3, 4, 5];
 const BROWSER = process.env.BROWSER ?? 'chromium';
+
+// BROWSER=all: one build, then a run of this file per engine at the same time, each on ports of its own.
+if (BROWSER === 'all') {
+  if (!process.argv.includes('--no-build')) {
+    const b = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], timeout: 600_000 });
+    if (b.status !== 0) process.exit(1);
+  }
+  const from = +(process.env.DOM_PORT ?? 4185), dir = process.env.DOM_LOG_DIR;
+  const runs = ['chromium', 'webkit', 'firefox'].map((engine, i) => spawn(process.execPath, [join(ROOT, 'tests/dom/parallel.mjs'), '--no-build'], {
+    cwd: ROOT, stdio: 'inherit', env: { ...process.env, BROWSER: engine, DOM_PORT: String(from + i * 10), ...(dir ? { DOM_LOG_DIR: join(dir, engine) } : {}) },
+  }));
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => runs.forEach((r) => r.kill(sig)));
+  const codes = await Promise.all(runs.map((r) => new Promise((done) => r.once('close', (code) => done(code ?? 1)))));
+  process.exit(codes.some(Boolean) ? 1 : 0);
+}
 const DEADLINE_MIN = +(process.env.DOM_PARALLEL_MIN ?? 40);
 const LOGS = process.env.DOM_LOG_DIR ?? join(tmpdir(), `edentext-dom-${BROWSER}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
 mkdirSync(LOGS, { recursive: true });
@@ -88,7 +103,7 @@ if (!process.argv.includes('--no-build')) {
 }
 
 const serverLog = join(LOGS, 'preview.log');
-const server = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'],
+const server = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'],
   { cwd: ROOT, stdio: ['ignore', openSync(serverLog, 'w'), openSync(serverLog, 'a')], detached: true });
 track(server.pid);
 let up = false;

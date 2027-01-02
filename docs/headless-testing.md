@@ -48,7 +48,7 @@ page of its own; and `endnotes` to `pageCopies` with `layoutConsistency`. Unset,
 Vite 8 refuses a second preview server for a project — each `vite preview` and `vite`
 writes a lock to `<cacheDir>/lock/` and fails on a live one of the same command — so
 `tests/dom/parallel.mjs` builds (`--no-build` serves the `dist/` there is), starts one
-preview on the first free port pair from 4185 (or `DOM_PORT`) and hands it to every part;
+preview past the lock on the first free port pair from 4185 (or `DOM_PORT`) and hands it to every part;
 part 4's dev server at `DOM_PORT+1` has a cache of its own (`devServer`) and so a lock of its
 own; the offline check's preview there passes the lock by (`previewServer(port, true)`). Each part logs to a file (`DOM_LOG_DIR`, else the OS temp dir); the run prints each
 part's ✓/✗ and its ✗ lines and fails on a red or crashed part. Past `DOM_PARALLEL_MIN`
@@ -56,6 +56,9 @@ part's ✓/✗ and its ✗ lines and fails on a red or crashed part. Past `DOM_P
 noted by pid and start time while it ran. It takes as long as part 4, which runs as long
 alone (on a laptop 10 min in Chromium, 7 in Firefox, 12 in WebKit; the read gate's
 control-by-control walk is 2 × 140 s of it), against about 30 for the parts one after another.
+`BROWSER=all` builds once and runs the three engines at the same time (ports `DOM_PORT`, +10,
++20): 29 minutes instead of 75 in turn on 18 cores, at a load of about 18. Use it for a final
+run on a machine with that many cores; on a smaller one the time limits may run out.
 
 **On a phone.** `phoneInput.mjs` (writing with the keyboard on the screen) and
 `phoneSafety.mjs` (a hidden tab the system ends) run in the DOM run as a Pixel 7 in Chromium
