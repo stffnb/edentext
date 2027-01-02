@@ -88,8 +88,10 @@
   // The current match where the keys are, else the next one anywhere is found first.
   function replaceOne() {
     replaced = null;
-    if (editor && getSearchState(editor.state).current >= 0) editor.commands.replaceCurrent(replaceText, { ...replaceFormat });
-    else next();
+    if (!editor || getSearchState(editor.state).current < 0) return next();
+    editor.commands.replaceCurrent(replaceText, { ...replaceFormat });
+    // The match a next press replaces is the one to see.
+    editor.commands.scrollToCurrent();
   }
   function replaceEvery() {
     const b = body();

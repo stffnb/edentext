@@ -554,7 +554,7 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
         }
         return true;
       },
-      replaceCurrent: (text: string, format?: FormatSpec) => ({ state, dispatch, view }) => {
+      replaceCurrent: (text: string, format?: FormatSpec) => ({ state, dispatch }) => {
         const s = searchKey.getState(state);
         if (!s || s.current < 0 || !s.matches.length) return false;
         const m = s.matches[s.current];
@@ -565,7 +565,6 @@ export const SearchReplace = Extension.create<{ sheet: () => StyleSheet }>({
           tr.setSelection(TextSelection.create(tr.doc, end));
           tr.scrollIntoView();
           dispatch(tr.setMeta(EDITING, true));
-          scrollTo(view, end);
         }
         return true;
       },
