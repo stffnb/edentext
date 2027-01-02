@@ -1844,7 +1844,8 @@ function textBoxDescriptor(node: TiptapNode): TextBoxExport {
     wrapSide: asWrapSide(a.wrapSide),
     contour: contourOf('textBox', a),
     words: odfWords(a, !line && !rotated && !strokeCm),
-    wrapAlign: a.wrapAlign === 'center' || a.wrapAlign === 'right' ? a.wrapAlign : null,
+    // A box moved by its x counts from there.
+    wrapAlign: typeof a.wrapOffset !== 'number' && (a.wrapAlign === 'center' || a.wrapAlign === 'right') ? a.wrapAlign : null,
     wrapFromPage: a.wrapFromPage === true,
     wrapFromBody: a.wrapFromBody === true,
     wrapFromCarrier: a.wrapFromCarrier === true && a.wrap === 'through',

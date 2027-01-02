@@ -3419,6 +3419,15 @@ describe('Leg 33: where a box sits across the column (ODT + DOCX)', () => {
       check('the alignment survives', alignOf(importOdt(bytes)) === align, alignOf(importOdt(bytes)));
     });
 
+    it(`ODT, DOCX: a band-wrapped box moved from ${align ?? 'left'} keeps its offset`, async () => {
+      const doc = bandDoc(align);
+      boxesIn(doc)[0].attrs.wrapOffset = 4;
+      for (const back of [importOdt(await buildOdt(doc, margins)), importDocx(await buildDocx(doc, margins))]) {
+        const x = boxesIn(back.content)[0]?.attrs?.wrapOffset;
+        check('the offset survives', Math.abs(x - 4) < 0.01, x);
+      }
+    });
+
     it(`DOCX: a band-wrapped box keeps ${align ?? 'left'}`, async () => {
       const bytes = await buildDocx(bandDoc(align), margins);
       const xml = strFromU8(unzipSync(bytes)['word/document.xml']);
