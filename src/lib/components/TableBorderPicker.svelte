@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { fitPanel } from './toolbar/island';
   import { backCloses } from '../utils/backButton.svelte';
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
@@ -178,7 +179,7 @@
   </button>
 
   {#if open}
-    <div class="bp-dropdown">{@render panel()}</div>
+    <div class="bp-dropdown" use:fitPanel>{@render panel()}</div>
   {/if}
 </div>
 {/if}

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only — additional terms under AGPL section 7: see NOTICE.md -->
 
 <script lang="ts">
+  import { fitPanel } from './toolbar/island';
   import { backCloses } from '../utils/backButton.svelte';
   import { popover } from './ribbon/menu.svelte';
   import type { Editor } from '@tiptap/core';
@@ -79,7 +80,7 @@
   {/if}
 
   {#if open}
-    <div class="tsp-dropdown" class:inline>
+    <div class="tsp-dropdown" class:inline use:fitPanel>
       <div class="tsp-title">{t().table.tableStyle}</div>
       <div class="tsp-body">
       <div class="tsp-grid">

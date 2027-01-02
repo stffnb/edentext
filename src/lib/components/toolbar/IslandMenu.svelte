@@ -6,7 +6,7 @@
   import type { IconName } from '../ribbon/icons';
   import IslandButton from './IslandButton.svelte';
   import { clickOutside, closeMenu, isMenuOpen, toggleMenu } from '../ribbon/menu.svelte';
-  import { keepInView } from './island';
+  import { fitPanel } from './island';
 
   // A button that drops a panel below itself. With `onclick` it is a split button: the
   // main half acts, the chevron opens the panel. One menu is open at a time (menu.svelte.ts).
@@ -48,7 +48,7 @@
     <IslandButton {icon} {content} {label} {title} {cmd} {active} {disabled} caret expanded={open} onclick={() => toggleMenu(id)} />
   {/if}
   {#if open}
-    <div class="island-menu" class:right={align === 'right'} style:min-width={minWidth && `${minWidth}px`} role="menu" use:keepInView>
+    <div class="island-menu" class:right={align === 'right'} style:min-width={minWidth && `${minWidth}px`} role="menu" use:fitPanel>
       {@render children()}
     </div>
   {/if}

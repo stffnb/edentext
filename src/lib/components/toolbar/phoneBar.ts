@@ -19,11 +19,17 @@ const hit = (a: Area, b: Area) => a.left < b.right && a.right > b.left && a.top 
 const shared = (a: Area, b: Area) => (hit(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) : 0);
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max));
 
-/** The part of the pane that shows: under its sticky ruler, and of a pinched page what is on the screen. */
+/** The part of the window on the screen: of a pinched page what shows, and not what the keyboard covers. */
+export function shownWindow(): Area {
+  const vv = window.visualViewport;
+  return vv ? area(vv.offsetLeft, vv.offsetTop, vv.width, vv.height) : area(0, 0, innerWidth, innerHeight);
+}
+
+/** The part of the pane that shows, under its sticky ruler. */
 export function shownPane(pane: HTMLElement): Area {
-  const r = pane.getBoundingClientRect(), vv = window.visualViewport;
+  const r = pane.getBoundingClientRect();
   const left = r.left + pane.clientLeft, top = r.top + stickyCover(pane);
-  const seen = vv ? area(vv.offsetLeft, vv.offsetTop, vv.width, vv.height) : area(0, 0, innerWidth, innerHeight);
+  const seen = shownWindow();
   return { left: Math.max(left, seen.left), top: Math.max(top, seen.top), right: Math.min(left + pane.clientWidth, seen.right), bottom: Math.min(r.top + pane.clientHeight, seen.bottom) };
 }
 

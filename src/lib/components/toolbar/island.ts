@@ -2,6 +2,8 @@
 
 import type { RibbonCommand, Tab } from '../ribbon/commands';
 import { zoomOf } from '../../storage/uiScale.svelte';
+import { uiRtl } from '../../i18n/i18n.svelte';
+import { shownPane, shownWindow } from './phoneBar';
 
 // The island's Tools row shows one category at a time; they carry the ribbon's fixed tab
 // names, so the command search says the same "where it lives" under both chromes.
@@ -207,6 +209,53 @@ export function keepInView(node: HTMLElement, at?: Placing) {
       grown?.disconnect();
       window.removeEventListener('resize', resized);
       pane?.removeEventListener('scroll', scrolled);
+    },
+  };
+}
+
+// A panel of a floating toolbar that the pane would cut off goes into the top layer: below its
+// button, above it or beside the nearer edge, whole on the screen, or scrolling where too tall.
+export function fitPanel(node: HTMLElement) {
+  const pane = node.closest<HTMLElement>('.editor'), anchor = node.parentElement;
+  const kept = keepInView(node);
+  if (!pane || !anchor) return kept;
+  let lifted = false;
+  function place() {
+    if (!lifted) {
+      const r = node.getBoundingClientRect(), seen = shownPane(pane!);
+      if (r.left >= seen.left - 1 && r.right <= seen.right + 1 && r.top >= seen.top - 1 && r.bottom <= seen.bottom + 1) return;
+      kept.destroy();
+      lifted = true;
+      node.popover = 'manual';
+      Object.assign(node.style, { translate: 'none', position: 'fixed', margin: '0' });
+      node.showPopover();
+    }
+    const z = zoomOf(node), a = anchor!.getBoundingClientRect(), seen = shownWindow(), gap = 3, edge = 8;
+    const [left, top, right, bottom] = [seen.left + edge, seen.top + edge, seen.right - edge, seen.bottom - edge];
+    Object.assign(node.style, { maxWidth: `${(right - left) / z}px`, maxHeight: `${(bottom - top) / z}px` });
+    if (node.scrollHeight > node.clientHeight + 1) node.style.overflowY = 'auto';
+    const w = node.offsetWidth * z, h = node.offsetHeight * z;
+    const x = uiRtl() === node.classList.contains('right') ? a.left : a.right - w;
+    const y = a.bottom + gap + h <= bottom ? a.bottom + gap : a.top - gap - h >= top ? a.top - gap - h : bottom - h;
+    node.style.inset = `${Math.max(top, y) / z}px auto auto ${Math.max(left, Math.min(x, right - w)) / z}px`;
+  }
+  place();
+  // The bar moves with its object, and a phone's bar finds itself a new place.
+  const moved = new MutationObserver(place), bar = node.closest('.ui-zoom');
+  if (bar) moved.observe(bar, { attributes: true, attributeFilter: ['style'] });
+  const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+  grown?.observe(node);
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', place, true);
+  for (const e of ['resize', 'scroll']) window.visualViewport?.addEventListener(e, place);
+  return {
+    destroy() {
+      if (!lifted) kept.destroy();
+      moved.disconnect();
+      grown?.disconnect();
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      for (const e of ['resize', 'scroll']) window.visualViewport?.removeEventListener(e, place);
     },
   };
 }

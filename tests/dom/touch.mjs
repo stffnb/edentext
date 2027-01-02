@@ -132,6 +132,28 @@ export async function touchUi(browser, port, check, pageErrors) {
         await page.locator(bars).locator('button').nth(what === 'picture' ? 2 : 1).tap();
         await wait(300);
         if (!(await look()).startsWith('1 true')) bad.push(`${what}, a command: ${await look()}`);
+        // Each menu of the bar is whole on the small screen, or scrolls, and one tap opens a submenu.
+        const menus = page.locator(bars).locator('[aria-haspopup]:not(.sub-trigger):not(:disabled)');
+        for (let i = 0; i < await menus.count(); i++) {
+          const menu = menus.nth(i), name = await menu.getAttribute('aria-label');
+          await menu.tap();
+          await wait(200);
+          const lost = await page.evaluate((bars) => {
+            const panel = [...document.querySelectorAll(bars)].flatMap((b) => [...b.querySelectorAll('.island-menu:not(.sub-menu), .bp-dropdown, .tsp-dropdown, [popover]')]).pop();
+            if (!panel) return ['no panel'];
+            const r = panel.getBoundingClientRect(), low = visualViewport.height;
+            return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > low ? [`at ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`]
+              : [...panel.querySelectorAll('button')].filter((b) => { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const q = b.getBoundingClientRect(); return q.width && !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent || b.title);
+          }, bars);
+          if (lost.length) bad.push(`${what}, menu ${name}: ${lost}`);
+          const sub = page.locator(bars).locator('.sub-trigger').first();
+          if (await sub.count()) { await sub.tap(); if (await sub.getAttribute('aria-expanded') !== 'true') bad.push(`${what}: a tap opens no submenu`); }
+          await page.keyboard.press('Escape');
+          await wait(450);
+          if (!await page.locator(bars).count()) await arrow();
+          await wait(300);
+          if (await page.locator(bars).locator('.island-menu:not(.sub-menu)').count()) { bad.push(`${what}, menu ${name}: back with the bar`); await page.locator('.bar-tab').first().tap(); await arrow(); }
+        }
         if (key) { await page.keyboard.type(key); await expect('typed', '0 false'); await arrow(); await wait(300); }
         await page.evaluate((sel) => { const n = [...document.querySelectorAll(`.tiptap-host .tiptap ${sel}`)].pop(); n.scrollIntoView({ block: 'center' }); }, other);
         await wait(300);
@@ -141,7 +163,7 @@ export async function touchUi(browser, port, check, pageErrors) {
         await page.evaluate(() => window.__keyboard(0));
       }
       await page.evaluate(() => { document.querySelector('.editor').scrollTop = 0; });
-      say('the bar of a table, picture or text box opens and closes by its arrow alone', !bad.length, bad);
+      say('the bar of a table, picture or text box opens and closes by its arrow alone, its menus whole on the screen', !bad.length, bad);
     }
     await page.click('.sb-view');
     await wait(800);
