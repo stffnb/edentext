@@ -119,6 +119,38 @@ async function trackedChanges(page, check, kb) {
   check(got[0] === 'Line 2 of a text new' && got[1] === 'Line 20 of a text new' && got[3] === 'Line 39 of a ' && !left, `changes: Accept All keeps the rest (${got}, ${left} left)`);
   await command(page, 'Review', 'trackChanges');
 }
+
+// Find & Replace over the screen keyboard: each match is seen whole, off the bar, upright and on its side.
+async function findOverKeyboard(page, check) {
+  const text = (i) => `Entry ${i + 1} is long enough to break over two lines of a phone, with its word at the end: plum`;
+  await setDoc(page, { type: 'doc', content: Array.from({ length: 24 }, (_, i) => ({ type: 'paragraph', content: [{ type: 'text', text: text(i) }] })) }, 'start');
+  const size = page.viewportSize();
+  const hit = () => page.evaluate(() => {
+    const q = [...(CSS.highlights?.get('search-match-current') ?? [])][0], el = document.querySelector('.search-match-current');
+    const range = document.createRange();
+    if (q) { range.setStart(q.startContainer, q.startOffset); range.setEnd(q.endContainer, q.endOffset); }
+    const r = (q ? range : el)?.getBoundingClientRect(), pane = document.querySelector('.editor').getBoundingClientRect();
+    const on = r && document.elementFromPoint(r.left + 2, r.bottom - 2), count = document.querySelector('.fb-count').textContent.trim();
+    return { count, seen: !!r && r.top >= pane.top && r.bottom <= pane.bottom && !!on?.closest('.tiptap') };
+  });
+  const tap = async (sel) => { await page.locator(`.find-bar ${sel}`).first().tap(); await page.waitForTimeout(120); };
+  for (const [how, w, h] of [['upright', size.width, 420], ['on its side', 800, 210]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await command(page, 'Home', 'replace');
+    await page.locator('.find-bar input').first().fill('plum');
+    await page.locator('.find-bar input').nth(1).fill('pear');
+    const hidden = [];
+    const look = async (step) => { const at = await hit(); if (!at.seen) hidden.push(`${step} ${at.count}`); };
+    for (let i = 0; i < 8; i++) { await tap('[aria-label^="Next"]'); await look('next'); }
+    for (let i = 0; i < 12; i++) { await tap('[aria-label^="Previous"]'); await look('previous'); }
+    for (let i = 0; i < 4; i++) { await tap('button:text-is("Replace")'); await look('replace'); }
+    check(!hidden.length, `phone ${how}, over the keyboard each match is seen beside the bar (${hidden})`);
+    await tap('.fb-close');
+  }
+  const pears = (await lines(page)).filter((l) => l.replace('|', '').endsWith('pear')).length;
+  check(pears === 8, `phone, Replace takes the match that shows, one at a time (${pears})`);
+  await page.setViewportSize(size);
+}
 const until = (page, view) => page.waitForFunction(([b, view]) => (document.querySelector(b).closest('.paper').dataset.view ?? 'print') === view, [BODY, view]);
 
 export async function phoneView(browser, port, check, pageErrors) {
@@ -127,6 +159,7 @@ export async function phoneView(browser, port, check, pageErrors) {
   const reload = async () => { await page.reload({ waitUntil: 'load' }); await ready(page); await page.waitForTimeout(300); };
   try {
     await trackedChanges(page, check, await phoneKeyboard(page));
+    await findOverKeyboard(page, check);
     await setDoc(page, DOC, 3);
     await page.waitForTimeout(300);
     let now = await look(page);

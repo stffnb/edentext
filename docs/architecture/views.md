@@ -95,6 +95,9 @@ starts in web view at 100 %, where print layout fits the page's width and shows 
 - `.paper[data-phone-flow]` (`editor.css`): the text reaches both edges less 16px; a frame wider
   than the text, its offset counted (`--frame-w`), is scaled down as a whole by CSS `zoom`; a table
   of more than about three columns keeps them legible and scrolls in its wrapper.
+- The find bar stands in the flow under the text, over the keyboard, instead of floating over it
+  (`.find-bar-anchor`, `App.svelte`); on its side with the keyboard up, the ribbon's body and the
+  status bar go for as long as the bar is open.
 - No margin for balloons (`setNoMargin`, `storage/markup.svelte.ts`): a tap on commented text opens
   the comments pane, a new comment is written there, Review's places open either list.
 

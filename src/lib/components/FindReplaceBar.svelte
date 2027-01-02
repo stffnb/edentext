@@ -4,9 +4,10 @@
   import { backCloses } from '../utils/backButton.svelte';
   import ReadGate from './ReadGate.svelte';
   import type { Editor } from '@tiptap/core';
-  import { onMount } from 'svelte';
+  import { onMount, tick as settled } from 'svelte';
   import { FORMAT_MARKS, getSearchState, type FormatSpec } from '../editor/extensions/searchReplace';
   import { shownRange } from '../editor/extensions/trackChanges';
+  import { showCaret } from '../editor/revealCaret';
   import { bodyEditor } from '../editor/zoneReview';
   import { allHits, currentHit, replaceInZones, stepSearch } from '../editor/zoneSearch';
   import { recordChanges } from '../storage/trackChanges.svelte';
@@ -171,6 +172,12 @@
     void focusNonce;
     showReplace = showReplace || mode === 'replace';
     queueMicrotask(() => { findInput?.focus(); findInput?.select(); });
+  });
+
+  // On a phone each row of the bar takes its height from the text.
+  $effect(() => {
+    void [showReplace, showFormat];
+    void settled().then(() => { if (editor && !editor.isDestroyed) showCaret(editor.view); });
   });
 </script>
 
@@ -427,9 +434,13 @@
     .fb-row { flex-wrap: wrap; }
     .fb-row > input { flex: 1 1 9rem; min-width: 0; }
     .fb-special { position: static; }
-    .fb-special-menu { top: 2.5rem; inset-inline-end: 0.5rem; }
+    .fb-special-menu { inset-inline-end: 0.5rem; }
+  }
+  /* Where the bar stands under the text (App.svelte). */
+  @media (max-width: 700px), (pointer: coarse) and (max-height: 500px) {
+    .fb-special-menu { top: auto; bottom: 100%; }
     /* With the formats out, what the screen keyboard leaves is less than the bar. */
-    .find-bar:has(.fb-fmt-label) { max-height: calc(var(--visible-h, 100dvh) - 9rem); overflow-y: auto; }
+    .find-bar:has(.fb-fmt-label) { max-height: calc(var(--visible-h, 100dvh) * 0.4); overflow-y: auto; }
   }
   /* Outranks the generic button hover, which would leave white text on a light fill. */
   .fb-opt.on:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); color: #fff; }

@@ -4325,7 +4325,7 @@
   {/if}
   </div>
   {#if findOpen && editor}
-    <div class="find-bar-anchor" style="top: {findBarTop}px;">
+    <div class="find-bar-anchor" style="--find-top: {findBarTop}px;">
       <FindReplaceBar editor={activeEditor as Editor | null} tick={activeTick} mode={findMode} focusNonce={findNonce} onClose={closeFind} />
     </div>
   {/if}
@@ -4591,12 +4591,23 @@
      toolbar, clear of the panes (top and end set inline). Below the toolbar's z-index. */
   .find-bar-anchor {
     position: fixed;
+    top: var(--find-top);
     inset-inline-end: calc(var(--pane-end) + 1.5rem);
     z-index: 190;
   }
-  /* On a phone the bar takes the screen's width and its rows wrap (FindReplaceBar.svelte). */
-  @media (max-width: 700px) {
-    .find-bar-anchor { inset-inline: 8px; }
+  /* On a phone the bar takes the screen's width and its rows wrap (FindReplaceBar.svelte). It
+     stands under the text, over the keyboard: the little that shows of the text is all clear. */
+  @media (max-width: 700px), (pointer: coarse) and (max-height: 500px) {
+    .find-bar-anchor { position: relative; top: auto; inset-inline-end: auto; margin: 4px 8px; }
+  }
+  /* A keyboard on a phone on its side leaves the text no line: ribbon body and status bar make room. */
+  @media (pointer: coarse) and (max-height: 300px) {
+    main:has(> .find-bar-anchor) { padding-bottom: 0; }
+    main:has(> .find-bar-anchor) :global(:is(.statusbar, .ribbon-band)) { display: none; }
+  }
+  @media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+    :global([data-keyboard]) main:has(> .find-bar-anchor) { padding-bottom: 0; }
+    :global([data-keyboard]) main:has(> .find-bar-anchor) :global(:is(.statusbar, .ribbon-band)) { display: none; }
   }
 
   /* Toolbar scroll region: an overlay pinned over the full-height editor, so the document
