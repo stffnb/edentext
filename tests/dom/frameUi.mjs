@@ -104,8 +104,8 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
     const doc = ({ lead = 0, ...attrs }) => ({ type: 'doc', content: [...Array(lead).fill(para('x')), para('Lorem ipsum dolor sit amet '.repeat(16)), { type: 'paragraph', content: [
       { type, attrs: { ...(type === 'image' ? { src: PNG } : {}), width: 160, height: 120, ...attrs }, ...(type === 'image' ? {} : { content: [para('Box')] }) },
       { type: 'text', text: 'Beside the frame '.repeat(lead ? 160 : 20) }] }, ...Array(3).fill(para('Lorem ipsum dolor sit amet '.repeat(16)))] });
-    // In the editor, which a selection may scroll.
-    const outline = () => ed(`const h = ed.view.dom.getBoundingClientRect(), r = ed.view.dom.querySelector('.${type === 'image' ? 'image' : 'textbox'}-rotor').getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top };`);
+    // In the editor, which a selection may scroll; `short` of the column's right edge, whatever margins the page has.
+    const outline = () => ed(`const h = ed.view.dom.getBoundingClientRect(), pad = parseFloat(getComputedStyle(ed.view.dom).paddingRight) * h.width / ed.view.dom.offsetWidth, r = ed.view.dom.querySelector('.${type === 'image' ? 'image' : 'textbox'}-rotor').getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top, short: h.right - pad - r.right };`);
     const off = [], free = { wrap: 'through', inFront: true };
     for (const [attrs, ...picks] of [
       [{ wrap: 'right' }, 'front', 'right', 'behind', 'topBottom'],
@@ -135,7 +135,7 @@ export async function frameAndTableUi(page, check, MOD, units = ['in']) {
         const back = await outline(), undone = (await json()) === was && Math.hypot(back.x - stood.x, back.y - stood.y) < 2;
         await page.keyboard.press(`${MOD}+Shift+z`);
         await quiet();
-        if ((pick === choice ? Math.abs(dx) > 3 : dx < 350) || Math.abs(now.y - y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - y)} undo ${undone}`);
+        if (Math.abs(pick === choice ? dx : now.short) > 3 || Math.abs(now.y - y) > 3 || !undone || (await json()) !== then) off.push(`${JSON.stringify(attrs)} ${pick}: ${Math.round(dx)}/${Math.round(now.y - y)}, ${Math.round(now.short)} from the edge, undo ${undone}`);
       }
     }
     check(!off.length, `another wrap keeps the ${type} where it shows, one undo each (${off.join('; ') || 'all'})`);
